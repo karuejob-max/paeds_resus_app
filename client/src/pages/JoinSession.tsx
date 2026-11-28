@@ -142,7 +142,7 @@ export default function JoinSession() {
                   variant={selectedRole === role.value ? 'default' : 'outline'}
                   className={`h-auto py-3 px-4 flex flex-col items-start ${
                     selectedRole === role.value
-                      ? 'bg-brand-orange hover:opacity-90 text-white'
+                      ? 'bg-brand-orange hover:opacity-90 text-white dark:text-slate-950'
                       : 'bg-muted hover:bg-muted/80 text-foreground border-border'
                   }`}
                 >

@@ -280,7 +280,7 @@ export default function InstitutionalOnboarding() {
                   <div
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all ${
                       isActive
-                        ? "bg-brand-orange text-white shadow-md ring-2 ring-brand-orange/30"
+                        ? "bg-brand-orange text-white dark:text-slate-950 shadow-md ring-2 ring-brand-orange/30"
                         : isCompleted
                           ? "bg-primary text-primary-foreground"
                           : "bg-muted text-muted-foreground"

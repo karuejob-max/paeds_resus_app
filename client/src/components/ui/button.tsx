@@ -20,7 +20,7 @@ const buttonVariants = cva(
           "hover:bg-accent dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
         cta:
-          "bg-brand-orange text-white shadow-sm hover:opacity-[0.92] focus-visible:ring-brand-orange/40 dark:text-white",
+          "bg-brand-orange text-white dark:text-slate-950 shadow-sm hover:opacity-[0.92] focus-visible:ring-brand-orange/40 dark:text-slate-950",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
