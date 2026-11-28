@@ -17,8 +17,6 @@ export const ICPD_STANDARD_KES_PER_STAFF = [
   { min: 1, max: 100, kes: 1_000 },
   { min: 101, max: 300, kes: 900 },
   { min: 301, max: 500, kes: 800 },
-  { min: 501, max: 1_000, kes: 700 },
-  { min: 1_001, max: 2_000, kes: 600 },
 ] as const;
 
 export const QI_REQUIRED_CLOSED_EFFECTIVE_REPORTS: Record<FacilityLevel, number> = {

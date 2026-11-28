@@ -391,6 +391,8 @@ export async function ensurePaedsResusProviderCertificateForEnrollment(
     Boolean(nerpPhases?.phase3Verified && (!requiresPhase2 || nerpPhases.phase2Verified)) ||
     Boolean(externalPhases?.phase3Completed && (!requiresPhase2 || externalPhases.phase2Completed));
   if (!isLocallyComplete && !isExternallyComplete) {
+    const { syncIlsEnrollmentFromProviderPath } = await import("./ilsp-provider-path");
+    await syncIlsEnrollmentFromProviderPath(db, enrollment.userId);
     return { issued: false, reason: "provider_requirements_incomplete" };
   }
 
@@ -404,13 +406,17 @@ export async function ensurePaedsResusProviderCertificateForEnrollment(
     trainingDate: enrollment.trainingDate,
     issueDate,
   });
-  return ensureProviderCertificateForEnrollment(db, {
+  const providerResult = await ensureProviderCertificateForEnrollment(db, {
     enrollmentId: enrollment.id,
     userId: enrollment.userId,
     programType: enrollment.programType as keyof typeof PROVIDER_CERTIFICATE_BY_AHA_PROGRAM,
     trainingDate: enrollment.trainingDate,
     issueDate,
   });
+  // An ILSP provider's institutional record follows the real BLS + ACLS path.
+  const { syncIlsEnrollmentFromProviderPath } = await import("./ilsp-provider-path");
+  await syncIlsEnrollmentFromProviderPath(db, enrollment.userId);
+  return providerResult;
 }
 
 export async function ensureIlsCertificateForEnrollment(

@@ -69,7 +69,6 @@ import {
   canReplaceIlsProvider,
   getIlsAssessmentGovernanceGaps,
   getIlsDeliveryReadinessGaps,
-  getIlsPassPrerequisiteGaps,
   getIlsSupportSlaHours,
 } from "@shared/ils-operations";
 import { runScheduledIlsReminders } from "../lib/ils-reminders";
@@ -78,7 +77,6 @@ import { enforceIlsAccessCodeRateLimit } from "../lib/ils-access-code-rate-limit
 import {
   getCertificateByEnrollmentId,
   issueCertificateForEnrollmentIfEligible,
-  signOffPracticalSkills,
 } from "../certificates";
 
 const credentialTypeSchema = z.enum(["bls_acls"]);
@@ -1379,15 +1377,11 @@ export const institutionalLifeSupportRouter = router({
       // Competency is sequential: a practical PASS is only valid for a provider
       // who has paid and completed the online phase. Other outcomes
       // (remediation, fail, no-show) can still be recorded so nothing is lost.
-      const passGaps = getIlsPassPrerequisiteGaps({
-        result: input.result,
-        paymentStatus: enrollmentRow.paymentStatus,
-        cognitiveModulesComplete: Boolean(enrollmentRow.cognitiveModulesComplete),
-      });
-      if (passGaps.length)
+      if (input.result === "pass")
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
-          message: `A practical pass cannot be recorded yet. ${passGaps.join(" ")}`,
+          message:
+            "ILSP competence is now recorded through the standard BLS and ACLS pathway (Phase 3 hands-on simulations and final assessments). It completes automatically when both are signed off, so a separate ILS pass cannot be recorded. You can still record remediation, fail, or no-show outcomes.",
         });
       await db.insert(ilsPracticalAssessments).values({
         enrollmentId: enrollmentRow.id,
@@ -1461,21 +1455,6 @@ export const institutionalLifeSupportRouter = router({
           });
       }
       let certificateIssued = false;
-      if (input.result === "pass") {
-        const signoff = await signOffPracticalSkills(
-          enrollmentRow.id,
-          ctx.user.id,
-          assessor?.name || "ILS instructor",
-          { ilsGovernedAssessment: true }
-        );
-        if (!signoff.success)
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message:
-              signoff.error || "The practical sign-off could not be recorded.",
-          });
-        certificateIssued = Boolean(signoff.certificateIssued);
-      }
       if (input.result !== "pending") {
         await db
           .update(ilsDeliverySessions)

@@ -211,6 +211,9 @@ function scheduleMicroEnrollmentProgressSync(
   );
 }
 
+const ILS_USES_STANDARD_PATHWAY_MESSAGE =
+  "Institutional Life Support providers learn on the standard BLS then ACLS pathway. Open the course hub (/aha-courses) to continue: BLS cognitive, ACLS prework and self-assessment, ACLS Phase 2 simulations, then combined Phase 3 hands-on simulations and final assessments.";
+
 export const learningRouter = router({
   // Get all courses
   getSepticShockCourseMeta: publicProcedure.query(async () => {
@@ -466,31 +469,10 @@ export const learningRouter = router({
       const pt = courseRow.programType as string;
       await assertCourseEnrollmentAccess(db, ctx.user?.id, courseRow.id, pt);
       if (pt === "paeds_resus_ils") {
-        if (!ctx.user?.id) {
-          throw new TRPCError({
-            code: "UNAUTHORIZED",
-            message:
-              "Sign in and pay for the Institutional Life Support programme before opening its modules.",
-          });
-        }
-        const paidRows = await db
-          .select({ id: enrollments.id })
-          .from(enrollments)
-          .where(
-            and(
-              eq(enrollments.userId, ctx.user.id),
-              eq(enrollments.programType, "paeds_resus_ils"),
-              eq(enrollments.paymentStatus, "completed")
-            )
-          )
-          .limit(1);
-        if (!paidRows.length) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message:
-              "Pay for the Institutional Life Support programme before opening its modules.",
-          });
-        }
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: ILS_USES_STANDARD_PATHWAY_MESSAGE,
+        });
       }
       let blsCatalogStale = false;
       let blsModuleCount = 0;
@@ -602,31 +584,10 @@ export const learningRouter = router({
         moduleCourse[0]?.programType
       );
       if (moduleCourse[0]?.programType === "paeds_resus_ils") {
-        if (!ctx.user?.id) {
-          throw new TRPCError({
-            code: "UNAUTHORIZED",
-            message:
-              "Sign in and pay for the Institutional Life Support programme before opening its modules.",
-          });
-        }
-        const paidRows = await db
-          .select({ id: enrollments.id })
-          .from(enrollments)
-          .where(
-            and(
-              eq(enrollments.userId, ctx.user.id),
-              eq(enrollments.programType, "paeds_resus_ils"),
-              eq(enrollments.paymentStatus, "completed")
-            )
-          )
-          .limit(1);
-        if (!paidRows.length) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message:
-              "Pay for the Institutional Life Support programme before opening its modules.",
-          });
-        }
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: ILS_USES_STANDARD_PATHWAY_MESSAGE,
+        });
       }
 
       // Fetch sections for this module
