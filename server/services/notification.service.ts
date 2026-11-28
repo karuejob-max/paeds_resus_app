@@ -108,7 +108,7 @@ export async function sendAchievementNotification(
       title: `🎉 Achievement Unlocked: ${achievementTitle}`,
       content: achievementDescription,
       priority: "medium",
-      actionUrl: `/achievements`,
+      actionUrl: `/my-progress`,
     });
   } catch (error) {
     console.error("Error sending achievement notification:", error);

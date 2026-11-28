@@ -993,7 +993,7 @@ export async function ensureProviderMembershipForStaff(
         .where(eq(institutionalAccounts.id, input.institutionId))
         .limit(1);
       const institutionName = account?.companyName ?? "your institution";
-      const actionUrl = "/workplaces-and-access";
+      const actionUrl = "/workplaces";
       if (existingUser) {
         await createCanonicalNotification({
           userId: existingUser.id,
@@ -1511,7 +1511,7 @@ export const institutionRouter = router({
         await tx.insert(institutionMembershipEvents).values({ institutionalAccountId: input.institutionId, membershipId, staffMemberId, userId: existingUser?.id ?? null, eventType: "invited", previousMembershipStatus: null, currentMembershipStatus: "invited", actorUserId: ctx.user.id, reason: "General institution access invitation sent.", occurredAt: now });
         return [{ membershipId, status: "invited" as const }, input.staffName];
       });
-      const actionUrl = "/workplaces-and-access";
+      const actionUrl = "/workplaces";
       const notification = existingUser ? await createCanonicalNotification({ userId: existingUser.id, type: "institution_membership_invitation", domain: "role", severity: "action_required", requiresAction: true, title: `Invitation to join ${account.companyName}`, body: "Review and accept institution access. This is not an emergency role or dated duty.", actionUrl, relatedId: result.membershipId, data: { institutionId: input.institutionId, membershipId: result.membershipId, action: "accept_or_decline" }, dedupeKey: `institution-membership-invitation:${result.membershipId}` }) : null;
       const delivery = await sendEmail(email, "institutionProviderInvitation", { providerName: staffName, inviterName: ctx.user.name?.trim() || "Your institution administrator", institutionName: account.companyName, actionUrl });
       return { success: true, membershipId: result.membershipId, status: result.status, membershipScope: "general_staff" as const, inAppNotification: notification?.created || notification?.duplicate ? "created" as const : "not_applicable" as const, emailDelivery: delivery.success ? "sent" as const : "not_configured_or_failed" as const, emailError: delivery.success ? undefined : delivery.error };

@@ -314,7 +314,7 @@ export async function removeLegacyMember(db: Db, scope: ReviewScope, user: { id:
         title: "Your institution access was ended",
         body: "The institution reviewed its members and ended your access. If you work there, ask them to invite you again.",
         relatedId: member.membershipId,
-        actionUrl: "/workplaces-and-access",
+        actionUrl: "/workplaces",
       });
     } catch (error) {
       console.error("[legacy-member-review] notification failed", error);
