@@ -188,6 +188,14 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 
+  /* BottomNav sets data-bottom-nav on <body> while it is showing; keep page
+     content (and the footer) clear of the fixed tab bar below the lg breakpoint. */
+  @media (max-width: 1023.98px) {
+    body[data-bottom-nav="true"] #main-content {
+      padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+  }
+
   /* Sheets are fixed layers rendered outside the header, so they need their
      own Dynamic Island clearance. Keep the close control below that inset too. */
   .app-safe-area-panel-top {
