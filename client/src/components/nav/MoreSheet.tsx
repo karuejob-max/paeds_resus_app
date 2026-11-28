@@ -157,7 +157,7 @@ export function MoreSheet({ open, onOpenChange, ctx }: Props) {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4" data-vaul-no-drag>
           {workspace && workspaceOptions.length > 1 && (
-            <div className="px-2 pb-3 pt-1">
+            <div className="px-2 pb-3 pt-3">
               <p className="pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Workspace</p>
               <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Workspace">
                 {workspaceOptions.map((o) => (
