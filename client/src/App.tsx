@@ -485,6 +485,7 @@ function Router() {
           <Route path="/training/acls">{() => <TrainingCourseLanding slug="acls" />}</Route>
           <Route path="/training/bls">{() => <TrainingCourseLanding slug="bls" />}</Route>
           <Route path="/training/nrp">{() => <TrainingCourseLanding slug="nrp" />}</Route>
+          <Route path="/training/instructor">{() => <TrainingCourseLanding slug="instructor" />}</Route>
           <Route path="/training/institutional-life-support">{() => (
             <RoleGate allowed={["provider", "institution"]}>
               <InstitutionalLifeSupport />
