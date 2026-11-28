@@ -86,10 +86,12 @@ export default function InstitutionLearningGovernancePanel({
   institutionId,
   mode = "all",
   isInstitutionAdmin = false,
+  onSessionCreated,
 }: {
   institutionId: number;
   mode?: LearningGovernanceMode;
   isInstitutionAdmin?: boolean;
+  onSessionCreated?: () => void;
 }) {
   const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
   const [sessionDepartmentId, setSessionDepartmentId] = useState("");
@@ -278,7 +280,7 @@ export default function InstitutionLearningGovernancePanel({
     });
   const createSession = trpc.institutionLearning.createSession.useMutation({
     onSuccess: async () => {
-      toast.success("CPD session created. Registration QR code and link are ready below.");
+      toast.success("CPD session created. Open it in Sessions below for the QR code and link.");
       setSessionName("");
       setPresenterUserId("");
       setAudienceLabel("");
@@ -291,6 +293,7 @@ export default function InstitutionLearningGovernancePanel({
         utils.cpd.listEvents.invalidate({ institutionId }),
         utils.cpd.getInstitutionalCpdAnalytics.invalidate({ institutionId }),
       ]);
+      onSessionCreated?.();
     },
     onError: error => toast.error(error.message),
   });

@@ -57,6 +57,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { bucketCpdSession, filterCpdSessions, CPD_SESSION_PAGE_SIZE, type CpdSessionFilter } from "@shared/cpd-session-list";
 import {
   Dialog,
   DialogContent,
@@ -288,10 +289,14 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
 
   const events = eventsQuery.data ?? [];
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+  const [sessionFilter, setSessionFilter] = useState<CpdSessionFilter>("upcoming");
+  const [sessionQuery, setSessionQuery] = useState("");
+  const [visibleSessions, setVisibleSessions] = useState(CPD_SESSION_PAGE_SIZE);
   // The registration QR/link must always point to the newest open session. A historical
   // session selected for attendance review must never change the public check-in target.
   const openEvent = getCurrentOpenCpdEvent(events);
   const effectiveEventId = selectedEventId ?? openEvent?.id ?? events[0]?.id ?? null;
+  const filteredEvents = filterCpdSessions(events, sessionFilter, sessionQuery);
   const selectedEvent = events.find((e) => e.id === effectiveEventId) ?? null;
 
   const [cpdCodeInput, setCpdCodeInput] = useState("");
@@ -976,12 +981,42 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                 </CardDescription>
               </CardHeader>
               <CardContent>
+                {events.length > 0 && (
+                  <div className="mb-4 flex flex-wrap items-center gap-2" role="search">
+                    <Input
+                      aria-label="Search sessions by title or presenter"
+                      className="h-9 w-full sm:w-64"
+                      placeholder="Search title or presenter"
+                      value={sessionQuery}
+                      onChange={e => { setSessionQuery(e.target.value); setVisibleSessions(CPD_SESSION_PAGE_SIZE); }}
+                    />
+                    {(["upcoming", "past", "all"] as const).map(key => {
+                      const count = filterCpdSessions(events, key, "").length;
+                      return (
+                        <Button
+                          key={key}
+                          type="button"
+                          size="sm"
+                          variant={sessionFilter === key ? "default" : "outline"}
+                          aria-pressed={sessionFilter === key}
+                          onClick={() => { setSessionFilter(key); setVisibleSessions(CPD_SESSION_PAGE_SIZE); }}
+                        >
+                          {key === "upcoming" ? "Upcoming & open" : key === "past" ? "Past" : "All"} ({count})
+                        </Button>
+                      );
+                    })}
+                  </div>
+                )}
                 {eventsQuery.isLoading ? (
                   <div className="flex justify-center py-6">
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                   </div>
                 ) : events.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No events yet.</p>
+                ) : filteredEvents.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No sessions match. Try another filter or clear the search.
+                  </p>
                 ) : (
                   <Table>
                     <TableHeader>
@@ -996,7 +1031,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {events.map((event) => (
+                      {filteredEvents.slice(0, visibleSessions).map((event) => (
                         <TableRow
                           key={event.id}
                           className={event.id === effectiveEventId ? "bg-muted/40" : undefined}
@@ -1045,7 +1080,10 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => setSelectedEventId(event.id)}
+                                onClick={() => {
+                                  setSelectedEventId(event.id);
+                                  window.setTimeout(() => document.getElementById("cpd-registrations")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+                                }}
                               >
                                 View
                               </Button>
@@ -1129,10 +1167,23 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                     </TableBody>
                   </Table>
                 )}
+                {filteredEvents.length > visibleSessions && (
+                  <div className="mt-3 flex items-center justify-between text-sm text-muted-foreground">
+                    <span>Showing {visibleSessions} of {filteredEvents.length}</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setVisibleSessions(n => n + CPD_SESSION_PAGE_SIZE)}>
+                      Show {Math.min(CPD_SESSION_PAGE_SIZE, filteredEvents.length - visibleSessions)} more
+                    </Button>
+                  </div>
+                )}
 
                 {/* Edit Presenter Modal/Inline Card */}
-                {editingEventId && (
-                  <Card className="mt-4 border-purple-200 bg-purple-50/20">
+                <Dialog open={Boolean(editingEventId)} onOpenChange={open => { if (!open) setEditingEventId(null); }}>
+                  <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                    <DialogHeader>
+                      <DialogTitle>Edit session details</DialogTitle>
+                      <DialogDescription>Update the presenter, category and CPD points. Changes apply immediately.</DialogDescription>
+                    </DialogHeader>
+                  <Card className="border-purple-200 bg-purple-50/20">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm flex items-center justify-between">
                         <span>Edit / Backfill CPD Event Details</span>
@@ -1250,7 +1301,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
 
                             updateEventPresenterMutation.mutate({
                               institutionId,
-                              eventId: editingEventId,
+                              eventId: editingEventId as number,
                               eventType: editEventType,
                               presenterUserId: editPresenterUserId,
                               presenterName: editPresenterName.trim() || null,
@@ -1267,7 +1318,8 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                       </div>
                     </CardContent>
                   </Card>
-                )}
+                  </DialogContent>
+                </Dialog>
               </CardContent>
             </Card>
           </>
@@ -1565,7 +1617,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
 
         {/* Registrations for selected event — displayed under active session check-ins in the Sessions tab */}
         {cpdSubTab === "sessions" && effectiveEventId && (
-          <Card>
+          <Card id="cpd-registrations" className="scroll-mt-24">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
