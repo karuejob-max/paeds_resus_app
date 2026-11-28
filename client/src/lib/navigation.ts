@@ -46,6 +46,11 @@ export type NavItem = {
   description?: string;
   /** Extra path prefixes that should light this item up as active. */
   also?: string[];
+  /**
+   * When set on a bottom-bar tab, tapping it opens a chooser listing these
+   * items instead of navigating (Report offers both Care Signal and Code Signal).
+   */
+  menu?: NavItem[];
   /** Render as the high-emphasis emergency action. */
   emergency?: boolean;
   /** Warm the AHA hub chunk on hover/focus (existing perf optimisation). */
@@ -95,6 +100,9 @@ const LEARN_HOME: NavItem = {
   href: "/learn",
   icon: BookOpen,
   description: "Everything you are enrolled in, in one place",
+  // Anywhere inside the learning area keeps the Learn tab lit (the tab bar has
+  // no room for the whole Learn menu, so it stands for all of it).
+  also: ["/fellowship", "/programs", "/aha-courses", "/simulation-hub", "/learning", "/micro-course", "/courses"],
 };
 
 const CARE_SIGNAL: NavItem = {
@@ -243,7 +251,19 @@ export function getNavModel(opts: {
         { id: "report", label: "Report", items: [CARE_SIGNAL, CODE_SIGNAL] },
         { id: "records", label: "My records", items: providerRecordItems() },
       ],
-      tabs: [TODAY, LEARN_HOME, RESUS_ITEM, { ...CARE_SIGNAL, label: "Report", also: ["/code-signal"] }],
+      tabs: [
+        TODAY,
+        LEARN_HOME,
+        RESUS_ITEM,
+        {
+          ...CARE_SIGNAL,
+          id: "report",
+          label: "Report",
+          description: "Care Signal and Code Signal",
+          also: ["/code-signal"],
+          menu: [CARE_SIGNAL, CODE_SIGNAL],
+        },
+      ],
       hasBottomBar: true,
     };
   }

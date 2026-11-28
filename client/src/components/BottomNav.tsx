@@ -2,21 +2,18 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isNavActive, type NavItem } from "@/lib/navigation";
+import { activeItemId, flattenNav, isNavActive, type NavItem } from "@/lib/navigation";
 import { MoreSheet } from "@/components/nav/MoreSheet";
+import { TabChooserSheet } from "@/components/nav/TabChooserSheet";
 import { useNavContext } from "@/components/nav/useNavContext";
 
 const tabBase =
   "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-function Tab({ item, active }: { item: NavItem; active: boolean }) {
+function TabBody({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = item.icon;
   return (
-    <Link
-      href={item.href}
-      aria-current={active ? "page" : undefined}
-      className={cn(tabBase, active ? "text-foreground" : "text-muted-foreground active:text-foreground")}
-    >
+    <>
       <span
         className={cn(
           "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
@@ -26,7 +23,48 @@ function Tab({ item, active }: { item: NavItem; active: boolean }) {
         <Icon className={cn("h-5 w-5", active && "text-brand-orange")} aria-hidden="true" />
       </span>
       <span className="leading-none">{item.label}</span>
+    </>
+  );
+}
+
+const tabColour = (active: boolean) => (active ? "text-foreground" : "text-muted-foreground active:text-foreground");
+
+function Tab({ item, active }: { item: NavItem; active: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cn(tabBase, tabColour(active))}
+    >
+      <TabBody item={item} active={active} />
     </Link>
+  );
+}
+
+/** A tab that opens a chooser instead of navigating (Report: Care Signal or Code Signal). */
+function ChooserTab({
+  item,
+  active,
+  expanded,
+  onOpen,
+}: {
+  item: NavItem;
+  active: boolean;
+  expanded: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
+      aria-current={active ? "page" : undefined}
+      aria-label={`${item.label}: ${item.menu?.map((m) => m.label).join(" or ")}`}
+      className={cn(tabBase, tabColour(active))}
+    >
+      <TabBody item={item} active={active} />
+    </button>
   );
 }
 
@@ -57,6 +95,7 @@ export function BottomNav() {
   const [location] = useLocation();
   const ctx = useNavContext();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
   const { model } = ctx;
   const visible = model.hasBottomBar;
 
@@ -72,37 +111,66 @@ export function BottomNav() {
   // A route change always closes the sheet, whatever caused it.
   useEffect(() => {
     setMoreOpen(false);
+    setChooserOpen(false);
   }, [location]);
 
   if (!visible) return null;
 
   const [first, second, emergency, fourth] = model.tabs;
+  // Pages that live only in the More sheet (records, profile, workplaces, account...)
+  // light up More so the bar never shows "you are nowhere".
+  const tabActive = model.tabs.some((t) => isNavActive(t, location));
+  const moreActive =
+    !tabActive && activeItemId(flattenNav(model).filter((i) => !model.tabs.includes(i)), location) !== null;
 
   return (
     <>
       <nav
         aria-label="Primary"
-        className="app-safe-area-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 lg:hidden"
+        className="app-safe-area-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background lg:hidden"
       >
         <div className="mx-auto grid max-w-xl grid-cols-5 items-end px-1">
           <Tab item={first} active={isNavActive(first, location)} />
           <Tab item={second} active={isNavActive(second, location)} />
           <EmergencyTab item={emergency} active={isNavActive(emergency, location)} />
-          <Tab item={fourth} active={isNavActive(fourth, location)} />
+          {fourth.menu ? (
+            <ChooserTab
+              item={fourth}
+              active={isNavActive(fourth, location)}
+              expanded={chooserOpen}
+              onOpen={() => setChooserOpen(true)}
+            />
+          ) : (
+            <Tab item={fourth} active={isNavActive(fourth, location)} />
+          )}
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
-            className={cn(tabBase, "text-muted-foreground active:text-foreground")}
+            className={cn(tabBase, tabColour(moreActive))}
           >
-            <span className="flex h-7 w-12 items-center justify-center rounded-full">
-              <Menu className="h-5 w-5" aria-hidden="true" />
+            <span
+              className={cn(
+                "flex h-7 w-12 items-center justify-center rounded-full",
+                moreActive && "bg-brand-orange/15",
+              )}
+            >
+              <Menu className={cn("h-5 w-5", moreActive && "text-brand-orange")} aria-hidden="true" />
             </span>
             <span className="leading-none">More</span>
           </button>
         </div>
       </nav>
+      {fourth.menu && (
+        <TabChooserSheet
+          open={chooserOpen}
+          onOpenChange={setChooserOpen}
+          title={fourth.label}
+          description="Choose what you are reporting"
+          items={fourth.menu}
+        />
+      )}
       <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} ctx={ctx} />
     </>
   );

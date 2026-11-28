@@ -16,6 +16,28 @@ interface ThemeProviderProps {
   switchable?: boolean;
 }
 
+/**
+ * Resolve any CSS colour (including oklch, which Tailwind v4 emits) to #rrggbb,
+ * the one format every browser accepts in <meta name="theme-color">.
+ */
+function cssColorToHex(value: string): string | null {
+  try {
+    if (!value || value === "transparent" || value === "rgba(0, 0, 0, 0)") return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#000";
+    ctx.fillStyle = value;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    if (a === 0) return null;
+    return "#" + [r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null; // jsdom / canvas unavailable: leave the existing tag alone
+  }
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = "light",
@@ -39,6 +61,20 @@ export function ThemeProvider({
 
     if (switchable) {
       localStorage.setItem("theme", theme);
+    }
+
+    // Keep the browser's status-bar / Dynamic Island tint in step with the page.
+    // A fixed dark-teal theme-color over a light page made the top edge look
+    // smeared on iPhone (iOS blends the tint with whatever is underneath).
+    const bg = cssColorToHex(getComputedStyle(document.body).backgroundColor);
+    if (bg) {
+      let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.name = "theme-color";
+        document.head.appendChild(meta);
+      }
+      meta.content = bg;
     }
   }, [theme, switchable]);
 

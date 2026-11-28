@@ -92,6 +92,7 @@ describe("isNavActive", () => {
 
   it("lets a tab claim related routes", () => {
     const report = models.provider.tabs[3];
+    expect(report.menu?.map((m) => m.href)).toEqual(["/care-signal", "/code-signal"]);
     expect(isNavActive(report, "/care-signal")).toBe(true);
     expect(isNavActive(report, "/code-signal")).toBe(true);
     expect(isNavActive(report, "/safe-truth")).toBe(false);

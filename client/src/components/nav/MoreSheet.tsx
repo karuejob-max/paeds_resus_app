@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { ChevronRight, LogIn, LogOut, Moon, RefreshCw, Shield, Sun } from "lucide-react";
+import { LogIn, LogOut, Moon, RefreshCw, Shield, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
@@ -16,6 +16,7 @@ import { getLoginUrl } from "@/const";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_ITEMS, activeItemId, getExploreItems, type NavGroup, type NavItem } from "@/lib/navigation";
 import { avatarInitial } from "./AccountMenu";
+import { NavRow } from "./NavRow";
 import type { NavContext } from "./useNavContext";
 
 type Props = {
@@ -23,43 +24,6 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   ctx: NavContext;
 };
-
-function Row({
-  item,
-  active,
-  onNavigate,
-  prefetch,
-}: {
-  item: NavItem;
-  active: boolean;
-  onNavigate: () => void;
-  prefetch?: () => void;
-}) {
-  const Icon = item.icon;
-  return (
-    <Link
-      href={item.href}
-      onClick={onNavigate}
-      onTouchStart={item.prefetchAha ? prefetch : undefined}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex min-h-12 items-center gap-3 rounded-lg px-3 py-2 text-foreground outline-none transition-colors active:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        active ? "bg-accent font-medium" : "hover:bg-accent/60",
-      )}
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">
-        <Icon className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm leading-tight">{item.label}</span>
-        {item.description && (
-          <span className="text-xs font-normal leading-snug text-muted-foreground">{item.description}</span>
-        )}
-      </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-    </Link>
-  );
-}
 
 function GroupSection({
   group,
@@ -84,7 +48,7 @@ function GroupSection({
       <AccordionContent className="pb-2">
         <div className="flex flex-col gap-0.5">
           {group.items.map((item) => (
-            <Row
+            <NavRow
               key={item.id}
               item={item}
               active={item.id === currentId}
@@ -185,7 +149,7 @@ export function MoreSheet({ open, onOpenChange, ctx }: Props) {
             {flatLinks.length > 0 && (
               <div className="flex flex-col gap-0.5 pb-2">
                 {flatLinks.map((item) => (
-                  <Row
+                  <NavRow
                     key={item.id}
                     item={item}
                     active={item.id === flatCurrent}
@@ -212,7 +176,7 @@ export function MoreSheet({ open, onOpenChange, ctx }: Props) {
             <div className="mt-2 flex flex-col gap-0.5 border-t border-border pt-2">
               {isAuthenticated &&
                 ACCOUNT_ITEMS.map((item) => (
-                  <Row
+                  <NavRow
                     key={item.id}
                     item={item}
                     active={activeItemId([item], location) !== null}
@@ -220,14 +184,14 @@ export function MoreSheet({ open, onOpenChange, ctx }: Props) {
                   />
                 ))}
               {isAdmin && (
-                <Row
+                <NavRow
                   item={{ id: "admin", label: "Platform admin", href: "/admin", icon: Shield }}
                   active={activeItemId([{ id: "admin", label: "", href: "/admin", icon: Shield }], location) !== null}
                   onNavigate={close}
                 />
               )}
               {getExploreItems().map((item) => (
-                <Row
+                <NavRow
                   key={item.id}
                   item={item}
                   active={activeItemId([item], location) !== null}
