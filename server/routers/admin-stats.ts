@@ -1,3 +1,4 @@
+import { getLastSchemaDriftReport } from "../lib/schema-drift";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, like, lt, lte, or, sql, type SQL } from "drizzle-orm";
@@ -1193,6 +1194,7 @@ export const adminStatsRouter = router({
       support: {
         openTicketCount: openTickets.length,
       },
+      schemaDrift: getLastSchemaDriftReport(),
     };
   }),
 
