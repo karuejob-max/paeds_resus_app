@@ -22,7 +22,7 @@ export const PRODUCT_GLOSSARY: ProductGlossaryEntry[] = [
     acronym: "ILSP",
     name: "Institutional Life Support Program",
     forWhom: "Hospitals and health facilities",
-    job: "Organises institution-paid life-support cohorts, delivery, practical assessment, and completion evidence.",
+    job: "The entry point: a shared BLS and ACLS standard for your providers, competency-based and certified by Paeds Resus, with a 6-month IERS and ICPD trial included.",
   },
   {
     acronym: "IERS",

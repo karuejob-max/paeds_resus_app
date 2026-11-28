@@ -33,9 +33,19 @@ export const INSTITUTION_FAQ: PublicFaqItem[] = [
       "Paeds Resus offers ILSP for institution-paid life-support cohorts, IERS for hospital-wide emergency readiness, and ICPD for institutional continuous professional development.",
   },
   {
-    question: "Are ILSP, IERS, and ICPD dependent on one another?",
+    question: "How do ILSP, IERS, and ICPD fit together?",
     answer:
-      "No. ILSP, IERS, and ICPD are independent offerings. An institution can choose one, combine them, or phase them according to its operational need.",
+      "ILSP is the entry point. It gives your providers (nurses, clinical officers and doctors) one shared BLS and ACLS standard, and your institution gets a 6-month free trial of IERS and ICPD from the day the ILSP payment is confirmed. You can keep using IERS and ICPD afterwards by subscribing: IERS is priced by facility level and ICPD by your total staff count. Each can also be bought on its own.",
+  },
+  {
+    question: "Our staff already hold BLS or ACLS. Is ILSP still useful?",
+    answer:
+      "Yes. ILSP builds a common life-support language across your whole clinical team, so everyone is trained and assessed to the same standard and the same way of working. Training is competency-based, not time-based: a provider moves to the next phase only after showing competence in the one before. Providers receive a Paeds Resus certificate, not an AHA provider card.",
+  },
+  {
+    question: "Who can use the Institutional CPD Portal?",
+    answer:
+      "All your staff, clinical and non-clinical. ICPD is priced on your total staff count, and it also shows the licence status of your clinical officers and doctors.",
   },
   {
     question: "What is included within IERS?",
