@@ -17,7 +17,7 @@ import { assertInstitutionProductRole } from "../lib/institution-product-roles";
 import { buildInstitutionalQuote, buildInvoiceNumber, paymentProviderFor, renewalPolicyFor } from "../lib/institutional-billing";
 import { createInstitutionalCheckoutAction } from "../lib/institutional-payment-adapter";
 import { assertInstitutionalInvoiceTransition } from "../lib/institutional-trust-invariants";
-import { DEFAULT_KES_PER_USD, type DataSharingStatus, type FacilityLevel, type PricingTier } from "@shared/institutional-pricing";
+import { CustomQuoteRequiredError, DEFAULT_KES_PER_USD, type DataSharingStatus, type FacilityLevel, type PricingTier } from "@shared/institutional-pricing";
 
 async function dbOrThrow() {
   const db = await getDb();
@@ -37,13 +37,23 @@ async function getProductId(db: Awaited<ReturnType<typeof dbOrThrow>>, productKe
   return product.id;
 }
 
+function quoteOrThrow(input: Parameters<typeof buildInstitutionalQuote>[0]) {
+  try {
+    return buildInstitutionalQuote(input);
+  } catch (error) {
+    if (error instanceof CustomQuoteRequiredError)
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${error.message} Contact Paeds Resus for a custom quote.` });
+    throw error;
+  }
+}
+
 export const institutionalBillingRouter = router({
   createCommercialContract: protectedProcedure
     .input(z.object({ institutionalAccountId: z.number().int().positive(), product: productSchema, facilityLevel: z.enum(["level_4", "level_5", "level_6"]).optional(), staffCount: z.number().int().positive().optional(), pricingTier: z.enum(["founding_partner", "standard"]).default("standard"), dataSharingStatus: z.enum(["consented", "consented_anonymous", "private_mode", "lapsed"]).default("private_mode"), fxRateKesPerUsd: z.number().positive().default(DEFAULT_KES_PER_USD), termYears: z.number().int().min(1).max(5).default(1), startsAt: z.coerce.date().optional(), notes: z.string().trim().max(4000).optional() }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only a Paeds Resus platform administrator may approve commercial contracts." });
       const db = await dbOrThrow();
-      const quote = buildInstitutionalQuote({ product: input.product, facilityLevel: input.facilityLevel as FacilityLevel | undefined, staffCount: input.staffCount, pricingTier: input.pricingTier as PricingTier, dataSharingStatus: input.dataSharingStatus as DataSharingStatus, fxRateKesPerUsd: input.fxRateKesPerUsd, termYears: input.termYears });
+      const quote = quoteOrThrow({ product: input.product, facilityLevel: input.facilityLevel as FacilityLevel | undefined, staffCount: input.staffCount, pricingTier: input.pricingTier as PricingTier, dataSharingStatus: input.dataSharingStatus as DataSharingStatus, fxRateKesPerUsd: input.fxRateKesPerUsd, termYears: input.termYears });
       const now = new Date();
       const startsAt = input.startsAt ?? now;
       const endsAt = new Date(startsAt.getTime() + input.termYears * 365 * 24 * 60 * 60 * 1000);
@@ -57,7 +67,7 @@ export const institutionalBillingRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
       await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
-      return buildInstitutionalQuote({ product: input.product, facilityLevel: input.facilityLevel as FacilityLevel | undefined, staffCount: input.staffCount, pricingTier: input.pricingTier as PricingTier, dataSharingStatus: input.dataSharingStatus as DataSharingStatus, fxRateKesPerUsd: input.fxRateKesPerUsd, termYears: input.termYears });
+      return quoteOrThrow({ product: input.product, facilityLevel: input.facilityLevel as FacilityLevel | undefined, staffCount: input.staffCount, pricingTier: input.pricingTier as PricingTier, dataSharingStatus: input.dataSharingStatus as DataSharingStatus, fxRateKesPerUsd: input.fxRateKesPerUsd, termYears: input.termYears });
     }),
 
   setConsentAndPricing: protectedProcedure

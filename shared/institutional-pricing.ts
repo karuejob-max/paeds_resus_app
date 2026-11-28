@@ -27,6 +27,38 @@ export const QI_REQUIRED_CLOSED_EFFECTIVE_REPORTS: Record<FacilityLevel, number>
   level_6: 3,
 };
 
+/** Thrown instead of ever returning a KES 0 (or guessed) price. Sales issues a custom quote. */
+export class CustomQuoteRequiredError extends Error {
+  readonly code = "CUSTOM_QUOTE_REQUIRED";
+  constructor(message: string) {
+    super(message);
+    this.name = "CustomQuoteRequiredError";
+  }
+}
+
+export const ICPD_MAX_STANDARD_STAFF = ICPD_STANDARD_KES_PER_STAFF[ICPD_STANDARD_KES_PER_STAFF.length - 1].max;
+
+/**
+ * Map an institution's registered care level to a priced IERS level.
+ * Levels with no published IERS price (primary 1-3, quaternary, other/unsure)
+ * return null: the caller must route to a custom quote and never guess.
+ */
+export function pricedFacilityLevelFor(careLevel: string | null | undefined): FacilityLevel | null {
+  switch (careLevel) {
+    case "primary_level_4":
+    case "level_4":
+      return "level_4";
+    case "secondary_level_5":
+    case "level_5":
+      return "level_5";
+    case "tertiary_level_6":
+    case "level_6":
+      return "level_6";
+    default:
+      return null;
+  }
+}
+
 export function standardIersKes(level: FacilityLevel): number {
   return IERS_STANDARD_KES_BY_LEVEL[level];
 }
@@ -38,7 +70,11 @@ export function foundingPartnerIersKes(level: FacilityLevel): number {
 export function cpdKesPerStaff(staffCount: number): number {
   if (!Number.isInteger(staffCount) || staffCount < 1) throw new Error("Staff count must be a positive integer");
   const tier = ICPD_STANDARD_KES_PER_STAFF.find(({ min, max }) => staffCount >= min && staffCount <= max);
-  return tier?.kes ?? 0;
+  if (!tier)
+    throw new CustomQuoteRequiredError(
+      `Facilities with more than ${ICPD_MAX_STANDARD_STAFF.toLocaleString("en-US")} staff are priced by custom quote.`
+    );
+  return tier.kes;
 }
 
 export function privateModeKes(kes: number): number {
@@ -83,12 +119,17 @@ export function calculateInstitutionalPrice(input: {
   let standardKes: number;
   if (input.product === "iers") {
     if (!input.facilityLevel) throw new Error("Facility level is required for IERS pricing");
-    standardKes = standardIersKes(input.facilityLevel);
+    const levelKes = IERS_STANDARD_KES_BY_LEVEL[input.facilityLevel];
+    if (!levelKes)
+      throw new CustomQuoteRequiredError("This facility level is priced by custom quote.");
+    standardKes = levelKes;
   } else {
     if (!input.staffCount) throw new Error("Staff count is required for CPD Portal pricing");
     const perStaff = cpdKesPerStaff(input.staffCount);
     standardKes = perStaff * input.staffCount;
   }
+
+  if (!(standardKes > 0)) throw new CustomQuoteRequiredError("A standard price could not be determined; a custom quote is required.");
 
   const founding = input.pricingTier === "founding_partner"
     && input.dataSharingStatus !== "private_mode"
