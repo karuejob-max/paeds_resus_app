@@ -1,105 +1,111 @@
-import React from "react";
-import { useLocation } from "wouter";
-import { useAuth } from "@/_core/hooks/useAuth";
-import { useUserRole } from "@/hooks/useUserRole";
-import {
-  Home,
-  TrendingUp,
-  Share2,
-  MessageCircle,
-  BookOpen,
-  Siren,
-  FileText,
-  Compass,
-  Users,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { buildAdministrationUrl } from "@shared/institution-administration-location";
+import { isNavActive, type NavItem } from "@/lib/navigation";
+import { MoreSheet } from "@/components/nav/MoreSheet";
+import { useNavContext } from "@/components/nav/useNavContext";
 
-export const BottomNav: React.FC = () => {
-  const [location, setLocation] = useLocation();
-  const { isAuthenticated } = useAuth();
-  const { role } = useUserRole();
+const tabBase =
+  "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-  // Role-based navigation
-  const getNavItems = () => {
-    if (!isAuthenticated) {
-      return [
-        { path: "/start", label: "Start", icon: Compass },
-        { path: "/resus", label: "Resus", icon: Siren },
-        { path: "/institutional", label: "Hospitals", icon: Users },
-        {
-          path: "/safe-truth",
-          label: "Family & caregivers",
-          icon: MessageCircle,
-        },
-      ];
-    }
+function Tab({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cn(tabBase, active ? "text-foreground" : "text-muted-foreground active:text-foreground")}
+    >
+      <span
+        className={cn(
+          "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+          active && "bg-brand-orange/15",
+        )}
+      >
+        <Icon className={cn("h-5 w-5", active && "text-brand-orange")} aria-hidden="true" />
+      </span>
+      <span className="leading-none">{item.label}</span>
+    </Link>
+  );
+}
 
-    if (role === "provider") {
-      return [
-        { path: "/home", label: "Today", icon: Home },
-        { path: "/resus", label: "Resus", icon: Siren },
-        { path: "/learn", label: "Learn", icon: BookOpen },
-        { path: "/records", label: "Records", icon: FileText },
-      ];
-    }
+/** Centre action: ResusGPS must be one tap from anywhere, and look like it. */
+function EmergencyTab({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      aria-label={`${item.label} emergency guidance`}
+      className="flex min-h-14 flex-col items-center justify-end gap-0.5 pb-1.5 text-xs font-semibold text-foreground outline-none focus-visible:[&>span]:ring-[3px] focus-visible:[&>span]:ring-ring"
+    >
+      <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-brand-orange text-white shadow-lg ring-4 ring-background transition-transform active:scale-95 dark:text-slate-950">
+        <Icon className="h-6 w-6" aria-hidden="true" />
+      </span>
+      <span className="leading-none">{item.label}</span>
+    </Link>
+  );
+}
 
-    if (role === "institution") {
-      const currentQuery = location.includes("?") ? location.slice(location.indexOf("?") + 1) : "";
-      const currentInstitutionId = new URLSearchParams(currentQuery).get("institutionId");
-      const institutionId = currentInstitutionId && /^\d+$/.test(currentInstitutionId) ? Number(currentInstitutionId) : undefined;
-      const peoplePath = buildAdministrationUrl({ institutionId, lane: "institution" });
-      return [
-        { path: "/institution", label: "Workspace", icon: Home },
-        { path: peoplePath, label: "People", icon: Users },
-      ];
-    }
+/**
+ * Mobile and tablet tab bar for the individual workspace. Four destinations plus
+ * a "More" sheet; the centre tab is ResusGPS. Hidden from `lg` up, where the
+ * header menu takes over.
+ */
+export function BottomNav() {
+  const [location] = useLocation();
+  const ctx = useNavContext();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { model } = ctx;
+  const visible = model.hasBottomBar;
 
-    // Default
-    return [
-      { path: "/", label: "Home", icon: Home },
-      { path: "/personal-impact", label: "Impact", icon: TrendingUp },
-      { path: "/referral", label: "Refer", icon: Share2 },
-    ];
-  };
+  // Lets the page reserve room above the bar (see .index.css `data-bottom-nav`).
+  useEffect(() => {
+    if (!visible) return;
+    document.body.dataset.bottomNav = "true";
+    return () => {
+      delete document.body.dataset.bottomNav;
+    };
+  }, [visible]);
 
-  const navItems = getNavItems();
+  // A route change always closes the sheet, whatever caused it.
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [location]);
 
-  const isActive = (path: string) => {
-    if (path === "/" && location === "/") return true;
-    if (path.includes("?")) return location === path;
-    if (path !== "/" && location.startsWith(path)) return true;
-    return false;
-  };
+  if (!visible) return null;
+
+  const [first, second, emergency, fourth] = model.tabs;
 
   return (
-    <nav className="app-safe-area-bottom fixed bottom-0 left-0 right-0 bg-white border-t-2 border-[#1a4d4d] z-40 md:hidden">
-      <div className="flex min-h-16 justify-around items-center px-2">
-        {navItems.map(item => {
-          const Icon = item.icon;
-          const active = isActive(item.path);
-
-          return (
-            <button
-              key={item.path}
-              onClick={() => setLocation(item.path)}
-              className={cn(
-                "flex flex-col items-center justify-center gap-0.5 p-2 rounded-lg transition-colors flex-1",
-                active
-                  ? "text-[#1a4d4d] bg-orange-50"
-                  : "text-gray-600 hover:text-[#1a4d4d] hover:bg-orange-50"
-              )}
-              aria-label={item.label}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="text-xs font-medium leading-none">
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </nav>
+    <>
+      <nav
+        aria-label="Primary"
+        className="app-safe-area-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 lg:hidden"
+      >
+        <div className="mx-auto grid max-w-xl grid-cols-5 items-end px-1">
+          <Tab item={first} active={isNavActive(first, location)} />
+          <Tab item={second} active={isNavActive(second, location)} />
+          <EmergencyTab item={emergency} active={isNavActive(emergency, location)} />
+          <Tab item={fourth} active={isNavActive(fourth, location)} />
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            className={cn(tabBase, "text-muted-foreground active:text-foreground")}
+          >
+            <span className="flex h-7 w-12 items-center justify-center rounded-full">
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="leading-none">More</span>
+          </button>
+        </div>
+      </nav>
+      <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} ctx={ctx} />
+    </>
   );
-};
+}
+
+export default BottomNav;

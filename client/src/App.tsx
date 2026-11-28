@@ -819,9 +819,7 @@ function Router() {
 }
 
 function ProviderBottomNav() {
-  const { isAuthenticated } = useAuth();
-  const { role } = useUserRole();
-  if (!isAuthenticated || role !== "provider") return null;
+  // BottomNav decides for itself whether the signed-in workspace gets a tab bar.
   return <BottomNav />;
 }
 

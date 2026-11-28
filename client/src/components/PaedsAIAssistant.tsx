@@ -143,7 +143,7 @@ export default function PaedsAIAssistant() {
       {!isOpen && (
         <button
           onClick={handleOpenAssistant}
-          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 w-14 h-14 bg-gradient-to-tr from-[#1a4d4d] to-[#2e7d7d] hover:to-[#1a4d4d] hover:shadow-xl text-white rounded-full shadow-[0_4px_20px_rgba(26,77,77,0.3)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.5)] border border-teal-700/30 flex items-center justify-center transition-all duration-300 hover:scale-105 z-40 group"
+          className="fixed bottom-24 right-4 lg:bottom-6 lg:right-6 w-14 h-14 bg-gradient-to-tr from-[#1a4d4d] to-[#2e7d7d] hover:to-[#1a4d4d] hover:shadow-xl text-white rounded-full shadow-[0_4px_20px_rgba(26,77,77,0.3)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.5)] border border-teal-700/30 flex items-center justify-center transition-all duration-300 hover:scale-105 z-40 group"
           title="Paeds Resus AI Guide"
         >
           <Sparkles className="w-6 h-6 animate-pulse" />
