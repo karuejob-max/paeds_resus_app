@@ -222,7 +222,7 @@ export default function About() {
                   problem.
                 </p>
                 <Link href="/for-institutions">
-                  <Button className="mt-6 bg-[#ff7043] text-white hover:bg-[#e65d34]">
+                  <Button className="mt-6 bg-brand-orange text-white hover:bg-brand-orange-hover dark:text-slate-950">
                     Explore institutional products{" "}
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>

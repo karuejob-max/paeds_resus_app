@@ -316,7 +316,7 @@ export default function ForInstitutions() {
                 evidence that make it real.
               </p>
               <Link href="/institutional">
-                <Button className="mt-6 bg-[#ff7043] text-white hover:bg-[#e65d34]">
+                <Button className="mt-6 bg-brand-orange text-white hover:bg-brand-orange-hover dark:text-slate-950">
                   Explore IERS <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </Link>
@@ -429,7 +429,7 @@ export default function ForInstitutions() {
                 phoneNumber="254706781260"
                 message="Hello Paeds Resus, I would like to discuss ILSP, IERS, or ICPD for our institution."
                 label="WhatsApp Paeds Resus"
-                className="bg-green-600 text-white hover:bg-green-700"
+                className="bg-green-700 text-white hover:bg-green-800"
               />
               <Link href="/institutional">
                 <Button variant="outline">Request onboarding</Button>

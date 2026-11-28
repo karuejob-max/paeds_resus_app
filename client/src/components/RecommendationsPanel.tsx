@@ -111,7 +111,7 @@ export default function RecommendationsPanel({
             <TabsTrigger value="all" className="relative">
               All
               {filteredRecommendations.length > 0 && (
-                <span className="absolute -top-2 -right-2 bg-brand-orange text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                <span className="absolute -top-2 -right-2 bg-brand-orange text-white dark:text-slate-950 text-xs rounded-full w-5 h-5 flex items-center justify-center">
                   {filteredRecommendations.length}
                 </span>
               )}
