@@ -618,7 +618,7 @@ export const iersRouter = router({
 
   /** Institution/provider leaders: list scheduled and completed drills. */
   listDrills: protectedProcedure
-    .input(z.object({ institutionId: z.number().int().positive(), limit: z.number().int().min(1).max(50).default(20) }))
+    .input(z.object({ institutionId: z.number().int().positive(), limit: z.number().int().min(1).max(200).default(20) }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });

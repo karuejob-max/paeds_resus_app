@@ -90,3 +90,26 @@ export function ilspPostTrialEstimate(input: { careLevel: string | null | undefi
 
 export const ILSP_TRIAL_DISCLOSURE =
   "Your ILSP payment includes a 6-month free trial of the Institutional Emergency Readiness System (IERS) and the Institutional CPD Portal (ICPD), starting the day your payment is confirmed. After 6 months, continuing either service is a paid subscription: IERS is priced by facility level and ICPD by your total staff count (clinical and non-clinical). You will get reminders before the trial ends, and a 14-day grace period after it.";
+
+/** What an institution should see about a trial, from ledger fields only. */
+export function describeTrialStatus(
+  input: { status: string | null | undefined; expiresAt: Date | string | null | undefined; graceEndsAt: Date | string | null | undefined },
+  now: Date = new Date()
+): { tone: "info" | "warning" | "critical"; headline: string } | null {
+  const toDate = (v: Date | string | null | undefined) => (v ? new Date(v) : null);
+  const end = toDate(input.expiresAt);
+  const graceEnd = toDate(input.graceEndsAt);
+  const day = 86_400_000;
+  if (input.status === "trial" && end) {
+    const days = Math.max(0, Math.ceil((end.getTime() - now.getTime()) / day));
+    return {
+      tone: days <= 14 ? "warning" : "info",
+      headline: days === 0 ? "Your free trial ends today." : `Free trial: ${days} day${days === 1 ? "" : "s"} left.`,
+    };
+  }
+  if (input.status === "grace") {
+    const days = graceEnd ? Math.max(0, Math.ceil((graceEnd.getTime() - now.getTime()) / day)) : 0;
+    return { tone: "critical", headline: `Your free trial has ended. ${days} day${days === 1 ? "" : "s"} of grace left before access stops.` };
+  }
+  return null;
+}

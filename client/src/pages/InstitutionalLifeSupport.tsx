@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ILSP_TRIAL_DISCLOSURE } from "@shared/ilsp-trial";
+import { ILSP_TRIAL_LINE } from "@/const/marketingCopy";
 import { useLocation } from "wouter";
 import {
   AlertCircle,
@@ -437,10 +438,11 @@ export default function InstitutionalLifeSupport() {
                   Institutional Life Support Training Program
                 </CardTitle>
                 <CardDescription className="mt-2 max-w-3xl text-base">
-                  A structured Paeds Resus programme for providers and
-                  institutions. It follows an online learning, knowledge-check,
-                  practical-assessment, and certificate workflow similar to
-                  established life-support programmes.
+                  The entry point for institutions: one shared BLS and ACLS
+                  standard for your nurses, clinical officers and doctors, so
+                  your whole team trains and responds with the same language.
+                  Providers who already hold BLS or ACLS elsewhere join the same
+                  programme. {ILSP_TRIAL_LINE}
                 </CardDescription>
               </div>
               <div className="rounded-xl bg-white/80 p-4 text-right shadow-sm dark:bg-background/60">
@@ -458,15 +460,16 @@ export default function InstitutionalLifeSupport() {
               <BookOpen className="mb-2 h-5 w-5 text-blue-700" />
               <p className="font-semibold">Learn and check knowledge</p>
               <p className="text-sm text-muted-foreground">
-                Complete six structured modules and a final knowledge check.
+                BLS first, then ACLS. Each phase opens only after the previous
+                one is passed.
               </p>
             </div>
             <div className="rounded-lg bg-background/70 p-3">
               <Users className="mb-2 h-5 w-5 text-emerald-700" />
               <p className="font-semibold">Assess practical competence</p>
               <p className="text-sm text-muted-foreground">
-                An approved Paeds Resus instructor signs off the hands-on
-                assessment.
+                Hands-on simulations and final assessments for BLS and ACLS
+                together, signed off by an approved assessor.
               </p>
             </div>
             <div className="rounded-lg bg-background/70 p-3">

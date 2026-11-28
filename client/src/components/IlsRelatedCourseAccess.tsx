@@ -39,7 +39,7 @@ export function IlsRelatedCourseAccess({ onOpenHub }: Props) {
           {ILSP_LEARNING_PHASES.map((phase, index) => (
             <li key={phase.key} className="rounded-lg border bg-background p-3">
               <p className="text-xs font-medium text-muted-foreground">
-                Phase {index + 1}
+                Step {index + 1}
               </p>
               <p className="font-semibold">{phase.label}</p>
               <p className="mt-1 text-xs text-muted-foreground">

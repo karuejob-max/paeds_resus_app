@@ -85,9 +85,6 @@ const InstitutionStaff360 = lazy(() => import("./pages/InstitutionStaff360"));
 const Enroll = lazy(() => import("./pages/Enroll"));
 const LearnerDashboard = lazy(() => import("./pages/LearnerDashboard"));
 const PatientsList = lazy(() => import("./pages/PatientsList"));
-const EmergencyProtocols = lazy(() =>
-  import("./pages/EmergencyProtocols").then((m) => ({ default: m.EmergencyProtocols }))
-);
 const PerformanceDashboard = lazy(() =>
   import("./pages/PerformanceDashboard").then((m) => ({ default: m.PerformanceDashboard }))
 );
@@ -550,11 +547,7 @@ function Router() {
               <PatientsList />
             </RoleGate>
           )}</Route>
-          <Route path="/protocols">{() => (
-            <RoleGate allowed={["provider"]}>
-              <EmergencyProtocols />
-            </RoleGate>
-          )}</Route>
+          <Route path="/protocols">{() => <Redirect to="/resus" />}</Route>
           <Route path="/performance-dashboard">{() => <Redirect to="/my-progress?section=overview" />}</Route>
           <Route path="/provider-profile">{() => (
             <RoleGate allowed={["provider"]}>
