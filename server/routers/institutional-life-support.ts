@@ -68,6 +68,7 @@ import {
   canReplaceIlsProvider,
   getIlsAssessmentGovernanceGaps,
   getIlsDeliveryReadinessGaps,
+  getIlsPassPrerequisiteGaps,
   getIlsSupportSlaHours,
 } from "@shared/ils-operations";
 import { runScheduledIlsReminders } from "../lib/ils-reminders";
@@ -1374,6 +1375,19 @@ export const institutionalLifeSupportRouter = router({
             "Active ILS provider enrollment not found for this institution.",
         });
       const enrollmentRow = enrollment.enrollments;
+      // Competency is sequential: a practical PASS is only valid for a provider
+      // who has paid and completed the online phase. Other outcomes
+      // (remediation, fail, no-show) can still be recorded so nothing is lost.
+      const passGaps = getIlsPassPrerequisiteGaps({
+        result: input.result,
+        paymentStatus: enrollmentRow.paymentStatus,
+        cognitiveModulesComplete: Boolean(enrollmentRow.cognitiveModulesComplete),
+      });
+      if (passGaps.length)
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: `A practical pass cannot be recorded yet. ${passGaps.join(" ")}`,
+        });
       await db.insert(ilsPracticalAssessments).values({
         enrollmentId: enrollmentRow.id,
         deliverySessionId: input.deliverySessionId,
@@ -1450,7 +1464,8 @@ export const institutionalLifeSupportRouter = router({
         const signoff = await signOffPracticalSkills(
           enrollmentRow.id,
           ctx.user.id,
-          assessor?.name || "ILS instructor"
+          assessor?.name || "ILS instructor",
+          { ilsGovernedAssessment: true }
         );
         if (!signoff.success)
           throw new TRPCError({

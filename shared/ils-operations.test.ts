@@ -9,6 +9,7 @@ import {
   canReplaceIlsProvider,
   getIlsSupportSlaHours,
   isIlsReminderDue,
+  getIlsPassPrerequisiteGaps,
 } from "./ils-operations";
 
 describe("ILS operational controls", () => {
@@ -219,5 +220,31 @@ describe("ILS operational controls", () => {
         now: new Date("2026-08-27T12:00:00Z"),
       })
     ).toBe(false);
+  });
+});
+
+describe("getIlsPassPrerequisiteGaps", () => {
+  it("allows a pass only for a paid provider who finished the online phase", () => {
+    expect(
+      getIlsPassPrerequisiteGaps({ result: "pass", paymentStatus: "completed", cognitiveModulesComplete: true })
+    ).toEqual([]);
+  });
+
+  it("blocks a pass before the online phase is complete", () => {
+    const gaps = getIlsPassPrerequisiteGaps({ result: "pass", paymentStatus: "completed", cognitiveModulesComplete: false });
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]).toMatch(/online modules/);
+  });
+
+  it("blocks a pass for an unpaid provider and reports every gap", () => {
+    const gaps = getIlsPassPrerequisiteGaps({ result: "pass", paymentStatus: "pending", cognitiveModulesComplete: false });
+    expect(gaps).toHaveLength(2);
+    expect(getIlsPassPrerequisiteGaps({ result: "pass", paymentStatus: null, cognitiveModulesComplete: true })).toHaveLength(1);
+  });
+
+  it("never blocks recording a non-pass outcome", () => {
+    for (const result of ["pending", "remediation_required", "fail", "no_show", "cancelled"] as const) {
+      expect(getIlsPassPrerequisiteGaps({ result, paymentStatus: "pending", cognitiveModulesComplete: false })).toEqual([]);
+    }
   });
 });
