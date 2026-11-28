@@ -68,7 +68,7 @@ export default function MaternalCardiacArrestProtocol({
               Gestational Age: {gestationalAge} weeks | Weight: {patientWeight} kg
             </p>
           </div>
-          <Button onClick={onClose} variant="ghost" size="icon">
+          <Button onClick={onClose} variant="ghost" size="icon" aria-label="Close">
             <X className="h-6 w-6" />
           </Button>
         </div>
