@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { InstitutionOrientationActionCentre } from "@/components/OrientationActionCentre";
+import { InstitutionTrialBanner } from "@/components/InstitutionTrialBanner";
 import { InstitutionPerformanceSnapshot } from "@/components/InstitutionPerformanceSnapshot";
 
 export default function InstitutionHomePanel({
@@ -126,6 +127,9 @@ export default function InstitutionHomePanel({
 
   return (
     <div className="space-y-6">
+      {isInstitutionAdmin ? (
+        <InstitutionTrialBanner institutionId={institutionId} onOpenAdministration={onOpenAdministration} />
+      ) : null}
       <InstitutionOrientationActionCentre
         institutionId={institutionId}
         isInstitutionAdmin={isInstitutionAdmin}

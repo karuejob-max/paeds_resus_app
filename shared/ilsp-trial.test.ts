@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addMonthsUtc,
   canGrantIlspTrial,
+  describeTrialStatus,
   computeIlspTrialWindow,
   ilspPostTrialEstimate,
   ilspTrialReference,
@@ -58,5 +59,19 @@ describe("ILSP trial rules", () => {
     expect(q.iersNeedsQuote).toBe(true);
     expect(q.icpdNeedsQuote).toBe(true);
     expect(ilspPostTrialEstimate({ careLevel: "tertiary_level_6", totalStaffCount: null }).icpdNeedsQuote).toBe(true);
+  });
+});
+
+describe("describeTrialStatus", () => {
+  const now = new Date("2027-05-01T00:00:00Z");
+  it("counts days left and escalates inside 14 days", () => {
+    expect(describeTrialStatus({ status: "trial", expiresAt: "2027-07-01T00:00:00Z", graceEndsAt: null }, now)?.tone).toBe("info");
+    expect(describeTrialStatus({ status: "trial", expiresAt: "2027-05-11T00:00:00Z", graceEndsAt: null }, now)).toEqual({ tone: "warning", headline: "Free trial: 10 days left." });
+    expect(describeTrialStatus({ status: "trial", expiresAt: "2027-05-01T00:00:00Z", graceEndsAt: null }, now)?.headline).toBe("Your free trial ends today.");
+  });
+  it("is critical in grace and silent otherwise", () => {
+    expect(describeTrialStatus({ status: "grace", expiresAt: "2027-04-20T00:00:00Z", graceEndsAt: "2027-05-04T00:00:00Z" }, now)?.tone).toBe("critical");
+    expect(describeTrialStatus({ status: "active", expiresAt: null, graceEndsAt: null }, now)).toBeNull();
+    expect(describeTrialStatus({ status: "expired", expiresAt: null, graceEndsAt: null }, now)).toBeNull();
   });
 });

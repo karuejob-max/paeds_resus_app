@@ -44,6 +44,24 @@ export async function runMigrations() {
       console.log('[Migrations] ✓ retrospectiveRoleClaims.simulationRole already exists, skipping');
     }
 
+    // 0162: SES delivery feedback storage. Additive and idempotent; production was missing it.
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS nerp_promotion_delivery_events (
+        id INT NOT NULL AUTO_INCREMENT,
+        provider_event_id VARCHAR(255) NOT NULL,
+        provider_message_id VARCHAR(255) NOT NULL,
+        event_type ENUM('send','delivery','bounce','complaint','reject','delivery_delay','subscription','rendering_failure','unknown') NOT NULL DEFAULT 'unknown',
+        recipient_email VARCHAR(320) NULL,
+        event_at TIMESTAMP NULL,
+        event_json TEXT NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY nerp_delivery_events_provider_event_uq (provider_event_id),
+        KEY nerp_delivery_events_message_idx (provider_message_id),
+        KEY nerp_delivery_events_recipient_idx (recipient_email, created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
     // Generic guard: repair safe additive drift between the Drizzle schema and the live database.
     await runSchemaDriftCheck(db, { repair: process.env.SCHEMA_AUTO_REPAIR !== "false" });
 

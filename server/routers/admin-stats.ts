@@ -72,7 +72,7 @@ function endOfMonthEAT(year: number, month: number): Date {
 async function countActivePayingProviders30d(
   db: NonNullable<Awaited<ReturnType<typeof getDb>>>
 ): Promise<number> {
-  const since = rollingHoursAgo(30 * 24);
+  const since = rollingHoursAgo(30);
 
   const [paymentRows, microRows] = await Promise.all([
     db
@@ -1356,7 +1356,7 @@ export const adminStatsRouter = router({
         };
       }
 
-      const since = rollingHoursAgo(lastDays * 24);
+      const since = rollingHoursAgo(lastDays);
       const rows = await db
         .select({
           eventType: analyticsEvents.eventType,
@@ -1399,7 +1399,7 @@ export const adminStatsRouter = router({
         return { ok: false, funnel: rollupProviderConversionFunnel([], lastDays) };
       }
 
-      const since = rollingHoursAgo(lastDays * 24);
+      const since = rollingHoursAgo(lastDays);
       const rows = await db
         .select({
           eventType: analyticsEvents.eventType,

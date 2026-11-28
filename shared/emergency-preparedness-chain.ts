@@ -18,6 +18,6 @@ export type EmergencyChainStage = (typeof EMERGENCY_PREPAREDNESS_CHAIN)[number][
 export const ILSP_LEARNING_PHASES = [
   { key: "bls_cognitive", label: "BLS cognitive", detail: "Complete the BLS modules and knowledge checks." },
   { key: "acls_prework", label: "ACLS eLearning prework", detail: "elearning.heart.org video prework and precourse self-assessment." },
-  { key: "acls_phase2", label: "ACLS Phase 2", detail: "Online simulations." },
-  { key: "phase3", label: "Phase 3: BLS and ACLS together", detail: "Hands-on simulations and final assessments." },
+  { key: "acls_phase2", label: "ACLS online simulations", detail: "ACLS Phase 2." },
+  { key: "phase3", label: "BLS and ACLS together", detail: "Phase 3: hands-on simulations and final assessments." },
 ] as const;
