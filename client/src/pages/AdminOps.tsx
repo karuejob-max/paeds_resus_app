@@ -177,6 +177,25 @@ export default function AdminOps() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid sm:grid-cols-2 gap-3 text-sm">
+                {"schemaDrift" in ops && ops.schemaDrift ? (
+                  <div className="sm:col-span-2 rounded-md border p-3" role="status">
+                    <p className="font-medium">Database schema check</p>
+                    {ops.schemaDrift.missingTables.length === 0 && ops.schemaDrift.needsManualMigration.length === 0 && !ops.schemaDrift.error ? (
+                      <p className="text-muted-foreground">
+                        In sync with the application
+                        {ops.schemaDrift.repaired.length
+                          ? `; ${ops.schemaDrift.repaired.length} missing column(s) were repaired automatically at startup (${ops.schemaDrift.repaired.map(r => `${r.table}.${r.column}`).join(", ")}).`
+                          : "."}
+                      </p>
+                    ) : (
+                      <p className="text-destructive">
+                        {ops.schemaDrift.error
+                          ? `Check failed: ${ops.schemaDrift.error}`
+                          : `Needs a database migration. Missing tables: ${ops.schemaDrift.missingTables.join(", ") || "none"}. Columns: ${ops.schemaDrift.needsManualMigration.map(m => `${m.table}.${m.column}`).join(", ") || "none"}.`}
+                      </p>
+                    )}
+                  </div>
+                ) : null}
                 <div>
                   <span className="text-muted-foreground">NODE_ENV</span>
                   <p className="font-medium">{ops.deployment.nodeEnv}</p>

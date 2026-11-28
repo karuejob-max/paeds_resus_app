@@ -6,6 +6,7 @@
 import { getDb } from "../db";
 import { eq, like, sql } from "drizzle-orm";
 import { microCourses, moduleSections, quizQuestions } from "../../drizzle/schema";
+import { runSchemaDriftCheck } from "../lib/schema-drift";
 import { ensureMicroCoursesCatalog, MICRO_COURSE_CATALOG } from "../lib/micro-course-catalog";
 
 
@@ -42,6 +43,9 @@ export async function runMigrations() {
     } else {
       console.log('[Migrations] ✓ retrospectiveRoleClaims.simulationRole already exists, skipping');
     }
+
+    // Generic guard: repair safe additive drift between the Drizzle schema and the live database.
+    await runSchemaDriftCheck(db, { repair: process.env.SCHEMA_AUTO_REPAIR !== "false" });
 
     // 0039: add microCourseEnrollmentId to certificates (idempotent column-existence check)
     const [cols] = await db.execute(sql`
