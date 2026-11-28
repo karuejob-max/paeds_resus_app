@@ -50,9 +50,28 @@ describe("BottomNav", () => {
   it("marks the current tab with aria-current and reserves space for itself", () => {
     setCtx("provider");
     renderAt("/code-signal");
-    expect(screen.getByRole("link", { name: "Report" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: /^Report/ }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Today" }).getAttribute("aria-current")).toBeNull();
     expect(document.body.dataset.bottomNav).toBe("true");
+  });
+
+  it("Report opens a chooser offering both Care Signal and Code Signal", () => {
+    setCtx("provider");
+    renderAt("/home");
+    // the sheet itself is real here (only MoreSheet is mocked)
+    fireEvent.click(screen.getByRole("button", { name: /^Report/ }));
+    expect(screen.getByRole("link", { name: /Care Signal/ }).getAttribute("href")).toBe("/care-signal");
+    expect(screen.getByRole("link", { name: /Code Signal/ }).getAttribute("href")).toBe("/code-signal");
+  });
+
+  it("keeps Learn lit inside the learning area and lights More for pages only it holds", () => {
+    setCtx("provider");
+    const a = renderAt("/fellowship/course/4");
+    expect(screen.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
+    a.unmount();
+    renderAt("/my-cpd");
+    expect(screen.getByRole("button", { name: /More/ }).getAttribute("class")).toContain("text-foreground");
+    expect(screen.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBeNull();
   });
 
   it("opens the More sheet", () => {
