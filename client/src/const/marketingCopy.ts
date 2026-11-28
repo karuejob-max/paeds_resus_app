@@ -46,6 +46,9 @@ export function formatNerpValueLine(): string {
   return `${formatKes(NERP_INSTALLMENT)} x ${NERP_INSTALLMENT_COUNT} monthly payments (${formatKes(NERP_TOTAL_PRICE)} total) — BLS coursework unlocks after your first payment`;
 }
 
+export const ILSP_TRIAL_LINE =
+  "Every enrolled institution also gets 6 months of the Institutional Emergency Readiness System (IERS) and the Institutional CPD Portal (ICPD) free, starting when the ILSP payment is confirmed. After that, IERS is priced by facility level and ICPD by total staff count.";
+
 export function formatIlspPriceLine(): string {
   return `${formatKes(ILSP_LIST_PRICE_PER_STAFF)} list price; ${formatKes(ILSP_PRICE_PER_STAFF)} per provider for institution-paid cohorts`;
 }

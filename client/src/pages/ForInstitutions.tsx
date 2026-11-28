@@ -29,6 +29,7 @@ import InstitutionalProofSection from "@/components/InstitutionalProofSection";
 import {
   INSTITUTIONAL_GEOGRAPHY_COPY,
   formatIlspPriceLine,
+  ILSP_TRIAL_LINE,
 } from "@/const/marketingCopy";
 import {
   formatIcpdPublicPriceLine,
@@ -39,10 +40,10 @@ const INSTITUTIONAL_PRODUCTS = [
   {
     title: "ILSP",
     label: "Institutional Life Support Training Program",
-    body: "A managed institution-paid cohort pathway for life-support learning, delivery, practical assessment, and completion evidence.",
+    body: "The entry point: BLS and ACLS for your nurses, clinical officers and doctors, built on one shared standard, with a 6-month IERS and ICPD trial included.",
     tagline: "Don't wait for the code to find out who's ready.",
     supporting:
-      "A managed cohort pathway — training, assessment, and completion evidence your file can actually stand behind. Participants receive a Paeds Resus ILSP completion certificate, not an AHA provider card.",
+      "Competency-based training, assessment, and completion evidence your file can stand behind. Providers receive a Paeds Resus certificate, not an AHA provider card.",
     price: formatIlspPriceLine(),
     icon: Users,
   },
@@ -196,9 +197,9 @@ export default function ForInstitutions() {
                 Three products. Three clear jobs.
               </h2>
               <p className="mt-3 text-muted-foreground">
-                ILSP, IERS, and ICPD are independent offerings. Choose the one
-                your facility needs, or combine them; none is a prerequisite or
-                component of another.
+                Start with ILSP: one shared life-support standard for your
+                providers, and 6 months of IERS and ICPD included. IERS and ICPD
+                can also be bought on their own at any time.
               </p>
             </div>
             <div className="grid gap-5 lg:grid-cols-3">
@@ -261,11 +262,19 @@ export default function ForInstitutions() {
                 Institutional Life Support Program.
               </h2>
               <p className="mt-3 max-w-3xl text-lg leading-relaxed text-muted-foreground">
-                ILSP is the managed cohort pathway for facilities that need
-                staff training delivered as an organized programme: scheduling,
-                practical assessment, completion evidence, and a clear record of
-                who finished what. It is independent from IERS and ICPD, and can
-                be purchased on its own or combined with them.
+                ILSP is how an institution begins. Your nurses, clinical
+                officers and doctors are trained in BLS and ACLS the same way,
+                so the whole team shares one life-support language and
+                understanding, even if some already hold BLS or ACLS elsewhere.
+                Training is competency-based, not time-based: a provider
+                advances only after showing competence in the previous phase.
+                Providers receive a Paeds Resus certificate, not an AHA
+                credential.
+              </p>
+              <p className="mt-3 max-w-3xl text-base leading-relaxed text-muted-foreground">
+                {ILSP_TRIAL_LINE} ICPD covers all your staff, clinical and
+                non-clinical, and shows the licence status of your clinical
+                officers and doctors.
               </p>
             </div>
             <div className="rounded-2xl border border-primary/20 bg-background p-5 text-center">
