@@ -93,6 +93,12 @@ const PerformanceDashboard = lazy(() =>
 );
 const ProviderProfile = lazy(() => import("./pages/ProviderProfile"));
 const ProviderToday = lazy(() => import("./pages/ProviderToday"));
+// On a direct visit to /home, start the Today chunk now, in parallel with Home,
+// rather than after Home has loaded and rendered.
+if (typeof window !== "undefined" && window.location.pathname === "/home") {
+  void import("./pages/Home");
+  void import("./pages/ProviderToday");
+}
 const ProviderMyShift = lazy(() => import("./pages/ProviderMyShift"));
 const ProviderLearn = lazy(() => import("./pages/ProviderLearn"));
 const LearningGuide = lazy(() => import("./pages/LearningGuide"));

@@ -11,7 +11,12 @@ import { Stethoscope, Building2 } from "lucide-react";
 import { useProviderConversionAnalytics } from "@/hooks/useProviderConversionAnalytics";
 import { getLoginUrl } from "@/const";
 
-const ProviderToday = lazy(() => import("./ProviderToday"));
+const loadProviderToday = () => import("./ProviderToday");
+const ProviderToday = lazy(loadProviderToday);
+// Start fetching the Today page as soon as this module loads instead of after
+// auth resolves and the first render, so the chunks download alongside the
+// first API calls rather than before them.
+void loadProviderToday();
 
 type UserType = "individual" | "institutional";
 
