@@ -79,7 +79,7 @@ export default function ProviderInstitutionRoleAssignmentsCard() {
                   <p className="text-xs text-emerald-800">Active role. Use the relevant workspace below to perform your assigned department responsibilities.</p>
                   <div className="flex flex-wrap gap-2">
                     {row.kind === "head" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=iers&iersTab=workforce&workforceTab=erco&institutionId=${row.institutionId}#team-setup-erco`}>Appoint department ERCo</a></Button>}
-                    {row.kind === "erco" && <Button asChild size="sm" variant="outline"><a href="/provider-iers-staffing">Manage department UTL staffing</a></Button>}
+                    {row.kind === "erco" && <Button asChild size="sm" variant="outline"><a href="/iers/staffing">Manage department UTL staffing</a></Button>}
                     {row.kind === "head" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=learning&learningTab=cpd&cpdTab=new_session&institutionId=${row.institutionId}`}>Manage department CPD role</a></Button>}
                     {row.kind === "education" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=learning&learningTab=cpd&cpdTab=new_session&institutionId=${row.institutionId}`}>Open CPD Coordinator workspace</a></Button>}
                     {(row.kind === "head" || row.kind === "education") && <Button asChild size="sm"><a href={`/institution?section=accountability&institutionId=${row.institutionId}`}>Open staff review queue</a></Button>}
