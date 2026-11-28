@@ -9,6 +9,7 @@ import {
   ilsOperationalCases,
   payments,
 } from "../../drizzle/schema";
+import { grantIlspTrialForOrder } from "./ilsp-trial";
 import { PAEDS_RESUS_ILS_BASE_PRICE_KES } from "@shared/institutional-life-support";
 import {
   getIlsSupportSlaHours,
@@ -236,6 +237,16 @@ export async function applyInstitutionalLifeSupportPaymentCompletion(
       .where(
         eq(institutionalTrainingOrders.id, payment.institutionalTrainingOrderId)
       );
+    // 6-month IERS + ICPD trial starts when payment is confirmed. Never throws.
+    await grantIlspTrialForOrder(
+      db,
+      {
+        id: order.id,
+        institutionalAccountId: order.institutionalAccountId,
+        paymentConfirmedAt: order.paymentConfirmedAt ?? now,
+      },
+      now
+    );
     if (order.deliverySessionId) {
       await db
         .update(ilsDeliverySessions)

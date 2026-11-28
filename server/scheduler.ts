@@ -90,6 +90,7 @@ export function initializeScheduler() {
 
   // Institutional Portal: deterministic renewal reminders with per-channel dedupe.
   scheduleInstitutionalRenewalNotifications();
+  scheduleIlspTrialSweep();
 
   // Institutional QI: evaluate closed-and-verified participation quality and apply the 30-day cure/lapse policy.
   scheduleInstitutionalQiParticipation();
@@ -208,6 +209,23 @@ function scheduleInstitutionalPaymentOperations() {
         if (result.overdueMarked > 0 || result.financeReviewRequired > 0) console.log(`[Scheduler] institutional billing operations: overdue=${result.overdueMarked} financeReview=${result.financeReviewRequired}`);
       } catch (error) {
         console.error("[Scheduler] institutional billing operations failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
+  );
+}
+
+function scheduleIlspTrialSweep() {
+  cron.schedule(
+    "15 5 * * *",
+    async () => {
+      try {
+        const db = await requireDb();
+        const { sweepIlspTrials } = await import("./lib/ilsp-trial");
+        const result = await sweepIlspTrials(db);
+        if (result.toGrace > 0 || result.toExpired > 0) console.log(`[Scheduler] ILSP trials: toGrace=${result.toGrace} toExpired=${result.toExpired}`);
+      } catch (error) {
+        console.error("[Scheduler] ILSP trial sweep failed:", error);
       }
     },
     { timezone: "Africa/Nairobi" }
