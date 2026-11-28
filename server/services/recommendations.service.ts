@@ -240,7 +240,7 @@ function generateFacilityManagerRecommendations(gaps: string[]): Recommendation[
     title: "Apply for Paeds Resus Accreditation",
     content:
       "Your facility can apply for Paeds Resus accreditation. This badge demonstrates your commitment to quality pediatric emergency care and can improve your reputation and patient trust.",
-    actionUrl: "/accreditation",
+    actionUrl: "/for-institutions",
     priority: "medium",
     actionable: true,
   });
