@@ -220,6 +220,27 @@ export function getIlsAssessmentGovernanceGaps(input: {
   return gaps;
 }
 
+/**
+ * Competency is sequential: the online phase must be complete (and paid for)
+ * before a practical PASS can be recorded. Non-pass outcomes are always
+ * recordable so a no-show, fail or remediation is never lost.
+ */
+export function getIlsPassPrerequisiteGaps(input: {
+  result: IlsPracticalResult;
+  paymentStatus: "pending" | "partial" | "completed" | "failed" | null | undefined;
+  cognitiveModulesComplete: boolean;
+}): string[] {
+  if (input.result !== "pass") return [];
+  const gaps: string[] = [];
+  if (input.paymentStatus !== "completed")
+    gaps.push("The provider's payment has not been confirmed.");
+  if (!input.cognitiveModulesComplete)
+    gaps.push(
+      "The provider has not completed all online modules and knowledge checks. Record a remediation or pending result and pass them after they complete the online phase."
+    );
+  return gaps;
+}
+
 export function isIlsCertificateEligible(input: {
   paymentStatus: "pending" | "completed" | "failed";
   cognitiveModulesComplete: boolean;

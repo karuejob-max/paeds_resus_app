@@ -800,10 +800,14 @@ export async function markAhaCognitiveComplete(
  * Called from the instructor portal sign-off endpoint.
  * Returns the certificate issuance result.
  */
+export const ILS_GOVERNED_SIGNOFF_MESSAGE =
+  "Institutional Life Support practical competence must be recorded through the ILS practical assessment (checklist, assessor calibration and, where required, a second assessor). The general instructor sign-off cannot be used for ILS enrolments.";
+
 export async function signOffPracticalSkills(
   enrollmentId: number,
   instructorUserId: number,
-  instructorName: string
+  instructorName: string,
+  options: { ilsGovernedAssessment?: boolean } = {}
 ): Promise<{ success: boolean; certificateIssued: boolean; error?: string }> {
   const db = await getDb();
   if (!db)
@@ -854,6 +858,19 @@ export async function signOffPracticalSkills(
       certificateIssued: false,
       error:
         "Practical sign-off is only applicable to supported Paeds Resus and AHA training programmes.",
+    };
+  }
+
+  // ILS competence is only ever recorded by the governed practical assessment
+  // (ilsPracticalAssessments row with checklist version, calibration and a
+  // named assessor). The generic instructor sign-off has none of those checks
+  // and, for ILS, also skips the per-course qualification below, so it must
+  // never be able to pass an ILS provider.
+  if (isIlsEnrollment && !options.ilsGovernedAssessment) {
+    return {
+      success: false,
+      certificateIssued: false,
+      error: ILS_GOVERNED_SIGNOFF_MESSAGE,
     };
   }
 
