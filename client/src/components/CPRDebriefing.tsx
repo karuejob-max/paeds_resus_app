@@ -245,7 +245,7 @@ export function CPRDebriefing({
             <h1 className="text-3xl font-bold text-white">Post-Arrest Debriefing</h1>
             <p className="text-gray-400">Session #{sessionId} - {outcome === 'ROSC' ? 'ROSC Achieved' : outcome}</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="text-white">
+          <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="text-white">
             <X className="h-6 w-6" />
           </Button>
         </div>

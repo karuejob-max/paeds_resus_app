@@ -1621,7 +1621,7 @@ export default function TraumaProtocol({ patientAge, patientWeight, onClose }: P
                 ATLS-based | Age: {patientAge}y | Weight: {patientWeight}kg
               </p>
             </div>
-            <Button onClick={onClose} variant="ghost" size="icon">
+            <Button onClick={onClose} variant="ghost" size="icon" aria-label="Close">
               <X className="h-6 w-6" />
             </Button>
           </div>

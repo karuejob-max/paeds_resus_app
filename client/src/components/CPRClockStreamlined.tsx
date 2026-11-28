@@ -1475,7 +1475,7 @@ export function CPRClockStreamlined({
             </Button>
           )}
           {/* Close */}
-          <Button variant="ghost" size="icon" onClick={onClose} className="min-h-10 min-w-10 text-white">
+          <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose} className="min-h-10 min-w-10 text-white">
             <X className="h-5 w-5" />
           </Button>
         </div>

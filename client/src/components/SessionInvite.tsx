@@ -49,7 +49,7 @@ export function SessionInvite({ sessionCode, sessionId, onClose }: SessionInvite
               <Users className="h-5 w-5 text-blue-500" />
               Invite Team Members
             </CardTitle>
-            <Button onClick={onClose} variant="ghost" size="icon">
+            <Button onClick={onClose} variant="ghost" size="icon" aria-label="Close">
               <X className="h-5 w-5" />
             </Button>
           </div>

@@ -86,7 +86,7 @@ export default function AlertSettings({ compact = false }: AlertSettingsProps) {
     return (
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogTrigger asChild>
-          <Button variant="ghost" size="icon" className="text-slate-400">
+          <Button variant="ghost" size="icon" aria-label="Alert settings" className="text-slate-400">
             <Settings className="h-5 w-5" />
           </Button>
         </DialogTrigger>

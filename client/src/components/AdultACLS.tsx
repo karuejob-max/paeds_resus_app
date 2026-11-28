@@ -697,7 +697,7 @@ export function AdultACLS({ patientAge, patientWeight, onClose }: Props) {
               <CardContent className="p-6">
                 <div className="flex justify-between items-center mb-4">
                   <h2 className="text-2xl font-bold text-white">Defibrillator Settings</h2>
-                  <Button variant="outline" size="icon" onClick={() => setShowSettings(false)}>
+                  <Button variant="outline" size="icon" aria-label="Close settings" onClick={() => setShowSettings(false)}>
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
