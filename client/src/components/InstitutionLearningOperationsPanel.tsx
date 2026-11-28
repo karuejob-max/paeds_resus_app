@@ -21,6 +21,8 @@ import { CohortProgressWidget } from "@/components/CohortProgressWidget";
 import { Phase1ProofReviewWidget } from "@/components/Phase1ProofReviewWidget";
 import { InstitutionIersCompetencyPanel } from "@/components/InstitutionIersCompetencyPanel";
 import CpdPanel from "@/components/CpdPanel";
+import { CalendarPlus } from "lucide-react";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import InstitutionLearningIntelligencePanel from "@/components/InstitutionLearningIntelligencePanel";
 import InstitutionLearningGovernancePanel from "@/components/InstitutionLearningGovernancePanel";
 import { StaffPerformanceRoster } from "@/components/StaffPerformanceRoster";
@@ -66,6 +68,9 @@ export default function InstitutionLearningOperationsPanel({
   onLearningTabChange?: (tab: LearningTab) => void;
   hideNavigation?: boolean;
 }) {
+  const [newSessionOpen, setNewSessionOpen] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cpdTab") === "new_session"
+  );
   const [internalActiveTab, setInternalActiveTab] = useState<LearningTab>(() => {
     const requested = getInitialLearningTab();
     if (requested === "competency" && !iersEnabled) {
@@ -275,14 +280,34 @@ export default function InstitutionLearningOperationsPanel({
         </TabsContent>
 
         <TabsContent value="cpd" className="mt-6 space-y-6">
-          <Card className="border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20">
-            <CardContent className="grid gap-3 p-4 text-sm sm:grid-cols-3">
-              <div><p className="font-semibold">Create</p><p className="text-muted-foreground">Use the department-aware form below. This is now the single CPD session creation route.</p></div>
-              <div><p className="font-semibold">Operate</p><p className="text-muted-foreground">Use Sessions & Check-In for the QR link, attendance, certificates, and exports.</p></div>
-              <div><p className="font-semibold">Understand</p><p className="text-muted-foreground">Use People & targets for scoped coordination and follow-up; use Reports & insights for analysis.</p></div>
-            </CardContent>
-          </Card>
-          <InstitutionLearningGovernancePanel institutionId={institutionId} mode="sessions" isInstitutionAdmin={isInstitutionAdmin} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">CPD sessions</h2>
+              <p className="text-sm text-muted-foreground">
+                Find, run and edit sessions below. Create a new one in a focused panel, so this page stays short.
+              </p>
+            </div>
+            <Button onClick={() => setNewSessionOpen(true)}>
+              <CalendarPlus className="mr-2 h-4 w-4" />
+              New session
+            </Button>
+          </div>
+          <Sheet open={newSessionOpen} onOpenChange={setNewSessionOpen}>
+            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+              <SheetHeader>
+                <SheetTitle>New CPD session</SheetTitle>
+                <SheetDescription>Fill in the essentials. You can edit presenters and points later.</SheetDescription>
+              </SheetHeader>
+              <div className="px-4 pb-8">
+                <InstitutionLearningGovernancePanel
+                  institutionId={institutionId}
+                  mode="sessions"
+                  isInstitutionAdmin={isInstitutionAdmin}
+                  onSessionCreated={() => setNewSessionOpen(false)}
+                />
+              </div>
+            </SheetContent>
+          </Sheet>
           <CpdPanel institutionId={institutionId} compact />
         </TabsContent>
 
