@@ -94,4 +94,23 @@ describe("Institutional Life Support institutional delivery contract", () => {
       )
     ).toBe(true);
   });
+
+  it("requires the institution to acknowledge the post-trial paid terms", () => {
+    const inputParser = (
+      institutionalLifeSupportRouter._def.procedures
+        .createInstitutionOrder as any
+    )._def.inputs[0];
+    const base = {
+      institutionId: 1,
+      staffMemberIds: [10],
+      trainingDate: new Date("2026-12-01T00:00:00Z"),
+      deliverySessionId: 20,
+      claimsAcknowledged: true,
+      rosterConfirmed: true,
+      phoneNumber: "0712345678",
+    };
+    expect(inputParser.safeParse(base).success).toBe(false);
+    expect(inputParser.safeParse({ ...base, trialTermsAcknowledged: false }).success).toBe(false);
+    expect(inputParser.safeParse({ ...base, trialTermsAcknowledged: true }).success).toBe(true);
+  });
 });
