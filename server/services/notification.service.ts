@@ -206,7 +206,7 @@ export async function sendFacilityMilestoneNotification(
       title,
       content,
       priority: "medium",
-      actionUrl: `/accreditation`,
+      actionUrl: `/admin`,
     });
 
     return successCount > 0;
