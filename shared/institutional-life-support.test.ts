@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getIlsIneligibleStaffRoles,
   PAEDS_RESUS_ILS_AHA_ADD_ON_PRICE_KES,
   PAEDS_RESUS_ILS_AHA_FULL_TRAINING_PRICES_KES,
   PAEDS_RESUS_ILS_BASE_PRICE_KES,
@@ -109,5 +110,12 @@ describe("Institutional Life Support business rules", () => {
     expect(formatIlsCredentialLabel("bls_acls")).toBe("AHA BLS + ACLS");
     expect(formatIlsCredentialLabel("bls")).toBe("AHA BLS");
     expect(formatIlsCredentialLabel("acls")).toBe("AHA ACLS");
+  });
+});
+
+describe("ILSP roster eligibility", () => {
+  it("flags non-clinical roles and accepts clinical cadres", () => {
+    expect(getIlsIneligibleStaffRoles(["nurse", "doctor", "midwife", "paramedic", "other"])).toEqual([]);
+    expect(getIlsIneligibleStaffRoles(["nurse", "support_staff", "lab_tech", "support_staff", null])).toEqual(["support_staff", "lab_tech"]);
   });
 });

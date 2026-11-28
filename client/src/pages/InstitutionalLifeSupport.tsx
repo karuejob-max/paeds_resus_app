@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ILSP_TRIAL_DISCLOSURE } from "@shared/ilsp-trial";
 import { useLocation } from "wouter";
 import {
   AlertCircle,
@@ -136,6 +137,7 @@ export default function InstitutionalLifeSupport() {
   const [equipmentConfirmed, setEquipmentConfirmed] = useState(false);
   const [claimsAcknowledged, setClaimsAcknowledged] = useState(false);
   const [rosterConfirmed, setRosterConfirmed] = useState(false);
+  const [trialTermsAcknowledged, setTrialTermsAcknowledged] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeCredentialRequestId, setActiveCredentialRequestId] = useState<
@@ -966,6 +968,29 @@ export default function InstitutionalLifeSupport() {
                         Total: {kes(selectedProviderTotal)}
                       </p>
                     </div>
+                    <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+                      <p className="font-medium">
+                        Included: 6 months of IERS and the Institutional CPD
+                        Portal
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {ILSP_TRIAL_DISCLOSURE}
+                      </p>
+                      <label className="mt-3 flex items-start gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={trialTermsAcknowledged}
+                          onChange={event =>
+                            setTrialTermsAcknowledged(event.target.checked)
+                          }
+                          className="mt-1 h-4 w-4"
+                        />
+                        <span>
+                          I understand the trial is free for 6 months and that
+                          continuing afterwards is a paid subscription.
+                        </span>
+                      </label>
+                    </div>
                     <Button
                       disabled={
                         !institutionId ||
@@ -976,6 +1001,7 @@ export default function InstitutionalLifeSupport() {
                         selectedSession?.sessionStatus !== "confirmed" ||
                         !claimsAcknowledged ||
                         !rosterConfirmed ||
+                        !trialTermsAcknowledged ||
                         createOrder.isPending
                       }
                       onClick={() => {
@@ -987,6 +1013,7 @@ export default function InstitutionalLifeSupport() {
                           deliverySessionId: selectedSessionId!,
                           claimsAcknowledged: true,
                           rosterConfirmed: true,
+                          trialTermsAcknowledged: true,
                           phoneNumber,
                         });
                       }}

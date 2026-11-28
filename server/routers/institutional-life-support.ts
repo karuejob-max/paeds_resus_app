@@ -63,6 +63,7 @@ import {
   PAEDS_RESUS_ILS_DELIVERY_MODEL,
   PAEDS_RESUS_ILS_PROGRAM_TYPE,
   canCancelPendingIlsEnrollment,
+  getIlsIneligibleStaffRoles,
 } from "@shared/institutional-life-support";
 import {
   canReplaceIlsProvider,
@@ -1950,6 +1951,8 @@ export const institutionalLifeSupportRouter = router({
         deliverySessionId: z.number().int().positive(),
         claimsAcknowledged: z.literal(true),
         rosterConfirmed: z.literal(true),
+        /** The institution has read that IERS/ICPD are free for 6 months and paid afterwards. */
+        trialTermsAcknowledged: z.literal(true),
         phoneNumber: z.string().min(1).max(32),
         departmentId: z.number().int().positive().optional(),
       })
@@ -2026,6 +2029,15 @@ export const institutionalLifeSupportRouter = router({
           code: "BAD_REQUEST",
           message:
             "Every selected provider must be linked to an existing Paeds Resus account before enrollment.",
+        });
+      const ineligibleRoles = getIlsIneligibleStaffRoles(
+        selected.map((staff: (typeof selected)[number]) => staff.staffRole)
+      );
+      if (ineligibleRoles.length)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "ILSP is for clinical providers (nurses, clinical officers, doctors and other clinical cadres). Remove non-clinical staff from this roster; they are covered by the Institutional CPD Portal instead.",
         });
       const userIds = selected.map(
         (staff: (typeof selected)[number]) => staff.userId!

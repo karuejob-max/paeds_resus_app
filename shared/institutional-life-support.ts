@@ -118,3 +118,14 @@ export function canCancelPendingIlsEnrollment(
     !enrollment.practicalSkillsSignedOff
   );
 }
+
+/** Staff roles that are not clinical providers and so cannot be enrolled on the ILSP provider rate. */
+export const ILS_INELIGIBLE_STAFF_ROLES = ["support_staff", "lab_tech"] as const;
+
+export function getIlsIneligibleStaffRoles(roles: Array<string | null | undefined>): string[] {
+  return Array.from(
+    new Set(
+      roles.filter((r): r is string => Boolean(r) && (ILS_INELIGIBLE_STAFF_ROLES as readonly string[]).includes(r as string))
+    )
+  );
+}
