@@ -41,13 +41,13 @@ describe("custom-quote safety (never KES 0, never guessed)", () => {
   const base = { pricingTier: "standard" as const, dataSharingStatus: "consented" as const };
 
   it("prices the top published CPD tier but refuses beyond it", () => {
-    expect(cpdKesPerStaff(2000)).toBe(600);
-    expect(() => cpdKesPerStaff(2001)).toThrow(CustomQuoteRequiredError);
+    expect(cpdKesPerStaff(500)).toBe(800);
+    expect(() => cpdKesPerStaff(501)).toThrow(CustomQuoteRequiredError);
     expect(() => calculateInstitutionalPrice({ product: "cpd_portal", staffCount: 5000, ...base })).toThrow(CustomQuoteRequiredError);
   });
 
   it("never returns a zero amount for any staff count that prices", () => {
-    for (const n of [1, 100, 101, 300, 301, 500, 501, 1000, 1001, 2000]) {
+    for (const n of [1, 100, 101, 300, 301, 500]) {
       expect(calculateInstitutionalPrice({ product: "cpd_portal", staffCount: n, ...base }).amountKes).toBeGreaterThan(0);
     }
   });

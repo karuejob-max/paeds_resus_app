@@ -145,7 +145,7 @@ export async function runScheduledIlsReminders(): Promise<{
     const reminderTitle = `Institutional Life Support ${reminder.reminderType} reminder`;
     const reminderBody =
       reminder.reminderType === "activation"
-        ? "Your institution has assigned you to an Institutional Life Support cohort. Sign in to begin your modules."
+        ? "Your institution has enrolled you in the Institutional Life Support Program. Sign in to begin with BLS, then continue to ACLS, ACLS simulations, and hands-on assessment. Your progress is competency-based: each phase opens when you pass the one before."
         : reminder.reminderType === "practical"
           ? "Your Institutional Life Support practical assessment is approaching. Confirm the session details with your institution coordinator."
           : reminder.reminderType === "remediation"
@@ -157,8 +157,8 @@ export async function runScheduledIlsReminders(): Promise<{
         userName: reminder.userName || "Provider",
         reminderTitle,
         reminderBody,
-        actionLink: `${process.env.APP_URL || "https://www.paedsresus.com"}/training/institutional-life-support`,
-        actionLabel: "Open Institutional Life Support",
+        actionLink: `${process.env.APP_URL || "https://www.paedsresus.com"}/aha-courses?pathway=ilsp`,
+        actionLabel: "Start BLS and ACLS",
       });
     } catch (error) {
       result = {

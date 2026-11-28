@@ -27,6 +27,7 @@ import {
   type AhaProgramType,
 } from "../../shared/aha-pathways";
 import { hasConfirmedNerpPayment } from "./nerp-offer";
+import { hasPaidIlsProgramEnrollment } from "./ilsp-provider-path";
 
 export type AhaAccessPathway =
   | "nerp"
@@ -428,6 +429,11 @@ export async function getAhaAccessDecision(
     if (nerpCredentialState === "rejected" || nerpCredentialState === "revoked" || nerpCredentialState === "expired") {
       return blocked(nerpAccessBlockMessage(nerpCredentialState));
     }
+  }
+
+  // ILSP providers use the same BLS -> ACLS pathway as everyone else; the institution has paid.
+  if ((programType === "bls" || programType === "acls") && (await hasPaidIlsProgramEnrollment(db, userId))) {
+    return allowed("ilsp", "Access granted through your institution's ILSP enrolment.");
   }
 
   if (await hasIlspPathway(db, userId, programType)) {

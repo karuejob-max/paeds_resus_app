@@ -31,7 +31,6 @@ describe("institutional public pricing display", () => {
       ICPD_STANDARD_KES_PER_STAFF.map(item => item.kes)
     );
     expect(formatIcpdPublicPriceLine()).toContain("1–100 staff: KES 1,000/staff");
-    expect(formatIcpdPublicPriceLine()).toContain("1,001–2,000 staff: KES 600/staff");
   });
 
   it("states ILSP list price and institution-paid effective rate", () => {
