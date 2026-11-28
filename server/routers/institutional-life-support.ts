@@ -74,9 +74,11 @@ import {
 import { runScheduledIlsReminders } from "../lib/ils-reminders";
 import { enforceIlsAccessCodeRateLimit } from "../lib/ils-access-code-rate-limit";
 
+import { syncIlsEnrollmentFromProviderPath } from "../lib/ilsp-provider-path";
 import {
   getCertificateByEnrollmentId,
   issueCertificateForEnrollmentIfEligible,
+  signOffPracticalSkills,
 } from "../certificates";
 
 const credentialTypeSchema = z.enum(["bls_acls"]);
@@ -1377,12 +1379,45 @@ export const institutionalLifeSupportRouter = router({
       // Competency is sequential: a practical PASS is only valid for a provider
       // who has paid and completed the online phase. Other outcomes
       // (remediation, fail, no-show) can still be recorded so nothing is lost.
-      if (input.result === "pass")
-        throw new TRPCError({
-          code: "PRECONDITION_FAILED",
-          message:
-            "ILSP competence is now recorded through the standard BLS and ACLS pathway (Phase 3 hands-on simulations and final assessments). It completes automatically when both are signed off, so a separate ILS pass cannot be recorded. You can still record remediation, fail, or no-show outcomes.",
-        });
+      let passIssuedIlsCertificate = false;
+      if (input.result === "pass") {
+        // ILSP competence is the standard BLS + ACLS Phase 3 sign-off. Each course's own
+        // prerequisites (online phases, cognitive completion) are enforced by the generic
+        // sign-off, so a pass can never skip a phase.
+        const pathRows = await db
+          .select({ id: enrollments.id, programType: enrollments.programType })
+          .from(enrollments)
+          .where(
+            and(
+              eq(enrollments.userId, enrollmentRow.userId),
+              inArray(enrollments.programType, ["bls", "acls"]),
+              eq(enrollments.enrollmentStatus, "active")
+            )
+          )
+          .orderBy(desc(enrollments.createdAt));
+        const blsRow = pathRows.find((r: { programType: string }) => r.programType === "bls");
+        const aclsRow = pathRows.find((r: { programType: string }) => r.programType === "acls");
+        if (!blsRow || !aclsRow)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              "A pass needs both the provider's BLS and ACLS enrolments. Ask the provider to open the course hub and start BLS then ACLS first.",
+          });
+        for (const row of [blsRow, aclsRow]) {
+          const signoff = await signOffPracticalSkills(
+            row.id,
+            ctx.user.id,
+            assessor?.name || "ILSP assessor"
+          );
+          if (!signoff.success && !/already/i.test(signoff.error ?? ""))
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: `A pass cannot be recorded yet for ${String(row.programType).toUpperCase()}: ${signoff.error ?? "prerequisites incomplete"}`,
+            });
+        }
+        const synced = await syncIlsEnrollmentFromProviderPath(db, enrollmentRow.userId);
+        passIssuedIlsCertificate = synced.complete;
+      }
       await db.insert(ilsPracticalAssessments).values({
         enrollmentId: enrollmentRow.id,
         deliverySessionId: input.deliverySessionId,
@@ -1454,7 +1489,7 @@ export const institutionalLifeSupportRouter = router({
             createdByUserId: ctx.user.id,
           });
       }
-      let certificateIssued = false;
+      let certificateIssued = passIssuedIlsCertificate;
       if (input.result !== "pending") {
         await db
           .update(ilsDeliverySessions)
