@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   certificates,
@@ -86,6 +87,13 @@ async function upsertDerivedCredential(
  * Idempotently projects authoritative Paeds Resus completion into the
  * structured credential ledger. These rows are read-only to providers.
  */
+/**
+ * Last source snapshot synced per user (this process). Each upsert is several round trips to the database
+ * region, and the sync used to run on every credentials read; now it runs only when the user's
+ * enrollments/certificates have actually changed (or after a restart).
+ */
+const lastSyncedSource = new Map<number, string>();
+
 export async function syncDerivedCredentialsForUser(
   db: AppDb,
   userId: number
@@ -110,6 +118,9 @@ export async function syncDerivedCredentialsForUser(
         )
       ),
   ]);
+
+  const sourceSignature = createHash("sha1").update(JSON.stringify([userEnrollments, userCertificates])).digest("hex");
+  if (lastSyncedSource.get(userId) === sourceSignature) return { createdOrUpdated: 0 };
 
   let createdOrUpdated = 0;
   for (const enrollment of userEnrollments) {
@@ -184,6 +195,7 @@ export async function syncDerivedCredentialsForUser(
     createdOrUpdated += 1;
   }
 
+  lastSyncedSource.set(userId, sourceSignature);
   return { createdOrUpdated };
 }
 
