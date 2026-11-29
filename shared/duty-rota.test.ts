@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHIFT_CODES,
+  lifeSupportGapsFor,
   countOnDuty,
   matchStaffName,
   normalizeName,
@@ -145,5 +146,18 @@ describe("helpers", () => {
       { staffMemberId: 2, kind: "work", period: "morning" },
       { staffMemberId: 3, kind: "leave", period: null },
     ])).toEqual({ morning: 2, evening: 0, night: 1, total: 2, onLeave: 1 });
+  });
+});
+
+describe("lifeSupportGapsFor", () => {
+  it("flags shifts with nobody ACLS-current, and says when BLS is missing too", () => {
+    expect(lifeSupportGapsFor([
+      { period: "morning", people: [["BLS", "ACLS"], ["BLS"]] },
+      { period: "evening", people: [["BLS"], []] },
+      { period: "night", people: [[], []] },
+    ])).toEqual(["No ACLS-current nurse on the evening shift", "No BLS- or ACLS-current staff on the night shift"]);
+  });
+  it("ignores shifts with nobody scheduled", () => {
+    expect(lifeSupportGapsFor([{ period: "night", people: [] }])).toEqual([]);
   });
 });

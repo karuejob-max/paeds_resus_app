@@ -18,6 +18,7 @@ import {
 import {
   countOnDuty,
   isValidMonth,
+  lifeSupportGapsFor,
   nairobiToday,
   nextDay,
   normalizeName,
@@ -37,6 +38,7 @@ import {
   loadAliases,
   loadDirectory,
   loadLegend,
+  loadLifeSupportHolders,
 } from "../lib/duty-rota-service";
 
 async function requireDb() {
@@ -335,9 +337,15 @@ export const dutyRotaRouter = router({
       .where(and(eq(institutionDutyRotas.institutionId, input.institutionId), eq(institutionDutyRotas.month, month), eq(institutionDutyRotas.status, "published")));
     const rotaByDept = new Map(rotas.map(r => [r.departmentId, r]));
 
+    const holders = await loadLifeSupportHolders(db, [...new Set(entries.map(e => e.institution_duty_entries.userId).filter((id): id is number => id != null))], date);
     const result = departments.map(department => {
       const rows = entries.filter(e => e.institution_duty_entries.departmentId === department.id).map(e => e.institution_duty_entries);
       const rota = rotaByDept.get(department.id);
+      // Life-support cover per shift: of the people scheduled, how many hold a current BLS / ACLS right now.
+      const lifeSupportGaps = lifeSupportGapsFor((["morning", "evening", "night"] as const).map(period => ({
+        period,
+        people: rows.filter(r => r.kind === "work" && r.period === period).map(r => (r.userId != null ? [...(holders.get(r.userId) ?? [])].map(f => f.toUpperCase()) : [])),
+      })));
       return {
         departmentId: department.id,
         departmentName: department.name,
@@ -345,7 +353,8 @@ export const dutyRotaRouter = router({
         rotaVersion: rota?.version ?? null,
         rotaPublishedAt: rota?.publishedAt ?? null,
         counts: countOnDuty(rows),
-        people: rows.filter(r => r.kind !== "off").map(r => ({ staffMemberId: r.staffMemberId, name: r.rawName, code: r.shiftCode, label: r.label, kind: r.kind, period: r.period, startTime: r.startTime, endTime: r.endTime })),
+        lifeSupportGaps,
+        people: rows.filter(r => r.kind !== "off").map(r => ({ staffMemberId: r.staffMemberId, name: r.rawName, code: r.shiftCode, label: r.label, kind: r.kind, period: r.period, startTime: r.startTime, endTime: r.endTime, courses: r.userId != null ? [...(holders.get(r.userId) ?? [])].map(f => f.toUpperCase()).sort() : [] })),
       };
     });
     return { date, departments: result, totals: countOnDuty(result.flatMap(d => d.people.map(p => ({ staffMemberId: p.staffMemberId, kind: p.kind, period: p.period })))) };

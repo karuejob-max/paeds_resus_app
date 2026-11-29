@@ -26,9 +26,9 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
 
   const exportCsv = () => {
     if (!query.data) return;
-    const lines = ["Department,Name,Shift,Shift name,Start,End,Rota version"];
+    const lines = ["Department,Name,Shift,Shift name,Start,End,Current life support,Rota version"];
     for (const d of query.data.departments) {
-      for (const p of d.people) lines.push([d.departmentName, p.name, p.code, p.label, p.startTime ?? "", p.endTime ?? "", d.rotaVersion ?? ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+      for (const p of d.people) lines.push([d.departmentName, p.name, p.code, p.label, p.startTime ?? "", p.endTime ?? "", p.courses.join(" "), d.rotaVersion ?? ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
     }
     downloadText(`on-duty-${date}.csv`, lines.join("\n"));
   };
@@ -64,6 +64,7 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
                       <div className="min-w-0">
                         <p className="font-medium">{d.departmentName}</p>
                         {gap ? <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />{gap}</p> : <p className="mt-0.5 text-xs text-muted-foreground">Rota version {d.rotaVersion}</p>}
+                        {d.lifeSupportGaps.map(g => <p key={g} className="mt-0.5 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />{g}</p>)}
                       </div>
                       <div className="flex shrink-0 gap-1.5 text-xs">
                         <Badge variant="outline">M {d.counts.morning}</Badge><Badge variant="outline">E {d.counts.evening}</Badge><Badge variant="outline">N {d.counts.night}</Badge>
@@ -73,7 +74,7 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
                     {open === d.departmentId ? (
                       <ul className="mt-3 grid gap-1 border-t pt-3 text-sm sm:grid-cols-2">
                         {d.people.length === 0 ? <li className="text-muted-foreground">No one scheduled.</li> : d.people.map((p, i) => (
-                          <li key={`${p.staffMemberId}-${i}`} className="flex items-center justify-between gap-2"><span>{p.name}</span><span className="text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}</span></li>
+                          <li key={`${p.staffMemberId}-${i}`} className="flex items-center justify-between gap-2"><span>{p.name}{p.courses.length ? <span className="ml-1.5 text-xs text-teal-700">{p.courses.join(" · ")}</span> : p.kind === "work" ? <span className="ml-1.5 text-xs text-amber-700">no current life support on record</span> : null}</span><span className="text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}</span></li>
                         ))}
                       </ul>
                     ) : null}
@@ -334,14 +335,16 @@ export function OnDutyTodayCard({ institutionId }: { institutionId: number }) {
   const { totals, departments } = query.data;
   const missing = departments.filter(d => !d.hasRota);
   const thin = departments.filter(d => d.hasRota && d.counts.total === 0);
+  const hasGaps = departments.some(d => d.lifeSupportGaps.length > 0);
   const link = `/institution?section=iers&iersTab=workforce&institutionId=${institutionId}#team-setup-rota`;
   return (
-    <Card className={missing.length || thin.length ? "border-amber-300" : "border-teal-200"}>
+    <Card className={missing.length || thin.length || hasGaps ? "border-amber-300" : "border-teal-200"}>
       <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">On duty today</p>
           <p className="mt-1 text-2xl font-semibold">{totals.total} <span className="text-sm font-normal text-muted-foreground">scheduled · {totals.morning} morning · {totals.evening} evening · {totals.night} night</span></p>
           {missing.length ? <p className="mt-1 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />No rota this month: {missing.slice(0, 3).map(d => d.departmentName).join(", ")}{missing.length > 3 ? ` and ${missing.length - 3} more` : ""}</p> : null}
+          {departments.flatMap(d => d.lifeSupportGaps.map(g => `${d.departmentName}: ${g}`)).slice(0, 3).map(g => <p key={g} className="mt-1 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />{g}</p>)}
           {thin.length ? <p className="mt-1 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />Nobody scheduled today: {thin.slice(0, 3).map(d => d.departmentName).join(", ")}</p> : null}
         </div>
         <a href={link} className="text-sm font-medium text-primary underline">Open duty rota</a>

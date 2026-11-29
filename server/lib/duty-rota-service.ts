@@ -1,7 +1,9 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import {
+  certificates,
   facilityDepartments,
+  professionalCredentials,
   institutionDepartmentHeads,
   institutionDepartmentResponseCoordinators,
   institutionDutyNameAliases,
@@ -111,4 +113,38 @@ export async function loadActiveDepartments(db: AppDb, institutionId: number, on
     .from(facilityDepartments)
     .where(and(eq(facilityDepartments.institutionId, institutionId), eq(facilityDepartments.isActive, true), only ? inArray(facilityDepartments.id, only) : undefined));
   return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export type LifeSupportFamily = "bls" | "acls" | "pals" | "nrp";
+const FAMILIES: LifeSupportFamily[] = ["bls", "acls", "pals", "nrp"];
+
+/**
+ * Which life-support courses each person holds on a date: certificates earned here plus uploaded
+ * certificates a reviewer has verified. Expired or unverified ones do not count.
+ */
+export async function loadLifeSupportHolders(db: AppDb, userIds: number[], date: string): Promise<Map<number, Set<LifeSupportFamily>>> {
+  const holders = new Map<number, Set<LifeSupportFamily>>();
+  if (userIds.length === 0) return holders;
+  const day = new Date(`${date}T00:00:00Z`).getTime();
+  const valid = (expiry: Date | null) => !expiry || expiry.getTime() >= day;
+  const add = (userId: number, family: LifeSupportFamily) => {
+    if (!holders.has(userId)) holders.set(userId, new Set());
+    holders.get(userId)!.add(family);
+  };
+  const earned = await db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
+    .where(and(inArray(certificates.userId, userIds), inArray(certificates.programType, ["bls", "acls", "pals", "nrp", "paeds_resus_bls_provider", "paeds_resus_acls_provider", "paeds_resus_pals_provider", "paeds_resus_nrp_provider"])));
+  for (const row of earned) {
+    if (!valid(row.expiryDate)) continue;
+    const family = FAMILIES.find(f => row.programType === f || row.programType.startsWith(`paeds_resus_${f}_`));
+    if (family) add(row.userId, family);
+  }
+  const uploaded = await db.select({ userId: professionalCredentials.userId, credentialType: professionalCredentials.credentialType, expiresAt: professionalCredentials.expiresAt }).from(professionalCredentials)
+    .where(and(inArray(professionalCredentials.userId, userIds), eq(professionalCredentials.status, "verified"),
+      inArray(professionalCredentials.credentialType, ["external_aha_bls", "external_aha_acls", "external_aha_pals", "external_aha_nrp", "paeds_resus_bls_provider", "paeds_resus_acls_provider", "paeds_resus_pals_provider", "paeds_resus_nrp_provider"])));
+  for (const row of uploaded) {
+    if (!valid(row.expiresAt)) continue;
+    const family = FAMILIES.find(f => row.credentialType.includes(`_${f}`));
+    if (family) add(row.userId, family);
+  }
+  return holders;
 }

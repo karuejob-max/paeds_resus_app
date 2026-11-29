@@ -539,3 +539,22 @@ export function nextDay(date: string): string {
 export function nairobiToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
+
+export interface ShiftCoverageInput {
+  period: ShiftPeriod;
+  /** Course codes ("BLS", "ACLS", ...) held by each person scheduled on that shift. */
+  people: string[][];
+}
+
+/** Plain-language life-support gaps. A shift with nobody scheduled is a rota gap, not reported here. */
+export function lifeSupportGapsFor(shifts: ShiftCoverageInput[]): string[] {
+  const gaps: string[] = [];
+  for (const shift of shifts) {
+    if (shift.people.length === 0) continue;
+    const has = (code: string) => shift.people.filter(courses => courses.includes(code)).length;
+    if (has("ACLS") === 0) {
+      gaps.push(has("BLS") === 0 ? `No BLS- or ACLS-current staff on the ${shift.period} shift` : `No ACLS-current nurse on the ${shift.period} shift`);
+    }
+  }
+  return gaps;
+}
