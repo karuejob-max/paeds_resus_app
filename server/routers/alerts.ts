@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { publicProcedure, router, protectedProcedure } from "../_core/trpc";
+import { adminProcedure, router, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import {
   alerts,
@@ -323,7 +323,7 @@ export const alertsRouter = router({
   }),
 
   // Check for critical risk scores and trigger alerts
-  checkCriticalRiskScores: publicProcedure.query(async (): Promise<any> => {
+  checkCriticalRiskScores: adminProcedure.query(async (): Promise<any> => {
     // Get all patients with critical risk scores
     const criticalPatients = await (getDb() as any)
       .select()

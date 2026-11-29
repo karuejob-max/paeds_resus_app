@@ -1,4 +1,4 @@
-import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
+import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { z } from "zod";
 import { getDb } from "../db";
 import { invokeLLM } from "../_core/llm";
@@ -324,7 +324,7 @@ Provide a brief clinical reasoning for these diagnoses and any urgent actions ne
   /**
    * Initialize medical conditions database with common pediatric conditions
    */
-  initializeConditions: publicProcedure.mutation(async () => {
+  initializeConditions: adminProcedure.mutation(async () => {
     const db = getDb() as any;
 
     // Check if conditions already exist
