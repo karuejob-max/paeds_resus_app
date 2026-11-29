@@ -389,7 +389,9 @@ function Router() {
           )}</Route>
           <Route path="/admin/institutional-analytics">{() => (
             <AdminGate>
-              <FacilityTrainingGaps />
+              <AspirationalSurfaceGate title="Institutional analytics (invented training gaps)">
+                <FacilityTrainingGaps />
+              </AspirationalSurfaceGate>
             </AdminGate>
           )}</Route>
           <Route path="/admin/care-signal-review">{() => (
@@ -558,7 +560,9 @@ function Router() {
           )}</Route>
           <Route path="/patients">{() => (
             <RoleGate allowed={["provider"]}>
-              <PatientsList />
+              <AspirationalSurfaceGate title="Patient risk screening (adult vital-sign ranges, invented confidence figures)">
+                <PatientsList />
+              </AspirationalSurfaceGate>
             </RoleGate>
           )}</Route>
           <Route path="/protocols">{() => <Redirect to="/resus" />}</Route>
@@ -591,7 +595,9 @@ function Router() {
           )}</Route>
           <Route path="/personal-impact">{() => (
             <RoleGate allowed={["provider"]}>
-              <PersonalImpactDashboard />
+              <AspirationalSurfaceGate title="Personal impact dashboard (patient risk screening)">
+                <PersonalImpactDashboard />
+              </AspirationalSurfaceGate>
             </RoleGate>
           )}</Route>
           <Route path="/kaizen-dashboard">{() => (
