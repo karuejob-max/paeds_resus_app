@@ -17,6 +17,7 @@ import {
 import { extendResusGpsAccessAfterMicroCourseCompletion } from '../lib/resusgps-access';
 import { selectFromWaitlist, type WaitlistCandidate } from '../../shared/waitlist';
 import { getProgramIdentity } from '../../shared/program-identity';
+import { AHA_PREWORK_RETAKE_MESSAGE, preworkScorePasses } from '../../shared/aha-prework';
 import { notifyAhaElearningProofDecision, notifyBookingWaitlistPromoted, notifyPhase2RoleConfirmed, notifyRetrospectiveClaimReviewed } from '../lib/cohort-program-notifications';
 import { saveMicroCourseCertificate, saveAhaCognitiveCertificate, markIlsCognitiveComplete } from '../certificates';
 import { ensureCourseCatalogForSchedule } from '../lib/ensure-course-catalog-for-schedule';
@@ -89,16 +90,16 @@ async function getAclsElearningProof(db: any, userId: number, programType: "acls
   const proofComplete = !!row?.videoPreworkCertificateUrl && !!row?.precourseAssessmentCertificateUrl && !!row?.precourseAssessmentScreenshotUrl && row?.precourseAssessmentScore != null && row?.precourseAssessmentPassed === true && !!row?.elearningProofVerifiedAt;
   return { row, blsCognitiveComplete, courseCognitiveComplete, proofSubmitted, proofComplete };
 }
-async function assertAclsElearningProof(db: any, userId: number) {
-  const proof = await getAclsElearningProof(db, userId);
+async function assertAclsElearningProof(db: any, userId: number, programType: "acls" | "pals" = "acls") {
+  const proof = await getAclsElearningProof(db, userId, programType);
   if (!proof.blsCognitiveComplete) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Complete the BLS cognitive refresh on this platform before starting the ACLS prerequisite step." });
   }
   if (!proof.courseCognitiveComplete) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Complete the ACLS cognitive modules before uploading the AHA Video Prework and Precourse Self-Assessment certificates." });
+    throw new TRPCError({ code: "FORBIDDEN", message: "Complete the ${programType.toUpperCase()} cognitive modules before uploading the AHA prework evidence." });
   }
   if (!proof.proofComplete) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Upload both the AHA Video Prework Completion Certificate and the Passed Precourse Self-Assessment Certificate from elearning.heart.org before booking Phase 2." });
+    throw new TRPCError({ code: "FORBIDDEN", message: "Upload your Precourse Self-Assessment score and the Precourse Self-Assessment and Video Prework Completion Certificate from elearning.heart.org before booking Phase 2." });
   }
   return proof;
 }
@@ -1001,7 +1002,7 @@ export const coursesRouter = router({
         .limit(1);
       if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found" });
       const ierpEnrollment = await getIerpEnrollment(db, ctx.user.id);
-      if (session.programType === "acls" && !ierpEnrollment) await assertAclsElearningProof(db, ctx.user.id);
+      if ((session.programType === "acls" || session.programType === "pals") && !ierpEnrollment) await assertAclsElearningProof(db, ctx.user.id, session.programType);
       if (session.status === "cancelled") throw new TRPCError({ code: "BAD_REQUEST", message: "This session has been cancelled" });
       if (session.scheduledDate && new Date(session.scheduledDate) < new Date()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "This session has already passed" });
@@ -1621,13 +1622,13 @@ export const coursesRouter = router({
       } else if (rejected) {
         guidance = `Rejected. ${courseRow?.elearningProofRejectionReason || "Review the certificates and submit corrected documents."}`;
       } else if (alreadySubmitted) {
-        guidance = "Submitted and waiting for platform review. Phase 2 booking opens after the reviewer verifies the score, screenshot, and both certificates.";
+        guidance = "Submitted and waiting for review. Phase 2 opens after a reviewer verifies your score and certificate.";
       } else if (!blsCognitiveComplete) {
         guidance = "Finish the BLS cognitive modules on this platform first — that's a prerequisite before elearning.heart.org proof can be uploaded for any other course.";
       } else if (!courseCognitiveComplete) {
         guidance = `Finish the ${input.programType.toUpperCase()} cognitive modules on this platform first, then come back here to upload your elearning.heart.org proof.`;
       } else {
-        guidance = `You're ready. Go to elearning.heart.org, sign in (or create an account), and complete the ${input.programType.toUpperCase()} Video Prework and Precourse Self-Assessment — then upload both certificates here.`;
+        guidance = `You're ready. Follow the steps below, then upload your score and completion certificate.`;
       }
 
       return {
@@ -1717,10 +1718,11 @@ export const coursesRouter = router({
         fileName: z.string().trim().min(1).max(255),
         contentType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
         dataBase64: z.string().min(1).max(20_000_000),
-      })).length(3),
+      })).min(2).max(3),
     }).superRefine((value, ctx) => {
-      if (new Set(value.documents.map((document) => document.documentType)).size !== 3) {
-        ctx.addIssue({ code: "custom", message: "Submit Video Prework, the Self-Assessment Certificate, and a screenshot showing the score." });
+      const types = new Set(value.documents.map((document) => document.documentType));
+      if (types.size !== value.documents.length || !types.has("video_prework") || !types.has("precourse_assessment_screenshot")) {
+        ctx.addIssue({ code: "custom", message: "Upload your score (screenshot or PDF) and the Precourse Self-Assessment and Video Prework Completion Certificate." });
       }
     }))
     .mutation(async ({ ctx, input }) => {
@@ -1729,6 +1731,9 @@ export const coursesRouter = router({
       const proof = await getAclsElearningProof(db, ctx.user.id, input.programType);
       if (!proof.blsCognitiveComplete || !proof.courseCognitiveComplete || !proof.row) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Complete the BLS refresh and the selected AHA course cognitive modules before uploading the AHA eLearning evidence." });
+      }
+      if (!preworkScorePasses(input.programType, input.precourseAssessmentScore)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: AHA_PREWORK_RETAKE_MESSAGE });
       }
       const updates: Record<string, unknown> = {
         elearningProofSubmittedAt: new Date(),
@@ -1750,9 +1755,11 @@ export const coursesRouter = router({
         if (document.documentType === "video_prework") updates.videoPreworkCertificateUrl = stored.key;
         else if (document.documentType === "precourse_assessment") updates.precourseAssessmentCertificateUrl = stored.key;
         else updates.precourseAssessmentScreenshotUrl = stored.key;
+        // The AHA course gives one combined certificate; it stands as both the prework and the self-assessment certificate.
+        if (document.documentType === "video_prework" && !input.documents.some(d => d.documentType === "precourse_assessment")) updates.precourseAssessmentCertificateUrl = stored.key;
       }
       await db.update(enrollments).set(updates).where(eq(enrollments.id, proof.row.id));
-      return { success: true as const, message: "AHA score and all three evidence documents were submitted privately. Phase 2 booking is now available." };
+      return { success: true as const, message: "Your score and certificate were submitted privately. Phase 2 opens once a reviewer verifies them." };
     }),
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -1893,7 +1900,7 @@ export const coursesRouter = router({
       // is cross-program by design. IERP uses its user-owned programme row;
       // NERP and legacy learners retain the existing staff-row branch.
       const ierpEnrollment = await getIerpEnrollment(db, ctx.user.id);
-      if (session.programType === "acls" && !ierpEnrollment) await assertAclsElearningProof(db, ctx.user.id);
+      if ((session.programType === "acls" || session.programType === "pals") && !ierpEnrollment) await assertAclsElearningProof(db, ctx.user.id, session.programType);
       if (ierpEnrollment) {
         const internProfile = await getIerpInternProfile(db, ctx.user.id);
         if (!isIerpInternProfileReady(internProfile)) {

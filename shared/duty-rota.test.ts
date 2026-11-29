@@ -187,10 +187,12 @@ describe("life support requirement per department", () => {
 describe("checkReassignment", () => {
   const morning = { id: 1, kind: "work" as const, startTime: "07:00", endTime: "14:00", endDayOffset: 0 };
   it("replaces a planned day off", () => {
-    expect(checkReassignment(morning, [{ id: 9, kind: "off", startTime: null, endTime: null, endDayOffset: 0 }])).toEqual({ ok: true, dropEntryIds: [9] });
+    expect(checkReassignment(morning, [{ id: 9, kind: "off", startTime: null, endTime: null, endDayOffset: 0 }])).toEqual({ ok: true, dropEntryIds: [9], locum: true });
   });
-  it("refuses leave and overlapping shifts but allows back-to-back ones", () => {
-    expect(checkReassignment(morning, [{ id: 2, kind: "leave", startTime: null, endTime: null, endDayOffset: 0 }])).toMatchObject({ ok: false });
+  it("lets someone on leave take the shift as a locum and keeps their leave", () => {
+    expect(checkReassignment(morning, [{ id: 2, kind: "leave", startTime: null, endTime: null, endDayOffset: 0 }])).toEqual({ ok: true, dropEntryIds: [], locum: true });
+  });
+  it("refuses overlapping shifts but allows back-to-back ones", () => {
     expect(checkReassignment(morning, [{ id: 3, kind: "work", startTime: "07:00", endTime: "19:00", endDayOffset: 0 }])).toMatchObject({ ok: false });
     expect(checkReassignment(morning, [{ id: 4, kind: "work", startTime: "14:00", endTime: "21:00", endDayOffset: 0 }])).toMatchObject({ ok: true });
   });

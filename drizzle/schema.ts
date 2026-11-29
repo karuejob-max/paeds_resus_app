@@ -10886,6 +10886,7 @@ export const institutionDutyChanges = mysqlTable(
     fromName: varchar("from_name", { length: 255 }).notNull(),
     toName: varchar("to_name", { length: 255 }).notNull(),
     reason: varchar("reason", { length: 500 }).notNull(),
+    isLocum: boolean("is_locum").default(false),
     changedByUserId: int("changed_by_user_id").notNull(),
     changedAt: timestamp("changed_at").defaultNow().notNull(),
   },

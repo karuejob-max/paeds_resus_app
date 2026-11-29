@@ -1416,7 +1416,15 @@ export default function MicroCoursePlayerDB() {
                     </p>
                   </>
                 )}
-                {isAhaCourse && ahaProgramForUi && (
+                {isAhaCourse && (ahaProgramForUi === "acls" || ahaProgramForUi === "pals") && !isIerpAclsCompletion && (
+                  <Button
+                    className="w-full py-6 bg-indigo-700 hover:bg-indigo-800 text-white font-bold"
+                    onClick={() => navigate(`/aha-courses#aha-prework-${ahaProgramForUi}`)}
+                  >
+                    Next: do the AHA prework for {ahaProgramForUi.toUpperCase()} (Phase 1)
+                  </Button>
+                )}
+                {isAhaCourse && ahaProgramForUi && ahaProgramForUi !== "acls" && ahaProgramForUi !== "pals" && (
                   <Button
                     className="w-full py-6 bg-violet-600 hover:bg-violet-700 text-white font-bold"
                     onClick={() => navigate(`/simulation-hub?pathway=${encodeURIComponent(ahaProgramForUi)}&view=missions`)}

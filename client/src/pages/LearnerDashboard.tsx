@@ -1,3 +1,5 @@
+import { AhaPreworkSteps, PreworkScoreNote } from "@/components/AclsElearningProofCard";
+import { preworkScorePasses } from "@shared/aha-prework";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -1075,6 +1077,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
   const canonicalPaymentPhone = normalizeKenyanPhoneNumber(paymentPhone);
   const [designation, setDesignation] = useState<"noi" | "coi_bsc" | "coi_diploma" | "moi" | "">("");
   const { data: internProfile } = trpc.ierp.getMyInternProfile.useQuery(undefined, { retry: false });
+  const [phase1Score, setPhase1Score] = useState("");
   const [phase1Files, setPhase1Files] = useState<Record<IerpEvidenceDocumentType, IerpEvidenceDraft | null>>({ video_prework: null, precourse_assessment: null });
   const startMutation = trpc.ierp.start.useMutation({
     onSuccess: async (result) => {
@@ -1101,8 +1104,9 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
   });
   const evidenceMutation = trpc.ierp.submitPhase1Evidence.useMutation({
     onSuccess: async () => {
-      toast.success("Both Phase 1 documents were submitted privately for review.");
+      toast.success("Your score and certificate were submitted privately for review.");
       setPhase1Files({ video_prework: null, precourse_assessment: null });
+      setPhase1Score("");
       await utils.ierp.getSummary.invalidate();
     },
     onError: (error) => toast.error(error.message || "Could not submit Phase 1 evidence"),
@@ -1276,7 +1280,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Current learning task</p>
               <h3 className="mt-1 text-xl font-semibold text-slate-950">
-                {!blsEnrollment?.cognitiveModulesComplete ? "Start BLS cognitive learning" : !aclsEnrollment?.cognitiveModulesComplete ? "Continue with ACLS cognitive learning" : !phase1Done ? "Submit your two AHA certificates" : !phase2Done ? "Continue to online simulations" : "Review your hands-on assessment"}
+                {!blsEnrollment?.cognitiveModulesComplete ? "Start BLS cognitive learning" : !aclsEnrollment?.cognitiveModulesComplete ? "Continue with ACLS cognitive learning" : !phase1Done ? "Submit your AHA prework score and certificate" : !phase2Done ? "Continue to online simulations" : "Review your hands-on assessment"}
               </h3>
             </div>
             <Badge className={`border-slate-200 ${summaryError ? "bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-700"}`} variant="outline">
@@ -1289,7 +1293,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
               : !aclsEnrollment?.cognitiveModulesComplete
                 ? "Your BLS cognitive learning is complete. Continue with ACLS from the same learning route."
                 : !phase1Done
-                  ? "Your cognitive learning is complete. Upload the Video Prework Completion Certificate and Passed Precourse Self-Assessment Certificate to open online simulations."
+                  ? "Your cognitive learning is complete. Do the AHA prework on elearning.heart.org, then enter your score and upload your score and completion certificate to open online simulations."
                   : !phase2Done
                     ? "Your evidence route is ready. Complete the confirmed team roles required for Phase 2."
                     : phase3Unlocked
@@ -1311,7 +1315,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
             {!blsEnrollment?.cognitiveModulesComplete ? (
               <Button size="sm" variant="outline" disabled className="border-slate-200 text-slate-500">ACLS unlocks after BLS</Button>
             ) : aclsEnrollment?.cognitiveModulesComplete && !phase1Done ? (
-              <Button size="sm" variant="outline" onClick={() => document.getElementById("ierp-phase1-evidence")?.scrollIntoView({ behavior: "smooth" })}>Upload AHA certificates</Button>
+              <Button size="sm" variant="outline" onClick={() => document.getElementById("ierp-phase1-evidence")?.scrollIntoView({ behavior: "smooth" })}>Do the AHA prework</Button>
             ) : null}
             <Button asChild size="sm" variant="outline">
               <Link href="/aha-courses">Open Life Support Hub</Link>
@@ -1334,19 +1338,20 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
             </p>
           ) : null}
         </div>
-        <div id="ierp-phase1-evidence" tabIndex={-1} className="scroll-mt-24 rounded-lg border border-slate-200 bg-white p-3 space-y-3 outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+        <div id="ierp-phase1-evidence" tabIndex={-1} className="scroll-mt-24 space-y-3 rounded-lg border border-slate-200 bg-white p-3 outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
           <div>
-            <p className="text-sm font-semibold text-slate-950">AHA certificates for online simulations</p>
-            <p className="text-xs text-slate-600">After the platform BLS and ACLS, PALS, or NRP cognitive modules are complete, upload the two certificates here. Files are private and reviewer-controlled; do not paste a public Drive link.</p>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              <a href="https://elearning.heart.org" target="_blank" rel="noreferrer" className="font-medium text-teal-700 underline">Open AHA eLearning portal</a>
-              <span className="text-slate-500">Complete Video Prework and the Passed Precourse Self-Assessment there, then upload both certificates below.</span>
-            </div>
+            <p className="text-sm font-semibold text-slate-950">AHA prework for online simulations</p>
+            <p className="text-xs text-slate-600">Files are private and reviewer-controlled; do not paste a public Drive link.</p>
           </div>
+          {!phase1Done && aclsEnrollment?.cognitiveModulesComplete ? <AhaPreworkSteps programType="acls" /> : null}
+          <label className="block max-w-xs text-xs font-medium">Your Precourse Self-Assessment score (%)
+            <Input className="mt-1" type="number" inputMode="numeric" min="0" max="100" value={phase1Score} onChange={(event) => setPhase1Score(event.target.value)} placeholder="e.g. 84" />
+            <PreworkScoreNote programType="acls" score={phase1Score} />
+          </label>
           <div className="grid gap-3 sm:grid-cols-2">
             {([
-              ["video_prework", "Video Prework Completion Certificate"],
-              ["precourse_assessment", "Passed Precourse Self-Assessment Certificate"],
+              ["precourse_assessment", "Your Precourse Self-Assessment score (screenshot or PDF)"],
+              ["video_prework", "Precourse Self-Assessment and Video Prework Completion Certificate"],
             ] as const).map(([documentType, label]) => {
               const existing = summary?.phase1Evidence.find((row) => row.documentType === documentType);
               const selected = phase1Files[documentType];
@@ -1363,14 +1368,14 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
           <Button
             size="sm"
             variant="outline"
-            disabled={internReviewBlocked || !phase1Files.video_prework || !phase1Files.precourse_assessment || evidenceMutation.isPending}
+            disabled={internReviewBlocked || !phase1Files.video_prework || !phase1Files.precourse_assessment || phase1Score === "" || !preworkScorePasses("acls", Number(phase1Score)) || evidenceMutation.isPending}
             onClick={() => {
               const video = phase1Files.video_prework;
               const assessment = phase1Files.precourse_assessment;
-              if (video && assessment) evidenceMutation.mutate({ documents: [{ documentType: "video_prework", ...video }, { documentType: "precourse_assessment", ...assessment }] });
+              if (video && assessment) evidenceMutation.mutate({ precourseAssessmentScore: Number(phase1Score), documents: [{ documentType: "video_prework", ...video }, { documentType: "precourse_assessment", ...assessment }] });
             }}
           >
-            {evidenceMutation.isPending ? "Submitting privately…" : "Submit Phase 1 evidence"}
+            {evidenceMutation.isPending ? "Submitting privately…" : "Submit score and certificate"}
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">

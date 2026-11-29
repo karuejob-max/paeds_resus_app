@@ -149,6 +149,7 @@
     "db:apply-0208": "node scripts/apply-0208-credential-course-code.mjs",
     "db:apply-0209": "node scripts/apply-0209-department-life-support-requirement.mjs",
     "db:apply-0210": "node scripts/apply-0210-duty-rota-changes.mjs",
+    "db:apply-0211": "node scripts/apply-0211-duty-change-locum.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
     "kmhfl:import": "node scripts/import-kmhfl-csv.mjs",
