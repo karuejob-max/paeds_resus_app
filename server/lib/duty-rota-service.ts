@@ -76,10 +76,10 @@ export function assertCanManageDepartmentRota(access: RotaAccess | null, departm
 
 export async function loadDirectory(db: AppDb, institutionId: number): Promise<DirectoryPerson[]> {
   const rows = await db
-    .select({ id: institutionalStaffMembers.id, userId: institutionalStaffMembers.userId, name: institutionalStaffMembers.staffName })
+    .select({ id: institutionalStaffMembers.id, userId: institutionalStaffMembers.userId, name: institutionalStaffMembers.staffName, departmentId: institutionalStaffMembers.facilityDepartmentId })
     .from(institutionalStaffMembers)
     .where(and(eq(institutionalStaffMembers.institutionalAccountId, institutionId), isNull(institutionalStaffMembers.removedAt), activeStaffCondition()));
-  return rows.map(row => ({ staffMemberId: row.id, userId: row.userId, name: row.name }));
+  return rows.map(row => ({ staffMemberId: row.id, userId: row.userId, name: row.name, departmentId: row.departmentId }));
 }
 
 export async function loadAliases(db: AppDb, institutionId: number): Promise<Map<string, number>> {

@@ -263,3 +263,18 @@ describe("spelling variants", () => {
     expect(m.status).toBe("likely");
   });
 });
+
+describe("same name in two departments", () => {
+  it("prefers the person linked to the rota's department", () => {
+    const dir = [
+      { staffMemberId: 1, userId: null, name: "Esther Mwangi", departmentId: 7 },
+      { staffMemberId: 2, userId: null, name: "Esther Wairimu Mwangi", departmentId: 3 },
+    ];
+    const parsed = parseRotaGrid([["NAME", "1", "2", "3", "4", "5"], ["MWANGI E", "M", "M", "O", "O", "O"]], "2026-12");
+    const resolved = resolveRota(parsed, DEFAULT_SHIFT_CODES, dir, { departmentId: 7 });
+    expect(resolved.rows[0].match).toMatchObject({ status: "likely" });
+    expect(resolved.rows[0].match.candidates[0].staffMemberId).toBe(1);
+    const noHint = resolveRota(parsed, DEFAULT_SHIFT_CODES, dir);
+    expect(noHint.rows[0].match.status).toBe("ambiguous");
+  });
+});
