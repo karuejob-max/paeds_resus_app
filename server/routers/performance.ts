@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
+import { telemetryProcedure, adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getProviderSelfComparison } from "../lib/provider-performance-comparison";
 import { recordApiResponseTime, recordPageLoadTime, recordError, generatePerformanceReport, getRecentMetrics, getRecentErrorsReport } from "../services/performance.service";
@@ -18,12 +18,12 @@ export const performanceRouter = router({
   /**
    * Record API response time
    */
-  recordApiTime: publicProcedure
+  recordApiTime: telemetryProcedure
     .input(
       z.object({
-        endpoint: z.string(),
-        responseTime: z.number(),
-        statusCode: z.number(),
+        endpoint: z.string().max(300),
+        responseTime: z.number().min(0).max(600000),
+        statusCode: z.number().int().min(100).max(599),
       })
     )
     .mutation(async ({ input }) => {
@@ -34,11 +34,11 @@ export const performanceRouter = router({
   /**
    * Record page load time
    */
-  recordPageLoadTime: publicProcedure
+  recordPageLoadTime: telemetryProcedure
     .input(
       z.object({
-        pageUrl: z.string(),
-        loadTime: z.number(),
+        pageUrl: z.string().max(500),
+        loadTime: z.number().min(0).max(600000),
       })
     )
     .mutation(async ({ input }) => {
@@ -49,13 +49,13 @@ export const performanceRouter = router({
   /**
    * Record an error
    */
-  recordError: publicProcedure
+  recordError: telemetryProcedure
     .input(
       z.object({
-        errorType: z.string(),
-        errorMessage: z.string(),
-        stackTrace: z.string().optional(),
-        endpoint: z.string().optional(),
+        errorType: z.string().max(100),
+        errorMessage: z.string().max(1000),
+        stackTrace: z.string().max(4000).optional(),
+        endpoint: z.string().max(300).optional(),
         statusCode: z.number().optional(),
       })
     )
@@ -255,7 +255,7 @@ export const performanceRouter = router({
   /**
    * Update provider statistics (admin/system only)
    */
-  updateProviderStats: protectedProcedure
+  updateProviderStats: adminProcedure
     .input(
       z.object({
         userId: z.number(),
@@ -343,7 +343,7 @@ export const performanceRouter = router({
   /**
    * Award achievement
    */
-  awardAchievement: protectedProcedure
+  awardAchievement: adminProcedure
     .input(
       z.object({
         userId: z.number(),

@@ -1,19 +1,19 @@
 import { z } from "zod";
-import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
+import { telemetryProcedure, protectedProcedure, router } from "../_core/trpc";
 import { trackEvent, trackPageView, trackButtonClick, trackFormSubmission, trackCourseEnrollment, trackPaymentCompletion, calculateAnalyticsMetrics } from "../services/analytics.service";
 
 export const eventsRouter = router({
   /**
    * Track a generic event
    */
-  trackEvent: publicProcedure
+  trackEvent: telemetryProcedure
     .input(
       z.object({
-        eventType: z.string(),
-        eventName: z.string(),
-        pageUrl: z.string().optional(),
-        eventData: z.record(z.string(), z.any()).optional(),
-        sessionId: z.string(),
+        eventType: z.string().max(64),
+        eventName: z.string().max(128),
+        pageUrl: z.string().max(500).optional(),
+        eventData: z.record(z.string().max(64), z.any()).refine(v => JSON.stringify(v).length <= 4000, "eventData too large").optional(),
+        sessionId: z.string().max(100),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -32,11 +32,11 @@ export const eventsRouter = router({
   /**
    * Track page view
    */
-  trackPageView: publicProcedure
+  trackPageView: telemetryProcedure
     .input(
       z.object({
-        pageUrl: z.string(),
-        sessionId: z.string(),
+        pageUrl: z.string().max(500),
+        sessionId: z.string().max(100),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -47,12 +47,12 @@ export const eventsRouter = router({
   /**
    * Track button click
    */
-  trackButtonClick: publicProcedure
+  trackButtonClick: telemetryProcedure
     .input(
       z.object({
         buttonName: z.string(),
-        pageUrl: z.string(),
-        sessionId: z.string(),
+        pageUrl: z.string().max(500),
+        sessionId: z.string().max(100),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -63,12 +63,12 @@ export const eventsRouter = router({
   /**
    * Track form submission
    */
-  trackFormSubmission: publicProcedure
+  trackFormSubmission: telemetryProcedure
     .input(
       z.object({
         formName: z.string(),
-        pageUrl: z.string(),
-        sessionId: z.string(),
+        pageUrl: z.string().max(500),
+        sessionId: z.string().max(100),
         formData: z.record(z.string(), z.any()).optional(),
       })
     )

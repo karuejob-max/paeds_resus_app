@@ -461,10 +461,8 @@ export const appRouter = router({
   instructor: instructorRouter,
   certificates: certificateRouter,
   completionRecords: completionRecordsRouter,
-  sms: smsRouter,
   notifications: notificationsRouter,
   payments: paymentsRouter,
-  analytics: analyticsRouter,
   emailCampaigns: emailCampaignsRouter,
   // institutionOnboarding: institutionOnboardingRouter, // Replaced by institution router
   chatSupport: chatSupportRouter,
@@ -482,6 +480,9 @@ export const appRouter = router({
   // Mock / planning routers: off in production unless ENABLE_ASPIRATIONAL_APIS=true (see server/_core/env.ts).
   ...(ENV.exposeAspirationalApis
     ? {
+        sms: smsRouter,
+        analytics: analyticsRouter,
+        email: emailRouter,
         predictions: predictionsRouter,
         predictiveAnalytics: predictiveAnalyticsRouter,
         realTimeAnalytics: realTimeAnalyticsRouter,
@@ -530,7 +531,6 @@ export const appRouter = router({
         automatedGrading: automatedGradingRouter,
       }
     : {}),
-  email: emailRouter,
   parentSafeTruth: parentSafeTruthRouter,
   safeTruthV1: safeTruthV1Router,
   adminStats: adminStatsRouter,

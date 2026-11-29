@@ -30,7 +30,6 @@ const ALLOWED_PUBLIC = new Set<string>([
   "cprSession.joinSession",
   "diagnosis.getConditions",
   "diagnosis.getSymptoms",
-  "email.getTemplates",
   "emergencyProtocols.getAllProtocols",
   "emergencyProtocols.getDecisionPoint",
   "emergencyProtocols.getNextStep",
