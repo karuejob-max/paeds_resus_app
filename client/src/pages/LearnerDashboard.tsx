@@ -1377,6 +1377,16 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
           >
             {evidenceMutation.isPending ? "Submitting privately…" : "Submit score and certificate"}
           </Button>
+          {!evidenceMutation.isPending && (!phase1Files.precourse_assessment || !phase1Files.video_prework || phase1Score === "" || !preworkScorePasses("acls", Number(phase1Score))) ? (
+            <p className="text-xs text-slate-600" role="status">
+              To submit:{" "}
+              {[
+                phase1Score === "" ? "enter your score" : !preworkScorePasses("acls", Number(phase1Score)) ? "score must be 70% or more" : null,
+                !phase1Files.precourse_assessment ? "choose your score screenshot or PDF" : null,
+                !phase1Files.video_prework ? "choose your completion certificate" : null,
+              ].filter(Boolean).join(", ")}.
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
           <span className={summary?.payment.paymentLockoutActive ? "font-semibold text-red-700" : ""}>

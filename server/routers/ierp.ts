@@ -361,7 +361,9 @@ export const ierpRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: AHA_PREWORK_RETAKE_MESSAGE });
       }
       const scoredEnrollmentId = cognitive.get(scoredProgram)?.id;
-      if (scoredEnrollmentId) await db.update(enrollments).set({ precourseAssessmentScore: input.precourseAssessmentScore, precourseAssessmentPassed: true }).where(eq(enrollments.id, scoredEnrollmentId));
+      // Same evidence, written once, is mirrored onto the learner's AHA enrolment so
+      // NERP, AHA Direct and ILSP all see it (they read the same enrolment row).
+      const mirror: Record<string, unknown> = { precourseAssessmentScore: input.precourseAssessmentScore, precourseAssessmentPassed: true };
 
       for (const document of input.documents) {
         const raw = document.dataBase64.replace(/^data:[^;]+;base64,/, "");
@@ -371,6 +373,12 @@ export const ierpRouter = router({
         }
         const key = `ierp/${ctx.user.id}/${program.id}/phase1/${document.documentType}/${randomUUID()}-${document.fileName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         const stored = await storagePut(key, bytes, document.contentType);
+        if (document.documentType === "video_prework") {
+          mirror.videoPreworkCertificateUrl = stored.key;
+          mirror.precourseAssessmentCertificateUrl = stored.key;
+        } else {
+          mirror.precourseAssessmentScreenshotUrl = stored.key;
+        }
         const existing = await db
           .select({ id: ierpPhase1Evidence.id })
           .from(ierpPhase1Evidence)
@@ -397,6 +405,7 @@ export const ierpRouter = router({
           await db.insert(ierpPhase1Evidence).values(values);
         }
       }
+      if (scoredEnrollmentId) await db.update(enrollments).set(mirror).where(eq(enrollments.id, scoredEnrollmentId));
       await db.update(ierpProgramEnrollments).set({ phase1Status: "submitted", updatedAt: new Date() }).where(eq(ierpProgramEnrollments.id, program.id));
       return { success: true as const, status: "submitted" as const };
     }),
