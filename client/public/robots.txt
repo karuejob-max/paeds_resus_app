@@ -1,4 +1,16 @@
 User-agent: *
 Allow: /
 
+# Signed-in areas and APIs: nothing here is useful in search results.
+Disallow: /api/
+Disallow: /admin
+Disallow: /institution
+Disallow: /institutional
+Disallow: /learner-dashboard
+Disallow: /my-
+Disallow: /patients
+Disallow: /payment
+Disallow: /login
+Disallow: /verify/
+
 Sitemap: https://www.paedsresus.com/sitemap.xml
