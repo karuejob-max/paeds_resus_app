@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { suggestUtlPlan, type UtlCandidate } from "./duty-rota-utl";
+
+const person = (userId: number, name: string, extra: Partial<UtlCandidate> = {}): UtlCandidate => ({ userId, name, bls: true, acls: false, startTime: "07:00", endTime: "14:00", endDayOffset: 0, ...extra });
+
+describe("suggestUtlPlan", () => {
+  it("rotates fairly across a week instead of repeating one person", () => {
+    const team = [person(1, "Ann"), person(2, "Ben"), person(3, "Cy")];
+    const days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"].map(date => ({ date, scheduled: team }));
+    const picks = suggestUtlPlan(days).map(s => s.pick!.userId);
+    const counts = picks.reduce<Record<number, number>>((m, id) => ({ ...m, [id]: (m[id] ?? 0) + 1 }), {});
+    expect(Object.values(counts)).toEqual([2, 2, 2]);
+  });
+  it("avoids the same person two days running when someone else is equally loaded", () => {
+    const team = [person(1, "Ann"), person(2, "Ben")];
+    const picks = suggestUtlPlan([{ date: "2026-12-01", scheduled: team }, { date: "2026-12-02", scheduled: team }]).map(s => s.pick!.userId);
+    expect(picks[0]).not.toBe(picks[1]);
+  });
+  it("accounts for recent UTL duties", () => {
+    const team = [person(1, "Ann"), person(2, "Ben")];
+    const [s] = suggestUtlPlan([{ date: "2026-12-01", scheduled: team }], new Map([[1, 5]]));
+    expect(s.pick?.userId).toBe(2);
+  });
+  it("only suggests people with a current BLS or ACLS certificate and says so when none qualify", () => {
+    const uncertified = [person(1, "Ann", { bls: false }), person(2, "Ben", { bls: false })];
+    const [s] = suggestUtlPlan([{ date: "2026-12-01", scheduled: uncertified }]);
+    expect(s.reason).toBe("nobody_credentialed");
+    expect(s.pick).toBeNull();
+    expect(s.ineligible).toHaveLength(2);
+    const [t] = suggestUtlPlan([{ date: "2026-12-01", scheduled: [...uncertified, person(3, "Cy")] }]);
+    expect(t.pick?.userId).toBe(3);
+    expect(t.ineligible).toHaveLength(2);
+  });
+  it("prefers ACLS on a tie and breaks remaining ties by name", () => {
+    const [s] = suggestUtlPlan([{ date: "2026-12-01", scheduled: [person(1, "Zed"), person(2, "Amy", { acls: true }), person(3, "Bea", { acls: true })] }]);
+    expect(s.pick?.name).toBe("Amy");
+  });
+  it("reports empty days and keeps existing assignments", () => {
+    const out = suggestUtlPlan([
+      { date: "2026-12-01", scheduled: [] },
+      { date: "2026-12-02", scheduled: [person(1, "Ann")], alreadyAssignedUserId: 9 },
+    ]);
+    expect(out.map(s => s.reason)).toEqual(["nobody_scheduled", "already_assigned"]);
+  });
+  it("returns alternatives best first without duplicates", () => {
+    const [s] = suggestUtlPlan([{ date: "2026-12-01", scheduled: [person(1, "Ann"), person(1, "Ann"), person(2, "Ben")] }]);
+    expect(s.alternatives.map(a => a.userId)).toEqual([2]);
+  });
+});

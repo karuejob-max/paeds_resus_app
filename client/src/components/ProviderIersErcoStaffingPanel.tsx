@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import UtlRotaSuggestions from "@/components/UtlRotaSuggestions";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
@@ -250,9 +251,10 @@ export default function ProviderIersErcoStaffingPanel() {
 
   return (
     <div className="space-y-5">
+      {activeAssignment && institutionId > 0 && poleId > 0 && departmentId > 0 ? <UtlRotaSuggestions institutionId={institutionId} poleId={poleId} departmentId={departmentId} today={todayIso()} /> : null}
       <Card className="border-rose-200 overflow-hidden">
         <CardHeader className="border-b border-rose-100 bg-rose-50/50">
-          <CardTitle className="flex items-center gap-2 text-rose-950"><ShieldCheck className="h-5 w-5 text-rose-700" />Manage department UTL staffing</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-rose-950"><ShieldCheck className="h-5 w-5 text-rose-700" />Change a single shift</CardTitle>
           <CardDescription>As the accepted ERCo, you can select or replace the actual UTL for your department’s dated shifts. ERCo governance remains separate from response duty.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5 pt-5">
