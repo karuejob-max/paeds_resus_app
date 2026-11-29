@@ -412,13 +412,6 @@ const STATIC_ITEMS: PlatformSearchItem[] = [
     requiresAdmin: true,
   }),
   item({
-    id: "admin-institutional-analytics",
-    label: "Institutional analytics",
-    href: "/admin/institutional-analytics",
-    category: "Admin",
-    requiresAdmin: true,
-  }),
-  item({
     id: "admin-care-signal-review",
     label: "Care Signal review",
     href: "/admin/care-signal-review",

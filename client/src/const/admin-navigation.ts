@@ -172,13 +172,6 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         risk: "read",
       },
       {
-        label: "Institutional analytics",
-        href: "/admin/institutional-analytics",
-        description: "Inspect facility training gaps and institutional coverage.",
-        icon: Building2,
-        risk: "read",
-      },
-      {
         label: "National signal",
         href: "/admin/national-signal",
         description: "View governed, anonymised national paediatric emergency signal.",
