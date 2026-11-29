@@ -161,7 +161,8 @@ export default function Payment() {
       : "Select an AHA Direct course";
 
   const collapsed = !lockCourseSelection && Boolean(selectedCourseData) && !showAllCourses;
-  const visibleCourses = lockCourseSelection || collapsed ? (selectedCourseData ? [selectedCourseData] : []) : courses;
+  // With the combo chosen, the combo card is the selection, so the single-course card is hidden rather than duplicated.
+  const visibleCourses = bundleActive && !showAllCourses ? [] : lockCourseSelection || collapsed ? (selectedCourseData ? [selectedCourseData] : []) : courses;
 
   useEffect(() => {
     if (!selectedCourseData) return;
@@ -347,6 +348,7 @@ export default function Payment() {
                   onClick={() => {
                     if (lockCourseSelection) return;
                     setSelectedCourse(course.id);
+                    setBundleChosen(false);
                     setShowAllCourses(false);
                   }}
                 >
@@ -390,7 +392,7 @@ export default function Payment() {
                       </div>
                       <div className="text-right">
                         <p className="text-2xl font-bold text-brand-orange tabular-nums">KES {bundle.priceKes.toLocaleString()}</p>
-                        <p className="text-xs text-muted-foreground">was <span className="line-through">KES {bundle.separatePriceKes.toLocaleString()}</span></p>
+                        {bundle.separatePriceKes > bundle.priceKes ? <p className="text-xs text-muted-foreground">Save KES {(bundle.separatePriceKes - bundle.priceKes).toLocaleString()} <span className="line-through">KES {bundle.separatePriceKes.toLocaleString()}</span></p> : null}
                       </div>
                     </div>
                   </CardContent>
@@ -398,7 +400,7 @@ export default function Payment() {
               ) : null}
               {!lockCourseSelection && selectedCourseData && courses.length > 1 ? (
                 <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={() => setShowAllCourses(open => !open)}>
-                  {collapsed ? `Pay for a different course (${courses.length - 1} more)` : "Show only my selected course"}
+                  {bundleActive && !showAllCourses ? "Pay for a single course instead" : collapsed ? `Pay for a different course (${courses.length - 1} more)` : "Show only my selected course"}
                 </Button>
               ) : null}
             </div>
@@ -425,7 +427,7 @@ export default function Payment() {
                       </p>
                       {selectedCourseData.offerLabel ? (
                         <p className="mt-1 text-sm font-medium text-emerald-700">
-                          {selectedCourseData.offerLabel} · was <span className="line-through">KES {selectedCourseData.standardPrice.toLocaleString()}</span>
+                          {selectedCourseData.offerLabel}{selectedCourseData.standardPrice > selectedCourseData.price ? <> · was <span className="line-through">KES {selectedCourseData.standardPrice.toLocaleString()}</span></> : null}
                         </p>
                       ) : null}
                     </div>
