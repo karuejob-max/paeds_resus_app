@@ -25,7 +25,7 @@ import { ensureCourseCatalogForSchedule } from '../lib/ensure-course-catalog-for
 import { resolveAhaCourseAnchor } from '../lib/resolve-aha-course-anchor';
 import { microCourses, microCourseEnrollments, payments, courses, enrollments, userProgress, capstoneSubmissions, users, trainingSchedules, trainingAttendance, modules, institutionalStaffMembers, phase3CrossFacilityApprovals, retrospectiveRoleClaims } from '../../drizzle/schema';
 import { assertNoInstructorDoubleBooking } from '../lib/instructor-double-booking-guard';
-import { eq, and, asc, inArray, desc, sum, gte, sql, ne, or, like } from 'drizzle-orm';
+import { eq, and, asc, inArray, desc, sum, gte, sql, ne, or, like, isNull } from 'drizzle-orm';
 import { initiateSTKPush, validatePhoneNumber, isMpesaConfigured } from '../_core/mpesa';
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
 import { syncFellowshipProgressForUser } from "../services/fellowship-progress.service";
@@ -1554,6 +1554,7 @@ export const coursesRouter = router({
       const [row] = await db
         .select({
           id: enrollments.id,
+          userId: enrollments.userId,
           cognitiveModulesComplete: enrollments.cognitiveModulesComplete,
           videoPreworkCertificateUrl: enrollments.videoPreworkCertificateUrl,
           precourseAssessmentCertificateUrl: enrollments.precourseAssessmentCertificateUrl,
@@ -1577,6 +1578,11 @@ export const coursesRouter = router({
         elearningProofRejectionReason: input.decision === "rejected" ? input.reason : null,
         updatedAt: reviewedAt,
       }).where(eq(enrollments.id, row.id));
+      // Cohort learners: a verified AHA prework also clears the coordinator Phase 1 gate (one review, every pathway).
+      if (input.decision === "verified") {
+        await db.update(institutionalStaffMembers).set({ phase1ProofApprovedAt: reviewedAt, phaseStatus: "phase_2", updatedAt: reviewedAt })
+          .where(and(eq(institutionalStaffMembers.userId, row.userId), eq(institutionalStaffMembers.phaseStatus, "phase_1"), isNull(institutionalStaffMembers.phase1ProofApprovedAt)));
+      }
       void notifyAhaElearningProofDecision(db, row.id, input.decision, input.reason);
       return { success: true as const, decision: input.decision };
     }),
