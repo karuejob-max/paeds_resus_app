@@ -156,7 +156,7 @@ export async function processBulkEnrollment(
         await db.insert(payments).values({
           enrollmentId,
           userId,
-          amount: pricing.pricePerStaff,
+          amount: pricing.pricePerStaff * 100, // cents (KES), same unit as every other payment row
           paymentMethod: "mpesa",
           status: "pending",
           transactionId: `BULK-PENDING-${enrollmentId}-${Date.now()}`,

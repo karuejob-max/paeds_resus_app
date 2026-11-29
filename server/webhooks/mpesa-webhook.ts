@@ -32,6 +32,7 @@ import {
   MpesaCallbackRetryError,
 } from "../lib/micro-course-mpesa-callback";
 import { classifyStkResult } from "../lib/stk-payment-policy";
+import { failBulkGroup, settleBulkGroup } from "../lib/bulk-payment-group";
 import {
   attachMpesaWebhookLogging,
   type MpesaWebhookLogBuilder,
@@ -598,6 +599,8 @@ export async function handleMpesaWebhook(req: Request, res: Response) {
             );
             await applyNerpPaymentCompletion(db, payment.id);
             await applyBundlePaymentCompletion(db, payment.id);
+            // One STK push may have paid for a whole institutional batch: settle every enrolment in it.
+            await settleBulkGroup(db, lookupId);
           },
           { retries: 3, delayMs: 300, label: "mpesa-webhook-payment-complete" }
         );
@@ -680,6 +683,7 @@ export async function handleMpesaWebhook(req: Request, res: Response) {
           payment.id,
           String(ResultDesc || "M-Pesa payment failed.")
         );
+        await failBulkGroup(db, lookupId, "Bulk M-Pesa payment failed or was cancelled; no payment was taken.");
         log.outcome = "payment_failed";
       } else {
         log.outcome = "payment_not_found";
