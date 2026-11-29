@@ -51,6 +51,14 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
     icon: Users,
     items: [
       {
+        label: "Admins & instructors",
+        href: "/admin/team",
+        description: "Add or remove platform admins, and approve instructors and set their tier.",
+        icon: ShieldCheck,
+        risk: "operational",
+        badge: "New",
+      },
+      {
         label: "Institution verification",
         href: "/admin/institution-verification",
         description: "Verify institutions before providers can send them link requests, and review grandfathered ones.",

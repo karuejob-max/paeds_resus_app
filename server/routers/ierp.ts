@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sum, like, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { notifyOwner } from "../_core/notification";
 import { randomUUID } from "node:crypto";
 import { ierpInternProfiles, ierpPhase1Evidence, ierpPayments, ierpProgramEnrollments, enrollments, users } from "../../drizzle/schema";
 import { AHA_PREWORK_RETAKE_MESSAGE, preworkScorePasses } from "../../shared/aha-prework";
@@ -405,6 +406,7 @@ export const ierpRouter = router({
           await db.insert(ierpPhase1Evidence).values(values);
         }
       }
+      void notifyOwner({ title: "AHA prework awaiting review", content: `${ctx.user.name ?? "A learner"} submitted IERP Phase 1 evidence (score ${input.precourseAssessmentScore}%). Review it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
       if (scoredEnrollmentId) await db.update(enrollments).set(mirror).where(eq(enrollments.id, scoredEnrollmentId));
       await db.update(ierpProgramEnrollments).set({ phase1Status: "submitted", updatedAt: new Date() }).where(eq(ierpProgramEnrollments.id, program.id));
       return { success: true as const, status: "submitted" as const };

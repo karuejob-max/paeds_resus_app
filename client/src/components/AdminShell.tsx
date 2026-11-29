@@ -128,7 +128,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
         </SidebarHeader>
 
         {isMobile ? (
-          <SidebarContent className="gap-1 overflow-y-auto py-2">
+          <SidebarContent className="gap-1 overflow-y-auto py-2 pb-6">
             {adminNavigationGroups.map(group => {
               const GroupIcon = group.icon;
               const isExpanded = mobileExpandedGroup === group.label;
@@ -138,7 +138,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
                 .replace(/[^a-z0-9]+/g, "-")}`;
 
               return (
-                <SidebarGroup key={group.label} className="px-2 py-1">
+                <SidebarGroup key={group.label} className="shrink-0 px-2 py-1">
                   <button
                     type="button"
                     aria-expanded={isExpanded}
@@ -180,14 +180,14 @@ function AdminShellContent({ children }: { children: ReactNode }) {
             })}
           </SidebarContent>
         ) : (
-          <SidebarContent className="gap-0 py-2">
+          <SidebarContent className="gap-0 py-2 pb-6">
             {adminNavigationGroups.map(group => {
               const GroupIcon = group.icon;
               const isExpanded = desktopExpandedGroup === group.label;
               const isActiveGroup = activeGroupLabel === group.label;
               const groupId = `desktop-admin-group-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
               return (
-                <SidebarGroup key={group.label} className="px-2 py-1">
+                <SidebarGroup key={group.label} className="shrink-0 px-2 py-1">
                   <button
                     type="button"
                     aria-expanded={isExpanded}
@@ -208,7 +208,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
         )}
 
         <SidebarSeparator />
-        <SidebarFooter className="gap-2 p-3">
+        <SidebarFooter className="gap-1 p-2">
           <Button
             type="button"
             variant="outline"
