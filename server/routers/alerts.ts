@@ -16,7 +16,7 @@ import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
 export const alertsRouter = router({
   // Get alert configuration for a provider
   getConfiguration: protectedProcedure.query(async ({ ctx }: any) => {
-    const config = await (getDb() as any)
+    const config = await ((await getDb()) as any)
       .select()
       .from(alertConfigurations)
       .where(eq(alertConfigurations.providerId, ctx.user.openId))
@@ -24,7 +24,7 @@ export const alertsRouter = router({
 
     if (config.length === 0) {
       // Create default configuration
-      const newConfig = await (getDb() as any)
+      const newConfig = await ((await getDb()) as any)
         .insert(alertConfigurations)
         .values({
           providerId: ctx.user.openId,
@@ -56,7 +56,7 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }: any) => {
-      await (getDb() as any)
+      await ((await getDb()) as any)
         .update(alertConfigurations)
         .set({
           ...input,
@@ -88,7 +88,7 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }: any) => {
-      const alert = await (getDb() as any)
+      const alert = await ((await getDb()) as any)
         .insert(alerts)
         .values({
           patientId: input.patientId,
@@ -102,7 +102,7 @@ export const alertsRouter = router({
         });
 
       // Log delivery attempt
-      await (getDb() as any)
+      await ((await getDb()) as any)
         .insert(alertDeliveryLog)
         .values({
           alertId: (alert as any)[0],
@@ -125,7 +125,7 @@ export const alertsRouter = router({
       })
     )
     .query(async ({ ctx, input }: any) => {
-      let query = (getDb() as any)
+      let query = ((await getDb()) as any)
         .select()
         .from(alerts)
         .where(eq(alerts.providerId, ctx.user.openId));
@@ -150,7 +150,7 @@ export const alertsRouter = router({
   markAsRead: protectedProcedure
     .input(z.object({ alertId: z.number() }))
     .mutation(async ({ ctx, input }: any) => {
-      await (getDb() as any)
+      await ((await getDb()) as any)
         .update(alerts)
         .set({ isRead: true })
         .where(
@@ -172,7 +172,7 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }: any) => {
-      await (getDb() as any)
+      await ((await getDb()) as any)
         .update(alerts)
         .set({
           isAcknowledged: true,
@@ -201,7 +201,7 @@ export const alertsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }: any) => {
-      const existing = await (getDb() as any)
+      const existing = await ((await getDb()) as any)
         .select()
         .from(alertSubscriptions)
         .where(
@@ -212,7 +212,7 @@ export const alertsRouter = router({
         );
 
       if (existing.length > 0) {
-        await (getDb() as any)
+        await ((await getDb()) as any)
           .update(alertSubscriptions)
           .set({
             subscriptionType: input.subscriptionType,
@@ -221,7 +221,7 @@ export const alertsRouter = router({
           })
           .where(eq(alertSubscriptions.id, existing[0].id));
       } else {
-        await (getDb() as any)
+        await ((await getDb()) as any)
           .insert(alertSubscriptions)
           .values({
             providerId: ctx.user.openId,
@@ -238,7 +238,7 @@ export const alertsRouter = router({
   unsubscribeFromPatient: protectedProcedure
     .input(z.object({ patientId: z.number() }))
     .mutation(async ({ ctx, input }: any) => {
-      await (getDb() as any)
+      await ((await getDb()) as any)
         .update(alertSubscriptions)
         .set({ isActive: false, updatedAt: new Date() })
         .where(
@@ -253,7 +253,7 @@ export const alertsRouter = router({
 
   // Get subscribed patients
   getSubscribedPatients: protectedProcedure.query(async ({ ctx }: any) => {
-    const subscriptions = await (getDb() as any)
+    const subscriptions = await ((await getDb()) as any)
       .select()
       .from(alertSubscriptions)
       .where(
@@ -274,7 +274,7 @@ export const alertsRouter = router({
       })
     )
     .query(async ({ ctx, input }: any) => {
-      const stats = await (getDb() as any)
+      const stats = await ((await getDb()) as any)
         .select()
         .from(alertStatistics)
         .where(
@@ -294,7 +294,7 @@ export const alertsRouter = router({
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const history = await (getDb() as any)
+    const history = await ((await getDb()) as any)
       .select()
       .from(alertHistory)
       .where(
@@ -306,7 +306,7 @@ export const alertsRouter = router({
 
     if (history.length === 0) {
       // Create new history record
-      await (getDb() as any)
+      await ((await getDb()) as any)
         .insert(alertHistory)
         .values({
           providerId: ctx.user.openId,
@@ -325,7 +325,7 @@ export const alertsRouter = router({
   // Check for critical risk scores and trigger alerts
   checkCriticalRiskScores: adminProcedure.query(async (): Promise<any> => {
     // Get all patients with critical risk scores
-    const criticalPatients = await (getDb() as any)
+    const criticalPatients = await ((await getDb()) as any)
       .select()
       .from(patientVitals);
 
@@ -333,7 +333,7 @@ export const alertsRouter = router({
 
     for (const vital of criticalPatients) {
       // Check if alert already exists
-      const existingAlert = await (getDb() as any)
+      const existingAlert = await ((await getDb()) as any)
         .select()
         .from(alerts)
         .where(
@@ -346,7 +346,7 @@ export const alertsRouter = router({
 
       if (existingAlert.length === 0) {
         // Create new alert
-        const alert = await (getDb() as any)
+        const alert = await ((await getDb()) as any)
           .insert(alerts)
           .values({
             patientId: vital.patientId,
@@ -376,7 +376,7 @@ export const alertsRouter = router({
   getDeliveryStatus: protectedProcedure
     .input(z.object({ alertId: z.number() }))
     .query(async ({ ctx, input }: any) => {
-      const deliveryLogs = await (getDb() as any)
+      const deliveryLogs = await ((await getDb()) as any)
         .select()
         .from(alertDeliveryLog)
         .where(eq(alertDeliveryLog.alertId, input.alertId));
@@ -388,7 +388,7 @@ export const alertsRouter = router({
   dismissAlert: protectedProcedure
     .input(z.object({ alertId: z.number() }))
     .mutation(async ({ ctx, input }: any) => {
-      await (getDb() as any)
+      await ((await getDb()) as any)
         .update(alerts)
         .set({ status: "dismissed" })
         .where(
@@ -403,7 +403,7 @@ export const alertsRouter = router({
 
   // Get critical alerts count
   getCriticalAlertsCount: protectedProcedure.query(async ({ ctx }: any) => {
-    const result = await (getDb() as any)
+    const result = await ((await getDb()) as any)
       .select({ count: sql`COUNT(*)` })
       .from(alerts)
       .where(

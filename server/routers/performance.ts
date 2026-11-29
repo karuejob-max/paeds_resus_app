@@ -115,7 +115,7 @@ export const performanceRouter = router({
     .input(z.object({ userId: z.number().optional() }))
     .query(async ({ ctx, input }) => {
       const targetUserId = ctx.user.role === "admin" ? input.userId || ctx.user.id : ctx.user.id;
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       const stats = await db
         .select()
@@ -166,7 +166,7 @@ export const performanceRouter = router({
     .input(z.object({ userId: z.number().optional() }))
     .query(async ({ ctx, input }) => {
       const targetUserId = ctx.user.role === "admin" ? input.userId || ctx.user.id : ctx.user.id;
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       const userAchievements = await db
         .select()
@@ -192,7 +192,7 @@ export const performanceRouter = router({
       const targetUserId = ctx.user.role === "admin" ? input.userId || ctx.user.id : ctx.user.id;
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - input.days);
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       const history = await db
         .select()
@@ -215,7 +215,7 @@ export const performanceRouter = router({
   getTeamPerformance: protectedProcedure
     .input(z.object({ institutionalAccountId: z.number() }))
     .query(async ({ input }) => {
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
       const teamPerf = await db
         .select()
         .from(teamPerformance)
@@ -237,7 +237,7 @@ export const performanceRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const targetUserId = ctx.user.role === "admin" ? input.userId || ctx.user.id : ctx.user.id;
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       const events = await db
         .select()
@@ -274,7 +274,7 @@ export const performanceRouter = router({
       if (ctx.user.role !== "admin" && ctx.user.id !== input.userId) {
         throw new Error("Unauthorized");
       }
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       const existing = await db
         .select()
@@ -329,7 +329,7 @@ export const performanceRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
       await db.insert(performanceEvents).values({
         userId: ctx.user.id,
         eventType: input.eventType,
@@ -358,7 +358,7 @@ export const performanceRouter = router({
       if (ctx.user.role !== "admin" && ctx.user.id !== input.userId) {
         throw new Error("Unauthorized");
       }
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       await db.insert(achievements).values({
         userId: input.userId,
