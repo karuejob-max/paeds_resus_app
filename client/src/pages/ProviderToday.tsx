@@ -6,6 +6,7 @@ import { getOfflineSnapshot, getOfflineSnapshotFreshness, offlineStoreKeys, save
 import { getIerpNextAction, getProviderCourseDestination } from "@/lib/providerCourseRoutes";
 import ProviderTodayActivationCard from "@/components/ProviderTodayActivationCard";
 import { MyDutiesCard } from "@/components/MyDutiesCard";
+import { LifeSupportPrompt } from "@/components/LifeSupportPrompt";
 import { ProviderOrientationActionCentre } from "@/components/OrientationActionCentre";
 import { ContextHeader } from "@/components/ContextHeader";
 import IersNotificationSetup from "@/components/IersNotificationSetup";
@@ -550,6 +551,8 @@ export default function ProviderToday() {
         </Card>
 
         <MyDutiesCard days={7} compact />
+
+        {hasActiveMembership ? <LifeSupportPrompt /> : null}
 
         <ProviderTodayActivationCard
           currentTeam={currentTeam ? { teamId: currentTeam.teamId, institutionId: currentTeam.institutionId, poleName: currentTeam.poleName } : null}
