@@ -10,7 +10,7 @@ import { initServerSentry, reportServerError } from "../lib/sentry";
 import { isExpectedClientError } from "../../shared/sentry-scrub";
 import express from "express";
 import { createServer } from "http";
-import { securityHeaders } from "./security-headers";
+import { CSP_REPORT_PATH, cspReportHandler, securityHeaders } from "./security-headers";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
@@ -66,6 +66,7 @@ async function startServer() {
   }
   app.disable("x-powered-by");
   app.use(securityHeaders);
+  app.post(CSP_REPORT_PATH, express.json({ type: ["application/json", "application/csp-report", "application/reports+json"], limit: "10kb" }), cspReportHandler);
   registerCanonicalDomainRedirect(app);
   // Provider webhook: raw body is required for HMAC verification and is registered before the global JSON parser.
   app.post("/api/payments/institutional/webhook", express.raw({ type: "application/json", limit: "2mb" }), (req, res) => handleInstitutionalPaymentWebhook(req, res));
