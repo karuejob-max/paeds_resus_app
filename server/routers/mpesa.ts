@@ -129,7 +129,7 @@ export const mpesaRouter = router({
         if (independentPriceKes !== null && !input.nerpOfferEnrollmentId && Number(input.amount) !== independentPriceKes) {
           return {
             success: false,
-            error: `The ${input.courseName} Independent AHA Pathway requires the full KES ${independentPriceKes.toLocaleString()} payment.`,
+            error: `The ${input.courseName} AHA Direct requires the full KES ${independentPriceKes.toLocaleString()} payment.`,
           };
         }
 

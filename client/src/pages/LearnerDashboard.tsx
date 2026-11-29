@@ -1036,7 +1036,7 @@ const AHA_PATHWAY_LABELS: Record<string, string> = {
   nerp: "NERP — Nurses Emergency Readiness Program",
   ierp: "IERP — Intern Emergency Readiness Program",
   ilsp: "ILSP — Institutional Life Support Pathway",
-  independent: "Self Pay — Independent AHA Pathway",
+  independent: "Self Pay — AHA Direct",
   admin_grant: "Administrator-granted AHA access",
 };
 
@@ -1946,7 +1946,7 @@ function ProgressAndLedgerCard() {
             </p>
           ) : !ledger?.programs?.length ? (
             <p className="text-xs text-muted-foreground">
-              Your payment history will appear here after you join NERP, IERP, ILSP, or the Independent AHA Pathway.
+              Your payment history will appear here after you join NERP, IERP, ILSP, or the AHA Direct.
             </p>
           ) : (
             <div className="space-y-3">

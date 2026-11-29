@@ -2688,7 +2688,7 @@ export default function AdminReports() {
               <CardHeader>
                 <CardTitle>Cross-programme payment ledger</CardTitle>
                 <CardDescription>
-                  Read-only payment summaries for NERP, IERP, ILSP AHA credentialing, Independent AHA Pathway, and other recorded programme payments. This view does not create, verify, or initiate payments.
+                  Read-only payment summaries for NERP, IERP, ILSP AHA credentialing, AHA Direct, and other recorded programme payments. This view does not create, verify, or initiate payments.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -2740,7 +2740,7 @@ export default function AdminReports() {
                       <option value="nerp">NERP</option>
                       <option value="ierp">IERP</option>
                       <option value="ilsp">ILSP AHA credentialing</option>
-                      <option value="independent">Independent AHA Pathway</option>
+                      <option value="independent">AHA Direct</option>
                       <option value="other">Other recorded programme</option>
                     </select>
                   </div>

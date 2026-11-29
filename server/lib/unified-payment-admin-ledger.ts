@@ -214,7 +214,7 @@ export async function getAdminPaymentLedger(
     rows.push({
       ledgerId: `${independent ? "independent" : "other"}-${enrollmentId}`,
       programKey: independent ? "independent" : "other",
-      programLabel: independent ? `Independent AHA Pathway — ${AHA_PROGRAM_LABELS[programType as keyof typeof AHA_PROGRAM_LABELS]}` : item.courseTitle ?? `Programme — ${programType}`,
+      programLabel: independent ? `AHA Direct — ${AHA_PROGRAM_LABELS[programType as keyof typeof AHA_PROGRAM_LABELS]}` : item.courseTitle ?? `Programme — ${programType}`,
       userId: Number(enrollment.userId),
       userName: user?.name ?? null,
       userEmail: user?.email ?? null,

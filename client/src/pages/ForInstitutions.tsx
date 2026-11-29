@@ -199,7 +199,8 @@ export default function ForInstitutions() {
               <p className="mt-3 text-muted-foreground">
                 Start with ILSP: one shared life-support standard for your
                 providers, and 6 months of IERS and ICPD included. IERS and ICPD
-                can also be bought on their own at any time.
+                can also be bought on their own at any time.{" "}
+                <Link href="/ilsp" className="font-medium text-primary underline">How ILSP works</Link>
               </p>
             </div>
             <div className="grid gap-5 lg:grid-cols-3">

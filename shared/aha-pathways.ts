@@ -19,7 +19,7 @@ export const INDEPENDENT_AHA_PRICES_KES: Record<AhaProgramType, number> = {
   instructor: 25_000,
 };
 
-export const INDEPENDENT_AHA_PATHWAY_LABEL = "Independent AHA Pathway" as const;
+export const INDEPENDENT_AHA_PATHWAY_LABEL = "AHA Direct" as const;
 
 export const AHA_PROGRAM_LABELS: Record<AhaProgramType, string> = {
   bls: "BLS",
