@@ -415,7 +415,7 @@ export async function getProtocolsNeedingReview(): Promise<
     .from(protocolStatus)
     .where(eq(protocolStatus.currentStatus, 'flagged'));
 
-  return flaggedProtocols.map((p) => ({
+  return flagged.map((p) => ({
     protocolId: p.protocolId,
     protocolName: p.protocolName,
     currentStatus: p.currentStatus,

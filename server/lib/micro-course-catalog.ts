@@ -41,20 +41,32 @@ let _catalogSeeded = false;
  * Idempotent: upsert all catalog rows into microCourses so list + payment always resolve.
  * Runs only once per server process after first call.
  */
-export async function ensureMicroCoursesCatalog(): Promise<void> {
-  if (_catalogSeeded) return;
+let _catalogInFlight: Promise<void> | null = null;
+
+export function ensureMicroCoursesCatalog(): Promise<void> {
+  if (_catalogSeeded) return Promise.resolve();
+  // Concurrent first callers share one run (previously each ran the full seed).
+  if (!_catalogInFlight) {
+    _catalogInFlight = seedMicroCoursesCatalog().finally(() => {
+      _catalogInFlight = null;
+    });
+  }
+  return _catalogInFlight;
+}
+
+async function seedMicroCoursesCatalog(): Promise<void> {
   const db = await getDb();
   if (!db) return;
 
   const now = new Date();
   const allCourseIds = MICRO_COURSE_CATALOG.map(r => r.courseId);
   const existingRows = await db
-    .select({ courseId: microCourses.courseId })
+    .select()
     .from(microCourses)
     .where(inArray(microCourses.courseId, allCourseIds));
-  
-  const existingIds = new Set(existingRows.map(r => r.courseId));
+  const existing = new Map(existingRows.map(r => [r.courseId, r]));
 
+  let changed = 0;
   for (const row of MICRO_COURSE_CATALOG) {
     const payload = {
       title: row.title,
@@ -66,19 +78,19 @@ export async function ensureMicroCoursesCatalog(): Promise<void> {
       prerequisiteId: row.prerequisiteId,
       order: row.order,
       isPublished: row.isPublished,
-      updatedAt: now,
     };
-    
-    if (existingIds.has(row.courseId)) {
-      await db.update(microCourses).set(payload).where(eq(microCourses.courseId, row.courseId));
+    const current = existing.get(row.courseId);
+    if (current) {
+      // Only write rows that actually differ: each write is a round trip to the database region.
+      const same = (Object.keys(payload) as Array<keyof typeof payload>).every(key => (current[key] ?? null) === (payload[key] ?? null));
+      if (same) continue;
+      await db.update(microCourses).set({ ...payload, updatedAt: now }).where(eq(microCourses.courseId, row.courseId));
     } else {
-      await db.insert(microCourses).values({
-        courseId: row.courseId,
-        ...payload,
-        createdAt: now,
-      });
+      await db.insert(microCourses).values({ courseId: row.courseId, ...payload, updatedAt: now, createdAt: now });
     }
+    changed++;
   }
+  if (changed > 0) console.log(`[micro-course-catalog] synced ${changed} catalog rows`);
 
   try {
     await ensureSeriouslyIllChildFellowshipCatalog(db);
