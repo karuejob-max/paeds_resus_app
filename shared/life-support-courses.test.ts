@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIFE_SUPPORT_COURSES, addMonthsToDate, courseCodeFor, courseLabel, findCourse, suggestedExpiry } from "./life-support-courses";
+import { LIFE_SUPPORT_COURSES, certificateReviewFlags, addMonthsToDate, courseCodeFor, courseLabel, findCourse, suggestedExpiry } from "./life-support-courses";
 
 describe("life support courses", () => {
   it("has unique codes", () => {
@@ -24,5 +24,24 @@ describe("life support courses", () => {
     expect(courseLabel("external_aha_pals")).toBe("PALS");
     expect(courseLabel("external_aha_other", "OTHER", "ENPC")).toBe("ENPC");
     expect(courseLabel("external_aha_other", "ETAT")).toBe("ETAT");
+  });
+});
+
+describe("certificateReviewFlags", () => {
+  const today = "2026-11-29";
+  it("is quiet for a normal AHA card", () => {
+    expect(certificateReviewFlags({ credentialType: "external_aha_bls", issuedAt: "2026-05-10", expiresAt: "2028-05-31" }, today)).toEqual([]);
+  });
+  it("flags a validity that does not match the course", () => {
+    expect(certificateReviewFlags({ credentialType: "external_aha_acls", issuedAt: "2026-01-01", expiresAt: "2031-01-01" }, today)[0]).toContain("normally 24");
+    expect(certificateReviewFlags({ credentialType: "external_aha_acls", issuedAt: "2026-01-01", expiresAt: "2026-12-31" }, today)[0]).toContain("only about");
+  });
+  it("flags expired and nearly expired certificates", () => {
+    expect(certificateReviewFlags({ credentialType: "external_aha_bls", issuedAt: "2024-01-01", expiresAt: "2026-01-01" }, today)).toContain("This certificate has already expired.");
+    expect(certificateReviewFlags({ credentialType: "external_aha_bls", issuedAt: "2024-12-15", expiresAt: "2026-12-15" }, today)).toContain("Expires within a month.");
+  });
+  it("only questions very long validity for courses with no standard period", () => {
+    expect(certificateReviewFlags({ credentialType: "external_aha_other", courseCode: "ETAT", issuedAt: "2026-01-01", expiresAt: "2029-01-01" }, today)).toEqual([]);
+    expect(certificateReviewFlags({ credentialType: "external_aha_other", courseCode: "ETAT", issuedAt: "2026-01-01", expiresAt: "2036-01-01" }, today)[0]).toContain("unusually long");
   });
 });

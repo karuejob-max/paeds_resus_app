@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { institutionalStaffMembers, professionalCredentials } from "../../drizzle/schema";
+import { certificateReviewFlags, courseLabel } from "../../shared/life-support-courses";
 import { activeStaffCondition } from "../lib/institution-active-member";
 import { getCredentialAccess } from "./institution-accountability";
 import {
@@ -80,6 +81,9 @@ export const institutionLicenceFollowupRouter = router({
         expiresAt: professionalCredentials.expiresAt,
         submittedAt: professionalCredentials.createdAt,
         evidenceUploaded: professionalCredentials.evidenceKey,
+        credentialType: professionalCredentials.credentialType,
+        courseCode: professionalCredentials.courseCode,
+        courseName: professionalCredentials.courseName,
       })
       .from(professionalCredentials)
       .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.userId, professionalCredentials.userId))
@@ -87,7 +91,7 @@ export const institutionLicenceFollowupRouter = router({
         and(
           eq(institutionalStaffMembers.institutionalAccountId, input.institutionId),
           activeStaffCondition(),
-          eq(professionalCredentials.credentialType, "regulatory_license"),
+          inArray(professionalCredentials.credentialType, ["regulatory_license", "external_aha_bls", "external_aha_acls", "external_aha_pals", "external_aha_nrp", "external_aha_other"]),
           eq(professionalCredentials.status, "pending"),
         ),
       )
@@ -97,7 +101,17 @@ export const institutionLicenceFollowupRouter = router({
     return rows
       .filter((row) => !access.departmentIds || (row.departmentId != null && access.departmentIds.includes(row.departmentId)))
       .filter((row) => (seen.has(row.credentialId) ? false : (seen.add(row.credentialId), true)))
-      .map(({ evidenceUploaded, departmentId: _departmentId, ...row }) => ({ ...row, evidenceUploaded: evidenceUploaded != null }));
+      .map(({ evidenceUploaded, departmentId: _departmentId, ...row }) => {
+        const isLicence = row.credentialType === "regulatory_license";
+        const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+        return {
+          ...row,
+          evidenceUploaded: evidenceUploaded != null,
+          kind: isLicence ? ("licence" as const) : ("certificate" as const),
+          courseLabel: isLicence ? null : courseLabel(row.credentialType, row.courseCode, row.courseName),
+          flags: isLicence ? [] : certificateReviewFlags({ credentialType: row.credentialType, courseCode: row.courseCode, issuedAt: iso(row.issuedAt), expiresAt: iso(row.expiresAt) }, new Date().toISOString().slice(0, 10)),
+        };
+      });
   }),
 
   setDeadline: protectedProcedure
