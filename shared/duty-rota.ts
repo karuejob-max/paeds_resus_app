@@ -433,6 +433,8 @@ export interface DirectoryPerson {
   staffMemberId: number;
   userId: number | null;
   name: string;
+  /** facility_departments.id the person is linked to, when known. */
+  departmentId?: number | null;
 }
 
 export type NameMatchStatus = "exact" | "alias" | "likely" | "ambiguous" | "none";
@@ -527,7 +529,7 @@ export function resolveRota(
   parsed: ParsedRota,
   legend: ShiftCodeDef[],
   directory: DirectoryPerson[],
-  options: { aliases?: Map<string, number>; confirmations?: Map<number, number> } = {},
+  options: { aliases?: Map<string, number>; confirmations?: Map<number, number>; departmentId?: number } = {},
 ): ResolvedRota {
   const legendIndex = indexLegend(legend);
   const issues: RotaIssue[] = [...parsed.issues];
@@ -539,7 +541,12 @@ export function resolveRota(
   let needsConfirmation = 0;
 
   for (const row of parsed.rows) {
-    const match = matchStaffName(row.rawName, directory, options.aliases);
+    let match = matchStaffName(row.rawName, directory, options.aliases);
+    // Two people share a name: the one linked to this rota's department is almost certainly the one meant.
+    if (match.status === "ambiguous" && options.departmentId != null) {
+      const inDepartment = match.candidates.filter(c => c.departmentId === options.departmentId);
+      if (inDepartment.length === 1) match = { status: "likely", candidates: inDepartment };
+    }
     rows.push({ rowNumber: row.rowNumber, rawName: row.rawName, match });
 
     let person: DirectoryPerson | null = null;

@@ -78,6 +78,7 @@ async function resolveImport(db: Awaited<ReturnType<typeof requireDb>>, input: z
   const resolved = resolveRota(parsed, legendState.legend, directory, {
     aliases,
     confirmations: new Map(input.confirmations.map(c => [c.rowNumber, c.staffMemberId])),
+    departmentId: input.departmentId,
   });
   return { resolved, directory, legend: legendState.legend };
 }
@@ -98,7 +99,25 @@ export const dutyRotaRouter = router({
     const access = await getRotaAccess(db, ctx.user, input.institutionId);
     if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only department heads, ERCos, or administrators can manage rotas." });
     const directory = await loadDirectory(db, input.institutionId);
-    return directory.map(p => ({ staffMemberId: p.staffMemberId, name: p.name })).sort((a, b) => a.name.localeCompare(b.name));
+    return directory.map(p => ({ staffMemberId: p.staffMemberId, name: p.name, userId: p.userId, departmentId: p.departmentId ?? null })).sort((a, b) => a.name.localeCompare(b.name));
+  }),
+
+  /** Remember "this name on a rota is this person" ahead of an upload (same memory publish writes). */
+  saveNameAliases: protectedProcedure.input(institutionInput.extend({ aliases: z.array(z.object({ rawName: z.string().trim().min(1).max(200), staffMemberId: z.number().int().positive() })).min(1).max(100) })).mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const access = await getRotaAccess(db, ctx.user, input.institutionId);
+    if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only department heads, ERCos, or administrators can manage rotas." });
+    const directory = await loadDirectory(db, input.institutionId);
+    const valid = new Set(directory.map(p => p.staffMemberId));
+    let saved = 0;
+    for (const item of input.aliases) {
+      const aliasKey = normalizeName(item.rawName);
+      if (!aliasKey || !valid.has(item.staffMemberId)) continue;
+      await db.insert(institutionDutyNameAliases).values({ institutionId: input.institutionId, aliasKey, staffMemberId: item.staffMemberId, createdByUserId: ctx.user.id })
+        .onDuplicateKeyUpdate({ set: { staffMemberId: item.staffMemberId } });
+      saved++;
+    }
+    return { saved };
   }),
 
   saveShiftCodes: protectedProcedure.input(institutionInput.extend({ codes: z.array(shiftCodeSchema).min(1).max(60) })).mutation(async ({ ctx, input }) => {
