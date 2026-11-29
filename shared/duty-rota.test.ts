@@ -200,3 +200,46 @@ describe("checkReassignment", () => {
     expect(checkReassignment({ ...morning, kind: "off" }, [])).toMatchObject({ ok: false });
   });
 });
+
+describe("real-world rota layouts (synthetic names)", () => {
+  // Monday-to-Sunday sheet that runs 30 Nov to 27 Dec, with a weekday row, ratio/total rows and a locum row.
+  const days = [30, ...Array.from({ length: 27 }, (_, i) => i + 1)];
+  const weekdays = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+  const grid: string[][] = [
+    ["CONSOLATA PAEDIATRIC WARD ROTA", ...Array(29).fill("")],
+    ["S/N", "NAME", ...days.map(String), "TOTAL"],
+    ["", "", ...days.map((_, i) => weekdays[i % 7]), ""],
+    ["1", "AAA B", "M*", "N", "NO", "3", ...Array(24).fill("O"), ""],
+    ["2", "CCC D", "A L", "M", "M", "PH", ...Array(24).fill("DO"), ""],
+    ["", "LOCUM", "LC", ...Array(27).fill(""), ""],
+    ["", "RATIO", ...Array(28).fill("1:4"), ""],
+    ["", "TOTAL", ...Array(28).fill("2"), ""],
+    ["", "M", ...Array(28).fill("2"), ""],
+  ];
+
+  it("reads a two-month week-aligned sheet and puts 30 Nov in November", () => {
+    const parsed = parseRotaGrid(grid, "2026-12");
+    expect(parsed.dates[0]).toBe("2026-11-30");
+    expect(parsed.dates.at(-1)).toBe("2026-12-27");
+    expect(parsed.issues.some(i => i.code === "spillover_dates")).toBe(true);
+    expect(parsed.issues.some(i => i.code === "month_mismatch")).toBe(false);
+  });
+
+  it("keeps only real staff rows and notes the locum row", () => {
+    const parsed = parseRotaGrid(grid, "2026-12");
+    expect(parsed.rows.map(r => r.rawName)).toEqual(["AAA B", "CCC D"]);
+    expect(parsed.locumDates).toEqual(["2026-11-30"]);
+  });
+
+  it("warns instead of importing the wrong month", () => {
+    const parsed = parseRotaGrid(grid, "2026-11");
+    expect(parsed.issues.some(i => i.code === "month_mismatch" && i.severity === "error")).toBe(true);
+  });
+
+  it("understands clinic codes, A L, starred codes and bare numbers without blocking", () => {
+    const parsed = parseRotaGrid(grid, "2026-12");
+    const resolved = resolveRota(parsed, DEFAULT_SHIFT_CODES, []);
+    expect(resolved.issues.filter(i => i.code === "unknown_shift_code")).toEqual([]);
+    expect(resolved.issues.filter(i => i.code === "assumed_reading").length).toBe(2);
+  });
+});
