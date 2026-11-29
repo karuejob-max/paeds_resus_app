@@ -170,7 +170,11 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
-    if (process.env.NODE_ENV === "production" || process.env.ENABLE_SCHEDULER === "1") {
+    // DISABLE_SCHEDULER=1 lets a second (test/standby) service share the production database
+    // without running reminders, reconciliation and other background jobs twice.
+    if (process.env.DISABLE_SCHEDULER === "1") {
+      console.log("[Scheduler] disabled by DISABLE_SCHEDULER=1");
+    } else if (process.env.NODE_ENV === "production" || process.env.ENABLE_SCHEDULER === "1") {
       initializeScheduler();
     }
   });
