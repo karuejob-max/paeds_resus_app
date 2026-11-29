@@ -9,6 +9,10 @@ import {
   institutionDutyRotas,
   institutionDutyShiftCodes,
   institutionMemberships,
+  institutionalStaffMembers,
+  certificates,
+  shiftUtlRosters,
+  users,
 } from "../../drizzle/schema";
 import {
   countOnDuty,
@@ -21,6 +25,8 @@ import {
   validateLegend,
   type ShiftCodeDef,
 } from "../../shared/duty-rota";
+import { suggestUtlPlan, type UtlCandidate } from "../../shared/duty-rota-utl";
+import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
@@ -223,6 +229,83 @@ export const dutyRotaRouter = router({
       .orderBy(asc(institutionDutyEntries.dutyDate), asc(institutionDutyEntries.startTime));
     return { today: from, duties: rows };
   }),
+
+  /**
+   * Propose a UTL for each date from the people the rota schedules on that shift. Nothing is saved:
+   * the ERCo approves, and each provider still accepts the dated duty through the normal path.
+   */
+  utlSuggestions: protectedProcedure
+    .input(institutionInput.extend({ departmentId: z.number().int().positive(), startDate: isoDate, days: z.number().int().min(1).max(14).default(7), period: z.enum(["morning", "evening", "night"]) }))
+    .query(async ({ ctx, input }) => {
+      const db = await requireDb();
+      assertCanManageDepartmentRota(await getRotaAccess(db, ctx.user, input.institutionId), input.departmentId);
+      const dates: string[] = [];
+      for (let d = input.startDate; dates.length < input.days; d = nextDay(d)) dates.push(d);
+      const last = dates[dates.length - 1];
+
+      const scheduled = await db
+        .select({
+          date: institutionDutyEntries.dutyDate,
+          userId: institutionDutyEntries.userId,
+          rawName: institutionDutyEntries.rawName,
+          startTime: institutionDutyEntries.startTime,
+          endTime: institutionDutyEntries.endTime,
+          endDayOffset: institutionDutyEntries.endDayOffset,
+          staffName: institutionalStaffMembers.staffName,
+          staffRole: institutionalStaffMembers.staffRole,
+          providerType: users.providerType,
+          cadre: users.cadre,
+          cadreOther: users.cadreOther,
+        })
+        .from(institutionDutyEntries)
+        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+        .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.id, institutionDutyEntries.staffMemberId))
+        .leftJoin(users, eq(users.id, institutionDutyEntries.userId))
+        .where(and(
+          eq(institutionDutyEntries.institutionId, input.institutionId),
+          eq(institutionDutyEntries.departmentId, input.departmentId),
+          eq(institutionDutyEntries.kind, "work"),
+          eq(institutionDutyEntries.period, input.period),
+          gte(institutionDutyEntries.dutyDate, input.startDate),
+          lte(institutionDutyEntries.dutyDate, last),
+        ));
+      const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
+      const userIds = [...new Set(nurses.map(r => r.userId!))];
+
+      const certs = userIds.length
+        ? await db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
+            .where(and(inArray(certificates.userId, userIds), inArray(certificates.programType, ["bls", "paeds_resus_bls_provider", "acls", "paeds_resus_acls_provider"])))
+        : [];
+      const holds = (userId: number, family: "bls" | "acls", date: string) =>
+        certs.some(c => c.userId === userId && c.programType.includes(family) && (!c.expiryDate || c.expiryDate.getTime() >= new Date(`${date}T00:00:00Z`).getTime()));
+
+      const existing = await db.select({ date: shiftUtlRosters.shiftDate, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
+        .from(shiftUtlRosters)
+        .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), eq(shiftUtlRosters.departmentId, input.departmentId), eq(shiftUtlRosters.shiftType, input.period), gte(shiftUtlRosters.shiftDate, new Date(`${input.startDate}T00:00:00Z`)), lte(shiftUtlRosters.shiftDate, new Date(`${last}T00:00:00Z`))));
+      const assignedByDate = new Map(existing.filter(r => !["declined", "ended", "unassigned"].includes(r.status)).map(r => [r.date.toISOString().slice(0, 10), r.userId]));
+
+      const since = new Date(`${input.startDate}T00:00:00Z`);
+      since.setUTCDate(since.getUTCDate() - 60);
+      const recent = await db.select({ userId: shiftUtlRosters.utlUserId }).from(shiftUtlRosters)
+        .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), eq(shiftUtlRosters.departmentId, input.departmentId), gte(shiftUtlRosters.shiftDate, since), lte(shiftUtlRosters.shiftDate, new Date(`${input.startDate}T00:00:00Z`))));
+      const recentCounts = new Map<number, number>();
+      for (const r of recent) recentCounts.set(r.userId, (recentCounts.get(r.userId) ?? 0) + 1);
+
+      const plan = suggestUtlPlan(dates.map(date => ({
+        date,
+        alreadyAssignedUserId: assignedByDate.get(date) ?? null,
+        scheduled: nurses.filter(r => r.date === date).map<UtlCandidate>(r => ({
+          userId: r.userId!,
+          name: r.staffName || r.rawName,
+          bls: holds(r.userId!, "bls", date),
+          acls: holds(r.userId!, "acls", date),
+          startTime: r.startTime,
+          endTime: r.endTime,
+          endDayOffset: r.endDayOffset ? 1 : 0,
+        })),
+      })), recentCounts);
+      return { period: input.period, plan };
+    }),
 
   /** Who is scheduled on a date, by department. Also answers "who was on shift on that day?". */
   onDuty: protectedProcedure.input(institutionInput.extend({ date: isoDate.optional() })).query(async ({ ctx, input }) => {
