@@ -320,7 +320,7 @@ export default function AHACourses() {
               <div>
                 <p className="font-semibold text-foreground">Ready to complete your practical skills?</p>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  After the selected AHA course cognitive completion, complete the AHA Video Precourse Work and Precourse Self-Assessment at elearning.heart.org, then upload the score screenshot and both certificates. Phase 2 booking opens after review.
+                  After the selected AHA course cognitive completion, do the AHA prework at elearning.heart.org (Precourse Self-Assessment and Video Prework, pass mark 70% for ACLS and PALS), then enter your score and upload your score and completion certificate. Phase 2 booking opens after review.
                 </p>
               </div>
               <Button
