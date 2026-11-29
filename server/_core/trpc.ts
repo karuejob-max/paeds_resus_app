@@ -12,6 +12,37 @@ const t = initTRPC.context<TrpcContext>().create({
 export const router = t.router;
 export const publicProcedure = t.procedure;
 
+/** Per-IP sliding window for anonymous write endpoints (telemetry). In-memory, per instance; enough to stop casual flooding. */
+const TELEMETRY_LIMIT = 120;
+const TELEMETRY_WINDOW_MS = 60_000;
+const telemetryHits = new Map<string, number[]>();
+
+function clientIp(ctx: TrpcContext): string {
+  const header = (name: string) => {
+    const value = ctx.req?.headers?.[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  return (header("cf-connecting-ip") ?? header("x-forwarded-for")?.split(",")[0] ?? ctx.req?.socket?.remoteAddress ?? "unknown").trim();
+}
+
+const telemetryRateLimit = t.middleware(async ({ ctx, next }) => {
+  const now = Date.now();
+  const key = ctx.user ? `u:${ctx.user.id}` : `ip:${clientIp(ctx)}`;
+  const recent = (telemetryHits.get(key) ?? []).filter(time => now - time < TELEMETRY_WINDOW_MS);
+  if (recent.length >= TELEMETRY_LIMIT) {
+    throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many requests. Please slow down." });
+  }
+  recent.push(now);
+  telemetryHits.set(key, recent);
+  if (telemetryHits.size > 20_000) {
+    for (const [k, times] of telemetryHits) if (times.every(time => now - time >= TELEMETRY_WINDOW_MS)) telemetryHits.delete(k);
+  }
+  return next();
+});
+
+/** Anonymous-callable analytics/telemetry writes: rate limited per IP (or per user when signed in). */
+export const telemetryProcedure = t.procedure.use(telemetryRateLimit);
+
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;
 
