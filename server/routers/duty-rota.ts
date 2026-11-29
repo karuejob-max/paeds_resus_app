@@ -177,7 +177,14 @@ export const dutyRotaRouter = router({
       shiftCount: resolved.counts.workShifts,
       publishedByUserId: ctx.user.id,
     });
-    const rotaId = Number((inserted as unknown as { insertId: number }).insertId);
+    // mysql2 returns [ResultSetHeader, fields]; other drivers return the header itself.
+    const header = (Array.isArray(inserted) ? inserted[0] : inserted) as { insertId?: number } | undefined;
+    let rotaId = Number(header?.insertId);
+    if (!Number.isInteger(rotaId) || rotaId <= 0) {
+      const [row] = await db.select({ id: institutionDutyRotas.id }).from(institutionDutyRotas).where(and(eq(institutionDutyRotas.institutionId, input.institutionId), eq(institutionDutyRotas.departmentId, input.departmentId), eq(institutionDutyRotas.month, input.month), eq(institutionDutyRotas.version, version))).limit(1);
+      rotaId = Number(row?.id);
+    }
+    if (!Number.isInteger(rotaId) || rotaId <= 0) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The rota could not be saved. Nothing was published." });
 
     const rows = resolved.entries.map(e => ({
       rotaId,
@@ -195,7 +202,13 @@ export const dutyRotaRouter = router({
       period: e.period,
       rawName: e.rawName.slice(0, 255),
     }));
-    for (let i = 0; i < rows.length; i += 500) await db.insert(institutionDutyEntries).values(rows.slice(i, i + 500));
+    try {
+      for (let i = 0; i < rows.length; i += 500) await db.insert(institutionDutyEntries).values(rows.slice(i, i + 500));
+    } catch (error) {
+      // Never leave an empty "published" rota behind if the shifts could not be written.
+      await db.update(institutionDutyRotas).set({ status: "superseded" }).where(eq(institutionDutyRotas.id, rotaId));
+      throw error;
+    }
     // Only after the new version is fully written does the old one stop being current.
     if (previous[0]) await db.update(institutionDutyRotas).set({ status: "superseded" }).where(and(eq(institutionDutyRotas.institutionId, input.institutionId), eq(institutionDutyRotas.departmentId, input.departmentId), eq(institutionDutyRotas.month, input.month), eq(institutionDutyRotas.status, "published"), lte(institutionDutyRotas.version, previous[0].version)));
 
