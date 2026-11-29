@@ -505,6 +505,11 @@ export const appRouter = router({
         executionTracking: executionTrackingRouter,
         revenueGeneration: revenueGenerationRouter,
         kaizen: kaizenContinuousImprovementRouter,
+        // Moved here: these return invented data (e.g. a fake hospital leaderboard naming real hospitals), unused by the client.
+        curriculum: curriculumRouter,
+        videoGeneration: videoGenerationRouter,
+        liveInstructor: liveInstructorRouter,
+        hospitalLeaderboards: hospitalLeaderboardsRouter,
         alutaContinua: alutaContinuaRouter,
         regionalHubs: regionalHubsRouter,
         complianceAutomation: complianceAutomationRouter,
@@ -576,10 +581,6 @@ export const appRouter = router({
   learning: learningRouter,
   outcomes: outcomesRouter,
   investigations: investigationsRouter,
-  curriculum: curriculumRouter,
-  videoGeneration: videoGenerationRouter,
-  liveInstructor: liveInstructorRouter,
-  hospitalLeaderboards: hospitalLeaderboardsRouter,
   smsWhatsapp: smsWhatsappRouter,
   aiAdaptiveLearning: aiAdaptiveLearningRouter,
   /** Operational KPI dashboard (/kaizen-dashboard); DB-backed metrics — not the aspirational Kaizen *continuous improvement* mock router. */

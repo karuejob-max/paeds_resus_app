@@ -13,7 +13,7 @@ describe('Kaizen System', () => {
   let integrationRouter: any;
 
   beforeAll(() => {
-    const mockCtx = { user: { id: 'user-123', name: 'Test User', email: 'test@example.com', role: 'user' } };
+    const mockCtx = { user: { id: 'user-123', name: 'Test User', email: 'test@example.com', role: 'admin' } };
     metricsRouter = kaizenMetricsRouter.createCaller(mockCtx as any);
     automationRouter = kaizenAutomationRouter.createCaller(mockCtx as any);
     integrationRouter = kaizenIntegrationRouter.createCaller(mockCtx as any);

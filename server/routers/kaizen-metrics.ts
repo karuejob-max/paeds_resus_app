@@ -1,7 +1,7 @@
-import { router, publicProcedure, protectedProcedure } from '../_core/trpc';
+import { router, adminProcedure, protectedProcedure } from '../_core/trpc';
 import { z } from 'zod';
 import { getDb } from '../db';
-import { users, enrollments, payments, certificates } from '../../drizzle/schema';
+import { users, enrollments, payments, certificates, institutionalAccounts } from '../../drizzle/schema';
 import { eq, gte, lte, and, count, avg, sum } from 'drizzle-orm';
 import {
   kaizenAnnualMetricsFallback,
@@ -12,9 +12,16 @@ import {
   kaizenWeeklyMetricsFallback,
 } from '../lib/kaizen-metrics-fallbacks';
 
+/** Real platform totals; nothing here is an estimate. Lives saved is not measurable from platform data, so it is not reported. */
+async function realTotals(db: NonNullable<Awaited<ReturnType<typeof getDb>>>) {
+  const [facilities] = await db.select({ count: count() }).from(institutionalAccounts);
+  const [workers] = await db.select({ count: count() }).from(users);
+  return { facilities: Number(facilities?.count) || 0, workers: Number(workers?.count) || 0 };
+}
+
 export const kaizenMetricsRouter = router({
   // Get real-time daily metrics
-  getDailyMetrics: publicProcedure.query(async () => {
+  getDailyMetrics: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) return kaizenDailyMetricsFallback();
 
@@ -94,7 +101,7 @@ export const kaizenMetricsRouter = router({
   }),
 
   // Get weekly metrics summary
-  getWeeklyMetrics: publicProcedure.query(async () => {
+  getWeeklyMetrics: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) return kaizenWeeklyMetricsFallback();
 
@@ -158,7 +165,7 @@ export const kaizenMetricsRouter = router({
   }),
 
   // Get monthly metrics summary
-  getMonthlyMetrics: publicProcedure.query(async () => {
+  getMonthlyMetrics: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) return kaizenMonthlyMetricsFallback();
 
@@ -235,7 +242,7 @@ export const kaizenMetricsRouter = router({
   }),
 
   // Get quarterly metrics summary
-  getQuarterlyMetrics: publicProcedure.query(async () => {
+  getQuarterlyMetrics: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) return kaizenQuarterlyMetricsFallback();
 
@@ -271,6 +278,7 @@ export const kaizenMetricsRouter = router({
 
       const quarter = Math.floor(today.getMonth() / 3) + 1;
       const year = today.getFullYear();
+      const totals = await realTotals(db);
 
       return {
         quarter: `Q${quarter} ${year}`,
@@ -282,9 +290,8 @@ export const kaizenMetricsRouter = router({
           averageMonthlyRevenue: Math.round((Number(quarterRevenue[0]?.total) || 0) / 3),
         },
         goals: {
-          facilities: { target: 50, current: 25, progress: 50 },
-          workers: { target: 10000, current: 5000, progress: 50 },
-          livesSaved: { target: 500, current: 250, progress: 50 },
+          facilities: { target: 50, current: totals.facilities, progress: Math.round((totals.facilities / 50) * 100) },
+          workers: { target: 10000, current: totals.workers, progress: Math.round((totals.workers / 10000) * 100) },
           revenue: { target: 500000, current: Number(quarterRevenue[0]?.total) || 0, progress: Math.round(((Number(quarterRevenue[0]?.total) || 0) / 500000) * 100) },
         },
         timestamp: new Date(),
@@ -295,7 +302,7 @@ export const kaizenMetricsRouter = router({
   }),
 
   // Get annual metrics summary
-  getAnnualMetrics: publicProcedure.query(async () => {
+  getAnnualMetrics: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) return kaizenAnnualMetricsFallback();
 
@@ -329,6 +336,8 @@ export const kaizenMetricsRouter = router({
           eq(payments.status, 'completed')
         ));
 
+      const totals = await realTotals(db);
+
       return {
         year: today.getFullYear(),
         metrics: {
@@ -347,9 +356,8 @@ export const kaizenMetricsRouter = router({
           countries: 15,
         },
         progress: {
-          facilities: { current: 25, progress: 12.5 },
-          workers: { current: 5000, progress: 10 },
-          livesSaved: { current: 250, progress: 5 },
+          facilities: { current: totals.facilities, progress: Math.round((totals.facilities / 200) * 1000) / 10 },
+          workers: { current: totals.workers, progress: Math.round((totals.workers / 50000) * 1000) / 10 },
           revenue: { current: Number(yearRevenue[0]?.total) || 0, progress: Math.round(((Number(yearRevenue[0]?.total) || 0) / 1750000) * 100) },
         },
         timestamp: new Date(),
@@ -360,7 +368,7 @@ export const kaizenMetricsRouter = router({
   }),
 
   // Get improvement opportunities
-  getImprovementOpportunities: publicProcedure.query(async () => {
+  getImprovementOpportunities: adminProcedure.query(async () => {
     return {
       opportunities: [
         {
@@ -455,7 +463,7 @@ export const kaizenMetricsRouter = router({
     }),
 
   // Get kaizen dashboard summary
-  getKaizenDashboard: publicProcedure.query(async () => {
+  getKaizenDashboard: adminProcedure.query(async () => {
     const db = await getDb();
     if (!db) return kaizenDashboardFallback();
 

@@ -66,9 +66,8 @@ export function kaizenQuarterlyMetricsFallback() {
       averageMonthlyRevenue: 0,
     },
     goals: {
-      facilities: { target: 50, current: 25, progress: 50 },
-      workers: { target: 10000, current: 5000, progress: 50 },
-      livesSaved: { target: 500, current: 250, progress: 50 },
+      facilities: { target: 50, current: 0, progress: 0 },
+      workers: { target: 10000, current: 0, progress: 0 },
       revenue: { target: 500000, current: 0, progress: 0 },
     },
     timestamp: today,
