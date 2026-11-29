@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { courseCodeFor, courseLabel, findCourse } from "../../shared/life-support-courses";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
@@ -173,6 +174,10 @@ function credentialSourceLabel(
   return "Imported credential";
 }
 
+function credentialCourseCode(type: string, code: string | null) {
+  return courseCodeFor(type, code);
+}
+
 function credentialProjection(
   credential: typeof professionalCredentials.$inferSelect
 ) {
@@ -180,10 +185,10 @@ function credentialProjection(
     id: credential.id,
     credentialType: credential.credentialType,
     sourceType: credential.sourceType,
-    sourceLabel: credentialSourceLabel(
-      credential.sourceType,
-      credential.credentialType
-    ),
+    sourceLabel: credential.sourceType === "external_aha"
+      ? `External ${courseLabel(credential.credentialType, credential.courseCode, credential.courseName)}`
+      : credentialSourceLabel(credential.sourceType, credential.credentialType),
+    courseCode: credentialCourseCode(credential.credentialType, credential.courseCode),
     issuer: credential.issuer,
     jurisdiction: credential.jurisdiction,
     cadre: credential.cadre,
@@ -623,6 +628,9 @@ export const institutionAccountabilityRouter = router({
     .input(
       z.object({
         credentialType: z.enum(EXTERNAL_CREDENTIAL_TYPES),
+        /** Life-support course from the catalogue; sets the stored credential type. */
+        courseCode: z.string().trim().max(32).optional(),
+        courseName: z.string().trim().max(128).optional(),
         issuer: z.string().trim().min(2).max(255),
         jurisdiction: z.string().trim().max(128).optional(),
         cadre: z.string().trim().max(128).optional(),
@@ -642,8 +650,12 @@ export const institutionAccountabilityRouter = router({
           .optional(),
       })
     )
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ ctx, input: rawInput }) => {
       const db = await requireDb();
+      const course = rawInput.courseCode ? findCourse(rawInput.courseCode) : undefined;
+      if (rawInput.courseCode && !course) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a course from the list." });
+      if (course?.code === "OTHER" && !rawInput.courseName?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the name of the course." });
+      const input = course ? { ...rawInput, credentialType: course.credentialType } : rawInput;
       const [user] = await db
         .select({
           providerType: users.providerType,
@@ -757,6 +769,7 @@ export const institutionAccountabilityRouter = router({
           and(
             eq(professionalCredentials.userId, ctx.user.id),
             eq(professionalCredentials.credentialType, input.credentialType),
+            course ? eq(professionalCredentials.courseCode, course.code) : undefined,
             eq(professionalCredentials.status, "pending")
           )
         );
@@ -772,6 +785,8 @@ export const institutionAccountabilityRouter = router({
         jurisdiction: input.jurisdiction?.trim() || null,
           cadre: input.cadre?.trim() || user?.providerType || (activeNurseStaff.length > 0 ? "nurse" : user?.cadre) || null,
         credentialNumber: input.credentialNumber?.trim() || null,
+        courseCode: course?.code ?? null,
+        courseName: course?.code === "OTHER" ? rawInput.courseName!.trim() : null,
         issuedAt,
         expiresAt,
         status: "pending",

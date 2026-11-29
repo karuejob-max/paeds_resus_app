@@ -7,6 +7,7 @@ import {
   userNotificationPreferences,
   users,
 } from "../drizzle/schema";
+import { courseLabel } from "../shared/life-support-courses";
 import { sendEmail } from "./email";
 import { getDb } from "./db";
 import type { AppDb } from "./lib/institution-access";
@@ -173,7 +174,9 @@ export async function runScheduledProfessionalCredentialReminders(): Promise<{
     const label =
       row.credential.credentialType === "regulatory_license"
         ? "professional licence"
-        : `${row.credential.issuer} credential`;
+        : row.credential.sourceType === "external_aha"
+          ? `${courseLabel(row.credential.credentialType, row.credential.courseCode, row.credential.courseName)} certificate`
+          : `${row.credential.issuer} credential`;
     const overdue = reminder.stage === "weekly_overdue";
     const title = overdue ? `${label} is expired` : `${label} expires soon`;
     const body = overdue

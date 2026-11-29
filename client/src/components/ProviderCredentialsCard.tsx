@@ -11,21 +11,16 @@ import {
 import { AlertCircle, AlertTriangle, CheckCircle2, Clock, FileLock2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SearchableDropdown } from "./CadreProgressiveSelector";
+import { LIFE_SUPPORT_COURSES, findCourse, suggestedExpiry } from "@shared/life-support-courses";
 import {
   getDefaultLicensingBody,
   getCountryName,
   PROFESSIONAL_COUNTRIES,
 } from "@shared/professional-licensing";
 
-const externalTypes = [
-  ["external_aha_bls", "External AHA BLS"],
-  ["external_aha_acls", "External AHA ACLS"],
-  ["external_aha_pals", "External AHA PALS"],
-  ["external_aha_nrp", "External AHA NRP"],
-  ["external_aha_other", "External AHA other"],
-] as const;
+type ExternalCredentialType = "external_aha_bls" | "external_aha_acls" | "external_aha_pals" | "external_aha_nrp" | "external_aha_other";
 
-type CredentialType = "regulatory_license" | (typeof externalTypes)[number][0];
+type CredentialType = "regulatory_license" | ExternalCredentialType;
 
 function asDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -162,6 +157,9 @@ export function ProviderCredentialsCard() {
   const { data: user } = trpc.auth.me.useQuery();
   const [credentialType, setCredentialType] = useState<CredentialType>("regulatory_license");
   const [issuer, setIssuer] = useState("");
+  const [courseCode, setCourseCode] = useState("BLS");
+  const [courseName, setCourseName] = useState("");
+  const [expiryTouched, setExpiryTouched] = useState(false);
   const [issuerTouched, setIssuerTouched] = useState(false);
   const [editIssuer, setEditIssuer] = useState(false);
   const [countryCode, setCountryCode] = useState("KE");
@@ -237,12 +235,31 @@ export function ProviderCredentialsCard() {
   const identityBlocked = isRegulatory && !hasLicensedIdentity && providerType == null;
   const formOpen = !identityBlocked && (showForm ?? (needsLicence && credentialType === "regulatory_license"));
 
+  function chooseCourse(code: string) {
+    const course = findCourse(code);
+    setCourseCode(code);
+    if (course) {
+      setCredentialType(course.credentialType);
+      setIssuer(course.issuer);
+      setIssuerTouched(false);
+      setExpiryTouched(false);
+      const suggestion = suggestedExpiry(course, issuedAt);
+      setExpiresAt(suggestion ?? "");
+    }
+  }
+
+  function changeIssueDate(value: string) {
+    setIssuedAt(value);
+    if (!isRegulatory && !expiryTouched) setExpiresAt(suggestedExpiry(findCourse(courseCode), value) ?? "");
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     const missing = [
       isRegulatory && !countryCode && "country",
-      !issuer.trim() && "licensing body",
+      !issuer.trim() && (isRegulatory ? "licensing body" : "issuing organisation"),
+      !isRegulatory && courseCode === "OTHER" && !courseName.trim() && "course name",
       isRegulatory && !cadre.trim() && "cadre (for example KRCHN)",
       isRegulatory && !credentialNumber.trim() && "licence number",
       !issuedAt && (isRegulatory ? "date first licensed" : "issue date"),
@@ -279,6 +296,8 @@ export function ProviderCredentialsCard() {
       const evidenceBase64 = evidenceFile ? await asDataUrl(evidenceFile) : undefined;
       await submitCredential.mutateAsync({
         credentialType,
+        courseCode: isRegulatory ? undefined : courseCode,
+        courseName: !isRegulatory && courseCode === "OTHER" ? courseName.trim() : undefined,
         issuer: issuer.trim(),
         jurisdiction: selectedCountryName || jurisdiction || undefined,
         cadre: cadre.trim() || undefined,
@@ -322,14 +341,14 @@ export function ProviderCredentialsCard() {
                 {licence ? "Renew or replace my licence" : "Add my licence"}
               </Button>
             )}
-            <Button type="button" variant="ghost" onClick={() => { setCredentialType("external_aha_bls"); setIssuerTouched(false); setIssuer(""); setShowForm(true); }}>
-              Add an AHA certificate
+            <Button type="button" variant="ghost" onClick={() => { chooseCourse("BLS"); setShowForm(true); }}>
+              Add a life-support certificate
             </Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border p-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold">{isRegulatory ? "Add your licence" : "Add an AHA certificate"}</h3>
+              <h3 className="font-semibold">{isRegulatory ? "Add your licence" : "Add a life-support certificate"}</h3>
               <Button type="button" size="sm" variant="ghost" onClick={() => { setShowForm(false); setMessage(""); setCredentialType("regulatory_license"); }}>
                 Cancel
               </Button>
@@ -337,12 +356,15 @@ export function ProviderCredentialsCard() {
 
             {!isRegulatory ? (
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">Which certificate?</span>
-                <select className="w-full rounded-md border bg-background px-3 py-2" value={credentialType} onChange={event => setCredentialType(event.target.value as CredentialType)}>
-                  {externalTypes.map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
+                <span className="font-medium">Which course?</span>
+                <select className="w-full rounded-md border bg-background px-3 py-2" value={courseCode} onChange={event => chooseCourse(event.target.value)}>
+                  {LIFE_SUPPORT_COURSES.map(course => (
+                    <option key={course.code} value={course.code}>{course.label}</option>
                   ))}
                 </select>
+                {courseCode === "OTHER" ? (
+                  <input className="mt-2 w-full rounded-md border bg-background px-3 py-2" value={courseName} onChange={event => setCourseName(event.target.value)} placeholder="Course name, as printed on the certificate" />
+                ) : null}
               </label>
             ) : null}
 
@@ -395,12 +417,13 @@ export function ProviderCredentialsCard() {
               )}
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{isRegulatory ? "Date first licensed *" : "Issue date *"}</span>
-                <input className="w-full rounded-md border bg-background px-3 py-2" type="date" value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
+                <input className="w-full rounded-md border bg-background px-3 py-2" type="date" value={issuedAt} onChange={event => changeIssueDate(event.target.value)} />
                 {isRegulatory ? <span className="block text-xs text-muted-foreground">Not the latest renewal. If you cannot find it, use the earliest date on your documents. A reviewer can correct it.</span> : null}
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Valid until *</span>
-                <input className="w-full rounded-md border bg-background px-3 py-2" type="date" value={expiresAt} onChange={event => setExpiresAt(event.target.value)} />
+                <input className="w-full rounded-md border bg-background px-3 py-2" type="date" value={expiresAt} onChange={event => { setExpiresAt(event.target.value); setExpiryTouched(true); }} />
+                {!isRegulatory && findCourse(courseCode)?.validityMonths ? <span className="block text-xs text-muted-foreground">Filled in from the usual {findCourse(courseCode)!.validityMonths}-month validity. Check it matches your certificate.</span> : !isRegulatory ? <span className="block text-xs text-muted-foreground">Copy the expiry date printed on your certificate.</span> : null}
               </label>
             </div>
 
