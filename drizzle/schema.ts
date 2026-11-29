@@ -10854,3 +10854,42 @@ export const institutionDutyNameAliases = mysqlTable(
     aliasUnique: uniqueIndex("institution_duty_name_aliases_uq").on(table.institutionId, table.aliasKey),
   })
 );
+
+/** A provider's own "I am on shift" tap for a scheduled duty entry (migration 0210). Scheduled is not present; this is the provider saying they are. */
+export const institutionDutyConfirmations = mysqlTable(
+  "institution_duty_confirmations",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    entryId: int("entry_id").notNull(),
+    institutionId: int("institution_id").notNull(),
+    userId: int("user_id").notNull(),
+    dutyDate: date("duty_date", { mode: "string" }).notNull(),
+    confirmedAt: timestamp("confirmed_at").defaultNow().notNull(),
+  },
+  table => ({
+    entryUnique: uniqueIndex("institution_duty_confirmations_entry_uq").on(table.entryId),
+    byDate: index("institution_duty_confirmations_date_idx").on(table.institutionId, table.dutyDate),
+  })
+);
+
+/** Append-only log of every change made to a published rota after publishing (migration 0210). */
+export const institutionDutyChanges = mysqlTable(
+  "institution_duty_changes",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    departmentId: int("department_id").notNull(),
+    dutyDate: date("duty_date", { mode: "string" }).notNull(),
+    shiftCode: varchar("shift_code", { length: 16 }).notNull(),
+    fromStaffMemberId: int("from_staff_member_id").notNull(),
+    toStaffMemberId: int("to_staff_member_id").notNull(),
+    fromName: varchar("from_name", { length: 255 }).notNull(),
+    toName: varchar("to_name", { length: 255 }).notNull(),
+    reason: varchar("reason", { length: 500 }).notNull(),
+    changedByUserId: int("changed_by_user_id").notNull(),
+    changedAt: timestamp("changed_at").defaultNow().notNull(),
+  },
+  table => ({
+    byDate: index("institution_duty_changes_date_idx").on(table.institutionId, table.dutyDate),
+  })
+);

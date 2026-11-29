@@ -24,13 +24,21 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
   const query = trpc.dutyRota.onDuty.useQuery({ institutionId, date });
   const [open, setOpen] = useState<number | null>(null);
   const utils = trpc.useUtils();
+  const [changing, setChanging] = useState<number | null>(null);
+  const [toStaff, setToStaff] = useState("");
+  const [reason, setReason] = useState("");
+  const staff = trpc.dutyRota.staff.useQuery({ institutionId }, { enabled: changing != null });
+  const reassign = trpc.dutyRota.reassignDuty.useMutation({
+    onSuccess: () => { toast.success("Shift changed. Both people were told."); setChanging(null); setToStaff(""); setReason(""); void utils.dutyRota.onDuty.invalidate(); },
+    onError: e => toast.error(e.message),
+  });
   const setRequirement = trpc.dutyRota.setLifeSupportRequirement.useMutation({ onSuccess: () => void utils.dutyRota.onDuty.invalidate(), onError: e => toast.error(e.message) });
 
   const exportCsv = () => {
     if (!query.data) return;
-    const lines = ["Department,Name,Shift,Shift name,Start,End,Current life support,Rota version"];
+    const lines = ["Department,Name,Shift,Shift name,Start,End,Current life support,Confirmed on shift,Rota version"];
     for (const d of query.data.departments) {
-      for (const p of d.people) lines.push([d.departmentName, p.name, p.code, p.label, p.startTime ?? "", p.endTime ?? "", p.courses.join(" "), d.rotaVersion ?? ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+      for (const p of d.people) lines.push([d.departmentName, p.name, p.code, p.label, p.startTime ?? "", p.endTime ?? "", p.courses.join(" "), p.confirmed ? "yes" : "no", d.rotaVersion ?? ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
     }
     downloadText(`on-duty-${date}.csv`, lines.join("\n"));
   };
@@ -45,7 +53,7 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
         </div>
         <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={!query.data?.departments.length}><Download className="mr-2 h-4 w-4" />Download this day</Button>
       </div>
-      <p className="text-xs text-muted-foreground">Shows who the published rota scheduled. It does not prove who was physically present.</p>
+      <p className="text-xs text-muted-foreground">Shows who the published rota scheduled. "Confirmed" means the person tapped "I am on shift" themselves; neither is proof of who was physically present.</p>
       {query.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {query.error ? <p className="text-sm text-destructive">{query.error.message}</p> : null}
       {query.data ? (
@@ -69,7 +77,7 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
                         {d.lifeSupportGaps.map(g => <p key={g} className="mt-0.5 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />{g}</p>)}
                       </div>
                       <div className="flex shrink-0 gap-1.5 text-xs">
-                        <Badge variant="outline">M {d.counts.morning}</Badge><Badge variant="outline">E {d.counts.evening}</Badge><Badge variant="outline">N {d.counts.night}</Badge>
+                        {d.counts.total > 0 ? <Badge variant="outline" title="People who tapped I am on shift">{d.confirmedCount}/{d.counts.total} confirmed</Badge> : null}<Badge variant="outline">M {d.counts.morning}</Badge><Badge variant="outline">E {d.counts.evening}</Badge><Badge variant="outline">N {d.counts.night}</Badge>
                         {d.counts.onLeave ? <Badge variant="secondary">{d.counts.onLeave} on leave</Badge> : null}
                       </div>
                     </button>
@@ -84,7 +92,22 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
                     {open === d.departmentId ? (
                       <ul className="mt-3 grid gap-1 border-t pt-3 text-sm sm:grid-cols-2">
                         {d.people.length === 0 ? <li className="text-muted-foreground">No one scheduled.</li> : d.people.map((p, i) => (
-                          <li key={`${p.staffMemberId}-${i}`} className="flex items-center justify-between gap-2"><span>{p.name}{p.courses.length ? <span className="ml-1.5 text-xs text-teal-700">{p.courses.join(" · ")}</span> : p.kind === "work" ? <span className="ml-1.5 text-xs text-amber-700">no current life support on record</span> : null}</span><span className="text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}</span></li>
+                          <li key={`${p.entryId}`} className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{p.name}{p.kind === "work" ? (p.confirmed ? <span className="ml-1.5 text-xs font-medium text-emerald-700">✓ confirmed on shift</span> : null) : null}{p.courses.length ? <span className="ml-1.5 text-xs text-teal-700">{p.courses.join(" · ")}</span> : p.kind === "work" ? <span className="ml-1.5 text-xs text-amber-700">no current life support on record</span> : null}</span>
+                              <span className="flex items-center gap-2 text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}{p.kind === "work" ? <button type="button" className="text-primary underline" onClick={() => { setChanging(changing === p.entryId ? null : p.entryId); setToStaff(""); setReason(""); }}>Change</button> : null}</span>
+                            </div>
+                            {changing === p.entryId ? (
+                              <div className="grid gap-2 rounded-md border bg-muted/30 p-2 sm:grid-cols-[1fr_1fr_auto]">
+                                <select aria-label="Who takes this shift" className="h-8 rounded-md border border-input bg-background px-2 text-xs" value={toStaff} onChange={e => setToStaff(e.target.value)}>
+                                  <option value="">Who takes this shift…</option>
+                                  {(staff.data ?? []).filter(s => s.staffMemberId !== p.staffMemberId).map(s => <option key={s.staffMemberId} value={s.staffMemberId}>{s.name}</option>)}
+                                </select>
+                                <Input aria-label="Reason" className="h-8 text-xs" placeholder="Reason (sick leave, swap, cover…)" value={reason} onChange={e => setReason(e.target.value)} />
+                                <Button type="button" size="sm" disabled={!toStaff || reason.trim().length < 3 || reassign.isPending} onClick={() => reassign.mutate({ institutionId, entryId: p.entryId, toStaffMemberId: Number(toStaff), reason: reason.trim() })}>Save</Button>
+                              </div>
+                            ) : null}
+                          </li>
                         ))}
                       </ul>
                     ) : null}
@@ -93,6 +116,14 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
               );
             })}
           </div>
+          {query.data.changes.length > 0 ? (
+            <div className="rounded-lg border p-3">
+              <p className="text-sm font-medium">Changes made after publishing</p>
+              <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                {query.data.changes.map(c => <li key={c.id}>{c.shiftCode}: {c.fromName} → {c.toName}. {c.reason}</li>)}
+              </ul>
+            </div>
+          ) : null}
         </>
       ) : null}
     </div>

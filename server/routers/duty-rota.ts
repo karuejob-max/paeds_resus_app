@@ -4,6 +4,8 @@ import { z } from "zod";
 import {
   facilityDepartments,
   inAppNotifications,
+  institutionDutyChanges,
+  institutionDutyConfirmations,
   institutionDutyEntries,
   institutionDutyNameAliases,
   institutionDutyRotas,
@@ -16,6 +18,7 @@ import {
   users,
 } from "../../drizzle/schema";
 import {
+  checkReassignment,
   countOnDuty,
   isValidMonth,
   lifeSupportGapsFor,
@@ -212,6 +215,7 @@ export const dutyRotaRouter = router({
     for (let i = 0; i < (input?.days ?? 14); i++) to = nextDay(to);
     const rows = await db
       .select({
+        entryId: institutionDutyEntries.id,
         date: institutionDutyEntries.dutyDate,
         code: institutionDutyEntries.shiftCode,
         kind: institutionDutyEntries.kind,
@@ -231,7 +235,10 @@ export const dutyRotaRouter = router({
       .leftJoin(facilityDepartments, eq(facilityDepartments.id, institutionDutyEntries.departmentId))
       .where(and(eq(institutionDutyEntries.userId, ctx.user.id), gte(institutionDutyEntries.dutyDate, from), lte(institutionDutyEntries.dutyDate, to)))
       .orderBy(asc(institutionDutyEntries.dutyDate), asc(institutionDutyEntries.startTime));
-    return { today: from, duties: rows };
+    const confirmed = rows.length
+      ? new Set((await db.select({ entryId: institutionDutyConfirmations.entryId }).from(institutionDutyConfirmations).where(and(eq(institutionDutyConfirmations.userId, ctx.user.id), inArray(institutionDutyConfirmations.entryId, rows.map(r => r.entryId))))).map(r => r.entryId))
+      : new Set<number>();
+    return { today: from, duties: rows.map(r => ({ ...r, confirmed: confirmed.has(r.entryId) })) };
   }),
 
   /**
@@ -329,6 +336,64 @@ export const dutyRotaRouter = router({
       return { success: true };
     }),
 
+  /** The provider says "I am on shift" for a duty scheduled for today. Scheduled is not the same as present; this records that they said so. */
+  confirmDuty: protectedProcedure.input(z.object({ entryId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const [entry] = await db.select().from(institutionDutyEntries).where(eq(institutionDutyEntries.id, input.entryId)).limit(1);
+    if (!entry || entry.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "That is not one of your shifts." });
+    if (entry.kind !== "work") throw new TRPCError({ code: "BAD_REQUEST", message: "Only a working shift can be confirmed." });
+    if (entry.dutyDate !== nairobiToday()) throw new TRPCError({ code: "BAD_REQUEST", message: "You can confirm a shift on the day it happens." });
+    const [rota] = await db.select({ status: institutionDutyRotas.status }).from(institutionDutyRotas).where(eq(institutionDutyRotas.id, entry.rotaId)).limit(1);
+    if (rota?.status !== "published") throw new TRPCError({ code: "BAD_REQUEST", message: "This shift was changed. Refresh to see your current shifts." });
+    await db.insert(institutionDutyConfirmations).values({ entryId: entry.id, institutionId: entry.institutionId, userId: ctx.user.id, dutyDate: entry.dutyDate }).onDuplicateKeyUpdate({ set: { entryId: entry.id } });
+    return { success: true };
+  }),
+
+  /** Hand one scheduled shift to another staff member (sick leave, swap, locum cover). Every change is logged with who made it and why. */
+  reassignDuty: protectedProcedure
+    .input(institutionInput.extend({ entryId: z.number().int().positive(), toStaffMemberId: z.number().int().positive(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const [entry] = await db.select().from(institutionDutyEntries).where(and(eq(institutionDutyEntries.id, input.entryId), eq(institutionDutyEntries.institutionId, input.institutionId))).limit(1);
+      if (!entry) throw new TRPCError({ code: "NOT_FOUND", message: "That shift was not found." });
+      assertCanManageDepartmentRota(await getRotaAccess(db, ctx.user, input.institutionId), entry.departmentId);
+      const [rota] = await db.select({ status: institutionDutyRotas.status }).from(institutionDutyRotas).where(eq(institutionDutyRotas.id, entry.rotaId)).limit(1);
+      if (rota?.status !== "published") throw new TRPCError({ code: "BAD_REQUEST", message: "That shift belongs to an older version of the rota. Refresh and try again." });
+      if (entry.staffMemberId === input.toStaffMemberId) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose someone other than the person already on this shift." });
+      const directory = await loadDirectory(db, input.institutionId);
+      const target = directory.find(p => p.staffMemberId === input.toStaffMemberId);
+      if (!target) throw new TRPCError({ code: "BAD_REQUEST", message: "That person is not an active member of this institution's staff." });
+      const sameDay = await db.select().from(institutionDutyEntries)
+        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+        .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.dutyDate, entry.dutyDate), eq(institutionDutyEntries.staffMemberId, target.staffMemberId)));
+      const check = checkReassignment(entry, sameDay.map(r => r.institution_duty_entries));
+      if (!check.ok) throw new TRPCError({ code: "BAD_REQUEST", message: check.message });
+      const [fromStaff] = await db.select({ name: institutionalStaffMembers.staffName, userId: institutionalStaffMembers.userId }).from(institutionalStaffMembers).where(eq(institutionalStaffMembers.id, entry.staffMemberId)).limit(1);
+
+      await db.transaction(async tx => {
+        if (check.dropEntryIds.length) await tx.delete(institutionDutyEntries).where(inArray(institutionDutyEntries.id, check.dropEntryIds));
+        await tx.update(institutionDutyEntries).set({ staffMemberId: target.staffMemberId, userId: target.userId, rawName: target.name.slice(0, 255) }).where(eq(institutionDutyEntries.id, entry.id));
+        await tx.delete(institutionDutyConfirmations).where(eq(institutionDutyConfirmations.entryId, entry.id));
+        // Keep the original person's day complete: they are now off that day.
+        await tx.insert(institutionDutyEntries).values({
+          rotaId: entry.rotaId, institutionId: entry.institutionId, departmentId: entry.departmentId, staffMemberId: entry.staffMemberId, userId: entry.userId,
+          dutyDate: entry.dutyDate, shiftCode: "O", kind: "off", label: "Off", startTime: null, endTime: null, endDayOffset: 0, period: null, rawName: (fromStaff?.name ?? entry.rawName).slice(0, 255),
+        });
+        await tx.insert(institutionDutyChanges).values({
+          institutionId: entry.institutionId, departmentId: entry.departmentId, dutyDate: entry.dutyDate, shiftCode: entry.shiftCode,
+          fromStaffMemberId: entry.staffMemberId, toStaffMemberId: target.staffMemberId, fromName: (fromStaff?.name ?? entry.rawName).slice(0, 255), toName: target.name.slice(0, 255),
+          reason: input.reason, changedByUserId: ctx.user.id,
+        });
+      });
+
+      const notes = [
+        target.userId != null ? { userId: target.userId, title: "A shift was added to your duties", body: `You are now scheduled for ${entry.label} on ${entry.dutyDate}. Reason: ${input.reason}` } : null,
+        entry.userId != null ? { userId: entry.userId, title: "Your shift was changed", body: `Your ${entry.label} shift on ${entry.dutyDate} was handed to ${target.name}. Reason: ${input.reason}` } : null,
+      ].filter((n): n is { userId: number; title: string; body: string } => n !== null);
+      if (notes.length) await db.insert(inAppNotifications).values(notes.map(n => ({ ...n, type: "duty_rota_changed", actionUrl: "/my-duties", relatedId: entry.id, institutionId: entry.institutionId, departmentId: entry.departmentId, read: false })));
+      return { success: true };
+    }),
+
   /** Who is scheduled on a date, by department. Also answers "who was on shift on that day?". */
   onDuty: protectedProcedure.input(institutionInput.extend({ date: isoDate.optional() })).query(async ({ ctx, input }) => {
     const db = await requireDb();
@@ -337,7 +402,7 @@ export const dutyRotaRouter = router({
     const date = input.date ?? nairobiToday();
     const departments = await loadActiveDepartments(db, input.institutionId, access.departmentIds);
     const deptIds = departments.map(d => d.id);
-    if (deptIds.length === 0) return { date, departments: [], totals: countOnDuty([]) };
+    if (deptIds.length === 0) return { date, changes: [], departments: [], totals: countOnDuty([]) };
 
     const entries = await db
       .select()
@@ -349,6 +414,12 @@ export const dutyRotaRouter = router({
       .where(and(eq(institutionDutyRotas.institutionId, input.institutionId), eq(institutionDutyRotas.month, month), eq(institutionDutyRotas.status, "published")));
     const rotaByDept = new Map(rotas.map(r => [r.departmentId, r]));
 
+    const confirmedIds = entries.length
+      ? new Set((await db.select({ entryId: institutionDutyConfirmations.entryId }).from(institutionDutyConfirmations).where(and(eq(institutionDutyConfirmations.institutionId, input.institutionId), eq(institutionDutyConfirmations.dutyDate, date)))).map(r => r.entryId))
+      : new Set<number>();
+    const changes = await db.select().from(institutionDutyChanges)
+      .where(and(eq(institutionDutyChanges.institutionId, input.institutionId), eq(institutionDutyChanges.dutyDate, date), inArray(institutionDutyChanges.departmentId, deptIds)))
+      .orderBy(asc(institutionDutyChanges.changedAt));
     const holders = await loadLifeSupportHolders(db, [...new Set(entries.map(e => e.institution_duty_entries.userId).filter((id): id is number => id != null))], date);
     const result = departments.map(department => {
       const rows = entries.filter(e => e.institution_duty_entries.departmentId === department.id).map(e => e.institution_duty_entries);
@@ -366,12 +437,13 @@ export const dutyRotaRouter = router({
         rotaVersion: rota?.version ?? null,
         rotaPublishedAt: rota?.publishedAt ?? null,
         counts: countOnDuty(rows),
+        confirmedCount: rows.filter(r => r.kind === "work" && confirmedIds.has(r.id)).length,
         lifeSupportGaps,
         requirement,
-        people: rows.filter(r => r.kind !== "off").map(r => ({ staffMemberId: r.staffMemberId, name: r.rawName, code: r.shiftCode, label: r.label, kind: r.kind, period: r.period, startTime: r.startTime, endTime: r.endTime, courses: r.userId != null ? [...(holders.get(r.userId) ?? [])].map(f => f.toUpperCase()).sort() : [] })),
+        people: rows.filter(r => r.kind !== "off").map(r => ({ entryId: r.id, confirmed: confirmedIds.has(r.id), staffMemberId: r.staffMemberId, name: r.rawName, code: r.shiftCode, label: r.label, kind: r.kind, period: r.period, startTime: r.startTime, endTime: r.endTime, courses: r.userId != null ? [...(holders.get(r.userId) ?? [])].map(f => f.toUpperCase()).sort() : [] })),
       };
     });
-    return { date, departments: result, totals: countOnDuty(result.flatMap(d => d.people.map(p => ({ staffMemberId: p.staffMemberId, kind: p.kind, period: p.period })))) };
+    return { date, changes: changes.map(c => ({ id: c.id, departmentId: c.departmentId, shiftCode: c.shiftCode, fromName: c.fromName, toName: c.toName, reason: c.reason, changedAt: c.changedAt })), departments: result, totals: countOnDuty(result.flatMap(d => d.people.map(p => ({ staffMemberId: p.staffMemberId, kind: p.kind, period: p.period })))) };
   }),
 });
 

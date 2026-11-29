@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHIFT_CODES,
+  checkReassignment,
   defaultLifeSupportRequirement,
   lifeSupportGapsFor,
   parseLifeSupportRequirement,
@@ -180,5 +181,20 @@ describe("life support requirement per department", () => {
     expect(lifeSupportGapsFor(shifts, "bls")).toEqual([]);
     expect(lifeSupportGapsFor(shifts, "none")).toEqual([]);
     expect(lifeSupportGapsFor([{ period: "night", people: [[]] }], "bls")).toEqual(["No BLS-current staff on the night shift"]);
+  });
+});
+
+describe("checkReassignment", () => {
+  const morning = { id: 1, kind: "work" as const, startTime: "07:00", endTime: "14:00", endDayOffset: 0 };
+  it("replaces a planned day off", () => {
+    expect(checkReassignment(morning, [{ id: 9, kind: "off", startTime: null, endTime: null, endDayOffset: 0 }])).toEqual({ ok: true, dropEntryIds: [9] });
+  });
+  it("refuses leave and overlapping shifts but allows back-to-back ones", () => {
+    expect(checkReassignment(morning, [{ id: 2, kind: "leave", startTime: null, endTime: null, endDayOffset: 0 }])).toMatchObject({ ok: false });
+    expect(checkReassignment(morning, [{ id: 3, kind: "work", startTime: "07:00", endTime: "19:00", endDayOffset: 0 }])).toMatchObject({ ok: false });
+    expect(checkReassignment(morning, [{ id: 4, kind: "work", startTime: "14:00", endTime: "21:00", endDayOffset: 0 }])).toMatchObject({ ok: true });
+  });
+  it("only hands over working shifts", () => {
+    expect(checkReassignment({ ...morning, kind: "off" }, [])).toMatchObject({ ok: false });
   });
 });
