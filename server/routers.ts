@@ -68,6 +68,7 @@ import { emailRouter } from "./routers/email";
 import { parentSafeTruthRouter } from "./routers/parent-safetruth";
 import { safeTruthV1Router } from "./routers/safe-truth-v1";
 import { adminStatsRouter } from "./routers/admin-stats";
+import { adminTeamRouter } from "./routers/admin-team";
 import { facilitiesRouter } from "./routers/facilities";
 import { facilityLinkingRouter } from "./routers/facility-linking";
 import { referralsRouter } from "./routers/referrals";
@@ -520,6 +521,7 @@ export const appRouter = router({
   parentSafeTruth: parentSafeTruthRouter,
   safeTruthV1: safeTruthV1Router,
   adminStats: adminStatsRouter,
+  adminTeam: adminTeamRouter,
   adminLearning: adminLearningRouter,
   adminEntitlements: adminEntitlementsRouter,
   nerp: nerpRouter,

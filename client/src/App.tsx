@@ -50,6 +50,7 @@ const AdminOps = lazy(() => import("./pages/AdminOps"));
 const AdminMpesaWebhooks = lazy(() => import("./pages/AdminMpesaWebhooks"));
 const AdminFacilityCareSignal = lazy(() => import("./pages/AdminFacilityCareSignal"));
 const AdminFeedback = lazy(() => import("./pages/AdminFeedback"));
+const AdminTeam = lazy(() => import("./pages/AdminTeam"));
 const AdminCoursesPanel = lazy(() => import("./pages/AdminCoursesPanel"));
 const AdminCpdAnalytics = lazy(() => import("./pages/AdminCpdAnalytics"));
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
@@ -444,6 +445,11 @@ function Router() {
           <Route path="/admin/nerp-campaign">{() => (
             <AdminGate>
               <AdminNerpCampaign />
+            </AdminGate>
+          )}</Route>
+          <Route path="/admin/team">{() => (
+            <AdminGate>
+              <AdminTeam />
             </AdminGate>
           )}</Route>
           <Route path="/admin/ierp-campaigns">{() => (

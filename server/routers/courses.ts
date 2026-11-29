@@ -3,6 +3,7 @@
  * Handles micro-course catalog, enrollment, M-Pesa payments, and admin access
  */
 
+import { notifyOwner } from "../_core/notification";
 import { router, publicProcedure, protectedProcedure } from '../_core/trpc';
 import { z } from 'zod';
 import { TRPCError } from "@trpc/server";
@@ -1759,6 +1760,7 @@ export const coursesRouter = router({
         if (document.documentType === "video_prework" && !input.documents.some(d => d.documentType === "precourse_assessment")) updates.precourseAssessmentCertificateUrl = stored.key;
       }
       await db.update(enrollments).set(updates).where(eq(enrollments.id, proof.row.id));
+      void notifyOwner({ title: "AHA prework awaiting review", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Review it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
       return { success: true as const, message: "Your score and certificate were submitted privately. Phase 2 opens once a reviewer verifies them." };
     }),
 
