@@ -10,7 +10,9 @@ import { getMpesaConfigReadiness } from "../lib/mpesa-config";
 import { checkOwnedMicroCourseStk } from "../lib/micro-course-stk-status";
 import { buildStkAccountReference } from "../lib/daraja-account-reference";
 import { isAhaProgramType, type AhaProgramType } from "../../shared/aha-pathways";
-import { resolvePrice } from "../../shared/service-pricing";
+import { resolveBlsAclsBundle, resolvePrice } from "../../shared/service-pricing";
+import { BLS_ACLS_BUNDLE_CODE } from "../../shared/aha-bundle";
+import { ensureAhaEnrollment } from "../lib/aha-bundle";
 import { loadPriceRows } from "../lib/service-pricing";
 import { trackEvent, trackPaymentInitiation } from "../services/analytics.service";
 import { validateNerpPaymentAmount } from "../lib/nerp-offer";
@@ -116,6 +118,8 @@ export const mpesaRouter = router({
         enrollmentId: z.number().optional(), // when coming from Enroll page: use existing enrollment, only create payment
         nerpOfferEnrollmentId: z.number().int().positive().optional(),
         installmentNumber: z.number().int().min(1).optional(),
+        /** BLS + ACLS combo: one payment, both courses. Only valid while a combo offer is running. */
+        bundleCode: z.literal(BLS_ACLS_BUNDLE_CODE).optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -125,8 +129,18 @@ export const mpesaRouter = router({
         if (!db) throw new Error("Database not available");
 
         let enrollmentId: number;
+        let bundleCode: string | null = null;
+        if (input.bundleCode) {
+          const offer = resolveBlsAclsBundle(await loadPriceRows(db));
+          if (!offer) return { success: false, error: "The BLS + ACLS combo offer is not running right now. Please choose the courses separately." };
+          if (input.courseId !== "bls" || Number(input.amount) !== offer.priceKes) {
+            return { success: false, error: `The BLS + ACLS combo is KES ${offer.priceKes.toLocaleString()}.` };
+          }
+          if (input.nerpOfferEnrollmentId) return { success: false, error: "The combo cannot be used with a NERP offer." };
+          bundleCode = BLS_ACLS_BUNDLE_CODE;
+        }
         const independentPriceKes = isAhaProgramType(input.courseId) ? resolvePrice(input.courseId, await loadPriceRows(db))?.priceKes ?? null : null;
-        if (independentPriceKes !== null && !input.nerpOfferEnrollmentId && Number(input.amount) !== independentPriceKes) {
+        if (!bundleCode && independentPriceKes !== null && !input.nerpOfferEnrollmentId && Number(input.amount) !== independentPriceKes) {
           return {
             success: false,
             error: `The ${input.courseName} AHA Direct requires the full KES ${independentPriceKes.toLocaleString()} payment.`,
@@ -161,6 +175,10 @@ export const mpesaRouter = router({
             return { success: false, error: "This payment number is no longer current. Refresh and try again." };
           }
           enrollmentId = input.enrollmentId;
+        } else if (bundleCode) {
+          // The combo is paid against the BLS enrolment; the ACLS enrolment is made now so it is ready to unlock.
+          enrollmentId = await ensureAhaEnrollment(db, ctx.user!.id, "bls");
+          await ensureAhaEnrollment(db, ctx.user!.id, "acls");
         } else if (input.enrollmentId) {
           const existing = await db.select().from(enrollments).where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user!.id))).limit(1);
           if (!existing.length) {
@@ -227,6 +245,7 @@ export const mpesaRouter = router({
           status: "pending",
           nerpOfferEnrollmentId: input.nerpOfferEnrollmentId ?? null,
           installmentNumber: input.installmentNumber ?? null,
+          bundleCode,
         } as any);
 
         const paymentId = (paymentRecord as any)[0]?.id ?? null;

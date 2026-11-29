@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { trpc } from "@/lib/trpc";
 
-type Program = "bls" | "acls" | "pals" | "heartsaver" | "nrp" | "instructor";
+type Program = "bls" | "acls" | "pals" | "heartsaver" | "nrp" | "instructor" | "bundle_bls_acls";
 const kes = (n: number) => `KES ${n.toLocaleString()}`;
 const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -71,7 +71,7 @@ export default function AdminPricing() {
                   onClick={() => {
                     const value = Number(standard[p.programType]);
                     if (!window.confirm(`Change the standard ${p.label} price to ${kes(value)} for everyone from now on?`)) return;
-                    setStandard.mutate({ programType: p.programType as Program, priceKes: value });
+                    setStandard.mutate({ programType: p.programType as Exclude<Program, "bundle_bls_acls">, priceKes: value });
                     setStd((s) => ({ ...s, [p.programType]: "" }));
                   }}
                 >
@@ -93,6 +93,7 @@ export default function AdminPricing() {
             Programme
             <select className="w-full rounded-md border bg-background px-3 py-2" value={offer.program} onChange={(e) => setOffer({ ...offer, program: e.target.value as Program })}>
               {data?.programmes.map((p) => <option key={p.programType} value={p.programType}>{p.label}</option>)}
+              <option value="bundle_bls_acls">BLS + ACLS combo (one payment, both courses)</option>
             </select>
           </label>
           <label className="space-y-1 text-sm">
@@ -133,7 +134,7 @@ export default function AdminPricing() {
           {data?.offers.map((o) => (
             <div key={o.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
               <div>
-                <p className="font-medium">{o.label} · {o.programType.toUpperCase()} · {kes(o.priceKes)}</p>
+                <p className="font-medium">{o.label} · {o.programType === "bundle_bls_acls" ? "BLS + ACLS COMBO" : o.programType.toUpperCase()} · {kes(o.priceKes)}</p>
                 <p className="text-xs text-muted-foreground">{fmt(o.startsAt)} to {fmt(o.endsAt)}</p>
               </div>
               <div className="flex items-center gap-2">

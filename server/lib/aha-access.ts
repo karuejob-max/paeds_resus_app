@@ -28,6 +28,7 @@ import {
 } from "../../shared/aha-pathways";
 import { hasConfirmedNerpPayment } from "./nerp-offer";
 import { hasPaidIlsProgramEnrollment } from "./ilsp-provider-path";
+import { hasCompletedBundlePayment } from "./aha-bundle";
 
 export type AhaAccessPathway =
   | "nerp"
@@ -340,7 +341,7 @@ async function hasIndependentPayment(
   if (!enrollmentRows.length) return false;
   const enrollmentIds = enrollmentRows.map((row) => row.id);
   const paymentRows = await db
-    .select({ amount: payments.amount, createdAt: payments.createdAt })
+    .select({ amount: payments.amount, createdAt: payments.createdAt, bundleCode: payments.bundleCode })
     .from(payments)
     .where(
       and(
@@ -442,6 +443,11 @@ export async function getAhaAccessDecision(
 
   if (await hasIndependentPayment(db, userId, programType)) {
     return allowed("independent", `Access granted through the ${INDEPENDENT_AHA_PATHWAY_LABEL}.`);
+  }
+
+  // BLS + ACLS combo: paid once up front. ACLS still needs the BLS cognitive modules (checked above).
+  if ((programType === "bls" || programType === "acls") && (await hasCompletedBundlePayment(db, userId))) {
+    return allowed("independent", `Access granted through the ${INDEPENDENT_AHA_PATHWAY_LABEL} BLS + ACLS combo.`);
   }
 
   const label = AHA_PROGRAM_LABELS[programType];
