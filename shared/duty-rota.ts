@@ -25,7 +25,9 @@ export interface ShiftCodeDef {
 
 /** Starting legend. Every unit can change it; the platform saves their version. */
 export const DEFAULT_SHIFT_CODES: ShiftCodeDef[] = [
-  { code: "M", label: "Morning", kind: "work", startTime: "07:00", endTime: "14:00" },
+  { code: "M", label: "Morning", kind: "work", startTime: "07:30", endTime: "16:30" },
+  { code: "M*", label: "Morning (unit team leader)", kind: "work", startTime: "07:30", endTime: "16:30" },
+  { code: "HCO", label: "Hospital cover", kind: "work", startTime: "07:30", endTime: "16:30" },
   { code: "E", label: "Evening", kind: "work", startTime: "14:00", endTime: "21:00" },
   { code: "N", label: "Night", kind: "work", startTime: "21:00", endTime: "07:00", endDayOffset: 1 },
   { code: "D", label: "Day (long)", kind: "work", startTime: "07:00", endTime: "19:00" },
@@ -39,7 +41,7 @@ export const DEFAULT_SHIFT_CODES: ShiftCodeDef[] = [
   { code: "AL", label: "Annual leave", kind: "leave" },
   { code: "SL", label: "Sick leave", kind: "leave" },
   { code: "ML", label: "Maternity leave", kind: "leave" },
-  { code: "L", label: "Leave", kind: "leave" },
+  { code: "L", label: "Long day", kind: "work", startTime: "07:30", endTime: "17:30" },
   { code: "CL", label: "Compassionate leave", kind: "leave" },
   { code: "ST", label: "Study leave", kind: "leave" },
 ];

@@ -133,8 +133,8 @@ describe("helpers", () => {
     expect(shiftPeriodOf("07:00")).toBe("morning");
     expect(shiftPeriodOf("14:00")).toBe("evening");
     expect(shiftPeriodOf("21:00")).toBe("night");
-    const [m, e, n] = [0, 1, 2].map(i => DEFAULT_SHIFT_CODES[i]);
-    expect(shiftsOverlap(m, e)).toBe(false);
+    const [m, e, n] = ["M", "E", "N"].map(code => DEFAULT_SHIFT_CODES.find(c => c.code === code)!);
+    expect(shiftsOverlap(m, n)).toBe(false);
     expect(shiftsOverlap(e, n)).toBe(false);
   });
   it("validates a legend", () => {
@@ -236,10 +236,10 @@ describe("real-world rota layouts (synthetic names)", () => {
     expect(parsed.issues.some(i => i.code === "month_mismatch" && i.severity === "error")).toBe(true);
   });
 
-  it("understands clinic codes, A L, starred codes and bare numbers without blocking", () => {
+  it("understands clinic codes, A L, M* and bare numbers without blocking", () => {
     const parsed = parseRotaGrid(grid, "2026-12");
     const resolved = resolveRota(parsed, DEFAULT_SHIFT_CODES, []);
     expect(resolved.issues.filter(i => i.code === "unknown_shift_code")).toEqual([]);
-    expect(resolved.issues.filter(i => i.code === "assumed_reading").length).toBe(2);
+    expect(resolved.issues.filter(i => i.code === "assumed_reading").length).toBe(1);
   });
 });
