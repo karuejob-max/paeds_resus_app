@@ -370,7 +370,7 @@ export default function LearnerDashboard() {
         <h1 className="text-4xl font-bold text-foreground mb-2 tracking-tight">Welcome, {user?.name}!</h1>
         <p className="text-lg text-muted-foreground mb-8">
           {selectedRole === "provider"
-            ? "Log clinical events and contribute to system improvements"
+            ? "Pick up where you left off"
             : "Manage your institution's training programs"}
         </p>
 
@@ -416,8 +416,8 @@ export default function LearnerDashboard() {
                 <CardContent className="space-y-3">
                   <p className="text-sm text-foreground/90">
                     {lifecycleResumeNudge.type === "started_not_completed"
-                      ? `You already started ${lifecycleResumeNudge.courseTitle}. Continue now to complete and unlock your next milestone.`
-                      : `You paid for ${lifecycleResumeNudge.courseTitle} but have not started yet. Begin now while your motivation is high.`}
+                      ? `You already started ${lifecycleResumeNudge.courseTitle}. Pick up where you stopped.`
+                      : `Your payment for ${lifecycleResumeNudge.courseTitle} is confirmed. You can start whenever you are ready.`}
                   </p>
                   <Button
                     variant="cta"
@@ -442,7 +442,7 @@ export default function LearnerDashboard() {
                 </CardContent>
               </Card>
             )}
-            {timedLifecycleNudge && (
+            {timedLifecycleNudge && !lifecycleResumeNudge && (
               <Card className="md:col-span-3 border-2 border-amber-300 bg-amber-50 dark:bg-amber-950/30">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -453,8 +453,8 @@ export default function LearnerDashboard() {
                 <CardContent className="space-y-3">
                   <p className="text-sm text-amber-900">
                     {timedLifecycleNudge.nudgeType === "started_not_completed"
-                      ? `You started ${timedLifecycleNudge.courseTitle} and paused. Continue now to finish your current milestone.`
-                      : `You paid for ${timedLifecycleNudge.courseTitle} and have not started yet. Start now to activate value from your purchase.`}
+                      ? `You started ${timedLifecycleNudge.courseTitle} and paused. Your progress is saved.`
+                      : `Your payment for ${timedLifecycleNudge.courseTitle} is confirmed and the course is open.`}
                   </p>
                   <Button
                     variant="cta"
@@ -483,19 +483,19 @@ export default function LearnerDashboard() {
                 </CardContent>
               </Card>
             )}
-            {nextPurchaseRecommendation && completedOrPaidCount >= 1 && (
+            {nextPurchaseRecommendation && completedOrPaidCount >= 1 && !lifecycleResumeNudge && !timedLifecycleNudge && !nerpJourney && (
               <Card className="md:col-span-3 border-2 border-primary/30 bg-primary/5">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <BookOpen className="w-5 h-5 text-primary" />
-                    Continue your learning momentum
+                    Suggested next course
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <p className="text-sm text-foreground/90">
                     {completedOrPaidCount === 1
-                      ? "You have completed your first paid step. Start your next course now to build a strong second-purchase habit."
-                      : "Keep momentum high with your next recommended course."}
+                      ? "Well done on your first course. Here is a sensible next one."
+                      : "A suggested next course based on where you are."}
                   </p>
                   <div className="rounded-md border bg-card p-3">
                     <p className="font-medium text-foreground">{nextPurchaseRecommendation.title}</p>
@@ -522,7 +522,7 @@ export default function LearnerDashboard() {
               </Card>
             )}
             {renewalAttention.length > 0 && (
-              <Alert className="md:col-span-3 border-amber-300 bg-amber-50 shadow-sm dark:border-amber-800 dark:bg-amber-950/60 [&_[data-slot=alert-title]]:text-amber-950 [&_[data-slot=alert-description]]:text-amber-950 dark:[&_[data-slot=alert-title]]:text-amber-100 dark:[&_[data-slot=alert-description]]:text-amber-100">
+              <Alert className="order-first md:col-span-3 border-amber-300 bg-amber-50 shadow-sm dark:border-amber-800 dark:bg-amber-950/60 [&_[data-slot=alert-title]]:text-amber-950 [&_[data-slot=alert-description]]:text-amber-950 dark:[&_[data-slot=alert-title]]:text-amber-100 dark:[&_[data-slot=alert-description]]:text-amber-100">
                 <AlertCircle className="h-4 w-4 text-amber-700" />
                 <AlertTitle className="text-amber-900">Certificate renewal</AlertTitle>
                 <AlertDescription className="text-amber-950 dark:text-amber-100">
