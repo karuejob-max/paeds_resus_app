@@ -6,6 +6,8 @@ if (!process.env.DATABASE_URL?.trim()) {
   console.log("[Server] DATABASE_URL is set.");
 }
 
+import { initServerSentry, reportServerError } from "../lib/sentry";
+import { isExpectedClientError } from "../../shared/sentry-scrub";
 import express from "express";
 import { createServer } from "http";
 import { securityHeaders } from "./security-headers";
@@ -33,6 +35,8 @@ import { registerProfessionalProgressRoutes } from "../professional-progress-rou
 import { handleInstitutionalPaymentWebhook } from "../webhooks/institutional-payment";
 import { getDb } from "../db";
 import { sql } from "drizzle-orm";
+
+initServerSentry();
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -140,6 +144,10 @@ async function startServer() {
       createContext,
       batching: {
         enabled: true,
+      },
+      onError({ error, path, ctx }) {
+        if (isExpectedClientError(error.code)) return;
+        reportServerError(error.cause ?? error, { path, userId: (ctx as { user?: { id?: number } } | undefined)?.user?.id ?? null });
       },
     })
   );

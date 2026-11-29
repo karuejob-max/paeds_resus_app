@@ -12,6 +12,9 @@ import {
   getTrpcHttpBase,
 } from "@/lib/trpc-transport";
 import "./index.css";
+import { initBrowserSentry } from "@/lib/sentry";
+
+initBrowserSentry();
 import { registerServiceWorker } from "@/lib/registerSW";
 import { PatientDemographicsProvider } from "@/contexts/PatientDemographicsContext";
 
