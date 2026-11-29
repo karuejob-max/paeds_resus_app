@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sum, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sum, like, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { notifyOwner } from "../_core/notification";
@@ -364,7 +364,7 @@ export const ierpRouter = router({
       const scoredEnrollmentId = cognitive.get(scoredProgram)?.id;
       // Same evidence, written once, is mirrored onto the learner's AHA enrolment so
       // NERP, AHA Direct and ILSP all see it (they read the same enrolment row).
-      const mirror: Record<string, unknown> = { precourseAssessmentScore: input.precourseAssessmentScore, precourseAssessmentPassed: true };
+      const mirror: Record<string, unknown> = { precourseAssessmentScore: input.precourseAssessmentScore, precourseAssessmentPassed: true, elearningProofSubmittedAt: new Date(), elearningProofVerifiedAt: null, elearningProofRejectedAt: null, elearningProofRejectionReason: null };
 
       for (const document of input.documents) {
         const raw = document.dataBase64.replace(/^data:[^;]+;base64,/, "");
@@ -433,7 +433,7 @@ export const ierpRouter = router({
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only a platform reviewer can review IERP Phase 1 evidence." });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [program] = await db.select({ id: ierpProgramEnrollments.id }).from(ierpProgramEnrollments).where(eq(ierpProgramEnrollments.id, input.programEnrollmentId)).limit(1);
+      const [program] = await db.select({ id: ierpProgramEnrollments.id, userId: ierpProgramEnrollments.userId }).from(ierpProgramEnrollments).where(eq(ierpProgramEnrollments.id, input.programEnrollmentId)).limit(1);
       if (!program) throw new TRPCError({ code: "NOT_FOUND", message: "IERP enrolment not found" });
       const evidence = await db.select({ id: ierpPhase1Evidence.id, documentType: ierpPhase1Evidence.documentType }).from(ierpPhase1Evidence).where(eq(ierpPhase1Evidence.programEnrollmentId, input.programEnrollmentId));
       if (input.approve && new Set(evidence.map((row) => row.documentType)).size !== 2) {
@@ -441,6 +441,11 @@ export const ierpRouter = router({
       }
       await db.update(ierpPhase1Evidence).set({ status: input.approve ? "verified" : "rejected", reviewedByUserId: ctx.user.id, reviewedAt: new Date(), reviewReason: input.reviewReason ?? null, updatedAt: new Date() }).where(eq(ierpPhase1Evidence.programEnrollmentId, input.programEnrollmentId));
       await db.update(ierpProgramEnrollments).set({ phase1Status: input.approve ? "verified" : "rejected", phaseStatus: input.approve ? "phase_2" : "phase_1", phase1VerifiedAt: input.approve ? new Date() : null, updatedAt: new Date() }).where(eq(ierpProgramEnrollments.id, input.programEnrollmentId));
+      // One review, every pathway: carry the decision onto the learner's AHA enrolment(s) that hold this evidence.
+      await db.update(enrollments).set(input.approve
+        ? { elearningProofVerifiedAt: new Date(), elearningProofRejectedAt: null, elearningProofRejectionReason: null, updatedAt: new Date() }
+        : { elearningProofVerifiedAt: null, elearningProofRejectedAt: new Date(), elearningProofRejectionReason: input.reviewReason ?? "Rejected in IERP review", updatedAt: new Date() }
+      ).where(and(eq(enrollments.userId, program.userId), isNotNull(enrollments.elearningProofSubmittedAt), isNotNull(enrollments.precourseAssessmentScreenshotUrl)));
       void notifyIerpPhase1Decision(db, input.programEnrollmentId, input.approve ? "verified" : "rejected", input.reviewReason);
       return { success: true as const, approved: input.approve };
     }),

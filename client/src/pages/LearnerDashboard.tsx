@@ -1,4 +1,4 @@
-import { AhaPreworkSteps, PreworkScoreNote } from "@/components/AclsElearningProofCard";
+import { AclsElearningProofCard, AhaPreworkSteps, PreworkScoreNote } from "@/components/AclsElearningProofCard";
 import { preworkScorePasses } from "@shared/aha-prework";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -2066,39 +2066,13 @@ function Phase1ProofUploadCard() {
             </div>
           </div>
         ) : (
-          <div className="bg-white p-4 rounded-lg border space-y-3">
-            <p className="text-sm text-slate-700">
-              To unlock Phase 2 simulations, paste the public link to your{" "}
-              <a href="https://elearning.heart.org" target="_blank" rel="noreferrer" className="text-blue-600 underline">
-                elearning.heart.org
-              </a>{" "}
-              completion screenshot or certificate PDF below.
-            </p>
-            <div className="flex gap-2">
-              <input
-                id="phase1-proof-url-input"
-                type="url"
-                placeholder="https://drive.google.com/file/d/..."
-                className="flex-1 text-sm border p-2 rounded"
-                value={proofUrl}
-                onChange={(e) => setProofUrl(e.target.value)}
-              />
-              <Button
-                id="phase1-proof-submit-btn"
-                className="bg-amber-600 hover:bg-amber-700 text-white"
-                onClick={handleSubmit}
-                disabled={uploadMutation.isPending || !proofUrl}
-              >
-                {uploadMutation.isPending ? "Submitting..." : "Submit Proof"}
-              </Button>
-            </div>
-          </div>
+          <AclsElearningProofCard compact />
         )}
 
         <div className="grid grid-cols-3 gap-3 mt-2">
           {([
             { label: "Cognitive Modules", done: true },
-            { label: "AHA Prework Link", done: phase.phase1ProofUploaded },
+            { label: "AHA prework submitted", done: phase.phase1ProofUploaded },
             { label: "Coordinator Approved", done: phase.phase1ProofApproved },
           ] as const).map(({ label, done }) => (
             <div key={label} className={`flex items-center gap-2 text-xs p-2 rounded-md border ${
