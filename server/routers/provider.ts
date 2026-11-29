@@ -428,14 +428,19 @@ export const providerRouter = router({
 
     if (!profile[0]) return null;
     await autoLinkCpdFacilitiesForUser(db, { userId: ctx.user.id, email: ctx.user.email ?? "" });
-    const readiness = await calculateProviderProfileReadiness(db, ctx.user.id, profile[0]);
+    // Independent reads: run together (each costs a round trip to the database region).
+    const [readiness, facilityHistory, assignedInstitutionRoles] = await Promise.all([
+      calculateProviderProfileReadiness(db, ctx.user.id, profile[0]),
+      getProviderFacilityHistory(db, ctx.user.id, ctx.user.email),
+      getProviderAssignedRoles(db, ctx.user.id),
+    ]);
     return {
       ...profile[0],
       profileCompletionPercentage: readiness.completionPercentage,
       profileCompleted: readiness.identityComplete,
       professionalReadiness: readiness,
-      facilityHistory: await getProviderFacilityHistory(db, ctx.user.id, ctx.user.email),
-      assignedInstitutionRoles: await getProviderAssignedRoles(db, ctx.user.id),
+      facilityHistory,
+      assignedInstitutionRoles,
     };
   }),
 
