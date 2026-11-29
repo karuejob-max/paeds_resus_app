@@ -146,13 +146,13 @@ export default function Enroll() {
               Choose your provider path
             </h1>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              The Independent AHA Pathway covers BLS, ACLS, PALS, NRP, Heartsaver, and Instructor training. NERP, IERP, and ILSP remain separate supported cohort pathways. Fellowship micro-courses are started in Fellowship.
+              AHA Direct covers BLS, ACLS, PALS, NRP, Heartsaver, and Instructor training. NERP, IERP, and ILSP remain separate supported cohort pathways. Fellowship micro-courses are started in Fellowship.
             </p>
           </div>
 
           <div className="space-y-10">
             <section>
-              <h2 className="text-2xl font-bold text-foreground mb-2">Independent AHA Pathway</h2>
+              <h2 className="text-2xl font-bold text-foreground mb-2">AHA Direct</h2>
               <p className="text-sm text-muted-foreground mb-5">Choose an AHA course and complete its full individual payment before access is granted.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {ahaEnrollOptions.map((course) => (
@@ -220,7 +220,7 @@ export default function Enroll() {
             </section>
 
             <section>
-              <h2 className="text-2xl font-bold text-foreground mb-2">Additional Independent AHA pathway</h2>
+              <h2 className="text-2xl font-bold text-foreground mb-2">Additional AHA Direct course</h2>
               <p className="text-sm text-muted-foreground mb-5">Instructor training remains an independent AHA option. Fellowship is started from the Fellowship workspace.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
                 {paedsResusEnrollOptions.map((course) => (

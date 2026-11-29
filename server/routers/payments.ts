@@ -543,7 +543,7 @@ export const paymentsRouter = router({
   }),
 
   /**
-   * Unified read-only learner ledger across NERP, IERP, ILSP, Independent AHA,
+   * Unified read-only learner ledger across NERP, IERP, ILSP, AHA Direct,
    * and other existing payment records.
    */
   getMyUnifiedPaymentLedger: protectedProcedure.query(async ({ ctx }) => {

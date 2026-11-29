@@ -8,7 +8,7 @@ import {
   isAhaProgramType,
 } from "./aha-pathways";
 
-describe("Independent AHA Pathway", () => {
+describe("AHA Direct", () => {
   it("includes every independently priced AHA course", () => {
     expect(AHA_PROGRAM_TYPES).toEqual(["bls", "acls", "pals", "heartsaver", "nrp", "instructor"]);
   });
@@ -34,6 +34,6 @@ describe("Independent AHA Pathway", () => {
   });
 
   it("uses an explicit non-cohort label", () => {
-    expect(INDEPENDENT_AHA_PATHWAY_LABEL).toBe("Independent AHA Pathway");
+    expect(INDEPENDENT_AHA_PATHWAY_LABEL).toBe("AHA Direct");
   });
 });

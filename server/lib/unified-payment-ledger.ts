@@ -226,7 +226,7 @@ export async function getUnifiedPaymentLedger(db: any, userId: number) {
     programs.push({
       key: isIndependentAha ? "independent" : "other",
       label: isIndependentAha
-        ? `Independent AHA Pathway — ${AHA_PROGRAM_LABELS[programType as keyof typeof AHA_PROGRAM_LABELS]}`
+        ? `AHA Direct — ${AHA_PROGRAM_LABELS[programType as keyof typeof AHA_PROGRAM_LABELS]}`
         : row.courseTitle ?? `Programme — ${programType}`,
       referenceId: enrollmentId,
       totalDueKes,

@@ -151,7 +151,7 @@ export default function Payment() {
     ? "Enrollment details"
     : isPaedsResusPayment
       ? "Select Paeds Resus training"
-      : "Select Independent AHA course";
+      : "Select an AHA Direct course";
 
   const collapsed = !lockCourseSelection && Boolean(selectedCourseData) && !showAllCourses;
   const visibleCourses = lockCourseSelection || collapsed ? (selectedCourseData ? [selectedCourseData] : []) : courses;
