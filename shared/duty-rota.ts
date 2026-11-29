@@ -575,3 +575,23 @@ export function lifeSupportGapsFor(shifts: ShiftCoverageInput[], requirement: Li
   }
   return gaps;
 }
+
+export interface DayEntryLike {
+  id: number;
+  kind: ShiftKind;
+  startTime: string | null;
+  endTime: string | null;
+  endDayOffset: number;
+}
+
+/**
+ * May this working entry be handed to someone else? The person taking it must not be on leave or
+ * already working an overlapping shift. A planned day off is simply replaced.
+ */
+export function checkReassignment(source: DayEntryLike, targetThatDay: DayEntryLike[]): { ok: true; dropEntryIds: number[] } | { ok: false; message: string } {
+  if (source.kind !== "work") return { ok: false, message: "Only a working shift can be handed to someone else." };
+  if (targetThatDay.some(e => e.kind === "leave")) return { ok: false, message: "That person is on leave that day." };
+  const asDef = (e: DayEntryLike): ShiftCodeDef => ({ code: String(e.id), label: "", kind: e.kind, startTime: e.startTime ?? undefined, endTime: e.endTime ?? undefined, endDayOffset: e.endDayOffset ? 1 : 0 });
+  if (targetThatDay.some(e => e.kind === "work" && shiftsOverlap(asDef(source), asDef(e)))) return { ok: false, message: "That person is already working an overlapping shift that day." };
+  return { ok: true, dropEntryIds: targetThatDay.filter(e => e.kind === "off").map(e => e.id) };
+}
