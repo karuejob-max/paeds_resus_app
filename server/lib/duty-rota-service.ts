@@ -109,7 +109,7 @@ export async function loadLegend(db: AppDb, institutionId: number): Promise<{ le
 
 export async function loadActiveDepartments(db: AppDb, institutionId: number, only: number[] | null) {
   const rows = await db
-    .select({ id: facilityDepartments.id, name: facilityDepartments.departmentName })
+    .select({ id: facilityDepartments.id, name: facilityDepartments.departmentName, requirement: facilityDepartments.lifeSupportRequirement })
     .from(facilityDepartments)
     .where(and(eq(facilityDepartments.institutionId, institutionId), eq(facilityDepartments.isActive, true), only ? inArray(facilityDepartments.id, only) : undefined));
   return rows.sort((a, b) => a.name.localeCompare(b.name));

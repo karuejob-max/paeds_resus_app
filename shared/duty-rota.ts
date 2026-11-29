@@ -540,20 +540,37 @@ export function nairobiToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+export type LifeSupportRequirement = "acls" | "bls" | "none";
+
+/** Sensible starting requirement from the department name; an administrator can override it per department. */
+export function defaultLifeSupportRequirement(departmentName: string): LifeSupportRequirement {
+  const name = departmentName.toLowerCase();
+  if (/(icu|hdu|picu|nicu|critical|emergency|casualty|a&e|\bed\b|resus|theatre|theater|labour|labor|maternity|delivery|newborn|neonat)/.test(name)) return "acls";
+  if (/(admin|clinic|outpatient|\bopd\b|pharmac|laborator|\blab\b|records|finance|reception|store)/.test(name)) return "none";
+  return "bls";
+}
+
+export function parseLifeSupportRequirement(value: string | null | undefined, departmentName: string): LifeSupportRequirement {
+  return value === "acls" || value === "bls" || value === "none" ? value : defaultLifeSupportRequirement(departmentName);
+}
+
 export interface ShiftCoverageInput {
   period: ShiftPeriod;
   /** Course codes ("BLS", "ACLS", ...) held by each person scheduled on that shift. */
   people: string[][];
 }
 
-/** Plain-language life-support gaps. A shift with nobody scheduled is a rota gap, not reported here. */
-export function lifeSupportGapsFor(shifts: ShiftCoverageInput[]): string[] {
+/** Plain-language life-support gaps against the department's requirement. A shift with nobody scheduled is a rota gap, not reported here. */
+export function lifeSupportGapsFor(shifts: ShiftCoverageInput[], requirement: LifeSupportRequirement = "acls"): string[] {
+  if (requirement === "none") return [];
   const gaps: string[] = [];
   for (const shift of shifts) {
     if (shift.people.length === 0) continue;
     const has = (code: string) => shift.people.filter(courses => courses.includes(code)).length;
-    if (has("ACLS") === 0) {
+    if (requirement === "acls" && has("ACLS") === 0) {
       gaps.push(has("BLS") === 0 ? `No BLS- or ACLS-current staff on the ${shift.period} shift` : `No ACLS-current nurse on the ${shift.period} shift`);
+    } else if (requirement === "bls" && has("ACLS") + has("BLS") === 0) {
+      gaps.push(`No BLS-current staff on the ${shift.period} shift`);
     }
   }
   return gaps;
