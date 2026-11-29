@@ -1915,12 +1915,20 @@ function ProgressAndLedgerCard() {
   const phasesDoneCount = [phase1Done, phase2Done, phase3Done].filter(Boolean).length;
   const overallPct = Math.round((phasesDoneCount / 3) * 100);
 
+  // Programme phases only mean something to someone enrolled in a programme; a single-course learner
+  // would otherwise see "Overall 0%" and a locked Phase 3 that has nothing to do with them.
+  const inProgramme = !!phase;
+  const hasPayments = !!ledger?.programs?.length;
+  if (!inProgramme && !hasPayments) return null;
+  const outstanding = ledger?.totalOutstandingKes ?? 0;
+
   return (
     <Card id="ierp-phase3-assessment" tabIndex={-1} className="scroll-mt-24 outline-none focus-visible:ring-2 focus-visible:ring-teal-500 md:col-span-3">
       <CardHeader>
-        <CardTitle className="text-lg font-bold">My Progress</CardTitle>
+        <CardTitle className="text-lg font-bold">{inProgramme ? "My Progress" : "My payments"}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {inProgramme ? (<>
         <div>
           <div className="flex items-center justify-between text-sm mb-1.5">
             <span className="font-medium">Overall</span>
@@ -1947,19 +1955,18 @@ function ProgressAndLedgerCard() {
             </div>
           ))}
         </div>
+        </>) : null}
 
-        <div className="pt-3 border-t border-border">
-          <p className="text-sm font-medium mb-2">Payment ledger</p>
-          {ledgerLoading ? (
-            <p className="text-xs text-muted-foreground flex items-center gap-2">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
-            </p>
-          ) : !ledger?.programs?.length ? (
-            <p className="text-xs text-muted-foreground">
-              Your payment history will appear here after you join NERP, IERP, ILSP, or the AHA Direct.
-            </p>
-          ) : (
-            <div className="space-y-3">
+        {hasPayments && ledger ? (
+        <details className="pt-3 border-t border-border group" open={outstanding > 0 || !inProgramme}>
+          <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+            <span>Payments</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              Paid KES {ledger.totalPaidKes.toLocaleString()} · Outstanding KES {outstanding.toLocaleString()} <span className="underline group-open:hidden">Show details</span><span className="underline hidden group-open:inline">Hide</span>
+            </span>
+          </summary>
+          {ledgerLoading ? null : (
+            <div className="space-y-3 mt-3">
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2 rounded border border-border bg-muted/30">
                   <p className="text-muted-foreground">Paid across programmes</p>
@@ -2007,7 +2014,8 @@ function ProgressAndLedgerCard() {
               ))}
             </div>
           )}
-        </div>
+        </details>
+        ) : null}
       </CardContent>
     </Card>
   );
