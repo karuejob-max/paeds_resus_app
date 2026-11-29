@@ -27,7 +27,7 @@ export interface ShiftCodeDef {
 export const DEFAULT_SHIFT_CODES: ShiftCodeDef[] = [
   { code: "M", label: "Morning", kind: "work", startTime: "07:30", endTime: "16:30" },
   { code: "M*", label: "Morning (unit team leader)", kind: "work", startTime: "07:30", endTime: "16:30" },
-  { code: "HCO", label: "Hospital cover (off the ward)", kind: "off" },
+  { code: "HCO", label: "Hospital cover 07:30-17:00 (off the ward)", kind: "off" },
   { code: "E", label: "Evening", kind: "work", startTime: "14:00", endTime: "21:00" },
   { code: "N", label: "Night", kind: "work", startTime: "17:30", endTime: "07:30", endDayOffset: 1 },
   { code: "D", label: "Day (long)", kind: "work", startTime: "07:00", endTime: "19:00" },
