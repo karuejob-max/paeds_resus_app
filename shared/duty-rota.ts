@@ -423,7 +423,9 @@ function levenshtein(a: string, b: string): number {
 function tokenMatches(a: string, b: string): boolean {
   if (a === b) return true;
   if (a.length === 1 || b.length === 1) return a[0] === b[0]; // initial: "J" ~ "Jane"
-  return Math.min(a.length, b.length) >= 5 && levenshtein(a, b) <= 1; // one typo on a longer token
+  const shortest = Math.min(a.length, b.length);
+  // One typo on a longer token; two on long ones (Caroline / Carolyn). Still only "likely", never auto-applied.
+  return (shortest >= 5 && levenshtein(a, b) <= 1) || (shortest >= 7 && levenshtein(a, b) <= 2);
 }
 
 export interface DirectoryPerson {

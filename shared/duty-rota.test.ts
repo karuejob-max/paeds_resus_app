@@ -256,3 +256,10 @@ describe("Paeds ward defaults", () => {
     expect(countOnDuty(resolved.entries.filter(e => e.date === "2026-12-03")).night).toBe(1);
   });
 });
+
+describe("spelling variants", () => {
+  it("treats Carolyn N as a likely match for Caroline Njeri, needing confirmation", () => {
+    const m = matchStaffName("CAROLYN N", [{ staffMemberId: 1, userId: null, name: "Caroline Njeri Doe" }]);
+    expect(m.status).toBe("likely");
+  });
+});
