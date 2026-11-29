@@ -17,7 +17,7 @@ export const diagnosisRouter = router({
    * Get all medical conditions
    */
   getConditions: publicProcedure.query(async () => {
-    const db = getDb() as any;
+    const db = (await getDb()) as any;
     const conditions = await db.select().from(medicalConditions);
     return conditions;
   }),
@@ -26,7 +26,7 @@ export const diagnosisRouter = router({
    * Get all symptoms
    */
   getSymptoms: publicProcedure.query(async () => {
-    const db = getDb() as any;
+    const db = (await getDb()) as any;
     const allSymptoms = await db.select().from(symptoms);
     return allSymptoms;
   }),
@@ -52,7 +52,7 @@ export const diagnosisRouter = router({
       })
     )
     .mutation(async ({ ctx, input }: any) => {
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       // Get all conditions with their symptoms
       const allConditions = await db.select().from(medicalConditions);
@@ -233,7 +233,7 @@ Provide a brief clinical reasoning for these diagnoses and any urgent actions ne
       })
     )
     .mutation(async ({ ctx, input }: any) => {
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
 
       // Update diagnosis history
       await db
@@ -297,7 +297,7 @@ Provide a brief clinical reasoning for these diagnoses and any urgent actions ne
   getDiagnosisHistory: protectedProcedure
     .input(z.object({ patientId: z.number(), limit: z.number().default(10) }))
     .query(async ({ ctx, input }: any) => {
-      const db = getDb() as any;
+      const db = (await getDb()) as any;
       const history = await db
         .select()
         .from(diagnosisHistory)
@@ -312,7 +312,7 @@ Provide a brief clinical reasoning for these diagnoses and any urgent actions ne
    * Get provider diagnosis accuracy
    */
   getProviderAccuracy: protectedProcedure.query(async ({ ctx }: any) => {
-    const db = getDb() as any;
+    const db = (await getDb()) as any;
     const accuracy = await db
       .select()
       .from(diagnosisAccuracy)
@@ -325,7 +325,7 @@ Provide a brief clinical reasoning for these diagnoses and any urgent actions ne
    * Initialize medical conditions database with common pediatric conditions
    */
   initializeConditions: adminProcedure.mutation(async () => {
-    const db = getDb() as any;
+    const db = (await getDb()) as any;
 
     // Check if conditions already exist
     const existing = await db.select().from(medicalConditions).limit(1);
