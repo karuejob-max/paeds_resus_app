@@ -1,0 +1,114 @@
+import { TRPCError } from "@trpc/server";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import {
+  facilityDepartments,
+  institutionDepartmentHeads,
+  institutionDepartmentResponseCoordinators,
+  institutionDutyNameAliases,
+  institutionDutyShiftCodes,
+  institutionalStaffMembers,
+} from "../../drizzle/schema";
+import {
+  DEFAULT_SHIFT_CODES,
+  type DirectoryPerson,
+  type ShiftCodeDef,
+} from "../../shared/duty-rota";
+import type { AppDb } from "./institution-access";
+import { isInstitutionAdmin } from "./institution-access";
+import { activeStaffCondition } from "./institution-active-member";
+import { assertInstitutionProductRole } from "./institution-product-roles";
+
+export interface RotaAccess {
+  role: "institution_admin" | "iers_governance" | "department_lead";
+  /** null = every department in the institution. */
+  departmentIds: number[] | null;
+}
+
+/**
+ * Who may upload rotas and see who is on duty: account admins and IERS governance see every
+ * department; a department head, deputy, or active ERCo/backup sees only their own department.
+ * Returns null for everyone else (they only ever see their own shifts).
+ */
+export async function getRotaAccess(db: AppDb, user: { id: number; role?: string | null; email?: string | null }, institutionId: number): Promise<RotaAccess | null> {
+  if (user.role === "admin" || (await isInstitutionAdmin(db, user.id, institutionId))) {
+    return { role: "institution_admin", departmentIds: null };
+  }
+  try {
+    const role = await assertInstitutionProductRole(db, user as any, institutionId, "iers", ["iers_chair", "iers_governance", "iers_coordinator"]);
+    if (role.roleKey !== "legacy_fallback") return { role: "iers_governance", departmentIds: null };
+  } catch (error) {
+    if (!(error instanceof TRPCError) || !["FORBIDDEN", "PRECONDITION_FAILED"].includes(error.code)) throw error;
+  }
+
+  const heads = await db
+    .select({ departmentId: institutionDepartmentHeads.departmentId })
+    .from(institutionDepartmentHeads)
+    .where(and(
+      eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
+      or(
+        and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
+        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+      ),
+    ));
+  const ercos = await db
+    .select({ departmentId: institutionDepartmentResponseCoordinators.departmentId })
+    .from(institutionDepartmentResponseCoordinators)
+    .where(and(
+      eq(institutionDepartmentResponseCoordinators.institutionId, institutionId),
+      eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
+      or(
+        eq(institutionDepartmentResponseCoordinators.coordinatorUserId, user.id),
+        eq(institutionDepartmentResponseCoordinators.backupUserId, user.id),
+        and(eq(institutionDepartmentResponseCoordinators.deputyUserId, user.id), eq(institutionDepartmentResponseCoordinators.deputyAssignmentStatus, "active")),
+      ),
+    ));
+  const ids = [...new Set([...heads, ...ercos].map(row => row.departmentId))];
+  return ids.length ? { role: "department_lead", departmentIds: ids } : null;
+}
+
+export function assertCanManageDepartmentRota(access: RotaAccess | null, departmentId: number): asserts access is RotaAccess {
+  if (!access || (access.departmentIds && !access.departmentIds.includes(departmentId))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only the department head, its ERCo, or an institution administrator can manage this department's rota." });
+  }
+}
+
+export async function loadDirectory(db: AppDb, institutionId: number): Promise<DirectoryPerson[]> {
+  const rows = await db
+    .select({ id: institutionalStaffMembers.id, userId: institutionalStaffMembers.userId, name: institutionalStaffMembers.staffName })
+    .from(institutionalStaffMembers)
+    .where(and(eq(institutionalStaffMembers.institutionalAccountId, institutionId), isNull(institutionalStaffMembers.removedAt), activeStaffCondition()));
+  return rows.map(row => ({ staffMemberId: row.id, userId: row.userId, name: row.name }));
+}
+
+export async function loadAliases(db: AppDb, institutionId: number): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ key: institutionDutyNameAliases.aliasKey, id: institutionDutyNameAliases.staffMemberId })
+    .from(institutionDutyNameAliases)
+    .where(eq(institutionDutyNameAliases.institutionId, institutionId));
+  return new Map(rows.map(row => [row.key, row.id]));
+}
+
+/** The institution's saved legend, or the starting legend before anyone has customised it. */
+export async function loadLegend(db: AppDb, institutionId: number): Promise<{ legend: ShiftCodeDef[]; isDefault: boolean }> {
+  const rows = await db.select().from(institutionDutyShiftCodes).where(eq(institutionDutyShiftCodes.institutionId, institutionId));
+  if (rows.length === 0) return { legend: DEFAULT_SHIFT_CODES, isDefault: true };
+  return {
+    isDefault: false,
+    legend: rows.map(row => ({
+      code: row.code,
+      label: row.label,
+      kind: row.kind,
+      startTime: row.startTime ?? undefined,
+      endTime: row.endTime ?? undefined,
+      endDayOffset: (row.endDayOffset ? 1 : 0) as 0 | 1,
+    })),
+  };
+}
+
+export async function loadActiveDepartments(db: AppDb, institutionId: number, only: number[] | null) {
+  const rows = await db
+    .select({ id: facilityDepartments.id, name: facilityDepartments.departmentName })
+    .from(facilityDepartments)
+    .where(and(eq(facilityDepartments.institutionId, institutionId), eq(facilityDepartments.isActive, true), only ? inArray(facilityDepartments.id, only) : undefined));
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}

@@ -78,6 +78,7 @@ import { institutionRecoveryRouter } from "./routers/institution-recovery";
 import { institutionVerificationRouter } from "./routers/institution-verification";
 import { institutionMemberReviewRouter } from "./routers/institution-member-review";
 import { institutionLicenceFollowupRouter } from "./routers/institution-licence-followup";
+import { dutyRotaRouter } from "./routers/duty-rota";
 import { pricingRouter } from "./routers/pricing";
 import { iersRouter } from "./routers/iers";
 import { iersShiftTeamRouter } from "./routers/iers-shift-team";
@@ -539,6 +540,7 @@ export const appRouter = router({
   institutionVerification: institutionVerificationRouter,
   institutionMemberReview: institutionMemberReviewRouter,
   institutionLicenceFollowup: institutionLicenceFollowupRouter,
+  dutyRota: dutyRotaRouter,
   pricing: pricingRouter,
   iers: iersRouter,
   iersShiftTeam: iersShiftTeamRouter,

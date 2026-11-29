@@ -19,6 +19,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { InstitutionOrientationActionCentre } from "@/components/OrientationActionCentre";
 import { InstitutionTrialBanner } from "@/components/InstitutionTrialBanner";
+import { OnDutyTodayCard } from "@/components/DutyRotaPanel";
 import { InstitutionPerformanceSnapshot } from "@/components/InstitutionPerformanceSnapshot";
 
 export default function InstitutionHomePanel({
@@ -130,6 +131,7 @@ export default function InstitutionHomePanel({
       {isInstitutionAdmin ? (
         <InstitutionTrialBanner institutionId={institutionId} onOpenAdministration={onOpenAdministration} />
       ) : null}
+      {iersEnabled ? <OnDutyTodayCard institutionId={institutionId} /> : null}
       <InstitutionOrientationActionCentre
         institutionId={institutionId}
         isInstitutionAdmin={isInstitutionAdmin}

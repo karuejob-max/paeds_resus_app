@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SHIFT_CODES,
+  countOnDuty,
+  matchStaffName,
+  normalizeName,
+  parseCsvGrid,
+  parseDayHeader,
+  parseRotaGrid,
+  resolveRota,
+  shiftPeriodOf,
+  shiftsOverlap,
+  validateLegend,
+  type DirectoryPerson,
+} from "./duty-rota";
+
+const directory: DirectoryPerson[] = [
+  { staffMemberId: 1, userId: 11, name: "Jane Wanjiku Kamau" },
+  { staffMemberId: 2, userId: 12, name: "Peter Otieno" },
+  { staffMemberId: 3, userId: null, name: "Mary Achieng" },
+  { staffMemberId: 4, userId: 14, name: "Mary Wanjiru" },
+];
+
+function rotaCsv(rows: string[][], days = 7): string {
+  const header = ["S/N", "NAME", ...Array.from({ length: days }, (_, i) => String(i + 1))];
+  return [header, ...rows].map(r => r.join(",")).join("\n");
+}
+
+describe("parseDayHeader", () => {
+  it("reads common header styles", () => {
+    expect(parseDayHeader("1", "2026-12")).toBe("2026-12-01");
+    expect(parseDayHeader("Mon 15", "2026-12")).toBe("2026-12-15");
+    expect(parseDayHeader("01/12/2026", "2026-12")).toBe("2026-12-01");
+    expect(parseDayHeader("2026-12-31", "2026-12")).toBe("2026-12-31");
+    expect(parseDayHeader("5-Dec", "2026-12")).toBe("2026-12-05");
+  });
+  it("flags dates outside the month and non-dates", () => {
+    expect(parseDayHeader("31", "2026-11")).toBe("outside");
+    expect(parseDayHeader("01/01/2027", "2026-12")).toBe("outside");
+    expect(parseDayHeader("NAME", "2026-12")).toBeNull();
+    expect(parseDayHeader("", "2026-12")).toBeNull();
+  });
+});
+
+describe("parseRotaGrid", () => {
+  it("parses names, finds the header row below a title, ignores the S/N column", () => {
+    const csv = ["PAEDIATRIC WARD ROTA DECEMBER", "", rotaCsv([["1", "Sr. Jane Kamau", "M", "M", "O", "N", "N", "O", "AL"], ["2", "Peter Otieno", "N", "O", "E", "E", "O", "M", "M"]])].join("\n");
+    const parsed = parseRotaGrid(parseCsvGrid(csv), "2026-12");
+    expect(parsed.issues).toEqual([]);
+    expect(parsed.dates).toHaveLength(7);
+    expect(parsed.rows.map(r => r.rawName)).toEqual(["Sr. Jane Kamau", "Peter Otieno"]);
+    expect(parsed.rows[0].cells[3].codes).toEqual(["N"]);
+  });
+  it("skips sub-heading rows that have no shifts", () => {
+    const parsed = parseRotaGrid(parseCsvGrid(rotaCsv([["", "REGISTERED NURSES", "", "", "", "", "", "", ""], ["1", "Peter Otieno", "M", "M", "M", "M", "M", "O", "O"]])), "2026-12");
+    expect(parsed.rows.map(r => r.rawName)).toEqual(["Peter Otieno"]);
+  });
+  it("reports duplicate names and a missing date row", () => {
+    const dup = parseRotaGrid(parseCsvGrid(rotaCsv([["1", "Peter Otieno", "M", "M", "M", "M", "M", "O", "O"], ["2", "peter otieno", "N", "N", "N", "N", "N", "O", "O"]])), "2026-12");
+    expect(dup.issues.some(i => i.code === "duplicate_name")).toBe(true);
+    const none = parseRotaGrid([["a", "b"], ["c", "d"]], "2026-12");
+    expect(none.issues[0].code).toBe("no_header");
+  });
+  it("splits multi-code cells", () => {
+    const parsed = parseRotaGrid(parseCsvGrid(rotaCsv([["1", "Peter Otieno", "M/E", "N", "O", "O", "O", "O", "O"]])), "2026-12");
+    expect(parsed.rows[0].cells[0].codes).toEqual(["M", "E"]);
+  });
+});
+
+describe("name matching", () => {
+  it("normalises titles and order", () => {
+    expect(normalizeName("Sr. Kamau, Jane (intern)")).toBe(normalizeName("jane kamau"));
+  });
+  it("exact match ignores titles and word order", () => {
+    expect(matchStaffName("Otieno Peter", directory).status).toBe("exact");
+    expect(matchStaffName("SN Peter Otieno", directory).candidates[0].staffMemberId).toBe(2);
+  });
+  it("a shortened name is only 'likely' and needs confirmation", () => {
+    const match = matchStaffName("Jane Kamau", directory);
+    expect(match.status).toBe("likely");
+    expect(match.candidates[0].staffMemberId).toBe(1);
+  });
+  it("a shared first name is not a match, and two Marys are ambiguous when only the first name is given", () => {
+    expect(matchStaffName("Mary", directory).status).toBe("ambiguous");
+    expect(matchStaffName("Jane Mwangi", directory).status).toBe("none");
+  });
+  it("tolerates one typo on a longer token", () => {
+    expect(matchStaffName("Peter Otiano", directory).candidates[0]?.staffMemberId).toBe(2);
+  });
+  it("uses a remembered alias", () => {
+    const aliases = new Map([[normalizeName("Mama Mary"), 3]]);
+    expect(matchStaffName("Mama Mary", directory, aliases)).toMatchObject({ status: "alias" });
+  });
+});
+
+describe("resolveRota", () => {
+  const parsed = parseRotaGrid(parseCsvGrid(rotaCsv([
+    ["1", "Peter Otieno", "M", "M", "O", "N", "N", "O", "AL"],
+    ["2", "Jane Kamau", "E", "E", "E", "O", "O", "M", "M"],
+  ])), "2026-12");
+
+  it("blocks publishing until a likely name is confirmed, then publishes", () => {
+    const first = resolveRota(parsed, DEFAULT_SHIFT_CODES, directory);
+    expect(first.readyToPublish).toBe(false);
+    expect(first.issues.some(i => i.code === "unmatched_name")).toBe(true);
+    const confirmed = resolveRota(parsed, DEFAULT_SHIFT_CODES, directory, { confirmations: new Map([[parsed.rows[1].rowNumber, 1]]) });
+    expect(confirmed.readyToPublish).toBe(true);
+    expect(confirmed.counts.people).toBe(2);
+    expect(confirmed.entries.find(e => e.staffMemberId === 2 && e.date === "2026-12-04")).toMatchObject({ code: "N", endDayOffset: 1, period: "night" });
+  });
+  it("blocks on codes missing from the legend and names them", () => {
+    const withX = parseRotaGrid(parseCsvGrid(rotaCsv([["1", "Peter Otieno", "X", "M", "M", "M", "M", "O", "O"]])), "2026-12");
+    const result = resolveRota(withX, DEFAULT_SHIFT_CODES, directory);
+    expect(result.readyToPublish).toBe(false);
+    expect(result.issues.find(i => i.code === "unknown_shift_code")?.shiftCode).toBe("X");
+    const fixed = resolveRota(withX, [...DEFAULT_SHIFT_CODES, { code: "X", label: "Special", kind: "off" }], directory);
+    expect(fixed.readyToPublish).toBe(true);
+  });
+  it("warns when two shifts in one cell overlap", () => {
+    const overlap = parseRotaGrid(parseCsvGrid(rotaCsv([["1", "Peter Otieno", "M/D", "M", "M", "M", "M", "O", "O"]])), "2026-12");
+    const result = resolveRota(overlap, DEFAULT_SHIFT_CODES, directory);
+    expect(result.issues.some(i => i.code === "work_shift_overlap")).toBe(true);
+    expect(result.readyToPublish).toBe(true);
+  });
+});
+
+describe("helpers", () => {
+  it("classifies periods and overlaps", () => {
+    expect(shiftPeriodOf("07:00")).toBe("morning");
+    expect(shiftPeriodOf("14:00")).toBe("evening");
+    expect(shiftPeriodOf("21:00")).toBe("night");
+    const [m, e, n] = [0, 1, 2].map(i => DEFAULT_SHIFT_CODES[i]);
+    expect(shiftsOverlap(m, e)).toBe(false);
+    expect(shiftsOverlap(e, n)).toBe(false);
+  });
+  it("validates a legend", () => {
+    expect(validateLegend(DEFAULT_SHIFT_CODES)).toEqual([]);
+    expect(validateLegend([{ code: "Z", label: "Z", kind: "work" }])).toHaveLength(1);
+    expect(validateLegend([{ code: "O", label: "a", kind: "off" }, { code: "o", label: "b", kind: "off" }])).toHaveLength(1);
+  });
+  it("counts people on duty by period and leave", () => {
+    expect(countOnDuty([
+      { staffMemberId: 1, kind: "work", period: "morning" },
+      { staffMemberId: 2, kind: "work", period: "night" },
+      { staffMemberId: 2, kind: "work", period: "morning" },
+      { staffMemberId: 3, kind: "leave", period: null },
+    ])).toEqual({ morning: 2, evening: 0, night: 1, total: 2, onLeave: 1 });
+  });
+});

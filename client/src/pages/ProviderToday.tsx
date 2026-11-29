@@ -5,6 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { getOfflineSnapshot, getOfflineSnapshotFreshness, offlineStoreKeys, saveOfflineSnapshot, type OfflineSnapshotFreshness } from "@/lib/offline/platformOfflineStore";
 import { getIerpNextAction, getProviderCourseDestination } from "@/lib/providerCourseRoutes";
 import ProviderTodayActivationCard from "@/components/ProviderTodayActivationCard";
+import { MyDutiesCard } from "@/components/MyDutiesCard";
 import { ProviderOrientationActionCentre } from "@/components/OrientationActionCentre";
 import { ContextHeader } from "@/components/ContextHeader";
 import IersNotificationSetup from "@/components/IersNotificationSetup";
@@ -547,6 +548,8 @@ export default function ProviderToday() {
             </Button>
           </CardContent>
         </Card>
+
+        <MyDutiesCard days={7} compact />
 
         <ProviderTodayActivationCard
           currentTeam={currentTeam ? { teamId: currentTeam.teamId, institutionId: currentTeam.institutionId, poleName: currentTeam.poleName } : null}
