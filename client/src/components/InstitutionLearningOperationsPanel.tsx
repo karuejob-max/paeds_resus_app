@@ -1,3 +1,4 @@
+import { PAEDS_RESUS_ILS_AUTOMATIC_DISCOUNT_PERCENT, PAEDS_RESUS_ILS_BASE_PRICE_KES, PAEDS_RESUS_ILS_INSTITUTIONAL_PRICE_KES } from "@shared/institutional-life-support";
 import { useState } from "react";
 import {
   Award,
@@ -132,7 +133,7 @@ export default function InstitutionLearningOperationsPanel({
               Institutional Life Support
             </p>
             <p className="text-muted-foreground">
-              Enrol linked providers at KES 10,000 per provider for Paeds Resus competency training.
+              Enrol linked providers at KES {PAEDS_RESUS_ILS_INSTITUTIONAL_PRICE_KES.toLocaleString()} per provider (list price KES {PAEDS_RESUS_ILS_BASE_PRICE_KES.toLocaleString()}, less {PAEDS_RESUS_ILS_AUTOMATIC_DISCOUNT_PERCENT}% for institution-paid cohorts) for Paeds Resus competency training.
             </p>
           </div>
           <div>
