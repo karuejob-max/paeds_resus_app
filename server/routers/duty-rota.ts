@@ -351,7 +351,7 @@ export const dutyRotaRouter = router({
 
   /** Hand one scheduled shift to another staff member (sick leave, swap, locum cover). Every change is logged with who made it and why. */
   reassignDuty: protectedProcedure
-    .input(institutionInput.extend({ entryId: z.number().int().positive(), toStaffMemberId: z.number().int().positive(), reason: z.string().trim().min(3).max(500) }))
+    .input(institutionInput.extend({ entryId: z.number().int().positive(), toStaffMemberId: z.number().int().positive(), reason: z.string().trim().min(3).max(500), locum: z.boolean().optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       const [entry] = await db.select().from(institutionDutyEntries).where(and(eq(institutionDutyEntries.id, input.entryId), eq(institutionDutyEntries.institutionId, input.institutionId))).limit(1);
@@ -368,6 +368,7 @@ export const dutyRotaRouter = router({
         .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.dutyDate, entry.dutyDate), eq(institutionDutyEntries.staffMemberId, target.staffMemberId)));
       const check = checkReassignment(entry, sameDay.map(r => r.institution_duty_entries));
       if (!check.ok) throw new TRPCError({ code: "BAD_REQUEST", message: check.message });
+      const isLocum = check.locum || input.locum === true;
       const [fromStaff] = await db.select({ name: institutionalStaffMembers.staffName, userId: institutionalStaffMembers.userId }).from(institutionalStaffMembers).where(eq(institutionalStaffMembers.id, entry.staffMemberId)).limit(1);
 
       await db.transaction(async tx => {
@@ -382,12 +383,12 @@ export const dutyRotaRouter = router({
         await tx.insert(institutionDutyChanges).values({
           institutionId: entry.institutionId, departmentId: entry.departmentId, dutyDate: entry.dutyDate, shiftCode: entry.shiftCode,
           fromStaffMemberId: entry.staffMemberId, toStaffMemberId: target.staffMemberId, fromName: (fromStaff?.name ?? entry.rawName).slice(0, 255), toName: target.name.slice(0, 255),
-          reason: input.reason, changedByUserId: ctx.user.id,
+          reason: input.reason, isLocum: isLocum, changedByUserId: ctx.user.id,
         });
       });
 
       const notes = [
-        target.userId != null ? { userId: target.userId, title: "A shift was added to your duties", body: `You are now scheduled for ${entry.label} on ${entry.dutyDate}. Reason: ${input.reason}` } : null,
+        target.userId != null ? { userId: target.userId, title: isLocum ? "A locum shift was added to your duties" : "A shift was added to your duties", body: `You are now scheduled for ${entry.label} on ${entry.dutyDate}${isLocum ? " as a locum" : ""}. Reason: ${input.reason}` } : null,
         entry.userId != null ? { userId: entry.userId, title: "Your shift was changed", body: `Your ${entry.label} shift on ${entry.dutyDate} was handed to ${target.name}. Reason: ${input.reason}` } : null,
       ].filter((n): n is { userId: number; title: string; body: string } => n !== null);
       if (notes.length) await db.insert(inAppNotifications).values(notes.map(n => ({ ...n, type: "duty_rota_changed", actionUrl: "/my-duties", relatedId: entry.id, institutionId: entry.institutionId, departmentId: entry.departmentId, read: false })));
@@ -443,7 +444,7 @@ export const dutyRotaRouter = router({
         people: rows.filter(r => r.kind !== "off").map(r => ({ entryId: r.id, confirmed: confirmedIds.has(r.id), staffMemberId: r.staffMemberId, name: r.rawName, code: r.shiftCode, label: r.label, kind: r.kind, period: r.period, startTime: r.startTime, endTime: r.endTime, courses: r.userId != null ? [...(holders.get(r.userId) ?? [])].map(f => f.toUpperCase()).sort() : [] })),
       };
     });
-    return { date, changes: changes.map(c => ({ id: c.id, departmentId: c.departmentId, shiftCode: c.shiftCode, fromName: c.fromName, toName: c.toName, reason: c.reason, changedAt: c.changedAt })), departments: result, totals: countOnDuty(result.flatMap(d => d.people.map(p => ({ staffMemberId: p.staffMemberId, kind: p.kind, period: p.period })))) };
+    return { date, changes: changes.map(c => ({ id: c.id, departmentId: c.departmentId, shiftCode: c.shiftCode, fromName: c.fromName, toName: c.toName, toStaffMemberId: c.toStaffMemberId, isLocum: !!c.isLocum, reason: c.reason, changedAt: c.changedAt })), departments: result, totals: countOnDuty(result.flatMap(d => d.people.map(p => ({ staffMemberId: p.staffMemberId, kind: p.kind, period: p.period })))) };
   }),
 });
 

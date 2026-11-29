@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { ierpInternProfiles, ierpPhase1Evidence, ierpPayments, ierpProgramEnrollments, enrollments, users } from "../../drizzle/schema";
+import { AHA_PREWORK_RETAKE_MESSAGE, preworkScorePasses } from "../../shared/aha-prework";
 import { storageGet, storagePut } from "../storage";
 import { getMpesaService } from "../services/mpesa";
 import { getDb } from "../db";
@@ -317,6 +318,7 @@ export const ierpRouter = router({
         contentType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
         dataBase64: z.string().min(1).max(20_000_000),
       })).length(2),
+      precourseAssessmentScore: z.number().int().min(0).max(100),
     }).superRefine((value, ctx) => {
       const types = value.documents.map((document) => document.documentType);
       if (new Set(types).size !== 2) {
@@ -353,6 +355,13 @@ export const ierpRouter = router({
       if (!hasAdvancedCognitive) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Complete the platform ACLS, PALS, or NRP cognitive modules before uploading Phase 1 evidence." });
       }
+
+      const scoredProgram = (["acls", "pals"] as const).find((programType) => cognitive.get(programType)?.cognitiveModulesComplete) ?? "nrp";
+      if (!preworkScorePasses(scoredProgram, input.precourseAssessmentScore)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: AHA_PREWORK_RETAKE_MESSAGE });
+      }
+      const scoredEnrollmentId = cognitive.get(scoredProgram)?.id;
+      if (scoredEnrollmentId) await db.update(enrollments).set({ precourseAssessmentScore: input.precourseAssessmentScore, precourseAssessmentPassed: true }).where(eq(enrollments.id, scoredEnrollmentId));
 
       for (const document of input.documents) {
         const raw = document.dataBase64.replace(/^data:[^;]+;base64,/, "");

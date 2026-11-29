@@ -525,6 +525,8 @@ export function countOnDuty(entries: DutyEntryLike[]): OnDutyCount {
       leave.add(entry.staffMemberId);
     }
   }
+  // A person on leave who is covering a shift as a locum is working, not away.
+  for (const id of working) leave.delete(id);
   result.total = working.size;
   result.onLeave = leave.size;
   return result;
@@ -585,13 +587,13 @@ export interface DayEntryLike {
 }
 
 /**
- * May this working entry be handed to someone else? The person taking it must not be on leave or
- * already working an overlapping shift. A planned day off is simply replaced.
+ * May this working entry be handed to someone else? The person taking it must not already be working an
+ * overlapping shift. Someone on leave or on a day off can take it as a locum (flagged), and their leave is kept.
  */
-export function checkReassignment(source: DayEntryLike, targetThatDay: DayEntryLike[]): { ok: true; dropEntryIds: number[] } | { ok: false; message: string } {
+export function checkReassignment(source: DayEntryLike, targetThatDay: DayEntryLike[]): { ok: true; dropEntryIds: number[]; locum: boolean } | { ok: false; message: string } {
   if (source.kind !== "work") return { ok: false, message: "Only a working shift can be handed to someone else." };
-  if (targetThatDay.some(e => e.kind === "leave")) return { ok: false, message: "That person is on leave that day." };
   const asDef = (e: DayEntryLike): ShiftCodeDef => ({ code: String(e.id), label: "", kind: e.kind, startTime: e.startTime ?? undefined, endTime: e.endTime ?? undefined, endDayOffset: e.endDayOffset ? 1 : 0 });
   if (targetThatDay.some(e => e.kind === "work" && shiftsOverlap(asDef(source), asDef(e)))) return { ok: false, message: "That person is already working an overlapping shift that day." };
-  return { ok: true, dropEntryIds: targetThatDay.filter(e => e.kind === "off").map(e => e.id) };
+  // Someone on leave or on a planned day off may still take the shift as a locum. Their leave stays on record.
+  return { ok: true, dropEntryIds: targetThatDay.filter(e => e.kind === "off").map(e => e.id), locum: targetThatDay.some(e => e.kind === "leave" || e.kind === "off") };
 }

@@ -36,6 +36,9 @@ export default function Payment() {
   const [, setLocation] = useLocation();
   const [paymentMethod, setPaymentMethod] = useState<"mpesa" | "bank" | "card">("mpesa");
   const [bankIntentSaved, setBankIntentSaved] = useState(false);
+  // Someone who arrives having chosen a course sees that course and the payment box straight away.
+  // The other courses stay one tap away instead of pushing the payment box off the screen.
+  const [showAllCourses, setShowAllCourses] = useState(false);
   const { track } = useProviderConversionAnalytics("/payment");
 
   const {
@@ -143,12 +146,15 @@ export default function Payment() {
     ? "This payment is locked to your existing enrollment."
     : isPaedsResusPayment
       ? "Complete payment for your Paeds Resus instructor pathway enrollment."
-      : "Select an AHA course and complete its full Independent AHA Pathway payment before access is granted.";
+      : "Pay for your AHA course in full before access is granted.";
   const courseSelectTitle = lockCourseSelection
     ? "Enrollment details"
     : isPaedsResusPayment
       ? "Select Paeds Resus training"
       : "Select Independent AHA course";
+
+  const collapsed = !lockCourseSelection && Boolean(selectedCourseData) && !showAllCourses;
+  const visibleCourses = lockCourseSelection || collapsed ? (selectedCourseData ? [selectedCourseData] : []) : courses;
 
   useEffect(() => {
     if (!selectedCourseData) return;
@@ -319,7 +325,7 @@ export default function Payment() {
               {courseSelectTitle}
             </h2>
             <div className="space-y-3">
-              {(lockCourseSelection ? (selectedCourseData ? [selectedCourseData] : []) : courses).map((course) => (
+              {visibleCourses.map((course) => (
                 <Card
                   key={course.id}
                   className={`transition-all ${
@@ -332,6 +338,7 @@ export default function Payment() {
                   onClick={() => {
                     if (lockCourseSelection) return;
                     setSelectedCourse(course.id);
+                    setShowAllCourses(false);
                   }}
                 >
                   <CardContent className="pt-6">
@@ -362,6 +369,11 @@ export default function Payment() {
                   </CardContent>
                 </Card>
               ))}
+              {!lockCourseSelection && selectedCourseData && courses.length > 1 ? (
+                <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={() => setShowAllCourses(open => !open)}>
+                  {collapsed ? `Pay for a different course (${courses.length - 1} more)` : "Show only my selected course"}
+                </Button>
+              ) : null}
             </div>
           </div>
 

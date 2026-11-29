@@ -27,9 +27,10 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
   const [changing, setChanging] = useState<number | null>(null);
   const [toStaff, setToStaff] = useState("");
   const [reason, setReason] = useState("");
+  const [locum, setLocum] = useState(false);
   const staff = trpc.dutyRota.staff.useQuery({ institutionId }, { enabled: changing != null });
   const reassign = trpc.dutyRota.reassignDuty.useMutation({
-    onSuccess: () => { toast.success("Shift changed. Both people were told."); setChanging(null); setToStaff(""); setReason(""); void utils.dutyRota.onDuty.invalidate(); },
+    onSuccess: () => { toast.success("Shift changed. Both people were told."); setChanging(null); setToStaff(""); setReason(""); setLocum(false); void utils.dutyRota.onDuty.invalidate(); },
     onError: e => toast.error(e.message),
   });
   const setRequirement = trpc.dutyRota.setLifeSupportRequirement.useMutation({ onSuccess: () => void utils.dutyRota.onDuty.invalidate(), onError: e => toast.error(e.message) });
@@ -94,17 +95,19 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
                         {d.people.length === 0 ? <li className="text-muted-foreground">No one scheduled.</li> : d.people.map((p, i) => (
                           <li key={`${p.entryId}`} className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span>{p.name}{p.kind === "work" ? (p.confirmed ? <span className="ml-1.5 text-xs font-medium text-emerald-700">✓ confirmed on shift</span> : null) : null}{p.courses.length ? <span className="ml-1.5 text-xs text-teal-700">{p.courses.join(" · ")}</span> : p.kind === "work" ? <span className="ml-1.5 text-xs text-amber-700">no current life support on record</span> : null}</span>
-                              <span className="flex items-center gap-2 text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}{p.kind === "work" ? <button type="button" className="text-primary underline" onClick={() => { setChanging(changing === p.entryId ? null : p.entryId); setToStaff(""); setReason(""); }}>Change</button> : null}</span>
+                              <span>{p.name}{p.kind === "work" && query.data.changes.some(c => c.toStaffMemberId === p.staffMemberId && c.shiftCode === p.code && c.isLocum) ? <span className="ml-1.5 rounded bg-violet-100 px-1.5 text-xs font-medium text-violet-800">Locum</span> : null}{p.kind === "work" ? (p.confirmed ? <span className="ml-1.5 text-xs font-medium text-emerald-700">✓ confirmed on shift</span> : null) : null}{p.courses.length ? <span className="ml-1.5 text-xs text-teal-700">{p.courses.join(" · ")}</span> : p.kind === "work" ? <span className="ml-1.5 text-xs text-amber-700">no current life support on record</span> : null}</span>
+                              <span className="flex items-center gap-2 text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}{p.kind === "work" ? <button type="button" className="text-primary underline" onClick={() => { setChanging(changing === p.entryId ? null : p.entryId); setToStaff(""); setReason(""); setLocum(false); }}>Change</button> : null}</span>
                             </div>
                             {changing === p.entryId ? (
                               <div className="grid gap-2 rounded-md border bg-muted/30 p-2 sm:grid-cols-[1fr_1fr_auto]">
+                                <p className="text-xs text-muted-foreground sm:col-span-3">Anyone can take this shift, including someone on leave or on a day off. They then work it as a locum and their leave stays on record.</p>
                                 <select aria-label="Who takes this shift" className="h-8 rounded-md border border-input bg-background px-2 text-xs" value={toStaff} onChange={e => setToStaff(e.target.value)}>
                                   <option value="">Who takes this shift…</option>
                                   {(staff.data ?? []).filter(s => s.staffMemberId !== p.staffMemberId).map(s => <option key={s.staffMemberId} value={s.staffMemberId}>{s.name}</option>)}
                                 </select>
-                                <Input aria-label="Reason" className="h-8 text-xs" placeholder="Reason (sick leave, swap, cover…)" value={reason} onChange={e => setReason(e.target.value)} />
-                                <Button type="button" size="sm" disabled={!toStaff || reason.trim().length < 3 || reassign.isPending} onClick={() => reassign.mutate({ institutionId, entryId: p.entryId, toStaffMemberId: Number(toStaff), reason: reason.trim() })}>Save</Button>
+                                <Input aria-label="Reason" className="h-8 text-xs" placeholder="Reason (sick leave, swap, locum…)" value={reason} onChange={e => setReason(e.target.value)} />
+                                <Button type="button" size="sm" disabled={!toStaff || reason.trim().length < 3 || reassign.isPending} onClick={() => reassign.mutate({ institutionId, entryId: p.entryId, toStaffMemberId: Number(toStaff), reason: reason.trim(), locum })}>Save</Button>
+                                <label className="flex items-center gap-2 text-xs sm:col-span-3"><input type="checkbox" checked={locum} onChange={e => setLocum(e.target.checked)} /> Mark as a locum shift (extra shift for someone already working or off)</label>
                               </div>
                             ) : null}
                           </li>
@@ -120,7 +123,7 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
             <div className="rounded-lg border p-3">
               <p className="text-sm font-medium">Changes made after publishing</p>
               <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                {query.data.changes.map(c => <li key={c.id}>{c.shiftCode}: {c.fromName} → {c.toName}. {c.reason}</li>)}
+                {query.data.changes.map(c => <li key={c.id}>{c.shiftCode}: {c.fromName} → {c.toName}{c.isLocum ? " (locum)" : ""}. {c.reason}</li>)}
               </ul>
             </div>
           ) : null}
