@@ -220,8 +220,8 @@ export default function InstitutionLearningIntelligencePanel({
         />
         <MetricCard
           label="Targets met"
-          value={`${data.targets.filter(target => target.status === "met").length}/${data.targets.length}`}
-          detail="Active learning targets"
+          value={data.targets.length === 0 ? "None set" : `${data.targets.filter(target => target.status === "met").length}/${data.targets.length}`}
+          detail={data.targets.length === 0 ? "Set one under People & targets" : "Active learning targets"}
         />
       </div>
 

@@ -165,6 +165,7 @@ function editFormFromRow(row: TrainingScheduleRow): EditSessionForm {
 export function InstitutionIersCompetencyPanel({ institutionId }: { institutionId: number }) {
   const utils = trpc.useUtils();
   const [scheduleForm, setScheduleForm] = useState<SessionForm>(() => emptyForm());
+  const [scheduleCreateOpen, setScheduleCreateOpen] = useState(false);
   const [selectedScheduleForAttendance, setSelectedScheduleForAttendance] = useState<number | null>(null);
   const [scheduleEditOpen, setScheduleEditOpen] = useState(false);
   const [scheduleEditTarget, setScheduleEditTarget] = useState<TrainingScheduleRow | null>(null);
@@ -227,6 +228,7 @@ export function InstitutionIersCompetencyPanel({ institutionId }: { institutionI
     onSuccess: async () => {
       await invalidateTraining();
       setScheduleForm(emptyForm());
+      setScheduleCreateOpen(false);
       toast.success("IERS competency session scheduled");
     },
     onError: (error) => toast.error(error.message || "Could not create competency session"),
@@ -364,34 +366,35 @@ export function InstitutionIersCompetencyPanel({ institutionId }: { institutionI
         </AlertDescription>
       </Alert>
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className={`grid gap-3 sm:grid-cols-4 ${summary.sessions === 0 ? "hidden" : ""}`}>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Sessions</p><p className="text-2xl font-semibold">{summary.sessions}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Non-cancelled</p><p className="text-2xl font-semibold">{summary.active}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Enrolled places</p><p className="text-2xl font-semibold">{summary.enrolled}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Capacity</p><p className="text-2xl font-semibold">{summary.capacity}</p></CardContent></Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Calendar className="h-5 w-5" />Schedule competency session</CardTitle>
-          <CardDescription>Use the existing institutional scheduling workflow inside IERS. A course catalog entry is created automatically if needed.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">Sessions are listed first. Attendance and competency records follow below.</p>
+        <Button onClick={() => setScheduleCreateOpen(true)}><Calendar className="mr-2 h-4 w-4" />Schedule a session</Button>
+      </div>
+      <Dialog open={scheduleCreateOpen} onOpenChange={setScheduleCreateOpen}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader><DialogTitle>Schedule competency session</DialogTitle><DialogDescription>A course catalog entry is created automatically if needed.</DialogDescription></DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2"><Label>Program</Label><Select value={scheduleForm.programType} onValueChange={(value) => setScheduleForm((form) => ({ ...form, programType: value as ProgramType }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROGRAMS.map((program) => <SelectItem key={program.value} value={program.value}>{program.label}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Format</Label><Select value={scheduleForm.trainingType} onValueChange={(value) => setScheduleForm((form) => ({ ...form, trainingType: value as TrainingType }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{TRAINING_TYPES.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Session start</Label><Input type="datetime-local" value={scheduleForm.scheduledDate} onChange={(event) => setScheduleForm((form) => ({ ...form, scheduledDate: event.target.value }))} /></div>
-            <div className="space-y-2"><Label>Final session date (optional)</Label><Input type="date" min={scheduleForm.scheduledDate.slice(0, 10)} value={scheduleForm.endDate} onChange={(event) => setScheduleForm((form) => ({ ...form, endDate: event.target.value }))} /><p className="text-xs text-muted-foreground">Leave blank for a single-day session. Use this for multi-day competency sessions.</p></div>
-            <div className="space-y-2"><Label>Wall-clock start</Label><Input placeholder="09:00" value={scheduleForm.startTime} onChange={(event) => setScheduleForm((form) => ({ ...form, startTime: event.target.value }))} /></div>
-            <div className="space-y-2"><Label>Wall-clock end</Label><Input placeholder="17:00" value={scheduleForm.endTime} onChange={(event) => setScheduleForm((form) => ({ ...form, endTime: event.target.value }))} /></div>
+            <div className="space-y-2"><Label>Last day (multi-day only)</Label><Input type="date" min={scheduleForm.scheduledDate.slice(0, 10)} value={scheduleForm.endDate} onChange={(event) => setScheduleForm((form) => ({ ...form, endDate: event.target.value }))} /><p className="text-xs text-muted-foreground">Leave blank for a single-day session. Use this for multi-day competency sessions.</p></div>
+            <div className="space-y-2"><Label>Start time (24-hour)</Label><Input placeholder="09:00" value={scheduleForm.startTime} onChange={(event) => setScheduleForm((form) => ({ ...form, startTime: event.target.value }))} /></div>
+            <div className="space-y-2"><Label>End time (24-hour)</Label><Input placeholder="17:00" value={scheduleForm.endTime} onChange={(event) => setScheduleForm((form) => ({ ...form, endTime: event.target.value }))} /></div>
             <div className="space-y-2 sm:col-span-2"><Label>Location or link</Label><Input placeholder="Simulation lab / ward / link" value={scheduleForm.location} onChange={(event) => setScheduleForm((form) => ({ ...form, location: event.target.value }))} /></div>
             <div className="space-y-2 sm:col-span-2"><Label>Approved instructor</Label><Select value={scheduleForm.instructorUserId} onValueChange={(value) => setScheduleForm((form) => ({ ...form, instructorUserId: value }))}><SelectTrigger><SelectValue placeholder="None" /></SelectTrigger><SelectContent><SelectItem value="none">None</SelectItem>{(assignableInstructors ?? []).map((instructor) => <SelectItem key={instructor.id} value={String(instructor.id)}>{instructor.name ?? instructor.email ?? `User ${instructor.id}`}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">Only approved and course-qualified instructors are listed.</p></div>
             <div className="space-y-2 sm:col-span-2"><Label>Display instructor label (optional)</Label><Input value={scheduleForm.instructorName} onChange={(event) => setScheduleForm((form) => ({ ...form, instructorName: event.target.value }))} /></div>
             <div className="space-y-2"><Label>Maximum capacity</Label><Input type="number" min={1} max={2000} value={scheduleForm.maxCapacity} onChange={(event) => setScheduleForm((form) => ({ ...form, maxCapacity: event.target.value }))} /></div>
           </div>
-          <Button onClick={submitCreate} disabled={createTrainingScheduleMutation.isPending}><Calendar className="mr-2 h-4 w-4" />{createTrainingScheduleMutation.isPending ? "Saving…" : "Create IERS session"}</Button>
-        </CardContent>
-      </Card>
+          <DialogFooter><Button variant="outline" onClick={() => setScheduleCreateOpen(false)}>Cancel</Button><Button onClick={submitCreate} disabled={createTrainingScheduleMutation.isPending}>{createTrainingScheduleMutation.isPending ? "Saving…" : "Create session"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Calendar className="h-5 w-5" />Upcoming and past competency sessions</CardTitle><CardDescription>Sessions remain linked to this institution. Attendance is managed per session and remains separate from CPD records.</CardDescription></CardHeader>
