@@ -10761,3 +10761,90 @@ export const servicePrices = mysqlTable("servicePrices", {
   endedByUserId: int("endedByUserId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
+
+/* ------------------------------------------------------------------ */
+/* Duty rota (migration 0207): department rotas uploaded by unit heads */
+/* ------------------------------------------------------------------ */
+
+/** What each shift code in an institution's rotas means (M, N, AL ...). */
+export const institutionDutyShiftCodes = mysqlTable(
+  "institution_duty_shift_codes",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    code: varchar("code", { length: 16 }).notNull(),
+    label: varchar("label", { length: 64 }).notNull(),
+    kind: mysqlEnum("kind", ["work", "off", "leave"]).notNull(),
+    startTime: varchar("start_time", { length: 5 }),
+    endTime: varchar("end_time", { length: 5 }),
+    endDayOffset: int("end_day_offset").default(0).notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    codeUnique: uniqueIndex("institution_duty_shift_codes_uq").on(table.institutionId, table.code),
+  })
+);
+
+/** One published version of one department's rota for one month. Older versions are kept as "superseded". */
+export const institutionDutyRotas = mysqlTable(
+  "institution_duty_rotas",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    departmentId: int("department_id").notNull(),
+    month: varchar("month", { length: 7 }).notNull(),
+    version: int("version").default(1).notNull(),
+    status: mysqlEnum("status", ["published", "superseded"]).default("published").notNull(),
+    sourceFilename: varchar("source_filename", { length: 255 }),
+    peopleCount: int("people_count").default(0).notNull(),
+    shiftCount: int("shift_count").default(0).notNull(),
+    publishedByUserId: int("published_by_user_id").notNull(),
+    publishedAt: timestamp("published_at").defaultNow().notNull(),
+  },
+  table => ({
+    deptMonthIndex: index("institution_duty_rotas_dept_month_idx").on(table.institutionId, table.departmentId, table.month, table.status),
+  })
+);
+
+/** One person, one date, one shift code, as SCHEDULED by a rota (not proof of attendance). */
+export const institutionDutyEntries = mysqlTable(
+  "institution_duty_entries",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    rotaId: int("rota_id").notNull(),
+    institutionId: int("institution_id").notNull(),
+    departmentId: int("department_id").notNull(),
+    staffMemberId: int("staff_member_id").notNull(),
+    userId: int("user_id"),
+    dutyDate: date("duty_date", { mode: "string" }).notNull(),
+    shiftCode: varchar("shift_code", { length: 16 }).notNull(),
+    kind: mysqlEnum("kind", ["work", "off", "leave"]).notNull(),
+    label: varchar("label", { length: 64 }).notNull(),
+    startTime: varchar("start_time", { length: 5 }),
+    endTime: varchar("end_time", { length: 5 }),
+    endDayOffset: int("end_day_offset").default(0).notNull(),
+    period: mysqlEnum("period", ["morning", "evening", "night"]),
+    rawName: varchar("raw_name", { length: 255 }).notNull(),
+  },
+  table => ({
+    byDate: index("institution_duty_entries_date_idx").on(table.institutionId, table.dutyDate),
+    byUser: index("institution_duty_entries_user_idx").on(table.userId, table.dutyDate),
+    byRota: index("institution_duty_entries_rota_idx").on(table.rotaId),
+  })
+);
+
+/** Remembered "this spelling in a rota is that staff member", so a name is confirmed only once. */
+export const institutionDutyNameAliases = mysqlTable(
+  "institution_duty_name_aliases",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    aliasKey: varchar("alias_key", { length: 255 }).notNull(),
+    staffMemberId: int("staff_member_id").notNull(),
+    createdByUserId: int("created_by_user_id").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  table => ({
+    aliasUnique: uniqueIndex("institution_duty_name_aliases_uq").on(table.institutionId, table.aliasKey),
+  })
+);

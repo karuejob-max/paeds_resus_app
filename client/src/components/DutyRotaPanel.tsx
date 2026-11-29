@@ -1,0 +1,351 @@
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { AlertTriangle, CalendarDays, CheckCircle2, Download, FileSpreadsheet, Moon, Sun, Sunset, Upload, Users } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DEFAULT_SHIFT_CODES, nairobiToday, type ShiftCodeDef } from "@shared/duty-rota";
+import { ROTA_TEMPLATE_CSV, downloadText, readRotaFile } from "@/lib/duty-rota-file";
+
+const nativeSelect = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
+
+function currentMonth() {
+  return nairobiToday().slice(0, 7);
+}
+
+/* ------------------------------ On duty board ------------------------------ */
+
+function OnDutyBoard({ institutionId }: { institutionId: number }) {
+  const [date, setDate] = useState(nairobiToday());
+  const query = trpc.dutyRota.onDuty.useQuery({ institutionId, date });
+  const [open, setOpen] = useState<number | null>(null);
+
+  const exportCsv = () => {
+    if (!query.data) return;
+    const lines = ["Department,Name,Shift,Shift name,Start,End,Rota version"];
+    for (const d of query.data.departments) {
+      for (const p of d.people) lines.push([d.departmentName, p.name, p.code, p.label, p.startTime ?? "", p.endTime ?? "", d.rotaVersion ?? ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+    }
+    downloadText(`on-duty-${date}.csv`, lines.join("\n"));
+  };
+
+  const isToday = date === nairobiToday();
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <Label htmlFor="duty-date" className="text-xs">Date</Label>
+          <Input id="duty-date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} className="w-44" />
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={!query.data?.departments.length}><Download className="mr-2 h-4 w-4" />Download this day</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Shows who the published rota scheduled. It does not prove who was physically present.</p>
+      {query.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {query.error ? <p className="text-sm text-destructive">{query.error.message}</p> : null}
+      {query.data ? (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat icon={<Users className="h-4 w-4" />} label={isToday ? "On duty today" : "Scheduled"} value={query.data.totals.total} />
+            <Stat icon={<Sun className="h-4 w-4" />} label="Morning" value={query.data.totals.morning} />
+            <Stat icon={<Sunset className="h-4 w-4" />} label="Evening" value={query.data.totals.evening} />
+            <Stat icon={<Moon className="h-4 w-4" />} label="Night" value={query.data.totals.night} />
+          </div>
+          <div className="space-y-2">
+            {query.data.departments.map(d => {
+              const gap = !d.hasRota ? "No rota uploaded for this month" : d.counts.total === 0 ? "Nobody scheduled" : [d.counts.morning === 0 && "no morning cover", d.counts.evening === 0 && "no evening cover", d.counts.night === 0 && "no night cover"].filter(Boolean).join(", ");
+              return (
+                <Card key={d.departmentId} className={!d.hasRota || d.counts.total === 0 ? "border-amber-300 bg-amber-50/50" : ""}>
+                  <CardContent className="p-3">
+                    <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen(open === d.departmentId ? null : d.departmentId)} aria-expanded={open === d.departmentId}>
+                      <div className="min-w-0">
+                        <p className="font-medium">{d.departmentName}</p>
+                        {gap ? <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />{gap}</p> : <p className="mt-0.5 text-xs text-muted-foreground">Rota version {d.rotaVersion}</p>}
+                      </div>
+                      <div className="flex shrink-0 gap-1.5 text-xs">
+                        <Badge variant="outline">M {d.counts.morning}</Badge><Badge variant="outline">E {d.counts.evening}</Badge><Badge variant="outline">N {d.counts.night}</Badge>
+                        {d.counts.onLeave ? <Badge variant="secondary">{d.counts.onLeave} on leave</Badge> : null}
+                      </div>
+                    </button>
+                    {open === d.departmentId ? (
+                      <ul className="mt-3 grid gap-1 border-t pt-3 text-sm sm:grid-cols-2">
+                        {d.people.length === 0 ? <li className="text-muted-foreground">No one scheduled.</li> : d.people.map((p, i) => (
+                          <li key={`${p.staffMemberId}-${i}`} className="flex items-center justify-between gap-2"><span>{p.name}</span><span className="text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}</span></li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+  return (
+    <div className="rounded-lg border bg-card p-3">
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">{icon}{label}</p>
+      <p className="mt-1 text-2xl font-semibold">{value}</p>
+    </div>
+  );
+}
+
+/* ------------------------------ Shift list editor -------------------------- */
+
+function LegendEditor({ institutionId, legend, onSaved }: { institutionId: number; legend: ShiftCodeDef[]; onSaved: () => void }) {
+  const [rows, setRows] = useState<ShiftCodeDef[]>(legend);
+  const save = trpc.dutyRota.saveShiftCodes.useMutation({
+    onSuccess: () => { toast.success("Shift list saved"); onSaved(); },
+    onError: e => toast.error(e.message),
+  });
+  const update = (i: number, patch: Partial<ShiftCodeDef>) => setRows(rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Tell the platform what each letter in your rotas means. This is saved for the whole institution, so you set it once.</p>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="grid grid-cols-2 gap-2 rounded-md border p-2 sm:grid-cols-[5rem_1fr_7rem_6rem_6rem_auto] sm:items-center">
+            <Input aria-label="Code" value={r.code} maxLength={8} onChange={e => update(i, { code: e.target.value.toUpperCase() })} />
+            <Input aria-label="Name" value={r.label} onChange={e => update(i, { label: e.target.value })} />
+            <select aria-label="Type" className={nativeSelect} value={r.kind} onChange={e => update(i, { kind: e.target.value as ShiftCodeDef["kind"] })}>
+              <option value="work">Working shift</option><option value="off">Off</option><option value="leave">Leave</option>
+            </select>
+            {r.kind === "work" ? (
+              <>
+                <Input aria-label="Starts" type="time" value={r.startTime ?? ""} onChange={e => update(i, { startTime: e.target.value })} />
+                <Input aria-label="Ends" type="time" value={r.endTime ?? ""} onChange={e => update(i, { endTime: e.target.value, endDayOffset: r.startTime && e.target.value <= r.startTime ? 1 : 0 })} />
+              </>
+            ) : <span className="col-span-2 text-xs text-muted-foreground sm:col-span-2" />}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setRows(rows.filter((_, idx) => idx !== i))}>Remove</Button>
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => setRows([...rows, { code: "", label: "", kind: "work", startTime: "07:00", endTime: "17:00", endDayOffset: 0 }])}>Add a shift</Button>
+        <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate({ institutionId, codes: rows.map(r => ({ ...r, startTime: r.kind === "work" ? r.startTime : undefined, endTime: r.kind === "work" ? r.endTime : undefined })) })}>Save shift list</Button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ Upload wizard ------------------------------ */
+
+function UploadWizard({ institutionId, departments, legend, onLegendChanged, onPublished }: { institutionId: number; departments: Array<{ id: number; name: string }>; legend: ShiftCodeDef[]; onLegendChanged: () => void; onPublished: () => void }) {
+  const [departmentId, setDepartmentId] = useState<number | "">(departments.length === 1 ? departments[0].id : "");
+  const [month, setMonth] = useState(currentMonth());
+  const [grid, setGrid] = useState<string[][] | null>(null);
+  const [filename, setFilename] = useState<string>("");
+  const [confirmations, setConfirmations] = useState<Record<number, number>>({});
+  const staff = trpc.dutyRota.staff.useQuery({ institutionId });
+  const utils = trpc.useUtils();
+
+  const preview = trpc.dutyRota.preview.useMutation({ onError: e => toast.error(e.message) });
+  const publish = trpc.dutyRota.publish.useMutation({
+    onSuccess: r => { toast.success(`Rota published (version ${r.version}). ${r.people} people, ${r.shifts} shifts.`); setGrid(null); setConfirmations({}); preview.reset(); void utils.dutyRota.invalidate(); onPublished(); },
+    onError: e => toast.error(e.message),
+  });
+  const saveCodes = trpc.dutyRota.saveShiftCodes.useMutation({ onError: e => toast.error(e.message) });
+
+  const payload = (g: string[][], conf: Record<number, number>) => ({
+    institutionId,
+    departmentId: Number(departmentId),
+    month,
+    grid: g,
+    filename,
+    confirmations: Object.entries(conf).filter(([, id]) => id).map(([rowNumber, staffMemberId]) => ({ rowNumber: Number(rowNumber), staffMemberId })),
+  });
+  const run = (g = grid, conf = confirmations) => { if (g && departmentId) preview.mutate(payload(g, conf)); };
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!departmentId) { toast.error("Choose the department first."); return; }
+    try {
+      const rows = await readRotaFile(file);
+      setGrid(rows);
+      setFilename(file.name);
+      setConfirmations({});
+      preview.mutate({ institutionId, departmentId: Number(departmentId), month, grid: rows, filename: file.name, confirmations: [] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not read that file.");
+    }
+  };
+
+  const data = preview.data;
+  const unknownCodes = useMemo(() => (data?.issues ?? []).filter(i => i.code === "unknown_shift_code" && i.shiftCode), [data]);
+  const needsPeople = (data?.rows ?? []).filter(r => r.status !== "exact" && r.status !== "alias");
+  const [newCode, setNewCode] = useState<Record<string, ShiftCodeDef>>({});
+
+  const addCode = async (code: string) => {
+    const def = newCode[code] ?? { code, label: "", kind: "work" as const, startTime: "07:00", endTime: "17:00", endDayOffset: 0 as const };
+    if (!def.label.trim()) { toast.error("Give the shift a name."); return; }
+    await saveCodes.mutateAsync({ institutionId, codes: [...legend, def].map(c => ({ ...c, startTime: c.kind === "work" ? c.startTime : undefined, endTime: c.kind === "work" ? c.endTime : undefined })) });
+    onLegendChanged();
+    await utils.dutyRota.access.invalidate();
+    run();
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <Label htmlFor="rota-dept" className="text-xs">1. Department</Label>
+          <select id="rota-dept" className={nativeSelect} value={departmentId} onChange={e => setDepartmentId(e.target.value ? Number(e.target.value) : "")}>
+            <option value="">Choose…</option>
+            {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="rota-month" className="text-xs">2. Month</Label>
+          <Input id="rota-month" type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="rota-file" className="text-xs">3. Your rota (Excel or CSV)</Label>
+          <Input id="rota-file" type="file" accept=".xlsx,.csv,text/csv" onChange={e => void onFile(e.target.files?.[0])} />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Use the rota you already keep: names down the side, dates across the top, a shift letter in each box. Google Sheets: File → Download → Excel or CSV.{" "}
+        <button type="button" className="underline" onClick={() => downloadText("rota-template.csv", ROTA_TEMPLATE_CSV)}>Download an example</button>
+      </p>
+
+      {preview.isPending ? <p className="text-sm text-muted-foreground">Checking your rota…</p> : null}
+
+      {data ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            <Stat icon={<Users className="h-4 w-4" />} label="People found" value={data.counts.people} />
+            <Stat icon={<CheckCircle2 className="h-4 w-4" />} label="Matched to staff" value={data.counts.matched} />
+            <Stat icon={<CalendarDays className="h-4 w-4" />} label="Working shifts" value={data.counts.workShifts} />
+          </div>
+
+          {data.issues.filter(i => !["unknown_shift_code", "unmatched_name", "ambiguous_name"].includes(i.code)).map((i, n) => (
+            <p key={n} className={`flex items-start gap-2 text-sm ${i.severity === "error" ? "text-destructive" : "text-amber-800"}`}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{i.message}</p>
+          ))}
+
+          {unknownCodes.length > 0 ? (
+            <Card className="border-amber-300">
+              <CardHeader className="pb-2"><CardTitle className="text-base">Some shift letters are new</CardTitle><CardDescription>Say what each one means once and the platform will remember it.</CardDescription></CardHeader>
+              <CardContent className="space-y-2">
+                {unknownCodes.map(i => {
+                  const code = i.shiftCode!;
+                  const def = newCode[code] ?? { code, label: "", kind: "work" as const, startTime: "07:00", endTime: "17:00", endDayOffset: 0 as const };
+                  const set = (patch: Partial<ShiftCodeDef>) => setNewCode({ ...newCode, [code]: { ...def, ...patch } });
+                  return (
+                    <div key={code} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[4rem_1fr_8rem_6rem_6rem_auto]">
+                      <span className="font-mono text-sm font-semibold">{code}</span>
+                      <Input aria-label={`Name for ${code}`} placeholder="e.g. Long day" value={def.label} onChange={e => set({ label: e.target.value })} />
+                      <select aria-label="Type" className={nativeSelect} value={def.kind} onChange={e => set({ kind: e.target.value as ShiftCodeDef["kind"] })}><option value="work">Working shift</option><option value="off">Off</option><option value="leave">Leave</option></select>
+                      {def.kind === "work" ? (<><Input type="time" aria-label="Starts" value={def.startTime} onChange={e => set({ startTime: e.target.value })} /><Input type="time" aria-label="Ends" value={def.endTime} onChange={e => set({ endTime: e.target.value, endDayOffset: def.startTime && e.target.value <= def.startTime ? 1 : 0 })} /></>) : <><span /><span /></>}
+                      <Button type="button" size="sm" onClick={() => void addCode(code)} disabled={saveCodes.isPending}>Add</Button>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {needsPeople.length > 0 ? (
+            <Card className="border-amber-300">
+              <CardHeader className="pb-2"><CardTitle className="text-base">Confirm {needsPeople.length} {needsPeople.length === 1 ? "name" : "names"}</CardTitle><CardDescription>We could not be sure who these are. You only confirm each name once; the platform remembers it for next month.</CardDescription></CardHeader>
+              <CardContent className="space-y-2">
+                {needsPeople.map(r => (
+                  <div key={r.rowNumber} className="grid items-center gap-2 sm:grid-cols-[1fr_1fr]">
+                    <p className="text-sm"><span className="font-medium">{r.rawName}</span> <span className="text-xs text-muted-foreground">(row {r.rowNumber})</span></p>
+                    <select aria-label={`Who is ${r.rawName}`} className={nativeSelect} value={confirmations[r.rowNumber] ?? ""} onChange={e => { const next = { ...confirmations, [r.rowNumber]: Number(e.target.value) }; setConfirmations(next); run(grid, next); }}>
+                      <option value="">{r.candidates.length ? "Choose the right person…" : "Not found — choose from staff…"}</option>
+                      {r.candidates.length ? <optgroup label="Likely">{r.candidates.map(c => <option key={c.staffMemberId} value={c.staffMemberId}>{c.name}</option>)}</optgroup> : null}
+                      <optgroup label="All staff">{(staff.data ?? []).map(s => <option key={s.staffMemberId} value={s.staffMemberId}>{s.name}</option>)}</optgroup>
+                    </select>
+                  </div>
+                ))}
+                <p className="text-xs text-muted-foreground">Someone missing from the list? Add them to your staff first, then upload again.</p>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <div className="overflow-x-auto rounded-md border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/50"><tr><th className="p-2 text-left">Day</th>{data.perDay.map(d => <th key={d.date} className="p-1 text-center font-normal">{Number(d.date.slice(8))}</th>)}</tr></thead>
+              <tbody>
+                <tr><td className="p-2 font-medium">On duty</td>{data.perDay.map(d => <td key={d.date} className={`p-1 text-center ${d.total === 0 ? "bg-amber-100 text-amber-900" : ""}`}>{d.total}</td>)}</tr>
+                <tr><td className="p-2 text-muted-foreground">Night</td>{data.perDay.map(d => <td key={d.date} className={`p-1 text-center ${d.night === 0 ? "bg-amber-100 text-amber-900" : ""}`}>{d.night}</td>)}</tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted-foreground">Amber days have nobody scheduled. Check them before you publish.</p>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" disabled={!data.readyToPublish || publish.isPending} onClick={() => grid && publish.mutate(payload(grid, confirmations))}>
+              <Upload className="mr-2 h-4 w-4" />Publish rota
+            </Button>
+            {!data.readyToPublish ? <span className="text-xs text-muted-foreground">Fix the items above to publish.</span> : <span className="text-xs text-muted-foreground">Staff will be told their shifts are ready.</span>}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* --------------------------------- Panel ---------------------------------- */
+
+export default function DutyRotaPanel({ institutionId, initialTab = "on_duty" }: { institutionId: number; initialTab?: "on_duty" | "upload" | "shifts" }) {
+  const access = trpc.dutyRota.access.useQuery({ institutionId });
+  const utils = trpc.useUtils();
+  if (access.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!access.data?.canManage) {
+    return <p className="text-sm text-muted-foreground">Duty rotas are managed by your department heads, ERCos and institution administrators. Staff see their own shifts under My duties.</p>;
+  }
+  const legend = access.data.legend.length ? access.data.legend : DEFAULT_SHIFT_CODES;
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-lg"><FileSpreadsheet className="h-5 w-5 text-primary" />Duty rota</CardTitle>
+        <CardDescription>Upload the rota your department already keeps. See who is on duty each day, spot gaps, and keep a record you can look back on.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Tabs defaultValue={initialTab}>
+          <TabsList className="mb-4">
+            <TabsTrigger value="on_duty">On duty</TabsTrigger>
+            <TabsTrigger value="upload">Upload rota</TabsTrigger>
+            <TabsTrigger value="shifts">Shift list</TabsTrigger>
+          </TabsList>
+          <TabsContent value="on_duty"><OnDutyBoard institutionId={institutionId} /></TabsContent>
+          <TabsContent value="upload">
+            <UploadWizard institutionId={institutionId} departments={access.data.departments} legend={legend} onLegendChanged={() => void utils.dutyRota.access.invalidate()} onPublished={() => void utils.dutyRota.onDuty.invalidate()} />
+          </TabsContent>
+          <TabsContent value="shifts"><LegendEditor key={legend.length + legend.map(l => l.code).join()} institutionId={institutionId} legend={legend} onSaved={() => void utils.dutyRota.access.invalidate()} /></TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Home-page summary for managers: how many are on duty now and which departments have no rota. Hidden for everyone else. */
+export function OnDutyTodayCard({ institutionId }: { institutionId: number }) {
+  const query = trpc.dutyRota.onDuty.useQuery({ institutionId }, { retry: false, staleTime: 60_000 });
+  if (query.isLoading || query.error || !query.data || query.data.departments.length === 0) return null;
+  const { totals, departments } = query.data;
+  const missing = departments.filter(d => !d.hasRota);
+  const thin = departments.filter(d => d.hasRota && d.counts.total === 0);
+  const link = `/institution?section=iers&iersTab=workforce&institutionId=${institutionId}#team-setup-rota`;
+  return (
+    <Card className={missing.length || thin.length ? "border-amber-300" : "border-teal-200"}>
+      <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">On duty today</p>
+          <p className="mt-1 text-2xl font-semibold">{totals.total} <span className="text-sm font-normal text-muted-foreground">scheduled · {totals.morning} morning · {totals.evening} evening · {totals.night} night</span></p>
+          {missing.length ? <p className="mt-1 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />No rota this month: {missing.slice(0, 3).map(d => d.departmentName).join(", ")}{missing.length > 3 ? ` and ${missing.length - 3} more` : ""}</p> : null}
+          {thin.length ? <p className="mt-1 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />Nobody scheduled today: {thin.slice(0, 3).map(d => d.departmentName).join(", ")}</p> : null}
+        </div>
+        <a href={link} className="text-sm font-medium text-primary underline">Open duty rota</a>
+      </CardContent>
+    </Card>
+  );
+}

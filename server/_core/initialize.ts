@@ -7,6 +7,7 @@ import { getDb } from "../db";
 import { eq, like, sql } from "drizzle-orm";
 import { microCourses, moduleSections, quizQuestions } from "../../drizzle/schema";
 import { runSchemaDriftCheck } from "../lib/schema-drift";
+import { DUTY_ROTA_DDL } from "../lib/duty-rota-ddl";
 import { ensureMicroCoursesCatalog, MICRO_COURSE_CATALOG } from "../lib/micro-course-catalog";
 
 
@@ -61,6 +62,9 @@ export async function runMigrations() {
         KEY nerp_delivery_events_recipient_idx (recipient_email, created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
+
+    // 0207: duty rota tables. Additive and idempotent.
+    for (const statement of DUTY_ROTA_DDL) await db.execute(sql.raw(statement));
 
     // Generic guard: repair safe additive drift between the Drizzle schema and the live database.
     await runSchemaDriftCheck(db, { repair: process.env.SCHEMA_AUTO_REPAIR !== "false" });

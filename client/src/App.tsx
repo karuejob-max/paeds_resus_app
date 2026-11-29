@@ -97,6 +97,7 @@ if (typeof window !== "undefined" && window.location.pathname === "/home") {
   void import("./pages/ProviderToday");
 }
 const ProviderMyShift = lazy(() => import("./pages/ProviderMyShift"));
+const ProviderMyDuties = lazy(() => import("./pages/ProviderMyDuties"));
 const ProviderLearn = lazy(() => import("./pages/ProviderLearn"));
 const LearningGuide = lazy(() => import("./pages/LearningGuide"));
 const ProviderRecords = lazy(() => import("./pages/ProviderRecords"));
@@ -243,6 +244,11 @@ function Router() {
           <Route path="/my-cpd-certificates" component={MyCpdCertificates} />
           <Route path="/my-cne-certificates">{() => <Redirect to="/my-cpd" />}</Route>
           <Route path="/home" component={Home} />
+          <Route path="/my-duties">{() => (
+            <RoleGate allowed={["provider"]}>
+              <ProviderMyDuties />
+            </RoleGate>
+          )}</Route>
           <Route path="/my-shift">{() => (
             <RoleGate allowed={["provider"]}>
               <ProviderMyShift />
