@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHIFT_CODES,
+  defaultLifeSupportRequirement,
   lifeSupportGapsFor,
+  parseLifeSupportRequirement,
   countOnDuty,
   matchStaffName,
   normalizeName,
@@ -159,5 +161,24 @@ describe("lifeSupportGapsFor", () => {
   });
   it("ignores shifts with nobody scheduled", () => {
     expect(lifeSupportGapsFor([{ period: "night", people: [] }])).toEqual([]);
+  });
+});
+
+describe("life support requirement per department", () => {
+  it("defaults by department name and honours an override", () => {
+    expect(defaultLifeSupportRequirement("Critical Care: ICU")).toBe("acls");
+    expect(defaultLifeSupportRequirement("Emergency Department")).toBe("acls");
+    expect(defaultLifeSupportRequirement("Clinics: MCH")).toBe("none");
+    expect(defaultLifeSupportRequirement("Administration: Nursing")).toBe("none");
+    expect(defaultLifeSupportRequirement("Internal Medicine: Male Medical Ward")).toBe("bls");
+    expect(parseLifeSupportRequirement("bls", "Critical Care: ICU")).toBe("bls");
+    expect(parseLifeSupportRequirement(null, "Critical Care: ICU")).toBe("acls");
+  });
+  it("applies the requirement", () => {
+    const shifts = [{ period: "night" as const, people: [["BLS"], ["BLS"]] }];
+    expect(lifeSupportGapsFor(shifts, "acls")).toEqual(["No ACLS-current nurse on the night shift"]);
+    expect(lifeSupportGapsFor(shifts, "bls")).toEqual([]);
+    expect(lifeSupportGapsFor(shifts, "none")).toEqual([]);
+    expect(lifeSupportGapsFor([{ period: "night", people: [[]] }], "bls")).toEqual(["No BLS-current staff on the night shift"]);
   });
 });

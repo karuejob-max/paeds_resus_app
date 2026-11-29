@@ -19,6 +19,7 @@ import {
   countOnDuty,
   isValidMonth,
   lifeSupportGapsFor,
+  parseLifeSupportRequirement,
   nairobiToday,
   nextDay,
   normalizeName,
@@ -317,6 +318,17 @@ export const dutyRotaRouter = router({
       return { period: input.period, plan };
     }),
 
+  /** Set how much life support a department's shifts need: ACLS, BLS, or none (clinics, administration). */
+  setLifeSupportRequirement: protectedProcedure
+    .input(institutionInput.extend({ departmentId: z.number().int().positive(), requirement: z.enum(["acls", "bls", "none"]) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      assertCanManageDepartmentRota(await getRotaAccess(db, ctx.user, input.institutionId), input.departmentId);
+      await db.update(facilityDepartments).set({ lifeSupportRequirement: input.requirement })
+        .where(and(eq(facilityDepartments.id, input.departmentId), eq(facilityDepartments.institutionId, input.institutionId)));
+      return { success: true };
+    }),
+
   /** Who is scheduled on a date, by department. Also answers "who was on shift on that day?". */
   onDuty: protectedProcedure.input(institutionInput.extend({ date: isoDate.optional() })).query(async ({ ctx, input }) => {
     const db = await requireDb();
@@ -342,10 +354,11 @@ export const dutyRotaRouter = router({
       const rows = entries.filter(e => e.institution_duty_entries.departmentId === department.id).map(e => e.institution_duty_entries);
       const rota = rotaByDept.get(department.id);
       // Life-support cover per shift: of the people scheduled, how many hold a current BLS / ACLS right now.
+      const requirement = parseLifeSupportRequirement(department.requirement, department.name);
       const lifeSupportGaps = lifeSupportGapsFor((["morning", "evening", "night"] as const).map(period => ({
         period,
         people: rows.filter(r => r.kind === "work" && r.period === period).map(r => (r.userId != null ? [...(holders.get(r.userId) ?? [])].map(f => f.toUpperCase()) : [])),
-      })));
+      })), requirement);
       return {
         departmentId: department.id,
         departmentName: department.name,
@@ -354,6 +367,7 @@ export const dutyRotaRouter = router({
         rotaPublishedAt: rota?.publishedAt ?? null,
         counts: countOnDuty(rows),
         lifeSupportGaps,
+        requirement,
         people: rows.filter(r => r.kind !== "off").map(r => ({ staffMemberId: r.staffMemberId, name: r.rawName, code: r.shiftCode, label: r.label, kind: r.kind, period: r.period, startTime: r.startTime, endTime: r.endTime, courses: r.userId != null ? [...(holders.get(r.userId) ?? [])].map(f => f.toUpperCase()).sort() : [] })),
       };
     });

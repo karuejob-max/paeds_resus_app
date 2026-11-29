@@ -23,6 +23,8 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
   const [date, setDate] = useState(nairobiToday());
   const query = trpc.dutyRota.onDuty.useQuery({ institutionId, date });
   const [open, setOpen] = useState<number | null>(null);
+  const utils = trpc.useUtils();
+  const setRequirement = trpc.dutyRota.setLifeSupportRequirement.useMutation({ onSuccess: () => void utils.dutyRota.onDuty.invalidate(), onError: e => toast.error(e.message) });
 
   const exportCsv = () => {
     if (!query.data) return;
@@ -71,6 +73,14 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
                         {d.counts.onLeave ? <Badge variant="secondary">{d.counts.onLeave} on leave</Badge> : null}
                       </div>
                     </button>
+                    {open === d.departmentId ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-xs">
+                        <Label htmlFor={`req-${d.departmentId}`} className="text-xs font-normal text-muted-foreground">Life support needed on every shift</Label>
+                        <select id={`req-${d.departmentId}`} className="h-8 rounded-md border border-input bg-background px-2 text-xs" value={d.requirement} onChange={e => setRequirement.mutate({ institutionId, departmentId: d.departmentId, requirement: e.target.value as "acls" | "bls" | "none" })}>
+                          <option value="acls">ACLS</option><option value="bls">BLS</option><option value="none">None</option>
+                        </select>
+                      </div>
+                    ) : null}
                     {open === d.departmentId ? (
                       <ul className="mt-3 grid gap-1 border-t pt-3 text-sm sm:grid-cols-2">
                         {d.people.length === 0 ? <li className="text-muted-foreground">No one scheduled.</li> : d.people.map((p, i) => (

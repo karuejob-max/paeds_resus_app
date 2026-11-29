@@ -7967,6 +7967,8 @@ export const facilityDepartments = mysqlTable(
     requiresPole: boolean("requires_pole").default(false).notNull(),
     /** Stable 1-based order within the current pole; used for automatic weekly ERTL rotation. */
     poleSequence: int("pole_sequence"),
+    /** Minimum life support every shift here should have: "acls", "bls" or "none". Null = use the default for the department name. */
+    lifeSupportRequirement: varchar("life_support_requirement", { length: 8 }),
     confirmedAt: timestamp("confirmed_at"),
     confirmedByUserId: int("confirmed_by_user_id"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
