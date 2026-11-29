@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function AddPatientForm({ onSuccess }: { onSuccess?: () => void }) {
   const [formData, setFormData] = useState({
-    name: "",
+    reference: "",
     age: "",
     gender: "male" as "male" | "female" | "other",
     diagnosis: "",
@@ -39,7 +39,7 @@ export function AddPatientForm({ onSuccess }: { onSuccess?: () => void }) {
 
     try {
       await addPatientMutation.mutateAsync({
-        name: formData.name,
+        reference: formData.reference || undefined,
         age: formData.age ? parseInt(formData.age) : undefined,
         gender: formData.gender,
         diagnosis: formData.diagnosis || undefined,
@@ -54,7 +54,7 @@ export function AddPatientForm({ onSuccess }: { onSuccess?: () => void }) {
 
       // Reset form
       setFormData({
-        name: "",
+        reference: "",
         age: "",
         gender: "male",
         diagnosis: "",
@@ -86,15 +86,16 @@ export function AddPatientForm({ onSuccess }: { onSuccess?: () => void }) {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="name">Patient Name *</Label>
+              <Label htmlFor="reference">Bed or file reference</Label>
               <Input
-                id="name"
-                name="name"
-                value={formData.name}
+                id="reference"
+                name="reference"
+                value={formData.reference}
                 onChange={handleChange}
-                required
-                placeholder="Enter patient name"
+                maxLength={40}
+                placeholder="e.g. Bed 4"
               />
+              <p className="mt-1 text-xs text-muted-foreground">Do not enter the patient's name. We do not store names.</p>
             </div>
 
             <div>
@@ -229,7 +230,7 @@ export function AddPatientForm({ onSuccess }: { onSuccess?: () => void }) {
             </div>
           </div>
 
-          <Button type="submit" disabled={loading || !formData.name} className="w-full">
+          <Button type="submit" disabled={loading} className="w-full">
             {loading ? "Adding Patient..." : "Add Patient"}
           </Button>
         </form>
