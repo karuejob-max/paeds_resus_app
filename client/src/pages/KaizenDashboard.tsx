@@ -5,6 +5,46 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
+/** Measured from this browser right now. Nothing on this card is a stored or target figure. */
+function LiveHealthCard() {
+  const [rows, setRows] = useState<Array<{ label: string; ms: number | null; ok: boolean }>>([]);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const run = async () => {
+    const probe = async (label: string, path: string) => {
+      const start = performance.now();
+      try {
+        const r = await fetch(path, { cache: 'no-store' });
+        return { label, ms: Math.round(performance.now() - start), ok: r.ok };
+      } catch {
+        return { label, ms: null, ok: false };
+      }
+    };
+    setRows(await Promise.all([probe('Server responds (/api/health)', '/api/health'), probe('Server and database ready (/api/ready)', '/api/ready')]));
+    setCheckedAt(new Date());
+  };
+  useEffect(() => { void run(); }, []);
+  return (
+    <Card className="bg-slate-800 border-slate-700">
+      <CardHeader>
+        <CardTitle className="text-white">Live health check</CardTitle>
+        <CardDescription className="text-slate-400">Measured from your browser just now. Uptime history lives in Platform Ops and Render.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-3">
+          {rows.length === 0 ? <p className="text-sm text-slate-400">Checking…</p> : rows.map((row) => (
+            <div key={row.label} className="p-3 bg-slate-700 rounded">
+              <p className="text-sm text-slate-300">{row.label}</p>
+              <p className={`text-2xl font-bold ${row.ok ? 'text-green-400' : 'text-red-400'}`}>{row.ms === null ? 'Unreachable' : `${row.ms} ms`}</p>
+              <p className="text-xs text-slate-400">{row.ok ? 'OK' : 'Not OK'}</p>
+            </div>
+          ))}
+        </div>
+        <button type="button" onClick={() => void run()} className="mt-3 text-xs text-slate-300 underline">Check again{checkedAt ? ` (last ${checkedAt.toLocaleTimeString()})` : ''}</button>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function KaizenDashboard() {
   const [activeTab, setActiveTab] = useState('daily');
   
@@ -113,30 +153,7 @@ export default function KaizenDashboard() {
                   </CardContent>
                 </Card>
 
-                <Card className="bg-slate-800 border-slate-700">
-                  <CardHeader>
-                    <CardTitle className="text-white">Daily Status</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div className="p-3 bg-slate-700 rounded">
-                        <p className="text-sm text-slate-300">Response Time</p>
-                        <p className="text-2xl font-bold text-green-400">145ms</p>
-                        <p className="text-xs text-slate-400">Target: 100ms</p>
-                      </div>
-                      <div className="p-3 bg-slate-700 rounded">
-                        <p className="text-sm text-slate-300">Platform Uptime</p>
-                        <p className="text-2xl font-bold text-green-400">99.98%</p>
-                        <p className="text-xs text-slate-400">Target: 99.99%</p>
-                      </div>
-                      <div className="p-3 bg-slate-700 rounded">
-                        <p className="text-sm text-slate-300">Data Accuracy</p>
-                        <p className="text-2xl font-bold text-green-400">99.5%</p>
-                        <p className="text-xs text-slate-400">Target: 99.9%</p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                <LiveHealthCard />
               </div>
             )}
           </TabsContent>
