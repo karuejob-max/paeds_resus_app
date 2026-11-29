@@ -68,6 +68,7 @@ import {
 import { alias } from "drizzle-orm/mysql-core";
 import { eq, desc, and, inArray, count, asc, isNotNull, isNull, like, gte, lte, sql, or, notInArray, ne } from "drizzle-orm";
 import { processBulkEnrollment, getInstitutionalPricing } from "../institutional-enrollment";
+import { bulkGroupTransactionId, cancelUnpaidEnrollment, MPESA_MAX_TRANSACTION_KES } from "../lib/bulk-payment-group";
 import { initiateSTKPush, validatePhoneNumber, isMpesaConfigured } from "../_core/mpesa";
 import { assertInstitutionAccess, getAdministeredInstitutionIds, countInstitutionAdmins, isInstitutionAdmin } from "../lib/institution-access";
 import { assertInstitutionAccountScope } from "../lib/institution-account-scopes";
@@ -4416,6 +4417,16 @@ export const institutionRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid M-Pesa phone number" });
       }
 
+      // M-Pesa refuses a single transaction above KES 250,000: say so BEFORE any enrolment is created.
+      const rosterCount = await db.select({ id: institutionalStaffMembers.id }).from(institutionalStaffMembers).where(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId));
+      const quotedTotalKes = getInstitutionalPricing(input.courseType, rosterCount.length).totalPrice;
+      if (quotedTotalKes > MPESA_MAX_TRANSACTION_KES) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `This batch totals KES ${quotedTotalKes.toLocaleString()}, above the M-Pesa single-payment limit of KES ${MPESA_MAX_TRANSACTION_KES.toLocaleString()}. Enrol and pay in smaller groups, or pay by bank transfer.`,
+        });
+      }
+
       // Step 1: Create all enrollment rows (paymentStatus = 'pending')
       const enrollmentResult = await processBulkEnrollment({
         institutionId: input.institutionId,
@@ -4456,10 +4467,22 @@ export const institutionRouter = router({
       );
 
       if (!stkResult.success) {
+        // Nothing was paid: do not leave a pending enrolment for every staff member behind.
+        for (const enrollmentId of enrollmentResult.enrollmentIds) {
+          await cancelUnpaidEnrollment(db, enrollmentId, "Bulk payment request could not be sent; no payment was taken.");
+        }
+        await db.update(payments).set({ status: "cancelled", updatedAt: new Date() }).where(and(inArray(payments.enrollmentId, enrollmentResult.enrollmentIds), eq(payments.status, "pending")));
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: stkResult.message || "M-Pesa STK push failed",
         });
+      }
+
+      // Tie every enrolment's own pending payment row to this checkout, so the callback settles (or fails) the whole batch.
+      if (stkResult.checkoutRequestId) {
+        for (const enrollmentId of enrollmentResult.enrollmentIds) {
+          await db.update(payments).set({ transactionId: bulkGroupTransactionId(stkResult.checkoutRequestId, enrollmentId) }).where(and(eq(payments.enrollmentId, enrollmentId), eq(payments.status, "pending"), like(payments.transactionId, "BULK-PENDING-%")));
+        }
       }
 
       // Step 3: Record a single consolidated payment row for the bulk transaction
