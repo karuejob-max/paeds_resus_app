@@ -20,6 +20,7 @@ import { BookOpen, ArrowRight } from "lucide-react";
 
 import { AHA_COURSE_ORDER } from "@/const/aha-course-metadata";
 
+import { AhaTrainingSiteTrust } from "@/components/AhaTrainingSiteTrust";
 import { AhaHubCourseCard } from "@/components/AhaHubCourseCard";
 import { AssessmentPolicyBanner } from "@/components/AssessmentPolicyBanner";
 
@@ -160,6 +161,8 @@ export default function AHACoursesPublic() {
           </Card>
 
 
+
+          <AhaTrainingSiteTrust />
 
           <p className="text-xs text-muted-foreground">
 

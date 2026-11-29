@@ -28,6 +28,7 @@ import {
   buildOrganizationJsonLd,
 } from "@/lib/seo-schema";
 import { ArrowRight } from "lucide-react";
+import { AhaTrainingSiteTrust } from "@/components/AhaTrainingSiteTrust";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 type Props = {
@@ -171,6 +172,8 @@ export default function TrainingCourseLanding({ slug }: Props) {
               ))}
             </Accordion>
           </section>
+
+          {config.slug === "bls" || config.slug === "acls" || config.slug === "pals" ? <AhaTrainingSiteTrust /> : null}
 
           <Card className="border-amber-200 bg-amber-50/50 dark:bg-amber-950/20">
             <CardHeader className="pb-2">

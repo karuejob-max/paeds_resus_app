@@ -10,7 +10,14 @@ describe("ahaCertificationFaqAnswer", () => {
     const answer = ahaCertificationFaqAnswer("PALS");
     expect(answer.startsWith("Yes.")).toBe(true);
     expect(answer).toContain("American Heart Association");
-    expect(answer).toMatch(/AHA\)-aligned/);
+    expect(answer).toContain("TS70875");
+    expect(answer).toContain("ecards.heart.org/international");
+  });
+  it("falls back to a cautious statement once the recognition has lapsed", () => {
+    const answer = ahaCertificationFaqAnswer("ACLS", new Date("2027-01-15T10:00:00+03:00"));
+    expect(answer.startsWith("Yes.")).toBe(true);
+    expect(answer).not.toContain("TS70875");
+    expect(answer).toContain("current Training Site status");
   });
 });
 
