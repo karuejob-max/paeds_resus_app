@@ -133,9 +133,8 @@ describe("helpers", () => {
     expect(shiftPeriodOf("07:00")).toBe("morning");
     expect(shiftPeriodOf("14:00")).toBe("evening");
     expect(shiftPeriodOf("21:00")).toBe("night");
-    const [m, e, n] = ["M", "E", "N"].map(code => DEFAULT_SHIFT_CODES.find(c => c.code === code)!);
+    const [m, n] = ["M", "N"].map(code => DEFAULT_SHIFT_CODES.find(c => c.code === code)!);
     expect(shiftsOverlap(m, n)).toBe(false);
-    expect(shiftsOverlap(e, n)).toBe(false);
   });
   it("validates a legend", () => {
     expect(validateLegend(DEFAULT_SHIFT_CODES)).toEqual([]);
@@ -241,5 +240,19 @@ describe("real-world rota layouts (synthetic names)", () => {
     const resolved = resolveRota(parsed, DEFAULT_SHIFT_CODES, []);
     expect(resolved.issues.filter(i => i.code === "unknown_shift_code")).toEqual([]);
     expect(resolved.issues.filter(i => i.code === "assumed_reading").length).toBe(1);
+  });
+});
+
+describe("Paeds ward defaults", () => {
+  it("counts a 17:30 to 07:30 night as night, not evening", () => {
+    expect(shiftPeriodOf("17:30", 1)).toBe("night");
+  });
+  it("does not count hospital cover as ward duty", () => {
+    const parsed = parseRotaGrid([["NAME", "1", "2", "3", "4", "5"], ["AAA B", "HCO", "M", "N", "O", "O"]], "2026-12");
+    const resolved = resolveRota(parsed, DEFAULT_SHIFT_CODES, [{ staffMemberId: 1, userId: 1, name: "AAA B" } as never]);
+    const day1 = countOnDuty(resolved.entries.filter(e => e.date === "2026-12-01"));
+    expect(day1.total).toBe(0);
+    expect(resolved.entries.find(e => e.date === "2026-12-01")?.label).toMatch(/Hospital cover/);
+    expect(countOnDuty(resolved.entries.filter(e => e.date === "2026-12-03")).night).toBe(1);
   });
 });

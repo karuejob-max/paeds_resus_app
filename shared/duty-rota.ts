@@ -27,9 +27,9 @@ export interface ShiftCodeDef {
 export const DEFAULT_SHIFT_CODES: ShiftCodeDef[] = [
   { code: "M", label: "Morning", kind: "work", startTime: "07:30", endTime: "16:30" },
   { code: "M*", label: "Morning (unit team leader)", kind: "work", startTime: "07:30", endTime: "16:30" },
-  { code: "HCO", label: "Hospital cover", kind: "work", startTime: "07:30", endTime: "16:30" },
+  { code: "HCO", label: "Hospital cover (off the ward)", kind: "off" },
   { code: "E", label: "Evening", kind: "work", startTime: "14:00", endTime: "21:00" },
-  { code: "N", label: "Night", kind: "work", startTime: "21:00", endTime: "07:00", endDayOffset: 1 },
+  { code: "N", label: "Night", kind: "work", startTime: "17:30", endTime: "07:30", endDayOffset: 1 },
   { code: "D", label: "Day (long)", kind: "work", startTime: "07:00", endTime: "19:00" },
   { code: "O", label: "Off", kind: "off" },
   { code: "OFF", label: "Off", kind: "off" },
@@ -364,7 +364,8 @@ export function validateLegend(legend: ShiftCodeDef[]): string[] {
 }
 
 /** Morning 05:00–11:59, evening 12:00–18:59, anything else night. Used to group the on-duty board. */
-export function shiftPeriodOf(startTime: string | undefined): ShiftPeriod {
+export function shiftPeriodOf(startTime: string | undefined, endDayOffset = 0): ShiftPeriod {
+  if (endDayOffset === 1) return "night";
   const hour = Number((startTime ?? "07:00").slice(0, 2));
   if (hour >= 5 && hour < 12) return "morning";
   if (hour >= 12 && hour < 19) return "evening";
@@ -590,7 +591,7 @@ export function resolveRota(
             startTime: def.kind === "work" ? def.startTime ?? null : null,
             endTime: def.kind === "work" ? def.endTime ?? null : null,
             endDayOffset: def.kind === "work" ? def.endDayOffset ?? 0 : 0,
-            period: def.kind === "work" ? shiftPeriodOf(def.startTime) : null,
+            period: def.kind === "work" ? shiftPeriodOf(def.startTime, def.endDayOffset ?? 0) : null,
           });
         }
       }
