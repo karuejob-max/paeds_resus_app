@@ -5,7 +5,8 @@ import { adminProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { servicePrices } from "../../drizzle/schema";
 import { AHA_PROGRAM_LABELS, AHA_PROGRAM_TYPES } from "../../shared/aha-pathways";
-import { MAX_PRICE_KES, resolvePrice } from "../../shared/service-pricing";
+import { MAX_PRICE_KES, resolveBlsAclsBundle, resolvePrice } from "../../shared/service-pricing";
+import { BLS_ACLS_BUNDLE_PRICE_KEY } from "../../shared/aha-bundle";
 import { loadPriceRows } from "../lib/service-pricing";
 
 async function requireDb() {
@@ -15,6 +16,7 @@ async function requireDb() {
 }
 
 const programType = z.enum(AHA_PROGRAM_TYPES);
+const offerProgramType = z.union([programType, z.literal(BLS_ACLS_BUNDLE_PRICE_KEY)]);
 const price = z.number().int().min(100).max(MAX_PRICE_KES);
 
 export const pricingRouter = router({
@@ -29,6 +31,13 @@ export const pricingRouter = router({
       standardKes: p.standardKes,
       offer: p.offer ? { label: p.offer.label, endsAt: p.offer.endsAt } : null,
     }));
+  }),
+
+  /** The BLS + ACLS combo, only while an admin combo offer is running. */
+  bundle: publicProcedure.query(async () => {
+    const db = await requireDb();
+    const bundle = resolveBlsAclsBundle(await loadPriceRows(db), new Date());
+    return bundle ? { code: bundle.code, priceKes: bundle.priceKes, separatePriceKes: bundle.separatePriceKes, label: bundle.label, endsAt: bundle.endsAt } : null;
   }),
 
   /** Admin view: current price per programme plus every upcoming and running offer. */
@@ -58,7 +67,7 @@ export const pricingRouter = router({
   }),
 
   createOffer: adminProcedure
-    .input(z.object({ programType, priceKes: price, label: z.string().trim().min(2).max(120), startsAt: z.coerce.date(), endsAt: z.coerce.date() }))
+    .input(z.object({ programType: offerProgramType, priceKes: price, label: z.string().trim().min(2).max(120), startsAt: z.coerce.date(), endsAt: z.coerce.date() }))
     .mutation(async ({ ctx, input }) => {
       if (input.endsAt.getTime() <= input.startsAt.getTime()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "The offer must end after it starts." });

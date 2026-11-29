@@ -695,6 +695,8 @@ export const payments = mysqlTable("payments", {
   nerpOfferEnrollmentId: int("nerpOfferEnrollmentId"),
   installmentNumber: int("installmentNumber"),
   nerpLedgerAppliedAt: timestamp("nerpLedgerAppliedAt"),
+  /** Set when this payment settles a combo of courses (migration 0212), e.g. "bls_acls". */
+  bundleCode: varchar("bundleCode", { length: 32 }),
   status: mysqlEnum("status", [
     "pending",
     "completed",

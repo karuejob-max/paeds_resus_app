@@ -123,7 +123,8 @@ export default function Payment() {
     selectedTrack === "paeds_resus"
       ? [...availableBaseCourses, ...getIndividualCoursesByTrack("paeds_resus")]
       : availableBaseCourses;
-  const { priceFor } = useLivePrices();
+  const { priceFor, bundle } = useLivePrices();
+  const [bundleChosen, setBundleChosen] = useState(false);
   const courses = availableCourses.map((c) => ({
     id: c.id,
     name: c.name,
@@ -134,7 +135,13 @@ export default function Payment() {
     duration: c.duration ?? "",
     icon: courseIcons[c.id] ?? "📋",
   }));
-  const selectedCourseData = courses.find((c) => c.id === selectedCourse);
+  const baseSelectedCourse = courses.find((c) => c.id === selectedCourse);
+  // The BLS + ACLS combo is offered only while an admin combo offer is running, and never on a locked enrolment.
+  const bundleAvailable = Boolean(bundle) && !lockCourseSelection && (selectedCourse === "bls" || selectedCourse === "acls");
+  const bundleActive = bundleAvailable && bundleChosen && Boolean(bundle);
+  const selectedCourseData = bundleActive && bundle && baseSelectedCourse
+    ? { ...baseSelectedCourse, id: "bls", name: "BLS + ACLS combo", description: "Both courses, paid once. ACLS opens after your BLS cognitive modules.", price: bundle.priceKes, standardPrice: bundle.separatePriceKes, offerLabel: bundle.label ?? "Combo offer" }
+    : baseSelectedCourse;
   const selectedProgramType = enrollmentRow?.programType ?? selectedCourse ?? null;
   const isPaedsResusPayment = selectedProgramType === "instructor";
   const paymentPageTitle = lockCourseSelection
@@ -176,6 +183,8 @@ export default function Payment() {
 
   const mpesaSelectable = payCaps?.stkPushOffered ?? true;
 
+  useEffect(() => { if (bundleActive && paymentMethod !== "mpesa") setPaymentMethod("mpesa"); }, [bundleActive, paymentMethod]);
+
   const paymentMethods = useMemo(
     () => [
       {
@@ -190,9 +199,9 @@ export default function Payment() {
       {
         id: "bank" as const,
         name: "Bank Transfer",
-        description: "Manual confirmation after transfer review",
+        description: bundleActive ? "Not available for the combo. Use M-Pesa." : "Manual confirmation after transfer review",
         icon: Building2,
-        available: true,
+        available: !bundleActive,
       },
       {
         id: "card" as const,
@@ -202,7 +211,7 @@ export default function Payment() {
         available: false,
       },
     ],
-    [mpesaSelectable]
+    [mpesaSelectable, bundleActive]
   );
 
   const canSubmitBankIntent = Boolean(
@@ -369,6 +378,24 @@ export default function Payment() {
                   </CardContent>
                 </Card>
               ))}
+              {bundleAvailable && bundle ? (
+                <Card className={`cursor-pointer transition-all ${bundleActive ? "ring-2 ring-primary bg-muted/60" : "hover:shadow-lg"}`} onClick={() => setBundleChosen(chosen => !chosen)}>
+                  <CardContent className="pt-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <Badge className="mb-2">{bundle.label ?? "Combo offer"}</Badge>
+                        <h3 className="font-bold text-card-foreground">BLS + ACLS together</h3>
+                        <p className="text-sm text-muted-foreground">Pay once for both. Start BLS now; ACLS opens when your BLS cognitive modules are done.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{bundleActive ? "Selected. Tap again to pay for one course only." : "Tap to choose the combo."}{bundle.endsAt ? ` Offer ends ${new Date(bundle.endsAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" })}.` : ""}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-2xl font-bold text-brand-orange tabular-nums">KES {bundle.priceKes.toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground">was <span className="line-through">KES {bundle.separatePriceKes.toLocaleString()}</span></p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : null}
               {!lockCourseSelection && selectedCourseData && courses.length > 1 ? (
                 <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={() => setShowAllCourses(open => !open)}>
                   {collapsed ? `Pay for a different course (${courses.length - 1} more)` : "Show only my selected course"}
@@ -469,8 +496,14 @@ export default function Payment() {
                     courseId={selectedCourseData.id}
                     courseName={selectedCourseData.name}
                     amount={selectedCourseData.price}
-                    enrollmentId={mpesaEnrollmentId}
+                    enrollmentId={bundleActive ? undefined : mpesaEnrollmentId}
+                    bundleCode={bundleActive ? "bls_acls" : undefined}
                     onPaymentComplete={() => {
+                      if (bundleActive) {
+                        toast.success("Combo paid. Start with BLS; ACLS opens after your BLS cognitive modules.");
+                        setLocation("/aha-courses");
+                        return;
+                      }
                       if (mpesaEnrollmentId == null) return;
                       setLocation(
                         buildPaymentSuccessUrl({

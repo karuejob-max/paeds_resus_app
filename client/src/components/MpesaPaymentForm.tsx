@@ -14,6 +14,8 @@ interface MpesaPaymentFormProps {
   initialPhoneNumber?: string;
   nerpOfferEnrollmentId?: number;
   installmentNumber?: number;
+  /** BLS + ACLS combo: one payment for both courses. */
+  bundleCode?: "bls_acls";
   minAmount?: number;
   maxAmount?: number;
   allowCustomAmount?: boolean;
@@ -30,6 +32,7 @@ export function MpesaPaymentForm({
   initialPhoneNumber,
   nerpOfferEnrollmentId,
   installmentNumber,
+  bundleCode,
   minAmount,
   maxAmount,
   allowCustomAmount = false,
@@ -222,6 +225,7 @@ export function MpesaPaymentForm({
                 ...(enrollmentId !== undefined && { enrollmentId }),
           ...(nerpOfferEnrollmentId !== undefined && { nerpOfferEnrollmentId }),
           ...(installmentNumber !== undefined && { installmentNumber }),
+          ...(bundleCode !== undefined && { bundleCode }),
 
     });
   };

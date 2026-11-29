@@ -19,5 +19,6 @@ export function useLivePrices() {
     },
     [query.data],
   );
-  return { priceFor, isLoading: query.isLoading };
+  const bundleQuery = trpc.pricing.bundle.useQuery(undefined, { staleTime: 60_000, retry: 1 });
+  return { priceFor, isLoading: query.isLoading, bundle: bundleQuery.data ?? null };
 }

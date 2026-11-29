@@ -19,6 +19,7 @@ import { logStructured } from "../lib/structured-log";
 import { trackPaymentCompletion } from "../services/analytics.service";
 import { reconcileInstitutionMpesaIntent } from "../lib/institution-mpesa-reconciliation";
 import { applyNerpPaymentCompletion } from "../lib/nerp-offer";
+import { applyBundlePaymentCompletion } from "../lib/aha-bundle";
 import {
   applyInstitutionalLifeSupportPaymentCompletion,
   applyInstitutionalLifeSupportPaymentFailure,
@@ -596,6 +597,7 @@ export async function handleMpesaWebhook(req: Request, res: Response) {
               payment.id
             );
             await applyNerpPaymentCompletion(db, payment.id);
+            await applyBundlePaymentCompletion(db, payment.id);
           },
           { retries: 3, delayMs: 300, label: "mpesa-webhook-payment-complete" }
         );
