@@ -3,6 +3,11 @@ import {
   formatAhaRecommendedDuration,
   formatCognitiveCourseworkDuration,
 } from "@/const/aha-course-metadata";
+import {
+  AHA_TRAINING_SITE,
+  formatAhaTrainingSiteDate,
+  isAhaTrainingSiteRecognitionCurrent,
+} from "@shared/aha-training-site";
 import { getIndividualCoursePrice } from "@/const/pricing";
 import {
   ACLS_COHORT_PRICE,
@@ -14,9 +19,16 @@ import {
 
 export type TrainingFaq = { question: string; answer: string };
 
-/** Counsel-aligned AHA certification FAQ — starts with "Yes." per PSOT. */
-export function ahaCertificationFaqAnswer(courseCode: string): string {
-  return `Yes. Paeds Resus Limited is an American Heart Association (AHA)-aligned training provider. After you complete cognitive modules and instructor-led practical skills, your ${courseCode} certificate is issued by the American Heart Association. Confirm certificate wording and local recognition with your employer or licensing body.`;
+/**
+ * AHA certification FAQ. Wording reflects Paeds Resus Limited's actual status: an AHA Training Site
+ * (see shared/aha-training-site.ts). While the recognition is current it is stated with its ID and dates;
+ * after it lapses the answer falls back to a cautious statement. Starts with "Yes." per PSOT.
+ */
+export function ahaCertificationFaqAnswer(courseCode: string, now: Date = new Date()): string {
+  if (isAhaTrainingSiteRecognitionCurrent(now)) {
+    return `Yes. Paeds Resus Limited is an American Heart Association (AHA) Training Site (ID ${AHA_TRAINING_SITE.id}, recognised ${formatAhaTrainingSiteDate(AHA_TRAINING_SITE.validFrom)} to ${formatAhaTrainingSiteDate(AHA_TRAINING_SITE.validTo)}) operating under ${AHA_TRAINING_SITE.trainingCenterName}, an AHA Training Center. After you pass the online cognitive evaluation and the instructor-led skills evaluation, your ${courseCode} AHA eCard is issued through our Training Center. You can verify any eCard with the American Heart Association at ${AHA_TRAINING_SITE.verifyUrl}. Confirm local recognition with your employer or licensing body.`;
+  }
+  return `Yes. Paeds Resus Limited is an American Heart Association (AHA) Training Site. After you complete cognitive modules and instructor-led practical skills, your ${courseCode} certificate is issued by the American Heart Association. Confirm certificate wording, our current Training Site status and local recognition with your employer or licensing body.`;
 }
 
 export type TrainingLandingConfig = {
