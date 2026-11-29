@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SearchableDropdown } from "@/components/CadreProgressiveSelector";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const COURSE_TYPES = [
   "bls",
@@ -298,10 +299,12 @@ export default function InstitutionLearningGovernancePanel({
     onError: error => toast.error(error.message),
   });
   const createEventQuiz = trpc.cpd.createEventQuiz.useMutation();
+  const [targetDialogOpen, setTargetDialogOpen] = useState(false);
   const saveTarget = trpc.institutionLearning.saveTarget.useMutation({
     onSuccess: async () => {
       toast.success("Learning target saved");
       setTargetRevisionReason("");
+      setTargetDialogOpen(false);
       await invalidateLearning();
     },
     onError: error => toast.error(error.message),
@@ -416,7 +419,7 @@ export default function InstitutionLearningGovernancePanel({
             <select
               className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
               value={selectedDepartmentId}
-              onChange={event => setSelectedDepartmentId(event.target.value)}
+              onChange={event => { setSelectedDepartmentId(event.target.value); setSelectedCoordinatorUserId(""); }}
             >
               <option value="">Choose department</option>
               {departments.map(department => (
@@ -425,23 +428,19 @@ export default function InstitutionLearningGovernancePanel({
                 </option>
               ))}
             </select>
-            <select
-              className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
+            <SearchableDropdown
+              id="coordinator-staff"
               value={selectedCoordinatorUserId}
-              onChange={event =>
-                setSelectedCoordinatorUserId(event.target.value)
-              }
-            >
-              <option value="">{selectedDepartmentId ? "Choose staff member in this department" : "Choose a department first"}</option>
-              {selectedDepartmentStaff.map(person => (
-                <option
-                  key={person.userId ?? person.id}
-                  value={person.userId ?? ""}
-                >
-                  {person.staffName} · {person.staffRole}
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedCoordinatorUserId}
+              options={selectedDepartmentId ? selectedDepartmentStaff.filter(person => person.userId != null).map(person => ({ value: String(person.userId), label: `${person.staffName} · ${person.staffRole}`, searchText: `${person.staffName} ${person.staffEmail ?? ""}` })) : []}
+              placeholder={selectedDepartmentId ? "Search staff in this department" : "Choose a department first"}
+              searchPlaceholder="Search name or email..."
+              emptyText={selectedDepartmentId ? "No linked staff in this department." : "Choose a department first."}
+              clearable
+              searchAlwaysVisible
+              selectedStateLabel="Coordinator selected"
+              emptySelectionLabel="No coordinator selected"
+            />
             <select
               className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
               value={coordinatorAssignmentRole}
@@ -870,15 +869,26 @@ export default function InstitutionLearningGovernancePanel({
           <CardTitle className="flex items-center gap-2 text-base">
             <Target className="h-5 w-5 text-emerald-700" />
             Learning targets
+            <Button size="sm" className="ml-auto" onClick={() => setTargetDialogOpen(true)}>
+              <Target className="mr-2 h-4 w-4" />
+              Set a target
+            </Button>
           </CardTitle>
           <CardDescription>
-            Set facility, department, or individual targets for a defined
-            period. Progress is computed from CPD attendance and authoritative
+            Facility, department or individual targets for a defined period.
+            Progress is computed from CPD attendance and authoritative
             life-support records.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">
+          {targets.length === 0 ? <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">No targets yet. Set one to see progress against it here.</p> : null}
+          <Dialog open={targetDialogOpen} onOpenChange={setTargetDialogOpen}>
+            <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Set a learning target</DialogTitle>
+                <DialogDescription>Choose who the target is for, what it measures and the period it covers.</DialogDescription>
+              </DialogHeader>
+          <div className="grid gap-3 md:grid-cols-2">
             <Field label="Target scope">
               <select
                 className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
@@ -1053,6 +1063,8 @@ export default function InstitutionLearningGovernancePanel({
             <Target className="mr-2 h-4 w-4" />
             {saveTarget.isPending ? "Saving…" : "Save target"}
           </Button>
+            </DialogContent>
+          </Dialog>
           {targets.length > 0 && (
             <div className="max-w-full overflow-x-auto rounded-lg border">
               <table className="w-full min-w-[720px] text-sm">
@@ -1070,15 +1082,16 @@ export default function InstitutionLearningGovernancePanel({
                   {targets.map(target => (
                     <tr key={target.id} className="border-b last:border-0">
                       <td className="px-3 py-3">
-                        {target.metricKey.replaceAll("_", " ")}
+                        {METRICS.find(([value]) => value === target.metricKey)?.[1] ?? target.metricKey.replaceAll("_", " ")}
                       </td>
                       <td className="px-3 py-3">
-                        {target.targetScope}
-                        {target.departmentId
-                          ? ` · dept ${target.departmentId}`
-                          : target.userId
-                            ? ` · user ${target.userId}`
-                            : ""}
+                        {target.targetScope === "facility"
+                          ? "Whole facility"
+                          : target.departmentId
+                            ? departments.find(department => department.id === target.departmentId)?.departmentName ?? "Department"
+                            : target.userId
+                              ? targetStaff.find(person => person.userId === target.userId)?.staffName ?? "Individual"
+                              : target.targetScope}
                       </td>
                       <td className="px-3 py-3">
                         {String(target.periodStart)} —{" "}
