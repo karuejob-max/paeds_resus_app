@@ -31,6 +31,11 @@ export const DEFAULT_SHIFT_CODES: ShiftCodeDef[] = [
   { code: "D", label: "Day (long)", kind: "work", startTime: "07:00", endTime: "19:00" },
   { code: "O", label: "Off", kind: "off" },
   { code: "OFF", label: "Off", kind: "off" },
+  { code: "DO", label: "Day off", kind: "off" },
+  { code: "NO", label: "Night off", kind: "off" },
+  { code: "PH", label: "Public holiday", kind: "off" },
+  { code: "DOCF", label: "Day off carried forward", kind: "off" },
+  { code: "NOCF", label: "Night off carried forward", kind: "off" },
   { code: "AL", label: "Annual leave", kind: "leave" },
   { code: "SL", label: "Sick leave", kind: "leave" },
   { code: "ML", label: "Maternity leave", kind: "leave" },
@@ -49,6 +54,10 @@ export interface RotaIssue {
     | "unmatched_name"
     | "ambiguous_name"
     | "column_outside_month"
+    | "month_mismatch"
+    | "spillover_dates"
+    | "locum_row"
+    | "assumed_reading"
     | "work_shift_overlap";
   message: string;
   rowNumber?: number;
@@ -69,6 +78,8 @@ export interface ParsedRota {
   dates: string[];
   rows: ParsedRotaRow[];
   issues: RotaIssue[];
+  /** Dates on which a row labelled "Locum" shows cover (not tied to a named person). */
+  locumDates?: string[];
 }
 
 /* ------------------------------ CSV / grid ------------------------------ */
@@ -143,9 +154,84 @@ const MAX_HEADER_SCAN_ROWS = 12;
 export function splitShiftCell(cell: string): string[] {
   return cell
     .toUpperCase()
+    .replace(/\bA\s+L\b/g, "AL")
     .split(/[\s/,+&]+/)
     .map(part => part.trim())
     .filter(Boolean);
+}
+
+const WEEKDAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+function weekdayIndex(cell: string): number {
+  const match = cell.trim().toLowerCase().match(/^(mon|tue|wed|thu|fri|sat|sun)/);
+  return match ? WEEKDAY_NAMES.indexOf(match[1]) : -1;
+}
+
+/** Monday = 0 … Sunday = 6. */
+function weekdayOfDate(year: number, month: number, day: number): number {
+  return (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
+}
+
+function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
+  const index = year * 12 + (month - 1) + delta;
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+}
+
+function monthLabel(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/**
+ * Real rotas often run Monday to Sunday across a month boundary ("30, 1, 2 … 27"). When the header is bare
+ * day numbers, use the weekday row underneath (MON, TUE …) to work out which month each column belongs to,
+ * and fall back to "the number dropped, so the month changed". Returns null when the header is not bare numbers.
+ */
+function resolveBareDayHeader(grid: string[][], headerIndex: number, month: string): Map<number, string> | null {
+  const header = grid[headerIndex];
+  const bare = header
+    .map((cell, col) => ({ col, text: cell.trim() }))
+    .filter(entry => /^\d{1,2}$/.test(entry.text) && Number(entry.text) >= 1 && Number(entry.text) <= 31);
+  if (bare.length < 5) return null;
+
+  const [year, mon] = month.split("-").map(Number);
+  const weekdayRow = grid[headerIndex + 1] ?? [];
+  const weekdaysPresent = bare.filter(entry => weekdayIndex(weekdayRow[entry.col] ?? "") >= 0).length >= Math.min(5, bare.length);
+  const candidates = [shiftMonth(year, mon, -1), { year, month: mon }, shiftMonth(year, mon, 1)];
+
+  // Rollover fallback: the first place the day number goes down starts the next month.
+  let dropAt = -1;
+  for (let i = 1; i < bare.length; i++) {
+    if (Number(bare[i].text) < Number(bare[i - 1].text)) { dropAt = i; break; }
+  }
+
+  const result = new Map<number, string>();
+  bare.forEach((entry, i) => {
+    const day = Number(entry.text);
+    let chosen: { year: number; month: number } | null = null;
+    if (weekdaysPresent) {
+      const wanted = weekdayIndex(weekdayRow[entry.col] ?? "");
+      const fits = candidates.filter(c => day <= daysInMonth(`${c.year}-${String(c.month).padStart(2, "0")}`) && weekdayOfDate(c.year, c.month, day) === wanted);
+      if (fits.length === 1) chosen = fits[0];
+      else if (fits.length > 1) chosen = fits.find(c => c.year === year && c.month === mon) ?? fits[0];
+    }
+    if (!chosen) chosen = dropAt >= 0 && i < dropAt ? candidates[0] : candidates[1];
+    if (day <= daysInMonth(`${chosen.year}-${String(chosen.month).padStart(2, "0")}`)) result.set(entry.col, iso(chosen.year, chosen.month, day));
+  });
+  return result;
+}
+
+const NON_STAFF_ROW = /^(day|date)\b[\s\->]*$|^(ratio|totals?|grand total|key|prepared by|approved by|sign|signature|notes?)\b/i;
+
+function isNonStaffRow(rawName: string, cells: string[]): boolean {
+  const name = rawName.trim();
+  if (NON_STAFF_ROW.test(name)) return true;
+  const filled = cells.map(cell => cell.trim()).filter(Boolean);
+  if (filled.length === 0) return false;
+  if (filled.every(cell => weekdayIndex(cell) >= 0)) return true;
+  // Headcount rows such as "M 2 2 3 …" / "N 2 2 2 …": a very short label and only numbers.
+  if (name.length <= 2 && filled.every(cell => /^\d+$/.test(cell))) return true;
+  return false;
 }
 
 export function parseRotaGrid(grid: string[][], month: string): ParsedRota {
@@ -169,7 +255,13 @@ export function parseRotaGrid(grid: string[][], month: string): ParsedRota {
 
   const header = grid[headerIndex];
   const dayColumns: Array<{ col: number; date: string }> = [];
+  const bareResolved = resolveBareDayHeader(grid, headerIndex, month);
   header.forEach((cell, col) => {
+    if (bareResolved && bareResolved.has(col)) {
+      const date = bareResolved.get(col)!;
+      if (!dayColumns.some(c => c.date === date)) dayColumns.push({ col, date });
+      return;
+    }
     const parsed = parseDayHeader(cell, month);
     if (parsed === "outside") {
       issues.push({ severity: "warning", code: "column_outside_month", message: `Column "${cell}" is not a day in ${month}, so it was skipped.` });
@@ -177,6 +269,18 @@ export function parseRotaGrid(grid: string[][], month: string): ParsedRota {
       if (!dayColumns.some(c => c.date === parsed)) dayColumns.push({ col, date: parsed });
     }
   });
+  if (bareResolved && dayColumns.length > 0) {
+    const perMonth = new Map<string, number>();
+    for (const { date } of dayColumns) perMonth.set(date.slice(0, 7), (perMonth.get(date.slice(0, 7)) ?? 0) + 1);
+    const [mainMonth] = [...perMonth.entries()].sort((a, b) => b[1] - a[1])[0];
+    const sortedDates = dayColumns.map(c => c.date).sort();
+    if (mainMonth !== month) {
+      issues.push({ severity: "error", code: "month_mismatch", message: `This rota looks like ${monthLabel(mainMonth)} (${sortedDates[0]} to ${sortedDates[sortedDates.length - 1]}), but you chose ${monthLabel(month)}. Change the month and upload again.` });
+    } else {
+      const spill = sortedDates.filter(date => date.slice(0, 7) !== month);
+      if (spill.length) issues.push({ severity: "warning", code: "spillover_dates", message: `The sheet also covers ${spill.length} day${spill.length === 1 ? "" : "s"} outside ${monthLabel(month)} (${spill[0]}${spill.length > 1 ? " to " + spill[spill.length - 1] : ""}). They are saved with this rota so the whole week shows correctly.` });
+    }
+  }
   const firstDayCol = Math.min(...dayColumns.map(c => c.col));
 
   // 2. The name column is the leftmost column before the days that is mostly non-numeric text.
@@ -199,9 +303,16 @@ export function parseRotaGrid(grid: string[][], month: string): ParsedRota {
   }
 
   const rows: ParsedRotaRow[] = [];
+  const locumDates: string[] = [];
   body.forEach((row, offset) => {
     const rawName = (row[nameCol] ?? "").trim();
     if (!rawName || /^[\d.\s]+$/.test(rawName) || HEADER_NAME_WORDS.has(rawName.toLowerCase())) return;
+    const dayCells = dayColumns.map(({ col }) => row[col] ?? "");
+    if (/^locum\b/i.test(rawName)) {
+      dayColumns.forEach(({ col, date }) => { if ((row[col] ?? "").trim()) locumDates.push(date); });
+      return;
+    }
+    if (isNonStaffRow(rawName, dayCells)) return;
     const cells = dayColumns.map(({ col, date }) => ({ date, codes: splitShiftCell(row[col] ?? "") }));
     // A line with a name but no shift anywhere is usually a sub-heading ("PAEDIATRIC WARD") or a footer.
     if (cells.every(cell => cell.codes.length === 0)) return;
@@ -221,7 +332,10 @@ export function parseRotaGrid(grid: string[][], month: string): ParsedRota {
     }
   }
 
-  return { month, dates: dayColumns.map(c => c.date).sort(), rows, issues };
+  if (locumDates.length) {
+    issues.push({ severity: "warning", code: "locum_row", message: `A "Locum" row marks cover on ${locumDates.length} day${locumDates.length === 1 ? "" : "s"}. Locums are not named on the sheet, so they are not added as people. Record who covered under On duty today > Reassign > Locum.` });
+  }
+  return { month, dates: dayColumns.map(c => c.date).sort(), rows, issues, locumDates: [...new Set(locumDates)].sort() };
 }
 
 /* --------------------------- shift legend checks ------------------------ */
@@ -415,6 +529,7 @@ export function resolveRota(
   const rows: RotaRowResolution[] = [];
   const entries: ResolvedRotaEntry[] = [];
   const unknownCodes = new Map<string, { count: number; row: number }>();
+  const assumed = new Map<string, number>();
   let matched = 0;
   let needsConfirmation = 0;
 
@@ -444,7 +559,15 @@ export function resolveRota(
 
     for (const cell of row.cells) {
       const defs: ShiftCodeDef[] = [];
-      for (const code of cell.codes) {
+      for (const rawCode of cell.codes) {
+        let code = rawCode;
+        if (/^\d{1,3}$/.test(rawCode) && legendIndex.has("AL")) {
+          code = "AL";
+          assumed.set("numbers", (assumed.get("numbers") ?? 0) + 1);
+        } else if (rawCode.endsWith("*") && !legendIndex.has(rawCode) && legendIndex.has(rawCode.slice(0, -1))) {
+          code = rawCode.slice(0, -1);
+          assumed.set(rawCode, (assumed.get(rawCode) ?? 0) + 1);
+        }
         const def = legendIndex.get(code);
         if (!def) {
           const current = unknownCodes.get(code);
@@ -479,6 +602,15 @@ export function resolveRota(
     }
   }
 
+  for (const [what, count] of assumed) {
+    issues.push({
+      severity: "warning",
+      code: "assumed_reading",
+      message: what === "numbers"
+        ? `${count} cell${count === 1 ? "" : "s"} contain only a number (1, 2, 3 …). They were read as annual-leave days. If that is not what they mean, change the cells or the shift list.`
+        : `"${what}" was read as "${what.slice(0, -1)}" (the * is ignored, ${count} time${count === 1 ? "" : "s"}). If the * means something that changes the shift, add "${what}" to your shift list.`,
+    });
+  }
   for (const [code, info] of unknownCodes) {
     issues.push({ severity: "error", code: "unknown_shift_code", shiftCode: code, rowNumber: info.row, message: `"${code}" is not in your shift list (used ${info.count} time${info.count === 1 ? "" : "s"}). Add what it means.` });
   }
