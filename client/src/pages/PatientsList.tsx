@@ -137,7 +137,7 @@ export default function PatientsList() {
             <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
             <Input
               type="text"
-              placeholder="Search patients by name..."
+              placeholder="Search by bed or reference..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-10"

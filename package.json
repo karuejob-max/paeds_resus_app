@@ -318,6 +318,7 @@
     "seed:qa-institution": "tsx --import dotenv/config scripts/seed-qa-institution.ts",
     "db:apply-0188": "node scripts/apply-0188-aha-precourse-evidence.mjs",
     "db:verify-0188": "node scripts/verify-0188-aha-precourse-evidence.mjs",
+    "db:anonymise-patient-names": "node scripts/anonymise-patient-names.mjs",
     "db:apply-0189": "node scripts/apply-0189-institution-accountability-performance.mjs",
     "db:verify-0189": "node scripts/verify-0189-institution-accountability-performance.mjs",
     "db:reconcile-ierp-sponsored-access": "node scripts/reconcile-ierp-sponsored-access.mjs"

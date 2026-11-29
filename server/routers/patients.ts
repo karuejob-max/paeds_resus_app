@@ -20,12 +20,19 @@ type RiskVitals = {
   diastolicBP?: number | null;
 };
 
+/** We do not collect patient names. The record is labelled by an optional bed/file reference, else its number. */
+const NOT_COLLECTED = "Name not collected";
+function patientLabel(patient: { id: number; patientId: string | null }): string {
+  return patient.patientId?.trim() ? patient.patientId.trim() : `Patient #${patient.id}`;
+}
+
 export const patientRouter = router({
   // Add a new patient
   addPatient: publicProcedure
     .input(
       z.object({
-        name: z.string().min(1),
+        /** Bed number or file reference. Never a patient name. */
+        reference: z.string().trim().max(40).optional(),
         age: z.number().optional(),
         gender: z.enum(["male", "female", "other"]).optional(),
         diagnosis: z.string().optional(),
@@ -47,7 +54,8 @@ export const patientRouter = router({
       // Insert patient
       const result = await db.insert(patients).values({
         userId: ctx.user.id,
-        name: input.name,
+        name: NOT_COLLECTED,
+        patientId: input.reference || null,
         age: input.age || null,
         gender: input.gender || null,
         diagnosis: input.diagnosis || null,
@@ -74,7 +82,7 @@ export const patientRouter = router({
 
       return {
         patientId,
-        name: input.name,
+        name: input.reference || `Patient #${patientId}`,
         riskScore,
         confidence: 0.87,
         timeToDeterioration: 24,
@@ -109,7 +117,7 @@ export const patientRouter = router({
 
         return {
           id: patient.id,
-          name: patient.name,
+          name: patientLabel(patient),
           age: patient.age,
           gender: patient.gender,
           diagnosis: patient.diagnosis,
@@ -150,7 +158,7 @@ export const patientRouter = router({
 
       return {
         id: patient[0].id,
-        name: patient[0].name,
+        name: patientLabel(patient[0]),
         age: patient[0].age,
         gender: patient[0].gender,
         diagnosis: patient[0].diagnosis,

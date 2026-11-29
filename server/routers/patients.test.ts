@@ -65,10 +65,9 @@ describe("Patient Management System", () => {
   });
 
   describe("Patient Data Validation", () => {
-    it("should validate patient name is required", () => {
-      const patientData = { name: "", age: 5, gender: "male" };
-      expect(patientData.name).toBe("");
-      expect(patientData.name.length === 0).toBe(true);
+    it("does not collect patient names", () => {
+      const patientData = { reference: "Bed 4", age: 5, gender: "male" };
+      expect("name" in patientData).toBe(false);
     });
 
     it("should validate age is within pediatric range", () => {
