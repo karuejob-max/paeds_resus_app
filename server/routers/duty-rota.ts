@@ -11,6 +11,7 @@ import {
   institutionMemberships,
   institutionalStaffMembers,
   certificates,
+  professionalCredentials,
   shiftUtlRosters,
   users,
 } from "../../drizzle/schema";
@@ -276,8 +277,15 @@ export const dutyRotaRouter = router({
         ? await db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
             .where(and(inArray(certificates.userId, userIds), inArray(certificates.programType, ["bls", "paeds_resus_bls_provider", "acls", "paeds_resus_acls_provider"])))
         : [];
+      // Certificates earned here, plus certificates the provider uploaded (e.g. an AHA card) once a reviewer verified them.
+      const uploaded = userIds.length
+        ? await db.select({ userId: professionalCredentials.userId, credentialType: professionalCredentials.credentialType, expiresAt: professionalCredentials.expiresAt }).from(professionalCredentials)
+            .where(and(inArray(professionalCredentials.userId, userIds), eq(professionalCredentials.status, "verified"), inArray(professionalCredentials.credentialType, ["external_aha_bls", "external_aha_acls", "paeds_resus_bls_provider", "paeds_resus_acls_provider"])))
+        : [];
+      const stillValid = (expiry: Date | null, date: string) => !expiry || expiry.getTime() >= new Date(`${date}T00:00:00Z`).getTime();
       const holds = (userId: number, family: "bls" | "acls", date: string) =>
-        certs.some(c => c.userId === userId && c.programType.includes(family) && (!c.expiryDate || c.expiryDate.getTime() >= new Date(`${date}T00:00:00Z`).getTime()));
+        certs.some(c => c.userId === userId && c.programType.includes(family) && stillValid(c.expiryDate, date)) ||
+        uploaded.some(c => c.userId === userId && c.credentialType.includes(family) && stillValid(c.expiresAt, date));
 
       const existing = await db.select({ date: shiftUtlRosters.shiftDate, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
         .from(shiftUtlRosters)
