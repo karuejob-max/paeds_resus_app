@@ -62,3 +62,33 @@ export function courseLabel(credentialType: string, courseCode?: string | null, 
   const course = findCourse(code);
   return course ? course.label.split(" (")[0] : credentialType.replace("external_aha_", "").toUpperCase();
 }
+
+function monthsBetween(from: string, to: string): number {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  return (ty - fy) * 12 + (tm - fm) + (td - fd) / 31;
+}
+
+/**
+ * Things a reviewer should look at twice before verifying. These are prompts, never a verdict:
+ * an unusual date is often a typing slip, but it can also mean the wrong certificate was uploaded.
+ */
+export function certificateReviewFlags(
+  input: { credentialType: string; courseCode?: string | null; issuedAt: string | null; expiresAt: string | null },
+  today: string,
+): string[] {
+  const flags: string[] = [];
+  const { issuedAt, expiresAt } = input;
+  if (!issuedAt || !expiresAt) return flags;
+  const course = findCourse(courseCodeFor(input.credentialType, input.courseCode));
+  const span = monthsBetween(issuedAt, expiresAt);
+  if (course?.validityMonths) {
+    if (span > course.validityMonths + 1) flags.push(`Valid for about ${Math.round(span)} months, but ${course.code} is normally ${course.validityMonths}. Check the dates against the certificate.`);
+    else if (span < course.validityMonths - 3) flags.push(`Valid for only about ${Math.round(span)} months, but ${course.code} is normally ${course.validityMonths}. Check the dates.`);
+  } else if (span > 72) {
+    flags.push(`Valid for about ${Math.round(span / 12)} years, which is unusually long. Check the dates.`);
+  }
+  if (expiresAt < today) flags.push("This certificate has already expired.");
+  else if (monthsBetween(today, expiresAt) < 1) flags.push("Expires within a month.");
+  return flags;
+}
