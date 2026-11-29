@@ -8174,6 +8174,10 @@ export const professionalCredentials = mysqlTable(
     reviewReason: text("reviewReason"),
     sourceRecordType: varchar("sourceRecordType", { length: 128 }),
     sourceRecordId: int("sourceRecordId"),
+    /** Life-support course code from shared/life-support-courses.ts (BLS, ATLS, ETAT ...). Null on older rows. */
+    courseCode: varchar("courseCode", { length: 32 }),
+    /** Course name when courseCode is OTHER. */
+    courseName: varchar("courseName", { length: 128 }),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },
