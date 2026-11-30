@@ -37,6 +37,7 @@ import {
 import { suggestUtlPlan, type UtlCandidate } from "../../shared/duty-rota-utl";
 import { planRoles, weekStartOf, type RoleScheduleEntry } from "../../shared/duty-rota-ert";
 import { syncErtFromRotas } from "../lib/ert-auto-sync";
+import { findRotaDiscrepancies, raiseRotaDiscrepancies } from "../lib/rota-discrepancies";
 import { computeRolePlan, departmentHeadIds, firstListedUserId, inChargeUserIds } from "../lib/ert-role-plan";
 import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { verifiedLicenceUserIds } from "../lib/licence-facts";
@@ -250,7 +251,10 @@ export const dutyRotaRouter = router({
     // The ERT follows the rota: dated UTL duties are created or released straight away. Never blocks publishing.
     let ert: { created: number; revoked: number; failed: number } | null = null;
     try { ert = await syncErtFromRotas(db, input.institutionId, ctx.user.id); } catch (error) { console.warn("[ERT sync] after publish failed:", error instanceof Error ? error.message : error); }
-    return { success: true, rotaId, version, people: resolved.counts.matched, shifts: resolved.counts.workShifts, ert };
+    // Ward list vs rota: anything that does not line up is raised to the ERCo for review. Never blocks publishing.
+    let discrepancies = 0;
+    try { discrepancies = await raiseRotaDiscrepancies(db, input.institutionId, input.departmentId, rotaId); } catch (error) { console.warn("[rota] discrepancy check failed:", error instanceof Error ? error.message : error); }
+    return { success: true, rotaId, version, people: resolved.counts.matched, shifts: resolved.counts.workShifts, ert, discrepancies };
   }),
 
   /** The signed-in provider's own shifts, across every institution they work in. */
@@ -389,6 +393,14 @@ export const dutyRotaRouter = router({
       if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only the department head, its ERCo, or an institution administrator can see the ERT plan." });
       return computeRolePlan(db, { ...input, departmentIds: access.departmentIds ?? null });
     }),
+
+  /** Everyone on a ward's list who is not on its published rota, and heads/deputies who are not on it: raised for review. */
+  rotaDiscrepancies: protectedProcedure.input(institutionInput).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const access = await getRotaAccess(db, ctx.user, input.institutionId);
+    if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can see this." });
+    return { departments: await findRotaDiscrepancies(db, input.institutionId, access.departmentIds ?? null) };
+  }),
 
   /**
    * Compares who is listed first on each department's rota with its recorded head and deputy, so the ERCo can see

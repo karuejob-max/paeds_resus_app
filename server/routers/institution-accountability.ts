@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { courseCodeFor, courseLabel, findCourse } from "../../shared/life-support-courses";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { z } from "zod";
 import {
@@ -684,6 +684,14 @@ export const institutionAccountabilityRouter = router({
           cadre: user?.cadre,
           cadreOther: user?.cadreOther,
         });
+      // Renewing a licence does not change the date it was first issued: reuse the one already on record unless a new one is typed.
+      let effectiveIssuedAt = input.issuedAt;
+      if (input.credentialType === "regulatory_license" && !effectiveIssuedAt) {
+        const [prior] = await db.select({ issuedAt: professionalCredentials.issuedAt }).from(professionalCredentials)
+          .where(and(eq(professionalCredentials.userId, ctx.user.id), eq(professionalCredentials.credentialType, "regulatory_license"), isNotNull(professionalCredentials.issuedAt)))
+          .orderBy(asc(professionalCredentials.issuedAt)).limit(1);
+        if (prior?.issuedAt) effectiveIssuedAt = prior.issuedAt.toISOString().slice(0, 10);
+      }
       if (input.credentialType === "regulatory_license") {
         if (!hasLicensedIdentity) {
           throw new TRPCError({
@@ -696,7 +704,7 @@ export const institutionAccountabilityRouter = router({
           !input.jurisdiction ||
           !input.cadre ||
           !input.credentialNumber ||
-          !input.issuedAt ||
+          !effectiveIssuedAt ||
           !input.expiresAt ||
           !input.evidenceBase64 ||
           !input.evidenceFileName ||
@@ -709,7 +717,7 @@ export const institutionAccountabilityRouter = router({
           });
         }
       } else if (
-        !input.issuedAt ||
+        !effectiveIssuedAt ||
         !input.expiresAt ||
         !input.evidenceBase64 ||
         !input.evidenceFileName ||
@@ -721,7 +729,7 @@ export const institutionAccountabilityRouter = router({
                           "External AHA Issue date, Valid until, and certificate evidence are required.",
         });
       }
-      const issuedAt = parseDateOnly(input.issuedAt, "Issue date");
+      const issuedAt = parseDateOnly(effectiveIssuedAt, "Issue date");
       const expiresAt = parseDateOnly(input.expiresAt, "Valid until");
       if (issuedAt && expiresAt && expiresAt <= issuedAt) {
         throw new TRPCError({

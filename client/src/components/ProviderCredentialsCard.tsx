@@ -196,6 +196,12 @@ export function ProviderCredentialsCard() {
 
   const countryOptions = useMemo(() => PROFESSIONAL_COUNTRIES.map(country => ({ value: country.code, label: country.name })), []);
   const isRegulatory = credentialType === "regulatory_license";
+  // The date first licensed never changes at renewal: carry it over from the licence already on record (still editable).
+  const knownFirstLicensed = useMemo(() => {
+    const dates = (credentialsQuery.data ?? []).filter(row => row.credentialType === "regulatory_license" && row.issuedAt).map(row => new Date(row.issuedAt as string | Date).toISOString().slice(0, 10)).sort();
+    return dates[0] ?? "";
+  }, [credentialsQuery.data]);
+  useEffect(() => { if (isRegulatory && !issuedAt && knownFirstLicensed) setIssuedAt(knownFirstLicensed); }, [isRegulatory, issuedAt, knownFirstLicensed]);
   const selectedCountryName = getCountryName(countryCode);
 
   useEffect(() => {
@@ -262,7 +268,7 @@ export function ProviderCredentialsCard() {
       !isRegulatory && courseCode === "OTHER" && !courseName.trim() && "course name",
       isRegulatory && !cadre.trim() && "cadre (for example KRCHN)",
       isRegulatory && !credentialNumber.trim() && "licence number",
-      !issuedAt && (isRegulatory ? "date first licensed" : "issue date"),
+      !issuedAt && !(isRegulatory && knownFirstLicensed) && (isRegulatory ? "date first licensed" : "issue date"),
       !expiresAt && "valid-until date",
       !evidenceFile && "photo or PDF of the licence",
     ].filter(Boolean) as string[];
@@ -418,6 +424,7 @@ export function ProviderCredentialsCard() {
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{isRegulatory ? "Date first licensed *" : "Issue date *"}</span>
                 <input className="w-full rounded-md border bg-background px-3 py-2" type="date" value={issuedAt} onChange={event => changeIssueDate(event.target.value)} />
+                {isRegulatory && knownFirstLicensed && issuedAt === knownFirstLicensed ? <span className="block text-xs text-emerald-800">Kept from your earlier licence: no need to enter it again. Change it only if it is wrong.</span> : null}
                 {isRegulatory ? <span className="block text-xs text-muted-foreground">Not the latest renewal. If you cannot find it, use the earliest date on your documents. A reviewer can correct it.</span> : null}
               </label>
               <label className="space-y-1 text-sm">

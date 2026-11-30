@@ -3,11 +3,38 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BriefcaseBusiness, ClipboardCheck, TrendingUp } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "wouter";
 import { ProviderProfileForm } from "@/components/ProviderProfileForm";
 import { ProfessionalIdentityCard } from "@/components/ProfessionalIdentityCard";
 import { IerpInternProfileCard } from "@/components/IerpInternProfileCard";
 import { ProviderCredentialsCard } from "@/components/ProviderCredentialsCard";
+
+/** A profile section that can be folded away, so rarely changed parts do not push the important ones down. Opens itself when the link points at it. */
+function ProfileSection({ id, title, description, defaultOpen = false, children }: { id: string; title: string; description: string; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => {
+    const openIfTargeted = () => {
+      if (window.location.hash === `#${id}`) {
+        setOpen(true);
+        window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 50);
+      }
+    };
+    openIfTargeted();
+    window.addEventListener("hashchange", openIfTargeted);
+    return () => window.removeEventListener("hashchange", openIfTargeted);
+  }, [id]);
+  return (
+    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-28 rounded-xl border bg-background">
+      <button type="button" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen(o => !o)} className="flex w-full items-start justify-between gap-3 p-4 text-left">
+        <span className="min-w-0"><span id={`${id}-heading`} className="block text-xl font-semibold text-foreground">{title}</span><span className="mt-1 block text-sm text-muted-foreground">{description}</span></span>
+        <ChevronDown className={`mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open ? <div id={`${id}-body`} className="border-t p-4">{children}</div> : null}
+    </section>
+  );
+}
 
 export default function ProviderProfile() {
   const { user, loading } = useAuth({ redirectOnUnauthenticated: true });
@@ -65,11 +92,11 @@ export default function ProviderProfile() {
         membershipStatus: null,
       }));
   const jumpLinks = [
-    { id: "identity", label: "Identity" },
-    { id: "intern-registration", label: "IERP" },
-    { id: "details", label: "Details" },
     { id: "professional-credentials", label: "Licences & evidence" },
     { id: "workplaces", label: "Workplaces" },
+    { id: "identity", label: "Identity" },
+    { id: "details", label: "Details" },
+    { id: "intern-registration", label: "IERP" },
     { id: "records", label: "Records" },
     { id: "progress", label: "Progress" },
   ];
@@ -115,43 +142,11 @@ export default function ProviderProfile() {
           </CardContent>
         </Card>
 
-        <section id="identity" aria-labelledby="identity-heading" className="scroll-mt-28 space-y-3">
-          <div><h2 id="identity-heading" className="text-xl font-semibold">Professional identity</h2><p className="mt-1 text-sm text-muted-foreground">Set the role and professional area that describe you. These values help route learning and workplace workflows but do not grant permissions.</p></div>
-          <ProfessionalIdentityCard />
-        </section>
-
-        {hasInternContext ? (
-          <section id="intern-registration" aria-labelledby="intern-registration-heading" className="space-y-3">
-            <div><h2 id="intern-registration-heading" className="text-xl font-semibold">Intern registration</h2><p className="mt-1 text-sm text-muted-foreground">This is separate from your professional licence, workplace membership, and certificates. It is required only for the Intern Emergency Readiness Program.</p></div>
-            <IerpInternProfileCard />
-          </section>
-        ) : (
-          <Card id="intern-registration" className="scroll-mt-28 border-indigo-200 bg-indigo-50/40 dark:border-indigo-900/50 dark:bg-indigo-950/20">
-            <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <div><p className="font-semibold text-indigo-950 dark:text-indigo-100">Intern pathway</p><p className="mt-1 text-sm text-indigo-900/80 dark:text-indigo-100/80">Are you completing an internship? Add an intern role only if you need to register IERP deployment evidence.</p></div>
-              <Link href="/programs/ierp/enroll"><Button type="button" variant="outline">Open IERP registration</Button></Link>
-            </CardContent>
-          </Card>
-        )}
-
-        <section id="details" aria-labelledby="details-heading" className="scroll-mt-28 space-y-3">
-          <div><h2 id="details-heading" className="text-xl font-semibold">Professional details</h2><p className="mt-1 text-sm text-muted-foreground">Maintain your experience context, languages, and professional summary. Where a verified licence exists, experience is derived from its first issue date.</p></div>
-          <ProviderProfileForm experienceOverride={readiness?.experienceYears ?? null} />
-        </section>
-
-        <section id="professional-credentials" aria-labelledby="professional-credentials-heading" className="space-y-3">
-          <div>
-            <h2 id="professional-credentials-heading" className="text-xl font-semibold text-foreground">Licences and professional evidence</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Submit or renew a regulatory licence and add optional external certificates. Uploaded evidence is private and reviewed only by authorised reviewers.</p>
-          </div>
+        <ProfileSection id="professional-credentials" title="Licences and professional evidence" description="Add or renew your nursing licence and your BLS/ACLS (AHA) certificates. Uploaded evidence is private and reviewed only by authorised reviewers." defaultOpen>
           <ProviderCredentialsCard />
-        </section>
+        </ProfileSection>
 
-        <section id="workplaces" aria-labelledby="workplaces-heading" className="scroll-mt-28 space-y-3">
-          <div>
-            <h2 id="workplaces-heading" className="text-xl font-semibold">Workplace access</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Institutions and departments come from your workplace memberships and attendance history. Manage access and department choices in Workplaces &amp; access.</p>
-          </div>
+        <ProfileSection id="workplaces" title="Workplace access" description="Institutions and departments you belong to.">
           <Card className="border-indigo-200 bg-indigo-50/60 dark:border-indigo-900/50 dark:bg-indigo-950/20">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-indigo-950 dark:text-indigo-100">
@@ -191,7 +186,28 @@ export default function ProviderProfile() {
               ) : null}
             </CardContent>
           </Card>
-        </section>
+        </ProfileSection>
+
+        <ProfileSection id="identity" title="Professional identity" description="Set the role and professional area that describe you. These help route learning and workplace workflows but do not grant permissions.">
+          <ProfessionalIdentityCard />
+        </ProfileSection>
+
+        <ProfileSection id="details" title="Professional details" description="Experience, languages and a short summary. Optional: it only affects the completion percentage. Where a verified licence exists, experience comes from its first issue date.">
+          <ProviderProfileForm experienceOverride={readiness?.experienceYears ?? null} />
+        </ProfileSection>
+
+        {hasInternContext ? (
+          <ProfileSection id="intern-registration" title="Intern registration" description="Separate from your licence and certificates. Needed only for the Intern Emergency Readiness Program.">
+            <IerpInternProfileCard />
+          </ProfileSection>
+        ) : (
+          <Card id="intern-registration" className="scroll-mt-28 border-indigo-200 bg-indigo-50/40 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+            <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between">
+              <div><p className="font-semibold text-indigo-950 dark:text-indigo-100">Intern pathway</p><p className="mt-1 text-sm text-indigo-900/80 dark:text-indigo-100/80">Are you completing an internship? Add an intern role only if you need to register IERP deployment evidence.</p></div>
+              <Link href="/programs/ierp/enroll"><Button type="button" variant="outline">Open IERP registration</Button></Link>
+            </CardContent>
+          </Card>
+        )}
 
         <Card id="records" className="scroll-mt-28 border-blue-200 bg-blue-50/60 dark:border-blue-900/50 dark:bg-blue-950/20">
           <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between">
