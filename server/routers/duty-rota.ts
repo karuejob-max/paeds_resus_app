@@ -37,6 +37,7 @@ import {
 import { suggestUtlPlan, type UtlCandidate } from "../../shared/duty-rota-utl";
 import { planRoles, weekStartOf, type RoleScheduleEntry } from "../../shared/duty-rota-ert";
 import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
+import { verifiedLicenceUserIds } from "../lib/licence-facts";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -88,15 +89,7 @@ async function resolveImport(db: Awaited<ReturnType<typeof requireDb>>, input: z
   return { resolved, directory, legend: legendState.legend };
 }
 
-/** Users with a verified, unexpired nursing licence on file: the first gate, ahead of any life support proof. */
-async function verifiedLicenceUserIds(db: Awaited<ReturnType<typeof requireDb>>, userIds: number[]): Promise<Set<number>> {
-  if (userIds.length === 0) return new Set();
-  const rows = await db.select({ userId: professionalCredentials.userId, expiresAt: professionalCredentials.expiresAt }).from(professionalCredentials)
-    .where(and(inArray(professionalCredentials.userId, userIds), eq(professionalCredentials.credentialType, "regulatory_license"), eq(professionalCredentials.status, "verified")));
-  const now = Date.now();
-  return new Set(rows.filter(r => !r.expiresAt || r.expiresAt.getTime() >= now).map(r => r.userId));
-}
-
+/** The person listed first on a department's rota (lowest row id): usually the in-charge, held up in managerial work. */
 function firstListedUserId(rows: Array<{ entryId: number; userId: number | null }>): number | null {
   let best: { entryId: number; userId: number } | null = null;
   for (const r of rows) if (r.userId != null && (!best || r.entryId < best.entryId)) best = { entryId: r.entryId, userId: r.userId };

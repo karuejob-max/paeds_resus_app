@@ -1,0 +1,201 @@
+/**
+ * Plain-language readiness briefs: one for the individual nurse, one for an institution (or a department of it).
+ * Pure and deterministic: it only turns facts the platform already holds into "where you stand, what is going
+ * well, what to do next". Where a fact is missing it says so instead of guessing.
+ */
+export type BriefStatus = "good" | "attention" | "urgent" | "unknown";
+
+export interface BriefArea { key: string; title: string; status: BriefStatus; headline: string; detail?: string }
+export interface BriefAction {
+  id: string;
+  /** 1 = do first. */
+  priority: 1 | 2 | 3;
+  title: string;
+  why: string;
+  /** Who has to act, in words the reader understands. */
+  owner: string;
+  href: string;
+  count?: number;
+}
+export interface Brief { overall: BriefStatus; headline: string; areas: BriefArea[]; good: string[]; actions: BriefAction[] }
+
+const worst = (areas: BriefArea[]): BriefStatus => {
+  const known = areas.filter(a => a.status !== "unknown");
+  if (known.some(a => a.status === "urgent")) return "urgent";
+  if (known.some(a => a.status === "attention")) return "attention";
+  return known.length ? "good" : "unknown";
+};
+const sortActions = (a: BriefAction[]) => [...a].sort((x, y) => x.priority - y.priority || (y.count ?? 0) - (x.count ?? 0) || x.title.localeCompare(y.title));
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+
+// ---------------------------------------------------------------- individual
+
+export type LicenceState = "verified" | "pending" | "rejected" | "expired" | "none";
+
+export interface MyBriefFacts {
+  isNurse: boolean;
+  licence: LicenceState;
+  /** AHA eCard or Paeds Resus Provider certificate on file (any kind). */
+  lifeSupportProof: boolean;
+  /** Shifts on the published rota in the next 14 days. */
+  upcomingShifts: number;
+  /** Dated UTL/ERT roles waiting for you to accept or decline. */
+  rolesToAccept: number;
+  /** Skills you declined a role for and agreed to practise. */
+  skillFollowups: Array<{ roleLabel: string; dueOn: string; overdue: boolean }>;
+  rolesPerformed: number;
+  rolesTotal: number;
+}
+
+export function buildMyBrief(f: MyBriefFacts): Brief {
+  const areas: BriefArea[] = [];
+  const actions: BriefAction[] = [];
+  const good: string[] = [];
+
+  // Licence first: it is what lets a nurse take part, and legally life support is within every RN's scope.
+  if (f.isNurse) {
+    if (f.licence === "verified") { areas.push({ key: "licence", title: "Nursing licence", status: "good", headline: "Verified" }); good.push("Your nursing licence is verified, so you can take your turn as Unit Team Leader and join the emergency team."); }
+    else if (f.licence === "pending") { areas.push({ key: "licence", title: "Nursing licence", status: "attention", headline: "Being checked", detail: "We will tell you when it is verified." }); }
+    else {
+      const rejected = f.licence === "rejected" || f.licence === "expired";
+      areas.push({ key: "licence", title: "Nursing licence", status: "urgent", headline: f.licence === "none" ? "Not added yet" : f.licence === "expired" ? "Expired" : "Not accepted" });
+      actions.push({ id: "licence", priority: 1, title: rejected ? "Update your nursing licence" : "Add your nursing licence", why: "Every licensed nurse can lead and respond in an emergency. Your licence is the first thing we need before you can take a turn.", owner: "You", href: "/provider-profile" });
+    }
+  }
+
+  // Life support proof is for measurement only: it never blocks a turn.
+  if (f.lifeSupportProof) { areas.push({ key: "proof", title: "BLS/ACLS proof", status: "good", headline: "On file" }); good.push("Your BLS/ACLS proof is on file, which helps us measure how training improves outcomes."); }
+  else {
+    areas.push({ key: "proof", title: "BLS/ACLS proof", status: "unknown", headline: "Not added", detail: "Optional. It does not change your turn." });
+    if (f.isNurse && f.licence === "verified") actions.push({ id: "proof", priority: 3, title: "Add your BLS or ACLS proof (optional)", why: "An AHA eCard or a Paeds Resus Provider certificate helps us see how training changes outcomes. It does not affect your turns.", owner: "You", href: "/provider-profile" });
+  }
+
+  // Duty and roles
+  if (f.rolesToAccept > 0) {
+    areas.push({ key: "duty", title: "Your emergency team duties", status: "attention", headline: `${plural(f.rolesToAccept, "role")} waiting for your answer` });
+    actions.push({ id: "accept-roles", priority: 1, title: `Accept or decline ${plural(f.rolesToAccept, "role")}`, why: "Your team plans around your answer. If you decline, choose a reason so we can support you.", owner: "You", href: "/home", count: f.rolesToAccept });
+  } else {
+    areas.push({ key: "duty", title: "Your emergency team duties", status: f.upcomingShifts > 0 ? "good" : "unknown", headline: f.upcomingShifts > 0 ? `${plural(f.upcomingShifts, "shift")} in the next 14 days` : "No shifts on a published rota in the next 14 days" });
+  }
+
+  // Skills
+  const overdue = f.skillFollowups.filter(s => s.overdue);
+  if (f.skillFollowups.length) {
+    areas.push({ key: "skills", title: "Skills to practise", status: overdue.length ? "urgent" : "attention", headline: f.skillFollowups.map(s => s.roleLabel).join(", ") });
+    for (const s of f.skillFollowups) actions.push({ id: `skill-${s.roleLabel}`, priority: s.overdue ? 1 : 2, title: `Practise: ${s.roleLabel}`, why: s.overdue ? `This was due on ${s.dueOn}. Practise it, then you will be offered the role again.` : `Aim to practise this by ${s.dueOn}. You will be offered the role again.`, owner: "You", href: "/learn" });
+  } else if (f.rolesTotal > 0) {
+    areas.push({ key: "skills", title: "Emergency roles", status: f.rolesPerformed > 0 ? "good" : "unknown", headline: f.rolesPerformed > 0 ? `${f.rolesPerformed} of ${f.rolesTotal} roles performed` : "No role performed in a code yet" });
+    if (f.rolesPerformed > 0) good.push(`You have performed ${f.rolesPerformed} of ${f.rolesTotal} emergency team roles. Each new role builds your skills.`);
+  }
+
+  const overall = worst(areas);
+  const first = sortActions(actions)[0];
+  const headline = overall === "good" ? "You are ready. Nothing needs your attention right now."
+    : first ? `Next step: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.` : "Your readiness picture will fill in as you use the platform.";
+  return { overall, headline, areas, good, actions: sortActions(actions) };
+}
+
+// --------------------------------------------------------------- institution
+
+export interface DepartmentFacts {
+  id: number;
+  name: string;
+  staff: number;
+  nurses: number;
+  nursesLicenceVerified: number;
+  nursesWithLifeSupportProof: number;
+  /** Days of the next 14 that have at least one worked shift on a published rota. */
+  rotaDaysCovered: number;
+  /** UTL duties in the next 7 days by state. */
+  utlPending: number;
+  utlConfirmed: number;
+  utlDeclined: number;
+  openSkillFollowups: number;
+  overdueSkillFollowups: number;
+}
+export interface InstitutionBriefFacts {
+  scopeLabel: string;
+  departments: DepartmentFacts[];
+  /** Critical crash-cart items still open (not yet received) on current teams. */
+  openCriticalGaps: number;
+  readinessChecks30d: number;
+  notReadyChecks30d: number;
+  roleDeclines: Array<{ label: string; count: number }>;
+}
+
+export function departmentStatus(d: DepartmentFacts): BriefStatus {
+  if (d.nurses === 0) return "unknown";
+  const licence = pct(d.nursesLicenceVerified, d.nurses);
+  if (d.rotaDaysCovered === 0 || licence < 50 || d.utlDeclined > 0 || d.overdueSkillFollowups > 0) return "urgent";
+  if (d.rotaDaysCovered < 14 || licence < 90 || d.utlPending > 0) return "attention";
+  return "good";
+}
+
+export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
+  const deps = f.departments;
+  const nurses = deps.reduce((s, d) => s + d.nurses, 0);
+  const licensed = deps.reduce((s, d) => s + d.nursesLicenceVerified, 0);
+  const proof = deps.reduce((s, d) => s + d.nursesWithLifeSupportProof, 0);
+  const noRota = deps.filter(d => d.nurses > 0 && d.rotaDaysCovered === 0);
+  const partialRota = deps.filter(d => d.nurses > 0 && d.rotaDaysCovered > 0 && d.rotaDaysCovered < 14);
+  const utlPending = deps.reduce((s, d) => s + d.utlPending, 0);
+  const utlDeclined = deps.filter(d => d.utlDeclined > 0);
+  const overdue = deps.reduce((s, d) => s + d.overdueSkillFollowups, 0);
+  const openFollowups = deps.reduce((s, d) => s + d.openSkillFollowups, 0);
+
+  const areas: BriefArea[] = [];
+  const actions: BriefAction[] = [];
+  const good: string[] = [];
+
+  // 1. Licences
+  if (nurses === 0) areas.push({ key: "licences", title: "Nursing licences", status: "unknown", headline: "No nurses found in this scope yet" });
+  else {
+    const p = pct(licensed, nurses);
+    areas.push({ key: "licences", title: "Nursing licences", status: p >= 90 ? "good" : p >= 50 ? "attention" : "urgent", headline: `${licensed} of ${nurses} nurses verified (${p}%)`, detail: "Licence first: a verified licence is what lets a nurse take a turn." });
+    if (licensed < nurses) actions.push({ id: "licences", priority: 1, title: `Ask ${plural(nurses - licensed, "nurse")} to add a nursing licence`, why: "Nurses without a verified licence cannot yet take a turn as Unit Team Leader or join the emergency team.", owner: "Department heads and ERCos: use Remind nurses", href: "/institution?section=iers&iersTab=workforce", count: nurses - licensed });
+    else good.push(`All ${nurses} nurses have a verified nursing licence.`);
+  }
+
+  // 2. Rotas
+  const withNurses = deps.filter(d => d.nurses > 0);
+  if (withNurses.length) {
+    const covered = withNurses.length - noRota.length;
+    areas.push({ key: "rotas", title: "Duty rotas (next 14 days)", status: noRota.length ? "urgent" : partialRota.length ? "attention" : "good", headline: `${covered} of ${withNurses.length} departments have a published rota`, detail: partialRota.length ? `${plural(partialRota.length, "department")} cover only part of the next 14 days.` : undefined });
+    if (noRota.length) actions.push({ id: "rotas", priority: 1, title: `Upload the rota for ${noRota.length <= 3 ? noRota.map(d => d.name).join(", ") : plural(noRota.length, "department")}`, why: "Without a rota we cannot propose fair Unit Team Leaders or show who is on duty.", owner: "Each department head", href: "/institution?section=iers&iersTab=workforce", count: noRota.length });
+    else if (partialRota.length) actions.push({ id: "rotas-partial", priority: 2, title: `Complete the rota for ${plural(partialRota.length, "department")}`, why: "Some days in the next two weeks have nobody on a published rota.", owner: "Department heads", href: "/institution?section=iers&iersTab=workforce", count: partialRota.length });
+    else good.push("Every department has a published rota for the next 14 days.");
+  }
+
+  // 3. Unit Team Leaders
+  areas.push({ key: "utl", title: "Unit Team Leaders (next 7 days)", status: utlDeclined.length ? "urgent" : utlPending ? "attention" : deps.some(d => d.utlConfirmed) ? "good" : "unknown", headline: deps.some(d => d.utlConfirmed || d.utlPending || d.utlDeclined) ? `${deps.reduce((s, d) => s + d.utlConfirmed, 0)} confirmed, ${utlPending} waiting, ${deps.reduce((s, d) => s + d.utlDeclined, 0)} declined` : "None assigned yet" });
+  if (utlDeclined.length) actions.push({ id: "utl-declined", priority: 1, title: `Find a replacement Unit Team Leader in ${utlDeclined.map(d => d.name).slice(0, 3).join(", ")}`, why: "A declined duty leaves the shift without a leader checking the crash cart.", owner: "Department ERCo", href: "/institution?section=iers&iersTab=workforce&workforceTab=roster", count: utlDeclined.reduce((s, d) => s + d.utlDeclined, 0) });
+  if (utlPending) actions.push({ id: "utl-pending", priority: 2, title: `${plural(utlPending, "Unit Team Leader")} still to accept`, why: "Nurses have been asked but have not yet answered.", owner: "The nurses, then the department ERCo", href: "/institution?section=iers&iersTab=workforce&workforceTab=roster", count: utlPending });
+
+  // 4. Crash cart
+  if (f.readinessChecks30d === 0) areas.push({ key: "cart", title: "Crash-cart checks", status: "unknown", headline: "No checks recorded in the last 30 days" });
+  else {
+    areas.push({ key: "cart", title: "Crash-cart checks (30 days)", status: f.openCriticalGaps ? "urgent" : f.notReadyChecks30d ? "attention" : "good", headline: `${f.readinessChecks30d} checks, ${f.notReadyChecks30d} found a critical gap`, detail: f.openCriticalGaps ? `${plural(f.openCriticalGaps, "critical item")} still open.` : undefined });
+    if (f.openCriticalGaps) actions.push({ id: "cart-gaps", priority: 1, title: `Restock ${plural(f.openCriticalGaps, "critical crash-cart item")}`, why: "These items were found missing and nobody has confirmed they arrived.", owner: "Unit Team Leaders, with help from the emergency team", href: "/home", count: f.openCriticalGaps });
+    else good.push("Crash-cart checks are being done and no critical item is open.");
+  }
+
+  // 5. Skills and declines
+  if (openFollowups || f.roleDeclines.length) {
+    areas.push({ key: "skills", title: "Skills to build", status: overdue ? "urgent" : openFollowups ? "attention" : "good", headline: openFollowups ? `${plural(openFollowups, "nurse")} working on a skill${overdue ? ` (${overdue} overdue)` : ""}` : "No open skill follow-ups", detail: f.roleDeclines.length ? `Most declined: ${f.roleDeclines.slice(0, 3).map(r => `${r.label} (${r.count})`).join(", ")}` : undefined });
+    if (overdue) actions.push({ id: "skills-overdue", priority: 2, title: `Support ${plural(overdue, "nurse")} who are behind on a skill`, why: "They agreed to practise a skill after declining a role. A short bedside practice usually closes it.", owner: "Department ERCo", href: "/institution?section=iers&iersTab=workforce", count: overdue });
+  }
+
+  // 6. Life support proof (measurement)
+  if (nurses > 0) {
+    areas.push({ key: "proof", title: "BLS/ACLS proof (for measurement)", status: "unknown", headline: `${proof} of ${nurses} nurses have an AHA eCard or Paeds Resus Provider certificate on file`, detail: "This never decides who takes a turn. It lets us compare outcomes of trained and untrained responders." });
+    if (proof < nurses && licensed > 0) actions.push({ id: "proof", priority: 3, title: "Encourage nurses to add BLS/ACLS proof (optional)", why: "More proof on file means a fairer comparison of outcomes with and without life support training.", owner: "Nurses, prompted by department heads", href: "/institution?section=iers&iersTab=workforce", count: nurses - proof });
+  }
+
+  const overall = worst(areas);
+  const first = sortActions(actions)[0];
+  const headline = overall === "good" ? `${f.scopeLabel} is ready. Nothing needs attention right now.`
+    : overall === "unknown" ? `${f.scopeLabel}: not enough information yet. Start with the steps below.`
+    : first ? `${f.scopeLabel}: ${sortActions(actions).filter(a => a.priority === 1).length || actions.length} thing(s) need attention. First: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.` : `${f.scopeLabel}: needs attention.`;
+  return { overall, headline, areas, good, actions: sortActions(actions) };
+}
