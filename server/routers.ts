@@ -77,6 +77,7 @@ import { institutionStaff360Router } from "./routers/institution-staff-360";
 import { institutionAdminsRouter } from "./routers/institution-admins";
 import { institutionRecoveryRouter } from "./routers/institution-recovery";
 import { institutionVerificationRouter } from "./routers/institution-verification";
+import { institutionBrandingRouter } from "./routers/institution-branding";
 import { institutionMemberReviewRouter } from "./routers/institution-member-review";
 import { institutionLicenceFollowupRouter } from "./routers/institution-licence-followup";
 import { dutyRotaRouter } from "./routers/duty-rota";
@@ -554,6 +555,7 @@ export const appRouter = router({
   institutionAdmins: institutionAdminsRouter,
   institutionRecovery: institutionRecoveryRouter,
   institutionVerification: institutionVerificationRouter,
+  institutionBranding: institutionBrandingRouter,
   institutionMemberReview: institutionMemberReviewRouter,
   institutionLicenceFollowup: institutionLicenceFollowupRouter,
   dutyRota: dutyRotaRouter,

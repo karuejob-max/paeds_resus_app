@@ -61,3 +61,23 @@ describe("trust and trends", () => {
     expect(out.join(" ")).toContain("worth a look");
   });
 });
+
+describe("role focus", () => {
+  const base = { scopeLabel: "X", departments: [dept({ nurses: 10, nursesLicenceVerified: 10, rotaDaysCovered: 0 })], openCriticalGaps: 2, readinessChecks30d: 3, notReadyChecks30d: 1, roleDeclines: [], cpd: { sessions90d: 0, nursesAttended: 0 } };
+  it("gives a CPD coordinator the learning view, without rotas or crash carts", () => {
+    const b = buildInstitutionBrief({ ...base, focus: "learning" });
+    expect(b.areas.map(a => a.key)).not.toEqual(expect.arrayContaining(["rotas"]));
+    expect(b.areas.map(a => a.key)).not.toEqual(expect.arrayContaining(["cart"]));
+    expect(b.actions.map(a => a.id)).toContain("cpd");
+    expect(b.actions.map(a => a.id)).not.toContain("cart-gaps");
+  });
+  it("gives an ERCo the emergency view, without CPD", () => {
+    const b = buildInstitutionBrief({ ...base, focus: "emergency" });
+    expect(b.areas.map(a => a.key)).toEqual(expect.arrayContaining(["rotas", "cart"]));
+    expect(b.actions.map(a => a.id)).not.toContain("cpd");
+  });
+  it("keeps everything for heads and administrators", () => {
+    const b = buildInstitutionBrief(base);
+    expect(b.areas.map(a => a.key)).toEqual(expect.arrayContaining(["rotas", "cart", "cpd"]));
+  });
+});

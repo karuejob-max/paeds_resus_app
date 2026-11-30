@@ -56,7 +56,7 @@ export function cohortReadinessFilename(institutionName: string): string {
  * Generate the readiness summary PDF and return a readable PassThrough
  * stream. Caller pipes it to an HTTP response.
  */
-export function generateCohortReadinessPdf(institutionName: string, rows: CohortProgressRow[]): PassThrough {
+export function generateCohortReadinessPdf(institutionName: string, rows: CohortProgressRow[], brand?: { accent: string; logoPng?: Buffer | null }): PassThrough {
   const doc = new PDFDocument({ size: "A4", margins: { top: 54, bottom: 54, left: 54, right: 54 } });
   const stream = new PassThrough();
   doc.pipe(stream);
@@ -65,12 +65,18 @@ export function generateCohortReadinessPdf(institutionName: string, rows: Cohort
   const contentW = W - 108;
 
   // --- Header band --------------------------------------------------------
-  doc.rect(0, 0, W, 90).fill(COLORS.teal);
+  doc.rect(0, 0, W, 90).fill(brand?.accent ?? COLORS.teal);
+  let logoDrawn = false;
+  if (brand?.logoPng) {
+    doc.roundedRect(W - 54 - 130, 16, 130, 58, 6).fill("#FFFFFF");
+    try { doc.image(brand.logoPng, W - 54 - 124, 20, { fit: [118, 50], align: "center", valign: "center" }); logoDrawn = true; } catch { /* skipped, never fails the report */ }
+  }
+  const headW = logoDrawn ? contentW - 150 : contentW;
   doc
     .fillColor("#FFFFFF")
     .font("Helvetica-Bold")
     .fontSize(18)
-    .text("Paeds Resus", 54, 26);
+    .text(brand ? institutionName || "Healthcare Institution" : "Paeds Resus", 54, 24, { width: headW, height: 24, ellipsis: true });
   doc
     .fillColor("#FFFFFF")
     .font("Helvetica")
@@ -81,7 +87,7 @@ export function generateCohortReadinessPdf(institutionName: string, rows: Cohort
     .font("Helvetica")
     .fontSize(8)
     .text(
-      `Generated ${new Date().toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", year: "numeric", month: "long", day: "numeric" })}`,
+      `${brand ? "Prepared through Paeds Resus · " : ""}Generated ${new Date().toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", year: "numeric", month: "long", day: "numeric" })}`,
       54,
       68
     );

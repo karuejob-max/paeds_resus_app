@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { downloadFile } from "@/lib/download-file";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BrandedReportHeader } from "@/components/InstitutionBrand";
 import type { Brief, BriefStatus } from "@shared/readiness-brief";
 
 const TONE: Record<BriefStatus, { label: string; box: string; dot: string }> = {
@@ -20,10 +21,11 @@ function briefAsText(title: string, b: Brief) {
   return [title, b.headline, "", "Where things stand:", ...b.areas.map(a => `- ${a.title}: ${a.headline}`), "", "What to do next:", ...b.actions.map((a, i) => `${i + 1}. ${a.title} (${a.owner}) - ${a.why}`)].join("\n");
 }
 
-export function BriefBody({ title, brief, pdfUrl, extra }: { title: string; brief: Brief; pdfUrl?: string; extra?: React.ReactNode }) {
+export function BriefBody({ title, brief, pdfUrl, extra, header }: { title: string; brief: Brief; pdfUrl?: string; extra?: React.ReactNode; header?: React.ReactNode }) {
   const tone = TONE[brief.overall];
   return (
     <div className="space-y-4">
+      {header}
       <div className={`rounded-lg border p-3 text-sm font-medium ${tone.box}`} role="status">
         <span className="mr-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide"><span className={`h-2 w-2 rounded-full ${tone.dot}`} aria-hidden />{tone.label}</span>
         {brief.headline}
@@ -109,10 +111,11 @@ export function InstitutionReadinessBrief({ institutionId }: { institutionId: nu
   if (q.error) return <Card><CardContent className="flex items-center gap-2 p-4 text-sm text-amber-800"><AlertTriangle className="h-4 w-4" aria-hidden />{q.error.message}</CardContent></Card>;
   if (!q.data) return null;
   const { brief, departments, institutionName } = q.data;
+  const kindTitle = brief.focus === "emergency" ? "Emergency readiness brief" : brief.focus === "learning" ? "Learning and CPD brief" : "Readiness brief";
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Readiness brief{institutionName ? ` · ${institutionName}` : ""}</CardTitle>
+        <CardTitle className="text-base">{kindTitle}{institutionName ? ` · ${institutionName}` : ""}</CardTitle>
         <CardDescription>Everything we know, in plain words: where you stand, what is going well and what to do next. Based only on records on the platform.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -125,21 +128,21 @@ export function InstitutionReadinessBrief({ institutionId }: { institutionId: nu
             </select>
           </div>
         )}
-        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} pdfUrl={`/api/institution/${institutionId}/readiness-brief.pdf${departmentId ? `?departmentId=${departmentId}` : ""}`} extra={<Button type="button" size="sm" variant="outline" onClick={() => void downloadFile(`/api/institution/${institutionId}/follow-up-list.csv${departmentId ? `?departmentId=${departmentId}` : ""}`, "Follow-up-list.csv")}><Download className="mr-1 h-4 w-4" />Follow-up list (CSV)</Button>} />
+        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} header={<BrandedReportHeader institutionId={institutionId} institutionName={institutionName || "Your institution"} title={kindTitle} subtitle={`${q.data.roleLabel ?? "Your"} view${departmentId ? ` · ${departments.find(d => d.id === departmentId)?.name ?? ""}` : ""}`} />} pdfUrl={`/api/institution/${institutionId}/readiness-brief.pdf${departmentId ? `?departmentId=${departmentId}` : ""}`} extra={<Button type="button" size="sm" variant="outline" onClick={() => void downloadFile(`/api/institution/${institutionId}/follow-up-list.csv${departmentId ? `?departmentId=${departmentId}` : ""}`, "Follow-up-list.csv")}><Download className="mr-1 h-4 w-4" />Follow-up list (CSV)</Button>} />
         {departments.length > 1 && !departmentId && (
           <section aria-label="Departments" className="space-y-1.5">
             <h3 className="text-sm font-semibold">Department by department</h3>
             <div className="overflow-x-auto rounded-md border bg-white">
               <table className="w-full min-w-[560px] text-left text-xs">
-                <thead className="bg-muted/40 text-muted-foreground"><tr><th className="p-2">Department</th><th className="p-2">Nurses</th><th className="p-2">Licence verified</th><th className="p-2">Rota (14 days)</th><th className="p-2">UTL declined/waiting</th></tr></thead>
+                <thead className="bg-muted/40 text-muted-foreground"><tr><th className="p-2">Department</th><th className="p-2">Nurses</th><th className="p-2">Licence verified</th>{brief.focus !== "learning" ? <th className="p-2">Rota (14 days)</th> : null}{brief.focus !== "learning" ? <th className="p-2">UTL declined/waiting</th> : null}</tr></thead>
                 <tbody>
                   {departments.map(d => (
                     <tr key={d.id} className="border-t">
                       <td className="p-2"><span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${TONE[d.status as BriefStatus].dot}`} aria-label={TONE[d.status as BriefStatus].label} />{d.name}</td>
                       <td className="p-2">{d.nurses}</td>
                       <td className="p-2">{d.nurses ? `${d.nursesLicenceVerified}/${d.nurses}` : "—"}</td>
-                      <td className="p-2">{d.nurses ? `${d.rotaDaysCovered}/14 days` : "—"}</td>
-                      <td className="p-2">{d.utlDeclined}/{d.utlPending}</td>
+                      {brief.focus !== "learning" ? <td className="p-2">{d.nurses ? `${d.rotaDaysCovered}/14 days` : "—"}</td> : null}
+                      {brief.focus !== "learning" ? <td className="p-2">{d.utlDeclined}/{d.utlPending}</td> : null}
                     </tr>
                   ))}
                 </tbody>

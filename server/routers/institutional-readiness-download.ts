@@ -8,6 +8,7 @@ import { assertInstitutionAccess } from "../lib/institution-access";
 import { getCohortProgressStats } from "../lib/cohort-progress";
 import { computeFollowUpList, computeInstitutionBrief, computeMyBrief } from "../lib/readiness-brief-data";
 import { generateReadinessBriefPdf, readinessBriefFilename } from "../lib/readiness-brief-pdf";
+import { loadInstitutionBrand } from "../lib/institution-branding-data";
 import { generateCohortReadinessPdf, cohortReadinessFilename } from "../lib/cohort-readiness-pdf";
 
 /**
@@ -59,7 +60,8 @@ export function registerInstitutionalReadinessRoutes(app: Express): void {
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    const pdfStream = generateCohortReadinessPdf(institutionName, rows);
+    const brand = await loadInstitutionBrand(db, institutionId);
+    const pdfStream = generateCohortReadinessPdf(institutionName, rows, { accent: brand.accent, logoPng: brand.logoPng });
     pdfStream.on("error", (err) => {
       console.error("[institutional-readiness] PDF stream error:", err);
       if (!res.headersSent) res.status(500).json({ error: "Summary generation failed" });
@@ -100,7 +102,16 @@ export function registerInstitutionalReadinessRoutes(app: Express): void {
       const label = result.institutionName || "Institution";
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `attachment; filename="${readinessBriefFilename(label)}"`);
-      generateReadinessBriefPdf({ title: `Readiness brief - ${label}`, subtitle: departmentId ? "One department" : "Everything you are allowed to see", brief: result.brief, departments: departmentId ? undefined : result.departments.map(d => ({ name: d.name, status: d.status as never, nurses: d.nurses, nursesLicenceVerified: d.nursesLicenceVerified, rotaDaysCovered: d.rotaDaysCovered })) }).pipe(res);
+      const brand = await loadInstitutionBrand(db, institutionId);
+      const deptName = departmentId ? result.departments.find(d => d.id === departmentId)?.name : undefined;
+      const kind = result.brief.focus === "emergency" ? "Emergency readiness brief" : result.brief.focus === "learning" ? "Learning and CPD brief" : "Readiness brief";
+      generateReadinessBriefPdf({
+        brand: { name: brand.name || label, accent: brand.accent, logoPng: brand.logoPng },
+        title: deptName ? `${kind} · ${deptName}` : kind,
+        subtitle: `${result.roleLabel ?? "Your"} view · ${deptName ?? "all departments you can see"}`,
+        brief: result.brief,
+        departments: departmentId ? undefined : result.departments.map(d => ({ name: d.name, status: d.status as never, nurses: d.nurses, nursesLicenceVerified: d.nursesLicenceVerified, rotaDaysCovered: d.rotaDaysCovered })),
+      }).pipe(res);
     } catch (e) {
       if (e instanceof TRPCError) return res.status(e.code === "FORBIDDEN" ? 403 : e.code === "NOT_FOUND" ? 404 : 500).json({ error: e.message });
       console.error("[readiness-brief] institution PDF failed:", e);
@@ -119,13 +130,18 @@ export function registerInstitutionalReadinessRoutes(app: Express): void {
     try { user = await sdk.authenticateRequest(req); } catch { user = null; }
     if (!user) return res.status(401).json({ error: "Authentication required" });
     try {
-      const rows = await computeFollowUpList(db, user, { institutionId, departmentId });
+      const { focus, rows } = await computeFollowUpList(db, user, { institutionId, departmentId });
       // Neutralise spreadsheet formulas in names typed by users.
       const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
       const licenceText = { verified: "Verified", pending: "Uploaded, waiting for review", expired: "Expired", none: "Not added" } as const;
-      const lines = [["Name", "Department", "Nursing licence", "Current BLS", "Current ACLS", "On a published rota in the next 14 days", "Suggested follow-up"].map(cell).join(",")]
-        .concat(rows.map(r => [r.name, r.department, licenceText[r.licence], r.bls ? "Yes" : "No", r.acls ? "Yes" : "No", r.onRotaNext14Days ? "Yes" : "No",
-          r.licence === "none" ? "Ask to add nursing licence" : r.licence === "expired" ? "Ask to renew licence" : r.licence === "pending" ? "Licence reviewer to verify" : r.bls ? "" : "Optional: encourage BLS"].map(cell).join(",")));
+      const yes = (v: boolean) => (v ? "Yes" : "No");
+      // Each role only gets the columns its work needs: CPD coordinators get learning, not licence or rota details.
+      const header = focus === "learning" ? ["Name", "Department", "Current BLS", "Current ACLS", "CPD sessions attended (90 days)", "Suggested follow-up"]
+        : ["Name", "Department", "Nursing licence", "Current BLS", "Current ACLS", "On a published rota in the next 14 days", ...(focus === "all" ? ["CPD sessions attended (90 days)"] : []), "Suggested follow-up"];
+      const licenceAction = (r: (typeof rows)[number]) => r.licence === "none" ? "Ask to add nursing licence" : r.licence === "expired" ? "Ask to renew licence" : r.licence === "pending" ? "Licence reviewer to verify" : r.bls ? "" : "Optional: encourage BLS";
+      const lines = [header.map(cell).join(",")].concat(rows.map(r => (focus === "learning"
+        ? [r.name, r.department, yes(r.bls), yes(r.acls), String(r.cpdSessions90d), r.cpdSessions90d === 0 ? "Invite to the next CPD session" : r.bls ? "" : "Optional: encourage BLS"]
+        : [r.name, r.department, licenceText[r.licence], yes(r.bls), yes(r.acls), yes(r.onRotaNext14Days), ...(focus === "all" ? [String(r.cpdSessions90d)] : []), licenceAction(r)]).map(cell).join(",")));
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename="Follow-up-list-${institutionId}.csv"`);
       res.send("\uFEFF" + lines.join("\r\n"));
