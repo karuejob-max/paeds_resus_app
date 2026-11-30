@@ -10997,3 +10997,14 @@ export const institutionBranding = mysqlTable(
     institutionUnique: uniqueIndex("institution_branding_institution_unique").on(table.institutionId),
   })
 );
+
+/**
+ * A person has confirmed the spelling of their full name (three names, or two if that is all they have).
+ * Kept apart from `users` so the feature can never break a query on that table.
+ */
+export const userNameConfirmations = mysqlTable("user_name_confirmations", {
+  userId: int("user_id").primaryKey(),
+  confirmedName: varchar("confirmed_name", { length: 200 }).notNull(),
+  onlyTwoNames: boolean("only_two_names").default(false).notNull(),
+  confirmedAt: timestamp("confirmed_at").defaultNow().notNull(),
+});

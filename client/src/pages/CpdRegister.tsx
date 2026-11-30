@@ -32,6 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, CheckCircle, CalendarClock, AlertCircle } from "lucide-react";
 import { DepartmentSelectors } from "@/components/DepartmentSelectors";
 import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
+import { checkFullName } from "@shared/person-name";
 import { ALL_STANDARD_SPECIALTIES } from "@/lib/cadre-taxonomy";
 
 const registrationSchema = z
@@ -215,6 +216,9 @@ export default function CpdRegister() {
     }
   });
 
+  const nameStatus = trpc.personName.status.useQuery(undefined, { retry: false });
+  const [onlyTwoNames, setOnlyTwoNames] = useState(false);
+  useEffect(() => { if (nameStatus.data?.onlyTwoNames) setOnlyTwoNames(true); }, [nameStatus.data?.onlyTwoNames]);
   const form = useForm<RegistrationValues>({
     resolver: zodResolver(registrationSchema),
     defaultValues: {
@@ -279,10 +283,13 @@ export default function CpdRegister() {
         finalCadreOther = values.subSpecialty === "Other" ? values.cadreOther : values.subSpecialty;
       }
 
+      const nameCheck = checkFullName(values.fullName, { onlyTwoNames });
+      if (!nameCheck.ok) { form.setError("fullName", { message: nameCheck.message }); return; }
       await submitMutation.mutateAsync({
         institutionId,
         eventId: requestedEventId,
-        fullName: values.fullName,
+        fullName: nameCheck.name,
+        onlyTwoNames,
         email: values.email,
         phone: values.phone,
         cadre: values.cadre,
@@ -483,10 +490,14 @@ export default function CpdRegister() {
                     name="fullName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Full Name *</FormLabel>
+                        <FormLabel>Full Name (all three names) *</FormLabel>
                         <FormControl>
                           <Input placeholder="e.g. Jane Wanjiku Mwangi" {...field} />
                         </FormControl>
+                        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <input type="checkbox" checked={onlyTwoNames} onChange={(e) => setOnlyTwoNames(e.target.checked)} />
+                          I only have two names
+                        </label>
                         <FormMessage />
                       </FormItem>
                     )}

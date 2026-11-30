@@ -1,3 +1,4 @@
+import { checkFullName } from "../../shared/person-name";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -1201,6 +1202,7 @@ export const cpdRouter = router({
         institutionId: z.number().int().positive(),
         eventId: z.number().int().positive().optional(),
         fullName: z.string().trim().min(2).max(256),
+        onlyTwoNames: z.boolean().optional(),
         email: z.string().trim().email().max(320),
         phone: z.string().trim().min(5).max(32),
         cadre: cadreEnum,
@@ -1228,6 +1230,9 @@ export const cpdRouter = router({
           message: "You can only register for yourself using your signed-in account email.",
         });
       }
+      // The name on the certificate must be the person's full name, spelled as on their ID.
+      const nameCheck = checkFullName(input.fullName, { onlyTwoNames: input.onlyTwoNames === true });
+      if (!nameCheck.ok) throw new TRPCError({ code: "BAD_REQUEST", message: nameCheck.message });
 
       // Resolve one exact event. Legacy links remain compatible only while exactly one event is open.
       const openEvents = await db
