@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import { sdk } from "../_core/sdk";
 import { institutionalAccounts, cpdEvents, cpdAttendees, cpdExportAuditLogs } from "../../drizzle/schema";
 import type { User } from "../../drizzle/schema";
+import { loadInstitutionBrand } from "../lib/institution-branding-data";
 import { isInstitutionAdmin } from "../lib/institution-access";
 import {
   generateCpdCertificatePdf,
@@ -55,7 +56,8 @@ async function userCanAccessInstitution(
 
 async function buildCertificateData(
   db: Db,
-  attendee: typeof cpdAttendees.$inferSelect
+  attendee: typeof cpdAttendees.$inferSelect,
+  logoPng?: Buffer | null
 ): Promise<CpdCertificateData> {
   const [event] = await db
     .select({
@@ -85,9 +87,15 @@ async function buildCertificateData(
     coordinatorName: inst?.coordinatorName ?? null,
     coordinatorSignature: inst?.coordinatorSignature ?? null,
     institutionName: inst?.institutionName ?? "Healthcare Institution",
+    logoPng: logoPng ?? null,
     approvingCouncil: event?.approvingCouncil ?? null,
     cpdPoints: event?.cpdPoints ?? null,
   };
+}
+
+/** The institution's logo for certificates. Never blocks a certificate: any problem means no logo. */
+async function institutionLogo(db: Db, institutionId: number): Promise<Buffer | null> {
+  try { return (await loadInstitutionBrand(db, institutionId)).logoPng; } catch { return null; }
 }
 
 /** Buffer a PassThrough PDF stream to a Buffer (for ZIP appends). */
@@ -156,7 +164,7 @@ export function registerCpdRoutes(app: Express): void {
       return res.status(403).json({ error: "Forbidden" });
     }
 
-    const data = await buildCertificateData(db, attendee);
+    const data = await buildCertificateData(db, attendee, await institutionLogo(db, attendee.institutionalAccountId));
     const filename = cpdCertificateFilename(data.fullName, data.eventName);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
@@ -231,8 +239,9 @@ export function registerCpdRoutes(app: Express): void {
     archive.pipe(res);
 
     const usedNames = new Set<string>();
+    const logoPng = await institutionLogo(db, event.institutionalAccountId);
     for (const attendee of attendees) {
-      const data = await buildCertificateData(db, attendee);
+      const data = await buildCertificateData(db, attendee, logoPng);
       const buffer = await streamToBuffer(generateCpdCertificatePdf(data));
       let name = cpdCertificateFilename(data.fullName, data.eventName);
       // Avoid name collisions within the ZIP.
