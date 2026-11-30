@@ -22,9 +22,9 @@ import { buildDepartmentSnapshots, type DepartmentSnapshot } from "../lib/instit
 import { buildExecutiveFindings } from "../lib/institution-executive-findings";
 
 const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
-const periodTypes = ["monthly", "quarterly", "annual"] as const;
+const periodTypes = ["monthly", "quarterly", "annual", "custom"] as const;
 export type PeriodType = (typeof periodTypes)[number];
-type ReportScopeInput = { scopeType?: "institution" | "department"; departmentId?: number };
+type ReportScopeInput = { scopeType?: "institution" | "department"; departmentId?: number; periodEnd?: string };
 type ReportScope = { type: "institution" | "department"; departmentId: number | null; departmentName: string | null; key: string };
 type SourceState = "available" | "unavailable" | "empty";
 
@@ -133,7 +133,24 @@ function eatDateKey(date: Date): string {
   return new Date(date.getTime() + EAT_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-export function periodBounds(periodType: PeriodType, requestedStart?: string, now = new Date()): ReportPeriod & { start: Date; end: Date } {
+const DAY_MS = 86_400_000;
+const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Custom periods: any start and end date (EAT), up to 366 days, not in the future. */
+function customPeriodBounds(requestedStart: string | undefined, requestedEnd: string | undefined, now: Date): ReportPeriod & { start: Date; end: Date } {
+  if (!requestedStart || !requestedEnd || !isoDay.test(requestedStart) || !isoDay.test(requestedEnd)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a start date and an end date." });
+  const startDay = Date.parse(`${requestedStart}T00:00:00.000Z`), endDay = Date.parse(`${requestedEnd}T00:00:00.000Z`);
+  if (Number.isNaN(startDay) || Number.isNaN(endDay)) throw new TRPCError({ code: "BAD_REQUEST", message: "One of the dates is not valid." });
+  if (endDay < startDay) throw new TRPCError({ code: "BAD_REQUEST", message: "The end date must be on or after the start date." });
+  if (endDay > Date.parse(`${eatDateKey(now)}T00:00:00.000Z`)) throw new TRPCError({ code: "BAD_REQUEST", message: "The end date cannot be in the future." });
+  if ((endDay - startDay) / DAY_MS > 365) throw new TRPCError({ code: "BAD_REQUEST", message: "A custom report can cover at most one year. Choose a shorter period." });
+  const start = new Date(startDay - EAT_OFFSET_MS);
+  const end = new Date(endDay + DAY_MS - EAT_OFFSET_MS - 1);
+  return { type: "custom", periodStart: requestedStart, periodEnd: requestedEnd, timezone: "Africa/Nairobi", start, end };
+}
+
+export function periodBounds(periodType: PeriodType, requestedStart?: string, now = new Date(), requestedEnd?: string): ReportPeriod & { start: Date; end: Date } {
+  if (periodType === "custom") return customPeriodBounds(requestedStart, requestedEnd, now);
   const eatNow = new Date(now.getTime() + EAT_OFFSET_MS);
   let year = eatNow.getUTCFullYear();
   let month = eatNow.getUTCMonth();
@@ -257,7 +274,7 @@ function hydrateReport(row: typeof institutionalPerformanceReports.$inferSelect)
 async function buildSourceSnapshot(db: AppDb, user: any, institutionId: number, periodType: PeriodType, requestedStart?: string, scopeInput?: ReportScopeInput): Promise<PerformanceSnapshot> {
   const access = await getCredentialAccess(db, user, institutionId);
   const reportScope = await resolveReportScope(db, user, institutionId, scopeInput);
-  const period = periodBounds(periodType, requestedStart);
+  const period = periodBounds(periodType, requestedStart, new Date(), scopeInput?.periodEnd);
   const scope = reportScope.type === "department" ? [reportScope.departmentId!] : access.departmentIds;
   const staff = await db
     .select({ id: institutionalStaffMembers.id, userId: institutionalStaffMembers.userId, facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId, department: institutionalStaffMembers.department })
@@ -394,8 +411,8 @@ async function buildSourceSnapshot(db: AppDb, user: any, institutionId: number, 
   };
 }
 
-async function findReport(db: AppDb, institutionId: number, scopeKey: string, periodType: PeriodType, periodStart: string) {
-  const rows = await db.select().from(institutionalPerformanceReports).where(and(eq(institutionalPerformanceReports.institutionalAccountId, institutionId), eq(institutionalPerformanceReports.scopeKey, scopeKey), eq(institutionalPerformanceReports.periodType, periodType), eq(institutionalPerformanceReports.periodStart, periodStart))).limit(1);
+async function findReport(db: AppDb, institutionId: number, scopeKey: string, periodType: PeriodType, periodStart: string, periodEnd?: string) {
+  const rows = await db.select().from(institutionalPerformanceReports).where(and(eq(institutionalPerformanceReports.institutionalAccountId, institutionId), eq(institutionalPerformanceReports.scopeKey, scopeKey), eq(institutionalPerformanceReports.periodType, periodType), eq(institutionalPerformanceReports.periodStart, periodStart), ...(periodType === "custom" && periodEnd ? [eq(institutionalPerformanceReports.periodEnd, periodEnd)] : []))).limit(1);
   return rows[0] ?? null;
 }
 
@@ -413,6 +430,7 @@ type ExecutiveReportInput = {
   institutionId: number;
   periodType: PeriodType;
   periodStart?: string;
+  periodEnd?: string;
   scopeType: "institution" | "department";
   departmentId?: number;
 };
@@ -428,7 +446,7 @@ export async function generateInstitutionExecutiveReport(
     return { skipped: true as const, reason: "required-source-unavailable" as const, period: snapshot.period };
   }
   const scope = await resolveReportScope(db, user, input.institutionId, input);
-  const existing = await findReport(db, input.institutionId, scope.key, input.periodType, snapshot.period.periodStart);
+  const existing = await findReport(db, input.institutionId, scope.key, input.periodType, snapshot.period.periodStart, snapshot.period.periodEnd);
   if (existing) return hydrateReport(existing);
   const disclosures = reportDisclosures(snapshot);
   try {
@@ -450,14 +468,14 @@ export async function generateInstitutionExecutiveReport(
   } catch (error) {
     if (!isDuplicateKeyError(error)) throw error;
   }
-  const created = await findReport(db, input.institutionId, scope.key, input.periodType, snapshot.period.periodStart);
+  const created = await findReport(db, input.institutionId, scope.key, input.periodType, snapshot.period.periodStart, snapshot.period.periodEnd);
   if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Executive report could not be persisted." });
   return hydrateReport(created);
 }
 
 export const institutionPerformanceRouter = router({
   getSourceSnapshot: protectedProcedure
-    .input(z.object({ institutionId: z.number().int().positive(), periodType: z.enum(periodTypes).default("quarterly"), periodStart: z.string().optional(), scopeType: z.enum(["institution", "department"]).default("institution"), departmentId: z.number().int().positive().optional() }))
+    .input(z.object({ institutionId: z.number().int().positive(), periodType: z.enum(periodTypes).default("quarterly"), periodStart: z.string().optional(), periodEnd: z.string().optional(), scopeType: z.enum(["institution", "department"]).default("institution"), departmentId: z.number().int().positive().optional() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
       return buildSourceSnapshot(db, ctx.user, input.institutionId, input.periodType, input.periodStart, input);
@@ -473,7 +491,7 @@ export const institutionPerformanceRouter = router({
     }),
 
   generateExecutiveReport: protectedProcedure
-    .input(z.object({ institutionId: z.number().int().positive(), periodType: z.enum(periodTypes).default("quarterly"), periodStart: z.string().optional(), scopeType: z.enum(["institution", "department"]).default("institution"), departmentId: z.number().int().positive().optional() }))
+    .input(z.object({ institutionId: z.number().int().positive(), periodType: z.enum(periodTypes).default("quarterly"), periodStart: z.string().optional(), periodEnd: z.string().optional(), scopeType: z.enum(["institution", "department"]).default("institution"), departmentId: z.number().int().positive().optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       return generateInstitutionExecutiveReport(db, ctx.user, input);
