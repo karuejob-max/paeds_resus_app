@@ -78,6 +78,8 @@ import { institutionAdminsRouter } from "./routers/institution-admins";
 import { institutionRecoveryRouter } from "./routers/institution-recovery";
 import { institutionVerificationRouter } from "./routers/institution-verification";
 import { institutionBrandingRouter } from "./routers/institution-branding";
+import { checkFullName } from "../shared/person-name";
+import { personNameRouter } from "./routers/person-name";
 import { institutionMemberReviewRouter } from "./routers/institution-member-review";
 import { institutionLicenceFollowupRouter } from "./routers/institution-licence-followup";
 import { dutyRotaRouter } from "./routers/duty-rota";
@@ -199,6 +201,7 @@ export const appRouter = router({
           "Password must contain at least one letter and one number"
         ),
         name: z.string().min(1, "Enter your full name as it should appear on your certificate").max(200),
+        onlyTwoNames: z.boolean().optional(),
         userType: z.enum(["individual", "institutional"]),
         phoneMode: z.enum(["ke", "intl"]).optional(),
         phoneValue: z.string().max(64).optional(),
@@ -210,6 +213,8 @@ export const appRouter = router({
       }))
       .mutation(async ({ input, ctx }) => {
         const email = normalizeEmailForAuth(input.email);
+        const nameCheck = checkFullName(input.name, { onlyTwoNames: input.onlyTwoNames === true });
+        if (!nameCheck.ok) throw new Error(nameCheck.message);
         const existing = await getUserByEmail(email);
         if (existing) throw new Error("Email already registered");
         let phone: string | null = null;
@@ -230,11 +235,18 @@ export const appRouter = router({
         const { id: userId } = await createUserWithPassword({
           openId,
           email,
-          name: input.name.trim(),
+          name: nameCheck.name,
           passwordHash,
           userType: input.userType,
           phone,
         });
+        try {
+          const { getDb: getNameDb } = await import("./db");
+          const { userNameConfirmations } = await import("../drizzle/schema");
+          const nameDb = await getNameDb();
+          // They typed their name for the first time just now, so it counts as confirmed.
+          if (nameDb) await nameDb.insert(userNameConfirmations).values({ userId, confirmedName: nameCheck.name, onlyTwoNames: input.onlyTwoNames === true }).onDuplicateKeyUpdate({ set: { confirmedName: nameCheck.name } });
+        } catch (error) { console.warn("[register] name confirmation not recorded:", error instanceof Error ? error.message : error); }
         const { LEGAL_DOCUMENT_VERSIONS } = await import("@shared/legal-versions");
         const { recordRegistrationConsent, recordResusGpsAck } = await import("./lib/legal-consent");
         const ua = ctx.req.headers?.["user-agent"];
@@ -556,6 +568,7 @@ export const appRouter = router({
   institutionRecovery: institutionRecoveryRouter,
   institutionVerification: institutionVerificationRouter,
   institutionBranding: institutionBrandingRouter,
+  personName: personNameRouter,
   institutionMemberReview: institutionMemberReviewRouter,
   institutionLicenceFollowup: institutionLicenceFollowupRouter,
   dutyRota: dutyRotaRouter,

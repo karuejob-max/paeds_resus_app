@@ -171,7 +171,7 @@ describe("generateCpdCertificatePdf", () => {
 
   it("works without a coordinator name (defaults gracefully)", async () => {
     const stream = generateCpdCertificatePdf({
-      fullName: "Test Nurse",
+      fullName: "Test Jane Nurse",
       cadre: "Other",
       cadreOther: "Clinical Officer",
       eventName: "BLS Refresher",
@@ -204,7 +204,7 @@ describe("generateCpdCertificatePdf", () => {
 
   it("ignores a malformed signature and still produces a valid PDF", async () => {
     const stream = generateCpdCertificatePdf({
-      fullName: "Test Nurse",
+      fullName: "Test Jane Nurse",
       cadre: "BSN",
       eventName: "Session",
       eventDate: "03 Mar 2026",
@@ -358,7 +358,7 @@ describe("CPD Router Procedures", () => {
       {
         attendeeId: 500,
         eventId: 100,
-        fullName: "Test Nurse",
+        fullName: "Test Jane Nurse",
         cadre: "KRCHN",
         cadreOther: null,
         department: "Emergency",
@@ -422,7 +422,7 @@ describe("CPD Router Procedures", () => {
     const caller = appRouter.createCaller(mockContext);
     const res = await caller.cpd.submitRegistration({
       institutionId: 1,
-      fullName: "Test Nurse",
+      fullName: "Test Jane Nurse",
       email: "nurse@test.com",
       phone: "+254712345678",
       cadre: "KRCHN",
@@ -463,7 +463,7 @@ describe("CPD Router Procedures", () => {
     const caller = appRouter.createCaller(mockContext);
     const res = await caller.cpd.submitRegistration({
       institutionId: 1,
-      fullName: "Test Nurse",
+      fullName: "Test Jane Nurse",
       email: "nurse@test.com",
       phone: "+254712345678",
       cadre: "KRCHN",
@@ -492,7 +492,7 @@ describe("CPD Router Procedures", () => {
     const caller = appRouter.createCaller(mockContext);
     await expect(caller.cpd.submitRegistration({
       institutionId: 1,
-      fullName: "Test Nurse",
+      fullName: "Test Jane Nurse",
       email: "nurse@test.com",
       phone: "+254712345678",
       cadre: "KRCHN",
@@ -526,7 +526,7 @@ describe("CPD Router Procedures", () => {
     const caller = appRouter.createCaller(mockContext);
     await caller.cpd.submitRegistration({
       institutionId: 1,
-      fullName: "Test Nurse",
+      fullName: "Test Jane Nurse",
       email: "nurse@test.com",
       phone: "+254712345678",
       cadre: "KRCHN",
@@ -545,7 +545,7 @@ describe("CPD Router Procedures", () => {
     await expect(
       caller.cpd.submitRegistration({
         institutionId: 1,
-        fullName: "Proxy Nurse",
+        fullName: "Proxy Jane Nurse",
         email: "other@test.com",
         phone: "+254712345678",
         cadre: "KRCHN",

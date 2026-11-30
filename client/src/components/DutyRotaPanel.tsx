@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, CalendarDays, CheckCircle2, Download, FileSpreadsheet, Moon, Sun, Sunset, Upload, Users } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -162,7 +162,7 @@ function LegendEditor({ institutionId, legend, onSaved }: { institutionId: numbe
             <Input aria-label="Code" value={r.code} maxLength={8} onChange={e => update(i, { code: e.target.value.toUpperCase() })} />
             <Input aria-label="Name" value={r.label} onChange={e => update(i, { label: e.target.value })} />
             <select aria-label="Type" className={nativeSelect} value={r.kind} onChange={e => update(i, { kind: e.target.value as ShiftCodeDef["kind"] })}>
-              <option value="work">Working shift</option><option value="off">Off</option><option value="leave">Leave</option>
+              <option value="work">Working shift on this unit</option><option value="off">Off the unit (day off, hospital cover)</option><option value="leave">Leave</option>
             </select>
             {r.kind === "work" ? (
               <>
@@ -195,7 +195,7 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
 
   const preview = trpc.dutyRota.preview.useMutation({ onError: e => toast.error(e.message) });
   const publish = trpc.dutyRota.publish.useMutation({
-    onSuccess: r => { toast.success(`Rota published (version ${r.version}). ${r.people} people, ${r.shifts} shifts.`); setGrid(null); setConfirmations({}); preview.reset(); void utils.dutyRota.invalidate(); onPublished(); },
+    onSuccess: r => { toast.success(`Rota published (version ${r.version}). ${r.people} people, ${r.shifts} shifts.`); try { localStorage.removeItem(draftKey); } catch { /* ignore */ } setGrid(null); setConfirmations({}); setRestored(false); preview.reset(); void utils.dutyRota.invalidate(); onPublished(); },
     onError: e => toast.error(e.message),
   });
   const saveCodes = trpc.dutyRota.saveShiftCodes.useMutation({ onError: e => toast.error(e.message) });
@@ -223,6 +223,29 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
       toast.error(e instanceof Error ? e.message : "Could not read that file.");
     }
   };
+
+  // Half-finished uploads are kept on this device (not on the server) until the rota is published or discarded.
+  const draftKey = `rota-draft:${institutionId}`;
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const d = JSON.parse(raw) as { departmentId: number | ""; month: string; grid: string[][]; filename: string; confirmations: Record<number, number> };
+        if (Array.isArray(d.grid) && d.departmentId) {
+          setDepartmentId(d.departmentId); setMonth(d.month); setGrid(d.grid); setFilename(d.filename ?? ""); setConfirmations(d.confirmations ?? {}); setRestored(true);
+          preview.mutate({ institutionId, departmentId: Number(d.departmentId), month: d.month, grid: d.grid, filename: d.filename ?? "", confirmations: Object.entries(d.confirmations ?? {}).filter(([, id]) => id).map(([rowNumber, staffMemberId]) => ({ rowNumber: Number(rowNumber), staffMemberId })) });
+        }
+      }
+    } catch { /* storage unavailable: the upload simply is not remembered */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
+  useEffect(() => {
+    try {
+      if (grid && departmentId) localStorage.setItem(draftKey, JSON.stringify({ departmentId, month, grid, filename, confirmations }));
+    } catch { /* ignore */ }
+  }, [draftKey, grid, departmentId, month, filename, confirmations]);
+  const discardDraft = () => { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } setGrid(null); setConfirmations({}); setRestored(false); preview.reset(); };
 
   const data = preview.data;
   const unknownCodes = useMemo(() => (data?.issues ?? []).filter(i => i.code === "unknown_shift_code" && i.shiftCode), [data]);
@@ -262,6 +285,12 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
         <button type="button" className="underline" onClick={() => downloadText("rota-template.csv", ROTA_TEMPLATE_CSV)}>Download an example</button>
       </p>
 
+      {grid ? (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {restored ? "We kept your unfinished upload on this device, so you can continue where you stopped." : "Your upload is kept on this device until you publish, so you can leave and come back."}
+          <button type="button" className="underline" onClick={discardDraft}>Discard and start again</button>
+        </p>
+      ) : null}
       {preview.isPending ? <p className="text-sm text-muted-foreground">Checking your rota…</p> : null}
 
       {data ? (
@@ -288,7 +317,7 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
                     <div key={code} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[4rem_1fr_8rem_6rem_6rem_auto]">
                       <span className="font-mono text-sm font-semibold">{code}</span>
                       <Input aria-label={`Name for ${code}`} placeholder="e.g. Long day" value={def.label} onChange={e => set({ label: e.target.value })} />
-                      <select aria-label="Type" className={nativeSelect} value={def.kind} onChange={e => set({ kind: e.target.value as ShiftCodeDef["kind"] })}><option value="work">Working shift</option><option value="off">Off</option><option value="leave">Leave</option></select>
+                      <select aria-label="Type" className={nativeSelect} value={def.kind} onChange={e => set({ kind: e.target.value as ShiftCodeDef["kind"] })}><option value="work">Working shift on this unit</option><option value="off">Off the unit (day off, hospital cover)</option><option value="leave">Leave</option></select>
                       {def.kind === "work" ? (<><Input type="time" aria-label="Starts" value={def.startTime} onChange={e => set({ startTime: e.target.value })} /><Input type="time" aria-label="Ends" value={def.endTime} onChange={e => set({ endTime: e.target.value, endDayOffset: def.startTime && e.target.value <= def.startTime ? 1 : 0 })} /></>) : <><span /><span /></>}
                       <Button type="button" size="sm" onClick={() => void addCode(code)} disabled={saveCodes.isPending}>Add</Button>
                     </div>

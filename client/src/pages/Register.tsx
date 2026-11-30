@@ -18,6 +18,7 @@ import { LegalExternalLink } from "@/components/LegalExternalLink";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { buildLoginUrl, readSafeNextPathFromSearch } from "@/lib/authRedirect";
+import { checkFullName } from "@shared/person-name";
 import type { PhoneCountryMode } from "@shared/user-phone";
 import { normalizeUserPhone } from "@shared/user-phone";
 
@@ -31,6 +32,7 @@ export default function Register() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
+  const [onlyTwoNames, setOnlyTwoNames] = useState(false);
   const [userType, setUserType] = useState<UserType>("individual");
   const [phoneMode, setPhoneMode] = useState<PhoneCountryMode>("ke");
   const [phoneValue, setPhoneValue] = useState("");
@@ -61,8 +63,9 @@ export default function Register() {
     e.preventDefault();
     setError("");
     const trimmedName = name.trim();
-    if (!trimmedName) {
-      setError("Please enter your full name as it should appear on your certificate.");
+    const nameCheck = checkFullName(trimmedName, { onlyTwoNames });
+    if (!nameCheck.ok) {
+      setError(nameCheck.message);
       return;
     }
     if (password.length < 8) {
@@ -91,7 +94,8 @@ export default function Register() {
     registerMutation.mutate({
       email,
       password,
-      name: trimmedName,
+      name: nameCheck.name,
+      onlyTwoNames,
       userType,
       phoneMode,
       phoneValue: phoneValue.trim() === "" ? undefined : phoneValue,
@@ -141,7 +145,7 @@ export default function Register() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="name">Full name</Label>
+              <Label htmlFor="name">Full name (all three names)</Label>
               <Input
                 id="name"
                 type="text"
@@ -152,8 +156,12 @@ export default function Register() {
                 required
               />
               <p className="text-xs text-muted-foreground">
-                Use the spelling you want on your AHA and Paeds Resus certificates.
+                First, middle and surname, spelled as on your ID. This is how your certificates, rotas and licence are matched to you.
               </p>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" checked={onlyTwoNames} onChange={(e) => setOnlyTwoNames(e.target.checked)} />
+                I only have two names
+              </label>
             </div>
 
             <div className="space-y-2">
