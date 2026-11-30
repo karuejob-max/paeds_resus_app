@@ -89,6 +89,8 @@ export const readinessBriefRouter = router({
       const nurseRows = staff.filter(s => s.userId != null && isRegisteredRnProfile(s));
       const nurseIds = [...new Set(nurseRows.map(s => s.userId!))];
       const licensed = await verifiedLicenceUserIds(db, nurseIds);
+      const pendingLicence = new Set<number>();
+      if (nurseIds.length) for (const r of await db.select({ u: professionalCredentials.userId }).from(professionalCredentials).where(and(inArray(professionalCredentials.userId, nurseIds), eq(professionalCredentials.credentialType, "regulatory_license"), eq(professionalCredentials.status, "pending")))) if (!licensed.has(r.u)) pendingLicence.add(r.u);
       const proofUsers = new Set<number>();
       if (nurseIds.length) {
         for (const r of await db.select({ u: professionalCredentials.userId }).from(professionalCredentials).where(and(inArray(professionalCredentials.userId, nurseIds), eq(professionalCredentials.status, "verified"), inArray(professionalCredentials.credentialType, [...LIFE_SUPPORT_PROOF_TYPES])))) proofUsers.add(r.u);
@@ -123,7 +125,7 @@ export const readinessBriefRouter = router({
         const f = followups.filter(x => x.departmentId === d.id);
         return {
           id: d.id, name: d.name, staff: staff.filter(s => s.departmentId === d.id).length, nurses: ids.size,
-          nursesLicenceVerified: [...ids].filter(i => licensed.has(i)).length, nursesWithLifeSupportProof: [...ids].filter(i => proofUsers.has(i)).length,
+          nursesLicenceVerified: [...ids].filter(i => licensed.has(i)).length, nursesLicencePending: [...ids].filter(i => pendingLicence.has(i)).length, nursesWithLifeSupportProof: [...ids].filter(i => proofUsers.has(i)).length,
           rotaDaysCovered: new Set(rota.filter(r => r.departmentId === d.id).map(r => String(r.date))).size,
           utlPending: u.filter(x => x.status === "pending_acceptance").length, utlConfirmed: u.filter(x => x.status === "active").length, utlDeclined: u.filter(x => x.status === "declined").length,
           openSkillFollowups: f.length, overdueSkillFollowups: f.filter(x => String(x.dueOn) < today).length,
