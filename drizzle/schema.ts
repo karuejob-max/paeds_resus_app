@@ -4,6 +4,7 @@ import {
   mysqlEnum,
   mysqlTable,
   text,
+  mediumtext,
   timestamp,
   varchar,
   decimal,
@@ -1134,7 +1135,7 @@ export const institutionalPerformanceReports = mysqlTable(
     /** "institution" or "department:<facility department id>"; part of snapshot identity. */
     scopeKey: varchar("scopeKey", { length: 64 }).notNull().default("institution"),
     scopeDepartmentId: int("scopeDepartmentId"),
-    periodType: mysqlEnum("periodType", ["monthly", "quarterly", "annual"]).notNull(),
+    periodType: mysqlEnum("periodType", ["monthly", "quarterly", "annual", "custom"]).notNull(),
     periodStart: date("periodStart", { mode: "string" }).notNull(),
     periodEnd: date("periodEnd", { mode: "string" }).notNull(),
     timezone: varchar("timezone", { length: 64 }).notNull().default("Africa/Nairobi"),
@@ -1142,16 +1143,17 @@ export const institutionalPerformanceReports = mysqlTable(
     status: mysqlEnum("status", ["final"]).notNull().default("final"),
     generatedByUserId: int("generatedByUserId"),
     generatedAt: timestamp("generatedAt").defaultNow().notNull(),
-    snapshotJson: text("snapshotJson").notNull(),
-    sourceSummaryJson: text("sourceSummaryJson").notNull(),
-    limitationsJson: text("limitationsJson").notNull(),
+    snapshotJson: mediumtext("snapshotJson").notNull(),
+    sourceSummaryJson: mediumtext("sourceSummaryJson").notNull(),
+    limitationsJson: mediumtext("limitationsJson").notNull(),
   },
   table => ({
-    periodUnique: uniqueIndex("institutional_performance_reports_period_uq").on(
+    periodUnique: uniqueIndex("institutional_performance_reports_scope_period_uq").on(
       table.institutionalAccountId,
       table.scopeKey,
       table.periodType,
       table.periodStart,
+      table.periodEnd,
     ),
     institutionPeriodIndex: index("institutional_performance_reports_institution_period_idx").on(
       table.institutionalAccountId,
@@ -10572,7 +10574,7 @@ export const professionalProgressReports = mysqlTable("professionalProgressRepor
   reportScope: mysqlEnum("reportScope", ["activity", "current_status"]).default("activity").notNull(),
   periodStart: date("periodStart").notNull(),
   periodEnd: date("periodEnd").notNull(),
-  snapshotJson: text("snapshotJson").notNull(),
+  snapshotJson: mediumtext("snapshotJson").notNull(),
   snapshotHash: varchar("snapshotHash", { length: 64 }).notNull(),
   verificationCode: varchar("verificationCode", { length: 64 }).notNull().unique(),
   status: mysqlEnum("status", ["active", "revoked", "superseded"]).default("active").notNull(),

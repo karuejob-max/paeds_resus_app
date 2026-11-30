@@ -8,7 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 function currentEatMonth(): string {
   return new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 7) + "-01";
 }
-function canonicalPeriodStart(value: string, type: "monthly" | "quarterly" | "annual"): string {
+function eatToday(): string {
+  return new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+type ReportPeriodType = "monthly" | "quarterly" | "annual" | "custom";
+function canonicalPeriodStart(value: string, type: ReportPeriodType): string {
+  if (type === "custom") return value;
   const date = new Date(`${value.slice(0, 7)}-01T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) return currentEatMonth();
   if (type === "annual") date.setUTCMonth(0);
@@ -19,13 +24,15 @@ function csvCell(value: unknown): string { return `"${String(value ?? "").replac
 function pct(value: number, denominator: number): number { return denominator ? Math.round((value / denominator) * 100) : 0; }
 
 export function InstitutionReportsInsightsCenter({ institutionId, institutionName }: { institutionId: number; institutionName: string }) {
-  const [periodType, setPeriodType] = useState<"monthly" | "quarterly" | "annual">("monthly");
+  const [periodType, setPeriodType] = useState<ReportPeriodType>("monthly");
+  const [customEnd, setCustomEnd] = useState(eatToday());
   const [periodStart, setPeriodStart] = useState(currentEatMonth());
   const [scopeType, setScopeType] = useState<"institution" | "department">("institution");
   const [departmentId, setDepartmentId] = useState<number | undefined>();
   const [selectedReportId, setSelectedReportId] = useState<number | null>(null);
   const scopesQuery = trpc.institutionPerformance.getReportScopes.useQuery({ institutionId }, { staleTime: 60_000, retry: 1 });
-  const scopeInput = { institutionId, periodType, scopeType, ...(scopeType === "department" && departmentId ? { departmentId } : {}) };
+  const customReady = periodType !== "custom" || (Boolean(periodStart) && Boolean(customEnd) && periodStart <= customEnd);
+  const scopeInput = { institutionId, periodType, scopeType, ...(periodType === "custom" ? { periodStart, periodEnd: customEnd } : { periodStart }), ...(scopeType === "department" && departmentId ? { departmentId } : {}) };
   const historyQuery = trpc.institutionPerformance.listExecutiveReports.useQuery({ ...scopeInput, limit: 12 }, { staleTime: 30_000, retry: 1 });
   const selectedHistoryId = selectedReportId ?? historyQuery.data?.[0]?.id ?? null;
   const detailQuery = trpc.institutionPerformance.getExecutiveReport.useQuery({ institutionId, reportId: selectedHistoryId ?? 0 }, { enabled: selectedHistoryId != null, staleTime: 60_000, retry: 1 });
@@ -78,14 +85,14 @@ export function InstitutionReportsInsightsCenter({ institutionId, institutionNam
     <Card className="border-indigo-200 bg-indigo-50/30 dark:border-indigo-900/60 dark:bg-indigo-950/10 print:hidden">
       <CardHeader><CardTitle className="flex items-center gap-2"><BarChart3 className="h-5 w-5 text-indigo-700" />Reports & Insights</CardTitle><CardDescription>One place to create a shareable institutional performance report across CPD, Life Support and credential evidence, QI/readiness records, and roster signals. Source systems remain authoritative.</CardDescription></CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-5">
-        <label className="text-sm"><span className="mb-1 block font-medium">Report type</span><select className="h-10 w-full rounded-md border bg-background px-3" value={periodType} onChange={event => { const next = event.target.value as "monthly" | "quarterly" | "annual"; setPeriodType(next); setPeriodStart(canonicalPeriodStart(periodStart, next)); }}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual calendar year</option></select></label>
-        <label className="text-sm"><span className="mb-1 block font-medium">Period start (EAT)</span><input className="h-10 w-full rounded-md border bg-background px-3" type="date" value={periodStart} onChange={event => setPeriodStart(canonicalPeriodStart(event.target.value, periodType))} /><span className="mt-1 block text-xs text-muted-foreground">Monthly start; quarterly reports snap to Jan/Apr/Jul/Oct; annual reports snap to 1 January.</span></label>
+        <label className="text-sm"><span className="mb-1 block font-medium">Report type</span><select className="h-10 w-full rounded-md border bg-background px-3" value={periodType} onChange={event => { const next = event.target.value as ReportPeriodType; setPeriodType(next); setPeriodStart(next === "custom" ? (periodStart.slice(0, 4) + "-01-01") : canonicalPeriodStart(periodStart, next)); }}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual calendar year</option><option value="custom">Custom dates (up to 1 year)</option></select></label>
+        <label className="text-sm"><span className="mb-1 block font-medium">{periodType === "custom" ? "From (EAT)" : "Period start (EAT)"}</span><input className="h-10 w-full rounded-md border bg-background px-3" type="date" value={periodStart} onChange={event => setPeriodStart(canonicalPeriodStart(event.target.value, periodType))} />{periodType === "custom" ? <><span className="mb-1 mt-2 block font-medium">To (EAT)</span><input className="h-10 w-full rounded-md border bg-background px-3" type="date" max={eatToday()} value={customEnd} onChange={event => setCustomEnd(event.target.value)} /><span className="mt-1 block text-xs text-muted-foreground">Any dates, for example from 3 March to today. Up to one year.</span></> : <span className="mt-1 block text-xs text-muted-foreground">Monthly start; quarterly reports snap to Jan/Apr/Jul/Oct; annual reports snap to 1 January.</span>}</label>
         <label className="text-sm"><span className="mb-1 block font-medium">Scope</span><select className="h-10 w-full rounded-md border bg-background px-3" value={scopeType} onChange={event => { const next = event.target.value as "institution" | "department"; setScopeType(next); if (next === "institution") setDepartmentId(undefined); }}><option value="institution" disabled={!scopesQuery.data?.wholeInstitution}>Whole institution</option><option value="department">Department</option></select></label>
         <label className="text-sm"><span className="mb-1 block font-medium">Department</span><select className="h-10 w-full rounded-md border bg-background px-3" value={departmentId ?? ""} disabled={scopeType !== "department"} onChange={event => setDepartmentId(Number(event.target.value) || undefined)}><option value="">Select department</option>{scopesQuery.data?.departments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <div className="flex items-end"><Button className="w-full" disabled={generate.isPending || !canGenerateDepartment} onClick={() => generate.mutate(scopeInput)}>{generate.isPending ? "Generating…" : "Create one-page report"}</Button></div>
+        <div className="flex items-end"><Button className="w-full" disabled={generate.isPending || !canGenerateDepartment || !customReady} onClick={() => generate.mutate(scopeInput)}>{generate.isPending ? "Generating…" : "Create one-page report"}</Button></div>
       </CardContent>
       {!scopesQuery.data?.wholeInstitution ? <p className="px-6 pb-4 text-xs text-muted-foreground">Your access is department-scoped. Whole-institution data is not available to this role.</p> : null}
-      {generate.error ? <p className="px-6 pb-4 text-sm text-amber-800">The report could not be created. No conclusion is inferred while the source contract is unavailable.</p> : null}
+      {generate.error ? <p className="px-6 pb-4 text-sm text-amber-800">{generate.error.data?.code === "BAD_REQUEST" || generate.error.data?.code === "FORBIDDEN" ? generate.error.message : "The report could not be created just now. Nothing was saved and no conclusion is drawn. Please try again; if it keeps happening, contact support."}</p> : null}
     </Card>
 
     <Card className="institution-report-print-sheet print:border-0 print:shadow-none">

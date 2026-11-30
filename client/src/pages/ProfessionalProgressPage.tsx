@@ -116,7 +116,7 @@ export default function ProfessionalProgressPage() {
       setVerifiedReportId(null);
       setPdfReadyUrl(null);
       setPdfDownloadState("error");
-      setPdfError(error instanceof Error ? error.message : "We could not create the signed snapshot. No document was created. Please try again.");
+      setPdfError((error as { data?: { code?: string } }).data?.code === "BAD_REQUEST" ? error.message : "We could not create the signed snapshot just now. No document was created. Please try again in a minute.");
     },
   });
   const createGoal = trpc.professionalProgress.createGoal.useMutation({ onSuccess: async () => { setGoalTitle(""); await goalsQuery.refetch(); } });

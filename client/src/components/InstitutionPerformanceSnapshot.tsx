@@ -36,8 +36,8 @@ function nextPeriodStart(periodStart: string, periodType: "monthly" | "quarterly
   return date.toISOString().slice(0, 10);
 }
 
-function comparableReports(current: { period: { type: "monthly" | "quarterly" | "annual"; periodStart: string }; reportVersion: string }, previous?: { period: { type: "monthly" | "quarterly" | "annual"; periodStart: string }; reportVersion: string; metrics: { activeStaff: number; cpdEvents: number; qiOpenReports: number } }) {
-  return previous && current.period.type === previous.period.type && current.reportVersion === previous.reportVersion && nextPeriodStart(previous.period.periodStart, previous.period.type) === current.period.periodStart ? previous : null;
+function comparableReports(current: { period: { type: "monthly" | "quarterly" | "annual" | "custom"; periodStart: string }; reportVersion: string }, previous?: { period: { type: "monthly" | "quarterly" | "annual" | "custom"; periodStart: string }; reportVersion: string; metrics: { activeStaff: number; cpdEvents: number; qiOpenReports: number } }) {
+  return previous && current.period.type !== "custom" && previous.period.type !== "custom" && current.period.type === previous.period.type && current.reportVersion === previous.reportVersion && nextPeriodStart(previous.period.periodStart, previous.period.type) === current.period.periodStart ? previous : null;
 }
 
 export function InstitutionPerformanceSnapshot({
