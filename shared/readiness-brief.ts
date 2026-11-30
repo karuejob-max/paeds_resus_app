@@ -104,6 +104,8 @@ export interface DepartmentFacts {
   staff: number;
   nurses: number;
   nursesLicenceVerified: number;
+  /** Licence uploaded and waiting for a reviewer. */
+  nursesLicencePending?: number;
   nursesWithLifeSupportProof: number;
   /** Days of the next 14 that have at least one worked shift on a published rota. */
   rotaDaysCovered: number;
@@ -152,9 +154,12 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
   if (nurses === 0) areas.push({ key: "licences", title: "Nursing licences", status: "unknown", headline: "No nurses found in this scope yet" });
   else {
     const p = pct(licensed, nurses);
-    areas.push({ key: "licences", title: "Nursing licences", status: p >= 90 ? "good" : p >= 50 ? "attention" : "urgent", headline: `${licensed} of ${nurses} nurses verified (${p}%)`, detail: "Licence first: a verified licence is what lets a nurse take a turn." });
-    if (licensed < nurses) actions.push({ id: "licences", priority: 1, title: `Ask ${plural(nurses - licensed, "nurse")} to add a nursing licence`, why: "Nurses without a verified licence cannot yet take a turn as Unit Team Leader or join the emergency team.", owner: "Department heads and ERCos: use Remind nurses", href: "/institution?section=iers&iersTab=workforce", count: nurses - licensed });
-    else good.push(`All ${nurses} nurses have a verified nursing licence.`);
+    const waiting = deps.reduce((s2, d) => s2 + Math.min(d.nursesLicencePending ?? 0, d.nurses - d.nursesLicenceVerified), 0);
+    const missing = nurses - licensed - waiting;
+    areas.push({ key: "licences", title: "Nursing licences", status: p >= 90 ? "good" : p >= 50 ? "attention" : "urgent", headline: `${licensed} of ${nurses} nurses verified (${p}%)${waiting ? `, ${waiting} waiting for review` : ""}`, detail: "Licence first: a verified licence is what lets a nurse take a turn." });
+    if (missing > 0) actions.push({ id: "licences", priority: 1, title: `Ask ${plural(missing, "nurse")} to add a nursing licence`, why: "Nurses without a verified licence cannot yet take a turn as Unit Team Leader or join the emergency team.", owner: "Department heads and ERCos: use Remind nurses", href: "/institution?section=iers&iersTab=workforce", count: missing });
+    if (waiting > 0) actions.push({ id: "licences-review", priority: 1, title: `Review ${plural(waiting, "nursing licence")} waiting for verification`, why: "These nurses have done their part. Verifying their licence lets them take their turn.", owner: "Licence reviewer or institution administrator", href: "/institution?section=accountability", count: waiting });
+    if (missing <= 0 && waiting <= 0) good.push(`All ${nurses} nurses have a verified nursing licence.`);
   }
 
   // 2. Rotas
@@ -196,6 +201,6 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
   const first = sortActions(actions)[0];
   const headline = overall === "good" ? `${f.scopeLabel} is ready. Nothing needs attention right now.`
     : overall === "unknown" ? `${f.scopeLabel}: not enough information yet. Start with the steps below.`
-    : first ? `${f.scopeLabel}: ${sortActions(actions).filter(a => a.priority === 1).length || actions.length} thing(s) need attention. First: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.` : `${f.scopeLabel}: needs attention.`;
+    : first ? `${f.scopeLabel}: ${plural(sortActions(actions).filter(a => a.priority === 1).length || actions.length, "thing")} need${(sortActions(actions).filter(a => a.priority === 1).length || actions.length) === 1 ? "s" : ""} attention. First: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.` : `${f.scopeLabel}: needs attention.`;
   return { overall, headline, areas, good, actions: sortActions(actions) };
 }

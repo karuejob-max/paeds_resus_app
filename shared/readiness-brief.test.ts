@@ -34,4 +34,9 @@ describe("institution brief", () => {
     expect(departmentStatus(dept({ utlDeclined: 1 }))).toBe("urgent");
     expect(departmentStatus(dept({ nurses: 0 }))).toBe("unknown");
   });
+  it("separates nurses who must upload a licence from licences waiting for review", () => {
+    const b = buildInstitutionBrief({ scopeLabel: "X", departments: [dept({ nursesLicenceVerified: 2, nursesLicencePending: 3 })], openCriticalGaps: 0, readinessChecks30d: 0, notReadyChecks30d: 0, roleDeclines: [] });
+    expect(b.actions.find(a => a.id === "licences")!.count).toBe(5);
+    expect(b.actions.find(a => a.id === "licences-review")!.count).toBe(3);
+  });
 });
