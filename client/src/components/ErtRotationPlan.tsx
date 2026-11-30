@@ -22,7 +22,7 @@ function mondayOf(date: string) {
   return d.toISOString().slice(0, 10);
 }
 
-/** Proposed ERT for each day of the chosen week: who leads, who is each ward's UTL, and who takes which role. Nothing is saved here. */
+/** Proposed ERT for each day of the chosen week: who leads, who is each ward's UTL, and who takes which role. It is worked out from the published rotas, and the dated UTL duties follow it automatically. */
 export default function ErtRotationPlan({ institutionId }: { institutionId: number }) {
   const [startDate, setStartDate] = useState(() => mondayOf(nairobiToday()));
   const [period, setPeriod] = useState<Period>("morning");
@@ -41,6 +41,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
         <span className="min-w-0 flex-1">Step 1: every nurse proves her nursing licence. Step 2 (optional): she adds an AHA eCard or Paeds Resus Provider certificate, which carries the same weight, so we can measure outcomes.</span>
         <Button type="button" size="sm" variant="outline" disabled={prompts.isPending} onClick={() => prompts.mutate({ institutionId })}>{prompts.isPending ? "Sending…" : "Remind nurses"}</Button>
       </div>
+      <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Updates by itself: when a ward publishes or re-publishes its rota, and again every night, the platform gives the coming two weeks' UTL duties to whoever the fair rotation names (they accept or decline as usual) and releases duties of nurses the rota no longer has working.</p>
       <InChargeCheck institutionId={institutionId} />
       <DeclineChallenges institutionId={institutionId} />
       <div className="grid gap-3 sm:grid-cols-2">
