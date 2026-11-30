@@ -1,8 +1,9 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import {
   facilityDepartments,
+  facilityPoles,
   inAppNotifications,
   institutionDutyChanges,
   institutionDutyConfirmations,
@@ -32,6 +33,8 @@ import {
   type ShiftCodeDef,
 } from "../../shared/duty-rota";
 import { suggestUtlPlan, type UtlCandidate } from "../../shared/duty-rota-utl";
+import { planRoles, weekStartOf, type RoleScheduleEntry } from "../../shared/duty-rota-ert";
+import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -355,6 +358,82 @@ export const dutyRotaRouter = router({
         })),
       })), recentCounts);
       return { period: input.period, plan };
+    }),
+
+  /**
+   * Fair rotation plan for a shift period: each pole's ERT (every department's UTL), the weekly leading
+   * department and its ERTL, and rotated ERT roles. Replays the previous eight weeks first so a new month does
+   * not restart the rotation. Nothing is saved: the ERCo approves, and providers accept dated duties as usual.
+   */
+  rolePlan: protectedProcedure
+    .input(institutionInput.extend({ startDate: isoDate, days: z.number().int().min(1).max(31).default(14), period: z.enum(["morning", "evening", "night"]) }))
+    .query(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only the department head, its ERCo, or an institution administrator can see the ERT plan." });
+      const dates: string[] = [];
+      for (let d = input.startDate; dates.length < input.days; d = nextDay(d)) dates.push(d);
+      const last = dates[dates.length - 1];
+      const history = new Date(`${input.startDate}T00:00:00Z`);
+      history.setUTCDate(history.getUTCDate() - 56);
+      const replayFrom = weekStartOf(history.toISOString().slice(0, 10));
+
+      const poles = await db.select().from(facilityPoles).where(eq(facilityPoles.institutionId, input.institutionId)).orderBy(asc(facilityPoles.poleOrder), asc(facilityPoles.id));
+      const depts = await db.select({ id: facilityDepartments.id, name: facilityDepartments.departmentName, poleId: facilityDepartments.poleId, poleSequence: facilityDepartments.poleSequence, createdAt: facilityDepartments.createdAt })
+        .from(facilityDepartments)
+        .where(and(eq(facilityDepartments.institutionId, input.institutionId), eq(facilityDepartments.isActive, true), isNotNull(facilityDepartments.confirmedAt), eq(facilityDepartments.requiresPole, true)))
+        .orderBy(asc(facilityDepartments.poleSequence), asc(facilityDepartments.createdAt), asc(facilityDepartments.id));
+      const poleInputs = poles
+        .map(pole => {
+          const inPole = depts.filter(d => d.poleId === pole.id);
+          return { id: pole.id, name: pole.poleName, departments: inPole.map(d => ({ id: d.id, name: d.name })), leadingDepartmentOfWeek: (weekStart: string) => derivePoleRotationDepartmentId(inPole, pole.rotationAnchorDate, weekStart) };
+        })
+        .filter(p => p.departments.length > 0);
+      if (poleInputs.length === 0) return { period: input.period, poles: [], setupNeeded: true as const };
+
+      const deptIds = poleInputs.flatMap(p => p.departments.map(d => d.id));
+      const scheduled = await db
+        .select({
+          date: institutionDutyEntries.dutyDate, departmentId: institutionDutyEntries.departmentId, userId: institutionDutyEntries.userId, rawName: institutionDutyEntries.rawName,
+          startTime: institutionDutyEntries.startTime, endTime: institutionDutyEntries.endTime, endDayOffset: institutionDutyEntries.endDayOffset,
+          staffName: institutionalStaffMembers.staffName, staffRole: institutionalStaffMembers.staffRole,
+          providerType: users.providerType, cadre: users.cadre, cadreOther: users.cadreOther,
+        })
+        .from(institutionDutyEntries)
+        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+        .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.id, institutionDutyEntries.staffMemberId))
+        .leftJoin(users, eq(users.id, institutionDutyEntries.userId))
+        .where(and(
+          eq(institutionDutyEntries.institutionId, input.institutionId), inArray(institutionDutyEntries.departmentId, deptIds),
+          eq(institutionDutyEntries.kind, "work"), eq(institutionDutyEntries.period, input.period),
+          gte(institutionDutyEntries.dutyDate, replayFrom), lte(institutionDutyEntries.dutyDate, last),
+        ));
+      const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
+      const userIds = [...new Set(nurses.map(r => r.userId!))];
+      const [certs, uploaded] = userIds.length
+        ? await Promise.all([
+            db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
+              .where(and(inArray(certificates.userId, userIds), inArray(certificates.programType, ["bls", "paeds_resus_bls_provider", "acls", "paeds_resus_acls_provider"]))),
+            db.select({ userId: professionalCredentials.userId, credentialType: professionalCredentials.credentialType, expiresAt: professionalCredentials.expiresAt }).from(professionalCredentials)
+              .where(and(inArray(professionalCredentials.userId, userIds), eq(professionalCredentials.status, "verified"), inArray(professionalCredentials.credentialType, ["external_aha_bls", "external_aha_acls", "paeds_resus_bls_provider", "paeds_resus_acls_provider"]))),
+          ])
+        : [[], []];
+      const stillValid = (expiry: Date | null, date: string) => !expiry || expiry.getTime() >= new Date(`${date}T00:00:00Z`).getTime();
+      const holds = (userId: number, family: "bls" | "acls", date: string) =>
+        certs.some(c => c.userId === userId && c.programType.includes(family) && stillValid(c.expiryDate, date)) ||
+        uploaded.some(c => c.userId === userId && c.credentialType.includes(family) && stillValid(c.expiresAt, date));
+      const entries: RoleScheduleEntry[] = nurses.map(r => ({
+        date: r.date, departmentId: r.departmentId,
+        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
+      }));
+
+      const assigned = await db.select({ date: shiftUtlRosters.shiftDate, departmentId: shiftUtlRosters.departmentId, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
+        .from(shiftUtlRosters)
+        .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), inArray(shiftUtlRosters.departmentId, deptIds), eq(shiftUtlRosters.shiftType, input.period), gte(shiftUtlRosters.shiftDate, new Date(`${replayFrom}T00:00:00Z`)), lte(shiftUtlRosters.shiftDate, new Date(`${last}T00:00:00Z`))));
+      const assignedUtl = assigned.filter(a => !["declined", "ended", "unassigned"].includes(a.status)).map(a => ({ date: a.date.toISOString().slice(0, 10), departmentId: a.departmentId, userId: a.userId }));
+
+      const plan = planRoles({ poles: poleInputs, entries, assignedUtl, from: input.startDate, to: last });
+      return { period: input.period, poles: plan, setupNeeded: false as const };
     }),
 
   /** Set how much life support a department's shifts need: ACLS, BLS, or none (clinics, administration). */

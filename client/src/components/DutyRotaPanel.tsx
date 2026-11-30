@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DEFAULT_SHIFT_CODES, nairobiToday, type ShiftCodeDef } from "@shared/duty-rota";
+import ErtRotationPlan from "@/components/ErtRotationPlan";
 import { ROTA_TEMPLATE_CSV, downloadText, readRotaFile } from "@/lib/duty-rota-file";
 
 const nativeSelect = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
@@ -356,12 +357,14 @@ export default function DutyRotaPanel({ institutionId, initialTab = "on_duty" }:
       </CardHeader>
       <CardContent>
         <Tabs defaultValue={initialTab}>
-          <TabsList className="mb-4">
+          <TabsList className="mb-4 h-auto flex-wrap justify-start">
             <TabsTrigger value="on_duty">On duty</TabsTrigger>
+            <TabsTrigger value="ert">Team leaders &amp; ERT</TabsTrigger>
             <TabsTrigger value="upload">Upload rota</TabsTrigger>
             <TabsTrigger value="shifts">Shift list</TabsTrigger>
           </TabsList>
           <TabsContent value="on_duty"><OnDutyBoard institutionId={institutionId} /></TabsContent>
+          <TabsContent value="ert"><ErtRotationPlan institutionId={institutionId} /></TabsContent>
           <TabsContent value="upload">
             <UploadWizard institutionId={institutionId} departments={access.data.departments} legend={legend} onLegendChanged={() => void utils.dutyRota.access.invalidate()} onPublished={() => void utils.dutyRota.onDuty.invalidate()} />
           </TabsContent>
