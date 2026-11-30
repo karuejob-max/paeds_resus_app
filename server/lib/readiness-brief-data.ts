@@ -14,11 +14,11 @@ import { isMissingTableError } from "./is-missing-db-table";
 import { verifiedLicenceUserIds } from "./licence-facts";
 import { loadLifeSupportStatus } from "./life-support-status";
 import { ERT_ROLES } from "../../shared/duty-rota-ert";
-import { nairobiToday, nextDay } from "../../shared/duty-rota";
+import { nairobiToday } from "../../shared/duty-rota";
 import { buildInstitutionBrief, buildMyBrief, departmentStatus, describeChanges, type BriefMetrics, type DepartmentFacts, type LicenceState } from "../../shared/readiness-brief";
 
 const roleLabel = new Map(ERT_ROLES.map(r => [r.key, r.label]));
-const addDays = (date: string, n: number) => { let d = date; for (let i = 0; i < n; i++) d = nextDay(d); return d; };
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Table may not be migrated yet: treat as empty rather than failing the whole brief. */
 async function safe<T>(run: () => Promise<T>, fallback: T): Promise<T> {
@@ -53,7 +53,7 @@ export async function computeMyBrief(db: Db, user: BriefUser) {
 
     const shifts = await db.select({ date: institutionDutyEntries.dutyDate }).from(institutionDutyEntries)
       .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
-      .where(and(eq(institutionDutyEntries.userId, ctx.user.id), eq(institutionDutyEntries.kind, "work"), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, addDays(today, 14))));
+      .where(and(eq(institutionDutyEntries.userId, ctx.user.id), eq(institutionDutyEntries.kind, "work"), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, addDays(today, 13))));
     const rolesToAccept = await safe(async () => (await db.select({ id: iersShiftRoleAssignments.id }).from(iersShiftRoleAssignments).where(and(eq(iersShiftRoleAssignments.providerUserId, ctx.user.id), eq(iersShiftRoleAssignments.assignmentStatus, "pending_acceptance")))).length, 0);
     const followups = await safe(() => db.select({ roleKey: iersRoleSkillFollowups.roleKey, dueOn: iersRoleSkillFollowups.dueOn }).from(iersRoleSkillFollowups).where(and(eq(iersRoleSkillFollowups.providerUserId, ctx.user.id), eq(iersRoleSkillFollowups.status, "open"))), []);
     const performed = await safe(() => db.select({ roleKey: iersRolePerformances.roleKey }).from(iersRolePerformances).where(eq(iersRolePerformances.providerUserId, ctx.user.id)), []);
@@ -96,7 +96,7 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
       const lifeStatus = await loadLifeSupportStatus(db, nurseIds);
       const hasProof = (id: number) => Boolean(lifeStatus.get(id)?.bls || lifeStatus.get(id)?.acls);
 
-      const end14 = addDays(today, 14), end7 = addDays(today, 7);
+      const end14 = addDays(today, 13), end7 = addDays(today, 6);
       const rota = await db.selectDistinct({ departmentId: institutionDutyEntries.departmentId, date: institutionDutyEntries.dutyDate }).from(institutionDutyEntries)
         .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
         .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work"), inArray(institutionDutyEntries.departmentId, deptIds), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, end14)));
@@ -130,7 +130,7 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
         return {
           id: d.id, name: d.name, staff: staff.filter(s => s.departmentId === d.id).length, nurses: ids.size,
           nursesLicenceVerified: [...ids].filter(i => licensed.has(i)).length, nursesLicencePending: [...ids].filter(i => pendingLicence.has(i)).length, nursesWithLifeSupportProof: [...ids].filter(hasProof).length, nursesBls: [...ids].filter(i => lifeStatus.get(i)?.bls).length, nursesAcls: [...ids].filter(i => lifeStatus.get(i)?.acls).length,
-          rotaDaysCovered: new Set(rota.filter(r => r.departmentId === d.id).map(r => String(r.date))).size,
+          rotaDaysCovered: Math.min(14, new Set(rota.filter(r => r.departmentId === d.id).map(r => String(r.date))).size),
           utlPending: u.filter(x => x.status === "pending_acceptance").length, utlConfirmed: u.filter(x => x.status === "active").length, utlDeclined: u.filter(x => x.status === "declined").length,
           openSkillFollowups: f.length, overdueSkillFollowups: f.filter(x => String(x.dueOn) < today).length,
         };
@@ -190,7 +190,7 @@ export async function computeFollowUpList(db: Db, user: BriefUser, input: { inst
   const status = await loadLifeSupportStatus(db, ids);
   const onRota = ids.length ? new Set((await db.selectDistinct({ u: institutionDutyEntries.userId }).from(institutionDutyEntries)
     .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
-    .where(and(inArray(institutionDutyEntries.userId, ids), eq(institutionDutyEntries.kind, "work"), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, addDays(today, 14))))).map(r => r.u)) : new Set<number | null>();
+    .where(and(inArray(institutionDutyEntries.userId, ids), eq(institutionDutyEntries.kind, "work"), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, addDays(today, 13))))).map(r => r.u)) : new Set<number | null>();
   const licenceOf = (id: number): FollowUpRow["licence"] => {
     if (licensed.has(id)) return "verified";
     const mine = creds.filter(c => c.u === id);

@@ -1,3 +1,4 @@
+import { downloadFile } from "@/lib/download-file";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -320,7 +321,7 @@ export default function MyCpdCertificates() {
                           variant="outline"
                           size="sm"
                           onClick={() =>
-                            window.open(`/api/cpd/certificate/${r.attendeeId}`, "_blank")
+                            void downloadFile(`/api/cpd/certificate/${r.attendeeId}`, "CPD-certificate.pdf")
                           }
                         >
                           <Download className="mr-1 h-3.5 w-3.5" />

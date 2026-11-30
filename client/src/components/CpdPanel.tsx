@@ -1,3 +1,4 @@
+import { downloadFile } from "@/lib/download-file";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { askReason, askConfirm } from "@/lib/ask-reason";
 import { QRCodeSVG } from "qrcode.react";
@@ -919,7 +920,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={downloadCsv} disabled={attendees.length === 0}><Download className="mr-2 h-4 w-4" />Export attendance CSV</Button>
-                  <Button onClick={() => effectiveEventId && window.open(`/api/cpd/certificate/bulk/${effectiveEventId}`, "_blank")} disabled={!effectiveEventId || attendees.length === 0}><FileArchive className="mr-2 h-4 w-4" />Download certificates ZIP</Button>
+                  <Button onClick={() => effectiveEventId && void downloadFile(`/api/cpd/certificate/bulk/${effectiveEventId}`, "CPD-certificates.zip")} disabled={!effectiveEventId || attendees.length === 0}><FileArchive className="mr-2 h-4 w-4" />Download certificates ZIP</Button>
                 </div>
                 <p className="text-xs text-muted-foreground">{attendees.length} attendee record(s) loaded for the selected session.</p>
               </CardContent>
@@ -1679,7 +1680,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                         disabled={!effectiveEventId || attendees.length === 0}
                         onClick={() => {
                           if (effectiveEventId) {
-                            window.open(`/api/cpd/certificate/bulk/${effectiveEventId}`, "_blank");
+                            void downloadFile(`/api/cpd/certificate/bulk/${effectiveEventId}`, "CPD-certificates.zip");
                           }
                         }}
                       >
@@ -1815,7 +1816,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                             disabled={a.attendanceStatus !== "attendance_verified"}
                             title={a.attendanceStatus === "attendance_verified" ? "Download certificate" : "Verify attendance before issuing a certificate"}
                             onClick={() =>
-                              window.open(`/api/cpd/certificate/${a.id}`, "_blank")
+                              void downloadFile(`/api/cpd/certificate/${a.id}`, "CPD-certificate.pdf")
                             }
                           >
                             <Download className="mr-1 h-3.5 w-3.5" />
