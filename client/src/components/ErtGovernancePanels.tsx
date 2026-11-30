@@ -17,8 +17,8 @@ export function InChargeCheck({ institutionId }: { institutionId: number }) {
           <tr key={d.departmentId} className="border-t align-top">
             <td className="py-1 pr-2">{d.departmentName}</td>
             <td className="px-2">{d.firstListed ?? "—"}</td>
-            <td className="px-2">{[d.head, d.deputy].filter(Boolean).join(" / ") || <span className="text-amber-800">No head on record</span>}{(d.head && !d.headOnRota) ? <span className="block text-amber-800">Head is not on this rota</span> : null}</td>
-            <td className="px-2">{d.treatedAsInCharge.join(", ") || "—"}{d.head && !d.firstListedIsHeadOrDeputy ? <span className="block text-amber-800">First listed differs from head</span> : null}</td>
+            <td className="px-2">{[d.head, d.deputy].filter(Boolean).join(" / ") || <span className="text-amber-800">No head on record</span>}{d.headLeftInstitution ? <span className="block text-amber-800">{d.head} is no longer an active member here: the in-charge has probably changed or resigned.</span> : d.headLikelyChanged ? <span className="block text-amber-800">{d.head} is not on this ward's rota: the in-charge has probably changed. {d.suggestedHead ? `${d.suggestedHead} is listed first and is being treated as in-charge.` : ""} Ask an administrator to update the ward head.</span> : null}</td>
+            <td className="px-2">{d.treatedAsInCharge.join(", ") || "—"}{d.head && !d.firstListedIsHeadOrDeputy && !d.headLikelyChanged && !d.headLeftInstitution ? <span className="block text-amber-800">First listed differs from head</span> : null}</td>
           </tr>))}</tbody>
       </table></div>
     </div>

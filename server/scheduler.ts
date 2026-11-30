@@ -15,6 +15,7 @@ import {
   runConfidenceDowngrade,
 } from "./lib/fpkb-pattern-detector";
 import { queueRenewalNotifications } from "./lib/institution-renewal-notifications";
+import { syncAllErtFromRotas } from "./lib/ert-auto-sync";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
@@ -87,6 +88,7 @@ export function initializeScheduler() {
   // aspirational labels, not timezone-aware — worth revisiting separately,
   // flagged in WORK_STATUS.md, not silently fixed here).
   scheduleConceptDriftReview();
+  scheduleErtFromRotas();
 
   // Institutional Portal: deterministic renewal reminders with per-channel dedupe.
   scheduleInstitutionalRenewalNotifications();
@@ -371,6 +373,13 @@ function scheduleSafeTruthFacilityMatching() {
  * since the doc's requirement is about real-world low-traffic hours in
  * Kenya, not "whatever the server happens to think 01:00 means."
  */
+/** Nightly: the ERT follows the published duty rotas (new UTL duties, released ones). */
+function scheduleErtFromRotas() {
+  cron.schedule("40 2 * * *", async () => {
+    try { await syncAllErtFromRotas(); } catch (error) { console.error("[Scheduler] ERT from rotas failed:", error); }
+  }, { timezone: "Africa/Nairobi" });
+}
+
 function scheduleConceptDriftReview() {
   cron.schedule(
     "0 1 * * *",

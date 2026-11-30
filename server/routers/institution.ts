@@ -162,8 +162,9 @@ type ShiftRosterWriteInput = {
   status?: "active" | "absent" | "completed";
 };
 
-async function saveShiftUtlRosterRow(db: DbClient, user: Pick<typeof users.$inferSelect, "id" | "role" | "email">, input: ShiftRosterWriteInput) {
-  await assertIersDepartmentRotaWriteAccess(db, user, input.institutionId, input.departmentId);
+/** `automatic` is for the platform following a published duty rota: the person named is already on the rota, and it is recorded under `user` (whoever published it). */
+export async function saveShiftUtlRosterRow(db: DbClient, user: Pick<typeof users.$inferSelect, "id" | "role" | "email">, input: ShiftRosterWriteInput, options: { automatic?: boolean } = {}) {
+  if (!options.automatic) await assertIersDepartmentRotaWriteAccess(db, user, input.institutionId, input.departmentId);
   await assertDepartmentBelongsToPole(db, input.institutionId, input.departmentId, input.poleId);
   const timing = resolveShiftTiming(input);
   const [orderedDepartments, rotationAnchorDate] = await Promise.all([

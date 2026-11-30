@@ -36,6 +36,8 @@ import {
 } from "../../shared/duty-rota";
 import { suggestUtlPlan, type UtlCandidate } from "../../shared/duty-rota-utl";
 import { planRoles, weekStartOf, type RoleScheduleEntry } from "../../shared/duty-rota-ert";
+import { syncErtFromRotas } from "../lib/ert-auto-sync";
+import { computeRolePlan, departmentHeadIds, firstListedUserId, inChargeUserIds } from "../lib/ert-role-plan";
 import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { verifiedLicenceUserIds } from "../lib/licence-facts";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
@@ -90,35 +92,6 @@ async function resolveImport(db: Awaited<ReturnType<typeof requireDb>>, input: z
     skippedRows: new Set(input.skippedRows),
   });
   return { resolved, directory, legend: legendState.legend };
-}
-
-/** The person listed first on a department's rota (lowest row id): usually the in-charge, held up in managerial work. */
-function firstListedUserId(rows: Array<{ entryId: number; userId: number | null }>): number | null {
-  let best: { entryId: number; userId: number } | null = null;
-  for (const r of rows) if (r.userId != null && (!best || r.entryId < best.entryId)) best = { entryId: r.entryId, userId: r.userId };
-  return best?.userId ?? null;
-}
-
-/**
- * Who counts as in-charge on a department's rota: its active head or deputy when they are on the rota (they are
- * held up in managerial work), otherwise the person listed first. Returns the set of in-charge user ids.
- */
-function inChargeUserIds(rows: Array<{ entryId: number; userId: number | null }>, headIds: Set<number>): Set<number> {
-  const onRota = new Set(rows.filter(r => r.userId != null).map(r => r.userId!));
-  const heads = [...headIds].filter(id => onRota.has(id));
-  if (heads.length) return new Set(heads);
-  const first = firstListedUserId(rows);
-  return first != null ? new Set([first]) : new Set();
-}
-
-/** Active heads and deputies per department. */
-async function departmentHeadIds(db: Awaited<ReturnType<typeof requireDb>>, institutionId: number): Promise<Map<number, Set<number>>> {
-  const rows = await db.select({ departmentId: institutionDepartmentHeads.departmentId, userId: institutionDepartmentHeads.userId, status: institutionDepartmentHeads.assignmentStatus, deputyUserId: institutionDepartmentHeads.deputyUserId, deputyStatus: institutionDepartmentHeads.deputyAssignmentStatus })
-    .from(institutionDepartmentHeads).where(eq(institutionDepartmentHeads.institutionalAccountId, institutionId));
-  const map = new Map<number, Set<number>>();
-  const add = (d: number, u: number | null) => { if (u == null) return; (map.get(d) ?? map.set(d, new Set()).get(d)!).add(u); };
-  for (const r of rows) { if (r.status === "active") add(r.departmentId, r.userId); if (r.deputyStatus === "active") add(r.departmentId, r.deputyUserId); }
-  return map;
 }
 
 export const dutyRotaRouter = router({
@@ -274,7 +247,10 @@ export const dutyRotaRouter = router({
         read: false,
       })));
     }
-    return { success: true, rotaId, version, people: resolved.counts.matched, shifts: resolved.counts.workShifts };
+    // The ERT follows the rota: dated UTL duties are created or released straight away. Never blocks publishing.
+    let ert: { created: number; revoked: number; failed: number } | null = null;
+    try { ert = await syncErtFromRotas(db, input.institutionId, ctx.user.id); } catch (error) { console.warn("[ERT sync] after publish failed:", error instanceof Error ? error.message : error); }
+    return { success: true, rotaId, version, people: resolved.counts.matched, shifts: resolved.counts.workShifts, ert };
   }),
 
   /** The signed-in provider's own shifts, across every institution they work in. */
@@ -411,93 +387,7 @@ export const dutyRotaRouter = router({
       const db = await requireDb();
       const access = await getRotaAccess(db, ctx.user, input.institutionId);
       if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only the department head, its ERCo, or an institution administrator can see the ERT plan." });
-      const dates: string[] = [];
-      for (let d = input.startDate; dates.length < input.days; d = nextDay(d)) dates.push(d);
-      const last = dates[dates.length - 1];
-      const history = new Date(`${input.startDate}T00:00:00Z`);
-      history.setUTCDate(history.getUTCDate() - 56);
-      const replayFrom = weekStartOf(history.toISOString().slice(0, 10));
-
-      const poles = await db.select().from(facilityPoles).where(eq(facilityPoles.institutionId, input.institutionId)).orderBy(asc(facilityPoles.poleOrder), asc(facilityPoles.id));
-      const depts = await db.select({ id: facilityDepartments.id, name: facilityDepartments.departmentName, poleId: facilityDepartments.poleId, poleSequence: facilityDepartments.poleSequence, createdAt: facilityDepartments.createdAt })
-        .from(facilityDepartments)
-        .where(and(eq(facilityDepartments.institutionId, input.institutionId), eq(facilityDepartments.isActive, true), isNotNull(facilityDepartments.confirmedAt), eq(facilityDepartments.requiresPole, true)))
-        .orderBy(asc(facilityDepartments.poleSequence), asc(facilityDepartments.createdAt), asc(facilityDepartments.id));
-      // Only departments that run a night shift take turns leading the ERT; the others still get UTLs.
-      const nightRows = await db.selectDistinct({ departmentId: institutionDutyEntries.departmentId }).from(institutionDutyEntries)
-        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
-        .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work"), eq(institutionDutyEntries.period, "night"), gte(institutionDutyEntries.dutyDate, replayFrom), lte(institutionDutyEntries.dutyDate, last)));
-      const nightDepts = new Set(nightRows.map(r => r.departmentId));
-      const poleInputs = poles
-        .map(pole => {
-          const inPole = depts.filter(d => d.poleId === pole.id);
-          const rotating = inPole.filter(d => nightDepts.has(d.id));
-          const leadPool = rotating.length > 0 ? rotating : inPole;
-          return { id: pole.id, name: pole.poleName, departments: inPole.map(d => ({ id: d.id, name: d.name })), leadingDepartmentOfWeek: (weekStart: string) => derivePoleRotationDepartmentId(leadPool, pole.rotationAnchorDate, weekStart) };
-        })
-        .filter(p => p.departments.length > 0)
-        // A departmental ERCo/head sees the ERT of the pole their department belongs to; institution ERCo and admins see every pole.
-        .filter(p => !access.departmentIds || p.departments.some(d => access.departmentIds!.includes(d.id)));
-      if (poleInputs.length === 0) return { period: input.period, poles: [], setupNeeded: true as const };
-
-      const deptIds = poleInputs.flatMap(p => p.departments.map(d => d.id));
-      const scheduled = await db
-        .select({
-          entryId: institutionDutyEntries.id,
-          date: institutionDutyEntries.dutyDate, departmentId: institutionDutyEntries.departmentId, userId: institutionDutyEntries.userId, rawName: institutionDutyEntries.rawName,
-          startTime: institutionDutyEntries.startTime, endTime: institutionDutyEntries.endTime, endDayOffset: institutionDutyEntries.endDayOffset,
-          staffName: institutionalStaffMembers.staffName, staffRole: institutionalStaffMembers.staffRole,
-          providerType: users.providerType, cadre: users.cadre, cadreOther: users.cadreOther,
-        })
-        .from(institutionDutyEntries)
-        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
-        .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.id, institutionDutyEntries.staffMemberId))
-        .leftJoin(users, eq(users.id, institutionDutyEntries.userId))
-        .where(and(
-          eq(institutionDutyEntries.institutionId, input.institutionId), inArray(institutionDutyEntries.departmentId, deptIds),
-          eq(institutionDutyEntries.kind, "work"), eq(institutionDutyEntries.period, input.period),
-          gte(institutionDutyEntries.dutyDate, replayFrom), lte(institutionDutyEntries.dutyDate, last),
-        ));
-      const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
-      const userIds = [...new Set(nurses.map(r => r.userId!))];
-      const licensed = await verifiedLicenceUserIds(db, userIds);
-      const heads = await departmentHeadIds(db, input.institutionId);
-      const inChargeByDept = new Map<number, Set<number>>();
-      for (const id of deptIds) inChargeByDept.set(id, inChargeUserIds(scheduled.filter(r => r.departmentId === id), heads.get(id) ?? new Set()));
-      const [certs, uploaded] = userIds.length
-        ? await Promise.all([
-            db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
-              .where(and(inArray(certificates.userId, userIds), inArray(certificates.programType, ["bls", "paeds_resus_bls_provider", "acls", "paeds_resus_acls_provider"]))),
-            db.select({ userId: professionalCredentials.userId, credentialType: professionalCredentials.credentialType, expiresAt: professionalCredentials.expiresAt }).from(professionalCredentials)
-              .where(and(inArray(professionalCredentials.userId, userIds), eq(professionalCredentials.status, "verified"), inArray(professionalCredentials.credentialType, ["external_aha_bls", "external_aha_acls", "paeds_resus_bls_provider", "paeds_resus_acls_provider"]))),
-          ])
-        : [[], []];
-      const stillValid = (expiry: Date | null, date: string) => !expiry || expiry.getTime() >= new Date(`${date}T00:00:00Z`).getTime();
-      const holds = (userId: number, family: "bls" | "acls", date: string) =>
-        certs.some(c => c.userId === userId && c.programType.includes(family) && stillValid(c.expiryDate, date)) ||
-        uploaded.some(c => c.userId === userId && c.credentialType.includes(family) && stillValid(c.expiresAt, date));
-      const entries: RoleScheduleEntry[] = nurses.map(r => ({
-        date: r.date, departmentId: r.departmentId,
-        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), inCharge: inChargeByDept.get(r.departmentId)?.has(r.userId!) ?? false, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
-      }));
-
-      const assigned = await db.select({ date: shiftUtlRosters.shiftDate, departmentId: shiftUtlRosters.departmentId, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
-        .from(shiftUtlRosters)
-        .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), inArray(shiftUtlRosters.departmentId, deptIds), eq(shiftUtlRosters.shiftType, input.period), gte(shiftUtlRosters.shiftDate, new Date(`${replayFrom}T00:00:00Z`)), lte(shiftUtlRosters.shiftDate, new Date(`${last}T00:00:00Z`))));
-      const assignedUtl = assigned.filter(a => !["declined", "ended", "unassigned"].includes(a.status)).map(a => ({ date: a.date.toISOString().slice(0, 10), departmentId: a.departmentId, userId: a.userId }));
-
-      let performedRoles: Array<{ userId: number; roleKey: string; count: number }> = [];
-      if (userIds.length) {
-        try {
-          const perf = await db.select({ userId: iersRolePerformances.providerUserId, roleKey: iersRolePerformances.roleKey }).from(iersRolePerformances)
-            .where(and(eq(iersRolePerformances.institutionId, input.institutionId), inArray(iersRolePerformances.providerUserId, userIds)));
-          const counts = new Map<string, number>();
-          for (const p of perf) counts.set(`${p.userId}|${p.roleKey}`, (counts.get(`${p.userId}|${p.roleKey}`) ?? 0) + 1);
-          performedRoles = [...counts].map(([k, count]) => { const [u, roleKey] = k.split("|"); return { userId: Number(u), roleKey, count }; });
-        } catch { /* table not migrated yet: rotate on the plan alone */ }
-      }
-      const plan = planRoles({ poles: poleInputs, entries, assignedUtl, performedRoles, from: input.startDate, to: last });
-      return { period: input.period, poles: plan, setupNeeded: false as const };
+      return computeRolePlan(db, { ...input, departmentIds: access.departmentIds ?? null });
     }),
 
   /**
@@ -523,6 +413,10 @@ export const dutyRotaRouter = router({
       const userIds = [...new Set([...heads.flatMap(h => [h.userId, h.deputyUserId]), ...rows.map(r => r.userId)].filter((x): x is number => x != null))];
       const names = userIds.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)) : [];
       const nameOf = new Map(names.map(n => [n.id, n.name ?? `User ${n.id}`]));
+      const headIds = [...new Set(heads.filter(h => h.status === "active").map(h => h.userId))];
+      const memberships = headIds.length ? await db.select({ userId: institutionMemberships.userId, status: institutionMemberships.membershipStatus }).from(institutionMemberships)
+        .where(and(eq(institutionMemberships.institutionalAccountId, input.institutionId), inArray(institutionMemberships.userId, headIds))) : [];
+      const stillMember = new Set(memberships.filter(m => m.status === "active").map(m => m.userId));
       const out = [...new Set(rows.map(r => r.departmentId))].map(departmentId => {
         const deptRowsHere = rows.filter(r => r.departmentId === departmentId);
         const firstId = firstListedUserId(deptRowsHere);
@@ -536,6 +430,10 @@ export const dutyRotaRouter = router({
           firstListed: first?.name ?? null, head: headId != null ? nameOf.get(headId) ?? null : null, deputy: deputyId != null ? nameOf.get(deputyId) ?? null : null,
           headOnRota: headId != null && onRota.has(headId), deputyOnRota: deputyId != null && onRota.has(deputyId),
           firstListedIsHeadOrDeputy: firstId != null && (firstId === headId || firstId === deputyId),
+          // The rota is the truth about who runs the ward today: a head who is not on it has most likely been replaced or has left.
+          headLikelyChanged: headId != null && !onRota.has(headId) && !(deputyId != null && onRota.has(deputyId)),
+          headLeftInstitution: headId != null && !stillMember.has(headId),
+          suggestedHead: first?.name ?? null, suggestedHeadUserId: firstId,
           treatedAsInCharge: [...inChargeUserIds(deptRowsHere, new Set([headId, deputyId].filter((x): x is number => x != null)))].map(id => nameOf.get(id) ?? deptRowsHere.find(r => r.userId === id)?.name ?? `User ${id}`),
         };
       }).sort((a, b) => a.departmentName.localeCompare(b.departmentName));
