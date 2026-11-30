@@ -1529,7 +1529,9 @@ export async function saveAhaCognitiveCertificate(
 export async function ensureAhaCognitiveCertificatesForUser(
   db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
   userId: number,
-): Promise<void> {
+  /** Enrolments that already have a certificate: skipped, so the common case does no repair work. */
+  skipEnrollmentIds?: ReadonlySet<number>,
+): Promise<number> {
   const rows = await db
     .select({
       id: enrollments.id,
@@ -1545,7 +1547,8 @@ export async function ensureAhaCognitiveCertificatesForUser(
         eq(enrollments.cognitiveModulesComplete, true),
       ),
     );
-  if (!rows.length) return;
+  const missing = skipEnrollmentIds ? rows.filter(r => !skipEnrollmentIds.has(r.id)) : rows;
+  if (!missing.length) return 0;
 
   const [user] = await db
     .select({ name: users.name })
@@ -1554,7 +1557,7 @@ export async function ensureAhaCognitiveCertificatesForUser(
     .limit(1);
   const recipientName = user?.name ?? "Participant";
 
-  for (const row of rows) {
+  for (const row of missing) {
     await saveAhaCognitiveCertificate(
       row.id,
       row.userId,
@@ -1562,4 +1565,5 @@ export async function ensureAhaCognitiveCertificatesForUser(
       row.programType as "bls" | "acls" | "pals" | "heartsaver" | "nrp" | "instructor",
     );
   }
+  return missing.length;
 }

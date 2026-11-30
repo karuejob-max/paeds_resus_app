@@ -154,54 +154,31 @@ export const adminStatsRouter = router({
       const lastDays = input?.lastDays ?? 7;
       const analyticsSince = rollingHoursAgo(lastDays);
 
-      // Users by type (aggregated)
-      const usersCount = await db
+      const results = await Promise.all([
+        db
         .select({
           userType: users.userType,
           count: sql<number>`count(*)`
         })
         .from(users)
-        .groupBy(users.userType);
-      const usersByType = {
-        individual: Number(usersCount.find((u) => u.userType === "individual")?.count ?? 0),
-        institutional: Number(usersCount.find((u) => u.userType === "institutional")?.count ?? 0),
-      };
-      const totalUsers = usersByType.individual + usersByType.institutional;
-
-      // Enrollments this month (applications by program, aggregated)
-      const enrollmentsCount = await db
+        .groupBy(users.userType),
+        db
         .select({
           programType: enrollments.programType,
           count: sql<number>`count(*)`
         })
         .from(enrollments)
         .where(and(gte(enrollments.createdAt, periodStart), lte(enrollments.createdAt, periodEnd)))
-        .groupBy(enrollments.programType);
-      const enrollmentsThisMonth = {
-        bls: Number(enrollmentsCount.find((e) => e.programType === "bls")?.count ?? 0),
-        acls: Number(enrollmentsCount.find((e) => e.programType === "acls")?.count ?? 0),
-        pals: Number(enrollmentsCount.find((e) => e.programType === "pals")?.count ?? 0),
-        fellowship: Number(enrollmentsCount.find((e) => e.programType === "fellowship")?.count ?? 0),
-      };
-
-      // Certificates issued this month (aggregated)
-      const certsCount = await db
+        .groupBy(enrollments.programType),
+        db
         .select({
           programType: certificates.programType,
           count: sql<number>`count(*)`
         })
         .from(certificates)
         .where(and(gte(certificates.issueDate, periodStart), lte(certificates.issueDate, periodEnd)))
-        .groupBy(certificates.programType);
-      const certificatesThisMonth = {
-        bls: Number(certsCount.find((c) => c.programType === "bls")?.count ?? 0),
-        acls: Number(certsCount.find((c) => c.programType === "acls")?.count ?? 0),
-        pals: Number(certsCount.find((c) => c.programType === "pals")?.count ?? 0),
-        fellowship: Number(certsCount.find((c) => c.programType === "fellowship")?.count ?? 0),
-      };
-
-      // Parent Safe-Truth submissions this month (count only)
-      const [parentCount] = await db
+        .groupBy(certificates.programType),
+        db
         .select({ count: sql<number>`count(*)` })
         .from(parentSafeTruthSubmissions)
         .where(
@@ -209,11 +186,8 @@ export const adminStatsRouter = router({
             gte(parentSafeTruthSubmissions.createdAt, periodStart),
             lte(parentSafeTruthSubmissions.createdAt, periodEnd)
           )
-        );
-      const parentSafeTruthThisMonth = Number(parentCount?.count ?? 0);
-
-      // Clinical referrals this month (count only)
-      const [referralsCount] = await db
+        ),
+        db
         .select({ count: sql<number>`count(*)` })
         .from(clinicalReferrals)
         .where(
@@ -221,11 +195,8 @@ export const adminStatsRouter = router({
             gte(clinicalReferrals.createdAt, periodStart),
             lte(clinicalReferrals.createdAt, periodEnd)
           )
-        );
-      const referralsThisMonth = Number(referralsCount?.count ?? 0);
-
-      // Analytics (ResusGPS / app usage) in last N days (aggregated by type/name)
-      const analyticsInPeriod = await db
+        ),
+        db
         .select({
           eventType: analyticsEvents.eventType,
           eventName: analyticsEvents.eventName,
@@ -233,27 +204,16 @@ export const adminStatsRouter = router({
         })
         .from(analyticsEvents)
         .where(gte(analyticsEvents.createdAt, analyticsSince))
-        .groupBy(analyticsEvents.eventType, analyticsEvents.eventName);
-      const analyticsLastDaysRollup = rollupAnalyticsLastDays(analyticsInPeriod);
-      const resusGpsAnalyticsLastDays = rollupResusGpsLastDays(analyticsInPeriod);
-
-      // Fellowship session stats (count only)
-      const [fellowshipSessionsCount] = await db
+        .groupBy(analyticsEvents.eventType, analyticsEvents.eventName),
+        db
         .select({ count: sql<number>`count(*)` })
         .from(resusGPSSessions)
-        .where(gte(resusGPSSessions.createdAt, analyticsSince));
-      
-      const [fellowshipCasesCount] = await db
+        .where(gte(resusGPSSessions.createdAt, analyticsSince)),
+        db
         .select({ count: sql<number>`count(*)` })
         .from(resusGPSCases)
-        .where(gte(resusGPSCases.createdAt, analyticsSince));
-
-      const fellowshipStatsLastDays = {
-        totalSessions: Number(fellowshipSessionsCount?.count ?? 0),
-        totalCases: Number(fellowshipCasesCount?.count ?? 0),
-      };
-      // Care Signal metrics this month
-      const careSignalThisMonth = await db
+        .where(gte(resusGPSCases.createdAt, analyticsSince)),
+        db
         .select({
           outcome: careSignalEvents.outcome,
           systemGaps: careSignalEvents.systemGaps,
@@ -265,7 +225,71 @@ export const adminStatsRouter = router({
             gte(careSignalEvents.createdAt, periodStart),
             lte(careSignalEvents.createdAt, periodEnd)
           )
-        );
+        ),
+        db
+        .select({ count: sql<number>`count(distinct ${analyticsEvents.userId})` })
+        .from(analyticsEvents)
+        .where(gte(analyticsEvents.createdAt, rollingHoursAgo(lastDays))),
+        db
+        .select({ eventData: analyticsEvents.eventData })
+        .from(analyticsEvents)
+        .where(
+          and(
+            gte(analyticsEvents.createdAt, analyticsSince),
+            like(analyticsEvents.eventName, "%View Protocol%")
+          )
+        ),
+      ]);
+      // Users by type (aggregated)
+      const usersCount = results[0];
+      const usersByType = {
+        individual: Number(usersCount.find((u) => u.userType === "individual")?.count ?? 0),
+        institutional: Number(usersCount.find((u) => u.userType === "institutional")?.count ?? 0),
+      };
+      const totalUsers = usersByType.individual + usersByType.institutional;
+
+      // Enrollments this month (applications by program, aggregated)
+      const enrollmentsCount = results[1];
+      const enrollmentsThisMonth = {
+        bls: Number(enrollmentsCount.find((e) => e.programType === "bls")?.count ?? 0),
+        acls: Number(enrollmentsCount.find((e) => e.programType === "acls")?.count ?? 0),
+        pals: Number(enrollmentsCount.find((e) => e.programType === "pals")?.count ?? 0),
+        fellowship: Number(enrollmentsCount.find((e) => e.programType === "fellowship")?.count ?? 0),
+      };
+
+      // Certificates issued this month (aggregated)
+      const certsCount = results[2];
+      const certificatesThisMonth = {
+        bls: Number(certsCount.find((c) => c.programType === "bls")?.count ?? 0),
+        acls: Number(certsCount.find((c) => c.programType === "acls")?.count ?? 0),
+        pals: Number(certsCount.find((c) => c.programType === "pals")?.count ?? 0),
+        fellowship: Number(certsCount.find((c) => c.programType === "fellowship")?.count ?? 0),
+      };
+
+      // Parent Safe-Truth submissions this month (count only)
+      const [parentCount] = results[3];
+      const parentSafeTruthThisMonth = Number(parentCount?.count ?? 0);
+
+      // Clinical referrals this month (count only)
+      const [referralsCount] = results[4];
+      const referralsThisMonth = Number(referralsCount?.count ?? 0);
+
+      // Analytics (ResusGPS / app usage) in last N days (aggregated by type/name)
+      const analyticsInPeriod = results[5];
+      const analyticsLastDaysRollup = rollupAnalyticsLastDays(analyticsInPeriod);
+      const resusGpsAnalyticsLastDays = rollupResusGpsLastDays(analyticsInPeriod);
+
+      // Fellowship session stats (count only)
+      const [fellowshipSessionsCount] = results[6];
+      
+      const [fellowshipCasesCount] = results[7];
+
+      const fellowshipStatsLastDays = {
+        totalSessions: Number(fellowshipSessionsCount?.count ?? 0),
+        totalCases: Number(fellowshipCasesCount?.count ?? 0),
+      };
+      // Care Signal metrics this month
+      const careSignalThisMonth = results[8];
       const careSignalUnderReview = careSignalThisMonth.filter(
         (e) => e.status === "under_review"
       ).length;
@@ -289,22 +313,11 @@ export const adminStatsRouter = router({
       };
 
       // Count unique active users in last N days (aggregated distinct count)
-      const activeUsersResult = await db
-        .select({ count: sql<number>`count(distinct ${analyticsEvents.userId})` })
-        .from(analyticsEvents)
-        .where(gte(analyticsEvents.createdAt, rollingHoursAgo(lastDays)));
+      const activeUsersResult = results[9];
       const activeUsersLastDays = Number(activeUsersResult[0]?.count ?? 0);
 
       // Top protocols viewed (View Protocol button clicks, last N days)
-      const viewProtocolEvents = await db
-        .select({ eventData: analyticsEvents.eventData })
-        .from(analyticsEvents)
-        .where(
-          and(
-            gte(analyticsEvents.createdAt, analyticsSince),
-            like(analyticsEvents.eventName, "%View Protocol%")
-          )
-        );
+      const viewProtocolEvents = results[10];
       const protocolCounts: Record<string, number> = {};
       viewProtocolEvents.forEach((row) => {
         try {
@@ -1405,7 +1418,6 @@ export const adminStatsRouter = router({
           eventType: analyticsEvents.eventType,
           eventName: analyticsEvents.eventName,
           userId: analyticsEvents.userId,
-          eventData: analyticsEvents.eventData,
         })
         .from(analyticsEvents)
         .where(
@@ -1417,7 +1429,8 @@ export const adminStatsRouter = router({
 
       return {
         ok: true,
-        funnel: rollupProviderConversionFunnel(rows, lastDays),
+        // The rollup never reads the (large) event payload, so it is not fetched.
+        funnel: rollupProviderConversionFunnel(rows.map((r) => ({ ...r, eventData: null })), lastDays),
       };
     }),
 
