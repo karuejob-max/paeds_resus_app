@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Crown, Scale, Users } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { InChargeCheck, DeclineChallenges } from "@/components/ErtGovernancePanels";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +41,8 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
         <span className="min-w-0 flex-1">Step 1: every nurse proves her nursing licence. Step 2 (optional): she adds an AHA eCard or Paeds Resus Provider certificate, which carries the same weight, so we can measure outcomes.</span>
         <Button type="button" size="sm" variant="outline" disabled={prompts.isPending} onClick={() => prompts.mutate({ institutionId })}>{prompts.isPending ? "Sending…" : "Remind nurses"}</Button>
       </div>
+      <InChargeCheck institutionId={institutionId} />
+      <DeclineChallenges institutionId={institutionId} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="ert-start" className="text-xs">Week starting</Label><Input id="ert-start" type="date" value={startDate} onChange={e => e.target.value && setStartDate(e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="ert-period" className="text-xs">Shift</Label>

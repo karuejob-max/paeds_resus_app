@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import CrashCartGaps from "@/components/CrashCartGaps";
 import { ERT_ROLES } from "@shared/duty-rota-ert";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS } from "@shared/ert-role-decline";
 import { AlertTriangle, CheckCircle2, Clock3, Loader2, Siren, Users } from "lucide-react";
@@ -232,6 +233,7 @@ export default function ProviderIersShiftTeamCard() {
           const isAcceptedErtl = currentAssignment?.roleScope === "ertl" && currentAssignment.assignmentStatus === "accepted";
           return (
             <section key={teamKey} className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
+              <CrashCartGaps teamId={team.teamId} />
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="font-semibold text-sm">{team.poleName} · {team.shiftType.replace("morning", "day").replace("evening", "evening").replace("night", "night")} shift</p>

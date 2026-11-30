@@ -27,6 +27,7 @@ import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval, currentShiftSortWeight, shiftSortKey, type ShiftState } from "../lib/iers-shift-current";
 import { assertShiftRoleTransition, normalizeShiftRoleKey, type ShiftRoleAssignmentStatus } from "../lib/iers-shift-role-state";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS, declineCategory } from "../../shared/ert-role-decline";
+import { getRotaAccess } from "../lib/duty-rota-service";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { ensurePublishedTeamForLegacyUtlRoster, projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
 import { activeStaffCondition } from "../lib/institution-active-member";
@@ -173,7 +174,7 @@ type ShiftTeamView = {
 
 async function notifyDepartmentErco(db: DbClient, institutionId: number, departmentId: number, title: string, body: string, relatedId: number) {
   const [coordinator] = await db
-    .select({ coordinatorUserId: institutionDepartmentResponseCoordinators.coordinatorUserId, backupUserId: institutionDepartmentResponseCoordinators.backupUserId })
+    .select({ coordinatorUserId: institutionDepartmentResponseCoordinators.coordinatorUserId, backupUserId: institutionDepartmentResponseCoordinators.backupUserId, deputyUserId: institutionDepartmentResponseCoordinators.deputyUserId })
     .from(institutionDepartmentResponseCoordinators)
     .where(and(
       eq(institutionDepartmentResponseCoordinators.institutionId, institutionId),
@@ -182,7 +183,7 @@ async function notifyDepartmentErco(db: DbClient, institutionId: number, departm
     ))
     .limit(1);
   if (!coordinator) return;
-  for (const userId of new Set([coordinator.coordinatorUserId, coordinator.backupUserId].filter((id): id is number => id !== null))) {
+  for (const userId of new Set([coordinator.coordinatorUserId, coordinator.backupUserId, coordinator.deputyUserId].filter((id): id is number => id !== null))) {
     await notifyUser(db, userId, title, body, relatedId, "/institution?section=iers&iersTab=workforce&workforceTab=roster");
   }
 }
@@ -477,15 +478,16 @@ export const iersShiftTeamRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_chair", "iers_coordinator", "iers_reviewer", "iers_governance"]).catch(() => {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Only the ERCo can see where roles are being declined." });
-      });
+      // Department head/ERCo/deputies see their own departments; institution ERCo/governance and platform admins see all.
+      const access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can see where roles are being declined." });
+      const scope = access.departmentIds;
       try {
         const declined = await db.select({ roleKey: iersShiftRoleAssignments.roleKey, category: iersShiftRoleAssignments.declineCategory })
           .from(iersShiftRoleAssignments)
-          .where(and(eq(iersShiftRoleAssignments.institutionId, input.institutionId), eq(iersShiftRoleAssignments.assignmentStatus, "declined")));
+          .where(and(eq(iersShiftRoleAssignments.institutionId, input.institutionId), eq(iersShiftRoleAssignments.assignmentStatus, "declined"), ...(scope ? [inArray(iersShiftRoleAssignments.departmentId, scope)] : [])));
         const open = await db.select({ roleKey: iersRoleSkillFollowups.roleKey, dueOn: iersRoleSkillFollowups.dueOn }).from(iersRoleSkillFollowups)
-          .where(and(eq(iersRoleSkillFollowups.institutionId, input.institutionId), eq(iersRoleSkillFollowups.status, "open")));
+          .where(and(eq(iersRoleSkillFollowups.institutionId, input.institutionId), eq(iersRoleSkillFollowups.status, "open"), ...(scope ? [inArray(iersRoleSkillFollowups.departmentId, scope)] : [])));
         const byCategory: Record<string, number> = {};
         const skillGapsByRole: Record<string, number> = {};
         for (const d of declined) {
