@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gte, inArray, isNull, lte, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  cpdAttendees, cpdEvents, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments,
+  cpdAttendees, cpdEvents, institutionBriefSnapshots, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments,
   iersUtlReadinessCheckItems, iersUtlReadinessChecks, institutionDutyEntries, institutionDutyRotas, institutionalStaffMembers,
   institutionalAccounts, professionalCredentials, shiftUtlRosters, users,
 } from "../../drizzle/schema";
@@ -15,7 +15,7 @@ import { verifiedLicenceUserIds } from "./licence-facts";
 import { loadLifeSupportStatus } from "./life-support-status";
 import { ERT_ROLES } from "../../shared/duty-rota-ert";
 import { nairobiToday, nextDay } from "../../shared/duty-rota";
-import { buildInstitutionBrief, buildMyBrief, departmentStatus, type DepartmentFacts, type LicenceState } from "../../shared/readiness-brief";
+import { buildInstitutionBrief, buildMyBrief, departmentStatus, describeChanges, type BriefMetrics, type DepartmentFacts, type LicenceState } from "../../shared/readiness-brief";
 
 const roleLabel = new Map(ERT_ROLES.map(r => [r.key, r.label]));
 const addDays = (date: string, n: number) => { let d = date; for (let i = 0; i < n; i++) d = nextDay(d); return d; };
@@ -59,13 +59,15 @@ export async function computeMyBrief(db: Db, user: BriefUser) {
     const performed = await safe(() => db.select({ roleKey: iersRolePerformances.roleKey }).from(iersRolePerformances).where(eq(iersRolePerformances.providerUserId, ctx.user.id)), []);
     const memberRoles = ERT_ROLES.filter(r => r.key !== "team_leader");
 
-    return buildMyBrief({
+    const mine = buildMyBrief({
       isNurse, licence, lifeSupportProof, courses, cpdSessions12m,
       upcomingShifts: shifts.length, rolesToAccept,
       skillFollowups: followups.map(f => ({ roleLabel: roleLabel.get(f.roleKey) ?? f.roleKey, dueOn: String(f.dueOn), overdue: String(f.dueOn) < today })),
       rolesPerformed: new Set(performed.map(p => p.roleKey).filter(k => memberRoles.some(r => r.key === k))).size,
       rolesTotal: memberRoles.length,
     });
+    mine.asOf = new Date().toISOString();
+    return mine;
 }
 
 export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { institutionId: number; departmentId?: number }) {
@@ -98,6 +100,11 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
       const rota = await db.selectDistinct({ departmentId: institutionDutyEntries.departmentId, date: institutionDutyEntries.dutyDate }).from(institutionDutyEntries)
         .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
         .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work"), inArray(institutionDutyEntries.departmentId, deptIds), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, end14)));
+      const unmatchedRows = await db.selectDistinct({ name: institutionDutyEntries.rawName }).from(institutionDutyEntries)
+        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+        .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work"), isNull(institutionDutyEntries.userId), inArray(institutionDutyEntries.departmentId, deptIds), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, end14)));
+      const noDeptRows = scope ? [] : await db.select({ id: institutionalStaffMembers.id }).from(institutionalStaffMembers)
+        .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), activeStaffCondition(), isNull(institutionalStaffMembers.facilityDepartmentId)));
       const utl = await safe(() => db.select({ departmentId: shiftUtlRosters.departmentId, status: shiftUtlRosters.assignmentStatus }).from(shiftUtlRosters)
         .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), inArray(shiftUtlRosters.departmentId, deptIds), eq(shiftUtlRosters.status, "active"), gte(shiftUtlRosters.shiftDate, new Date(`${today}T00:00:00Z`)), lte(shiftUtlRosters.shiftDate, new Date(`${end7}T00:00:00Z`)))), []);
       const followups = await safe(() => db.select({ departmentId: iersRoleSkillFollowups.departmentId, dueOn: iersRoleSkillFollowups.dueOn }).from(iersRoleSkillFollowups)
@@ -134,10 +141,63 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
       const counts = new Map<string, number>();
       for (const d of declines) counts.set(d.roleKey, (counts.get(d.roleKey) ?? 0) + 1);
       const scopeLabel = input.departmentId ? deptRows.find(d => d.id === input.departmentId)?.name ?? "This department" : scope ? "Your departments" : account?.name ?? "This institution";
+      const cpdNursesAttended = new Set(attendedUsers.map(a => a.u).filter((u): u is number => u != null && nurseIds.includes(u))).size;
+      const metrics: BriefMetrics = {
+        nurses: departments.reduce((n, d) => n + d.nurses, 0), licensed: departments.reduce((n, d) => n + d.nursesLicenceVerified, 0),
+        bls: departments.reduce((n, d) => n + (d.nursesBls ?? 0), 0), acls: departments.reduce((n, d) => n + (d.nursesAcls ?? 0), 0),
+        departmentsWithRota: departments.filter(d => d.nurses > 0 && d.rotaDaysCovered > 0).length, departments: departments.filter(d => d.nurses > 0).length,
+        cpdSessions90d: cpdEventsRows.length, cpdNursesAttended, openCriticalGaps,
+      };
+      const scopeKey = input.departmentId ? `d:${input.departmentId}` : scope ? `s:${[...scope].sort((a, b) => a - b).join(",").slice(0, 56)}` : "all";
+      const changes = await safe(async () => {
+        const rows = await db.select().from(institutionBriefSnapshots).where(and(eq(institutionBriefSnapshots.institutionId, input.institutionId), eq(institutionBriefSnapshots.scopeKey, scopeKey), lte(institutionBriefSnapshots.snapshotDate, addDays(today, -1))));
+        const sorted = rows.sort((a, b) => b.snapshotDate.localeCompare(a.snapshotDate));
+        const prior = sorted.find(r => r.snapshotDate <= addDays(today, -6)) ?? sorted[sorted.length - 1];
+        await db.insert(institutionBriefSnapshots).values({ institutionId: input.institutionId, scopeKey, snapshotDate: today, metrics: JSON.stringify(metrics) }).onDuplicateKeyUpdate({ set: { metrics: JSON.stringify(metrics) } });
+        return describeChanges(prior ? { date: prior.snapshotDate, metrics: JSON.parse(prior.metrics) as BriefMetrics } : null, metrics);
+      }, null as string[] | null);
       const brief = buildInstitutionBrief({
         scopeLabel, departments, openCriticalGaps, readinessChecks30d: checks.length, notReadyChecks30d: checks.filter(c => c.status === "not_ready").length,
-        cpd: { sessions90d: cpdEventsRows.length, nursesAttended: new Set(attendedUsers.map(a => a.u).filter((u): u is number => u != null && nurseIds.includes(u))).size },
+        cpd: { sessions90d: cpdEventsRows.length, nursesAttended: cpdNursesAttended },
+        unmatchedRotaNames: unmatchedRows.length, staffWithoutDepartment: noDeptRows.length,
         roleDeclines: [...counts].map(([k, count]) => ({ label: roleLabel.get(k) ?? k, count })).sort((a, b) => b.count - a.count),
       });
+      brief.asOf = new Date().toISOString();
+      if (changes) brief.changes = changes;
       return { institutionName: account?.name ?? "", brief, departments: departments.map(d => ({ ...d, status: departmentStatus(d) })) };
+}
+
+
+export interface FollowUpRow { name: string; department: string; licence: "verified" | "pending" | "expired" | "none"; bls: boolean; acls: boolean; onRotaNext14Days: boolean }
+
+/**
+ * Names for the people responsible for following up (department head/ERCo/deputy for their own departments;
+ * institution ERCo, chair, coordinator and admins for all). Same access rule as the rota, which already shows these names.
+ */
+export async function computeFollowUpList(db: Db, user: BriefUser, input: { institutionId: number; departmentId?: number }): Promise<FollowUpRow[]> {
+  const access = await getRotaAccess(db, user, input.institutionId);
+  if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can download this list." });
+  if (input.departmentId && access.departmentIds && !access.departmentIds.includes(input.departmentId)) throw new TRPCError({ code: "FORBIDDEN", message: "You can only see your own departments." });
+  const scope: number[] | null = input.departmentId ? [input.departmentId] : access.departmentIds;
+  const today = nairobiToday();
+  const staff = await db.select({ name: institutionalStaffMembers.staffName, userId: institutionalStaffMembers.userId, departmentId: institutionalStaffMembers.facilityDepartmentId, departmentName: facilityDepartments.departmentName, staffRole: institutionalStaffMembers.staffRole, providerType: users.providerType, cadre: users.cadre, cadreOther: users.cadreOther })
+    .from(institutionalStaffMembers).leftJoin(users, eq(users.id, institutionalStaffMembers.userId)).leftJoin(facilityDepartments, eq(facilityDepartments.id, institutionalStaffMembers.facilityDepartmentId))
+    .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), activeStaffCondition(), ...(scope ? [inArray(institutionalStaffMembers.facilityDepartmentId, scope)] : [])));
+  const nurses = staff.filter(s => s.userId != null && isRegisteredRnProfile(s));
+  const ids = [...new Set(nurses.map(n => n.userId!))];
+  const licensed = await verifiedLicenceUserIds(db, ids);
+  const creds = ids.length ? await db.select({ u: professionalCredentials.userId, status: professionalCredentials.status, expiresAt: professionalCredentials.expiresAt }).from(professionalCredentials).where(and(inArray(professionalCredentials.userId, ids), eq(professionalCredentials.credentialType, "regulatory_license"))) : [];
+  const status = await loadLifeSupportStatus(db, ids);
+  const onRota = ids.length ? new Set((await db.selectDistinct({ u: institutionDutyEntries.userId }).from(institutionDutyEntries)
+    .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+    .where(and(inArray(institutionDutyEntries.userId, ids), eq(institutionDutyEntries.kind, "work"), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, addDays(today, 14))))).map(r => r.u)) : new Set<number | null>();
+  const licenceOf = (id: number): FollowUpRow["licence"] => {
+    if (licensed.has(id)) return "verified";
+    const mine = creds.filter(c => c.u === id);
+    if (mine.some(c => c.status === "verified")) return "expired";
+    if (mine.some(c => c.status === "pending")) return "pending";
+    return "none";
+  };
+  return nurses.map(n => ({ name: n.name ?? "", department: n.departmentName ?? "", licence: licenceOf(n.userId!), bls: Boolean(status.get(n.userId!)?.bls), acls: Boolean(status.get(n.userId!)?.acls), onRotaNext14Days: onRota.has(n.userId!) }))
+    .sort((a, b) => a.department.localeCompare(b.department) || Number(a.licence === "verified") - Number(b.licence === "verified") || a.name.localeCompare(b.name));
 }
