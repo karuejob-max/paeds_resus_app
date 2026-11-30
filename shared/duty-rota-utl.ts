@@ -12,8 +12,12 @@ export interface UtlCandidate {
   name: string;
   /** Holds a current BLS certificate on the duty date. */
   bls: boolean;
-  /** Holds a current ACLS certificate on the duty date. */
+  /** Holds a current ACLS certificate on the duty date. Shown for measurement only: it never decides who gets a turn. */
   acls: boolean;
+  /** Has a verified nursing licence on file. The platform asks for it first; it does not decide who gets a turn. */
+  licenceVerified?: boolean;
+  /** First person listed on the department rota, or the department head/deputy: usually held up in managerial work, so goes last in each cycle. */
+  inCharge?: boolean;
   startTime: string | null;
   endTime: string | null;
   endDayOffset: 0 | 1;
@@ -45,15 +49,17 @@ export interface UtlSuggestion {
   ineligible: UtlCandidate[];
 }
 
-export function isCredentialed(c: UtlCandidate): boolean {
+/** Life support proof on file (AHA eCard or Paeds Resus Provider certificate). Used for measurement, not eligibility. */
+export function hasLifeSupportProof(c: UtlCandidate): boolean {
   return c.bls || c.acls;
 }
 
 /**
- * `recentUtlCounts` is how many UTL duties each person already had recently (fairness).
- * Rules, in order: must hold a current BLS or ACLS certificate; fewest UTL duties so far
- * (recent plus this plan); not the UTL the day before when anyone else could do it; ACLS
- * holders first on ties; then name for a stable result.
+ * Every scheduled nurse can lead: an emergency-ready culture means every nurse takes a turn, whatever
+ * life support proof they hold. `recentUtlCounts` is how many UTL duties each person already had recently.
+ * Rules, in order: fewest UTL duties so far (recent plus this plan), so everyone has a turn before anyone
+ * repeats; the in-charge nurse (first on the rota) goes last within a tie; not the UTL the day before when
+ * anyone else could do it; then name for a stable result.
  */
 export function suggestUtlPlan(days: UtlDayInput[], recentUtlCounts: Map<number, number> = new Map()): UtlSuggestion[] {
   const planned = new Map<number, number>();
@@ -70,8 +76,9 @@ export function suggestUtlPlan(days: UtlDayInput[], recentUtlCounts: Map<number,
     const unique = new Map<number, UtlCandidate>();
     for (const c of day.scheduled) if (!unique.has(c.userId)) unique.set(c.userId, c);
     const everyone = [...unique.values()];
-    const eligible = everyone.filter(isCredentialed);
-    const ineligible = everyone.filter(c => !isCredentialed(c));
+    // Licence first: a nurse whose licence is known to be unverified waits; BLS/ACLS never decides.
+    const eligible = everyone.filter(c => c.licenceVerified !== false);
+    const ineligible = everyone.filter(c => c.licenceVerified === false);
 
     if (everyone.length === 0) {
       result.push({ date: day.date, reason: "nobody_scheduled", pick: null, alternatives: [], why: null, ineligible: [] });
@@ -89,7 +96,7 @@ export function suggestUtlPlan(days: UtlDayInput[], recentUtlCounts: Map<number,
       const consecutive = Number(a.userId === previousPick) - Number(b.userId === previousPick);
       const byLoad = load(a) - load(b);
       // Fairness first; back-to-back UTL days only break ties between equally loaded people.
-      return byLoad || consecutive || Number(b.acls) - Number(a.acls) || a.name.localeCompare(b.name);
+      return byLoad || Number(!!a.inCharge) - Number(!!b.inCharge) || consecutive || a.name.localeCompare(b.name);
     });
     const pick = ranked[0];
     const why = load(pick) === 0 ? "Has not led recently" : `Fewest UTL duties so far (${load(pick)})`;

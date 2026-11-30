@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { ERT_ROLES } from "@shared/duty-rota-ert";
+import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS } from "@shared/ert-role-decline";
 import { AlertTriangle, CheckCircle2, Clock3, Loader2, Siren, Users } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -58,6 +60,7 @@ export default function ProviderIersShiftTeamCard() {
     refetchOnReconnect: false,
   });
   const utils = trpc.useUtils();
+  const [declineCategoryState, setDeclineCategoryState] = useState<Record<number, string>>({});
   const [declineReason, setDeclineReason] = useState<Record<number, string>>({});
   const [recommendation, setRecommendation] = useState<Record<number, { roleKey: string; reason: string }>>({});
   const [switchState, setSwitchState] = useState<Record<string, { firstId: string; secondId: string; reason: string }>>({});
@@ -73,6 +76,11 @@ export default function ProviderIersShiftTeamCard() {
   const [cancelReason, setCancelReason] = useState("");
   const [, setLocation] = useLocation();
 
+  const [performedRole, setPerformedRole] = useState<Record<number, string>>({});
+  const performedMutation = trpc.iersShiftTeam.declareRolePerformed.useMutation({
+    onSuccess: () => toast.success("Saved. Your next assignment will be a different role."),
+    onError: (error) => toast.error(error.message),
+  });
   const respondMutation = trpc.iersShiftTeam.respondToRole.useMutation({
     onSuccess: async () => {
       toast.success("Shift-role response saved.");
@@ -269,8 +277,26 @@ export default function ProviderIersShiftTeamCard() {
                             )}
                             {assignment.isCurrentUser && declineReason[assignment.id] !== undefined && ["approved", "pending_acceptance"].includes(assignment.assignmentStatus) && (
                               <div className="mt-2 space-y-2">
-                                <Textarea value={declineReason[assignment.id]} onChange={(event) => setDeclineReason((previous) => ({ ...previous, [assignment.id]: event.target.value }))} placeholder="Why can you not accept this dated role?" rows={2} />
-                                <Button type="button" size="sm" variant="destructive" onClick={() => respondMutation.mutate({ assignmentId: assignment.id, decision: "declined", reason: declineReason[assignment.id] })} disabled={respondMutation.isPending || declineReason[assignment.id].trim().length < 3}>Confirm decline</Button>
+                                <select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={declineCategoryState[assignment.id] ?? ""} onChange={(event) => setDeclineCategoryState((previous) => ({ ...previous, [assignment.id]: event.target.value }))}>
+                                  <option value="">Choose a reason…</option>
+                                  {DECLINE_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                                </select>
+                                {declineCategoryState[assignment.id] === "competency_gap" && <p className="text-xs text-amber-800">That is fine this time. You will be asked to practise this skill within {SKILL_FOLLOWUP_DAYS} days and offered the role again.</p>}
+                                {declineCategoryState[assignment.id] === "other" && <Textarea value={declineReason[assignment.id]} onChange={(event) => setDeclineReason((previous) => ({ ...previous, [assignment.id]: event.target.value }))} placeholder="Explain briefly" rows={2} />}
+                                <Button type="button" size="sm" variant="destructive" onClick={() => respondMutation.mutate({ assignmentId: assignment.id, decision: "declined", reasonCategory: declineCategoryState[assignment.id], reason: declineCategoryState[assignment.id] === "other" ? declineReason[assignment.id] : undefined })} disabled={respondMutation.isPending || !declineCategoryState[assignment.id] || (declineCategoryState[assignment.id] === "other" && declineReason[assignment.id].trim().length < 3)}>Confirm decline</Button>
+                              </div>
+                            )}
+                            {assignment.isCurrentUser && ["ert_member", "ertl"].includes(assignment.roleScope) && assignment.assignmentStatus === "accepted" && (
+                              <div className="mt-3 space-y-2 border-t pt-3">
+                                <p className="text-xs font-medium">After a code: which role did you actually play?</p>
+                                <p className="text-xs text-muted-foreground">Your next assignment is based on what you performed, so you build every skill in turn.</p>
+                                <div className="flex flex-wrap gap-2">
+                                  <select className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm" value={performedRole[assignment.id] ?? ""} onChange={(event) => setPerformedRole((previous) => ({ ...previous, [assignment.id]: event.target.value }))}>
+                                    <option value="">Choose the role…</option>
+                                    {ERT_ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                                  </select>
+                                  <Button type="button" size="sm" variant="outline" disabled={!performedRole[assignment.id] || performedMutation.isPending} onClick={() => performedMutation.mutate({ institutionId: assignment.institutionId, roleKey: performedRole[assignment.id], performedOn: new Date().toISOString().slice(0, 10), departmentId: assignment.departmentId ?? undefined })}>I played this role</Button>
+                                </div>
                               </div>
                             )}
                             {assignment.isCurrentUser && assignment.roleScope === "ert_member" && ["accepted", "pending_acceptance"].includes(assignment.assignmentStatus) && (

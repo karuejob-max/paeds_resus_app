@@ -7,19 +7,20 @@
  *  - Each week one department of the pole is the LEADING department (the platform already rotates this
  *    automatically, department by department). That department's UTL for the day is the ERTL / scene
  *    commander, so a nurse becomes ERTL when her department's week comes round and she is its UTL.
- *  - UTL: inside each department the turn goes to the credentialed nurse with the fewest turns so far.
- *    Being ERTL counts as three turns, so the nurses who have led an ERT rest while others catch up.
- *  - If the leading department has nobody eligible that day, the ACLS-holding ERT member who has led
- *    least stands in, and the plan says so.
- *  - Everyone else gets an ERT role by rotation: the role they have held fewest times, then held
- *    longest ago. Roles that need ACLS go to ACLS holders when the team has any.
+ *  - Every licensed nurse gets a turn, whatever BLS/ACLS proof she holds (that is recorded for measurement only).
+ *  - UTL: inside each department the turn goes to the nurse with the fewest turns so far; the in-charge
+ *    (first on the rota) goes last in each cycle. Being ERTL counts as three turns.
+ *  - Only departments that run a night shift lead the ERT in turn (the caller decides that in leadingDepartmentOfWeek).
+ *  - If the leading department has nobody eligible that day, the ERT member who has led least stands in.
+ *  - Everyone else gets an ERT role by rotation: the role they have PERFORMED fewest times (declared after
+ *    a code), then held longest ago, until every role has been done, then the cycle restarts.
  */
-import { suggestUtlPlan, isCredentialed, type UtlCandidate } from "./duty-rota-utl";
+import { suggestUtlPlan, type UtlCandidate } from "./duty-rota-utl";
 
 export interface ErtRole {
   key: string;
   label: string;
-  /** Prefer an ACLS holder for this role when the team has one. */
+  /** Kept for the role list shape; life support proof never steers who gets a role. */
   prefersAcls: boolean;
 }
 
@@ -55,6 +56,8 @@ export interface RolePlanInput {
   entries: RoleScheduleEntry[];
   /** UTLs already assigned (accepted or pending) per date and department: kept, never overwritten. */
   assignedUtl?: Array<{ date: string; departmentId: number; userId: number }>;
+  /** Roles each nurse has actually PERFORMED in a code (declared afterwards). Counted ahead of the plan's own assignments. */
+  performedRoles?: Array<{ userId: number; roleKey: string; count: number }>;
   /** First and last date to show (inclusive). */
   from: string;
   to: string;
@@ -95,7 +98,7 @@ export interface PolePlan {
   weeks: Array<{ weekStart: string; leadingDepartmentId: number | null; leadingDepartmentName: string | null }>;
   days: ErtDay[];
   tallies: PersonTally[];
-  /** Nurses who work this shift but hold no current BLS/ACLS, so they cannot be given a turn yet. */
+  /** Nurses who work this shift but whose nursing licence is not verified yet, so they wait for proof first. */
   notEligible: Array<{ userId: number; name: string }>;
   /** Eligible nurses who have had no UTL or ERTL turn in the period planned. */
   noTurnYet: Array<{ userId: number; name: string }>;
@@ -129,7 +132,7 @@ function planPole(pole: PoleInput, input: RolePlanInput): PolePlan {
   const tallies = new Map<number, PersonTally>();
   const tally = (c: UtlCandidate): PersonTally => {
     let t = tallies.get(c.userId);
-    if (!t) { t = { userId: c.userId, name: c.name, utlDays: 0, ertlDays: 0, roleCounts: {}, eligible: isCredentialed(c) }; tallies.set(c.userId, t); }
+    if (!t) { t = { userId: c.userId, name: c.name, utlDays: 0, ertlDays: 0, roleCounts: {}, eligible: c.licenceVerified !== false }; tallies.set(c.userId, t); }
     return t;
   };
   for (const c of people.values()) tally(c);
@@ -176,6 +179,7 @@ function planPole(pole: PoleInput, input: RolePlanInput): PolePlan {
   // ---- ERT of each day and its roles, rotated ----
   type Hist = { count: number; last: number };
   const hist = new Map<string, Hist>(); // `${userId}|${roleKey}`
+  for (const p of input.performedRoles ?? []) hist.set(`${p.userId}|${p.roleKey}`, { count: p.count, last: -1 });
   const get = (u: number, r: string): Hist => hist.get(`${u}|${r}`) ?? { count: 0, last: -1 };
   const days: ErtDay[] = [];
   planDays.forEach((date, dayIndex) => {
@@ -192,13 +196,10 @@ function planPole(pole: PoleInput, input: RolePlanInput): PolePlan {
     let leader: UtlCandidate | null = leadingId != null ? utlByDateDept.get(`${date}|${leadingId}`)?.person ?? null : null;
     if (!leader && members.size > 0) {
       const pool = [...members.values()];
-      const acls = pool.filter(c => c.acls);
-      const candidates = acls.length ? acls : pool;
-      leader = [...candidates].sort((a, b) => get(a.userId, "team_leader").count - get(b.userId, "team_leader").count || get(a.userId, "team_leader").last - get(b.userId, "team_leader").last || a.name.localeCompare(b.name))[0];
+      leader = [...pool].sort((a, b) => get(a.userId, "team_leader").count - get(b.userId, "team_leader").count || get(a.userId, "team_leader").last - get(b.userId, "team_leader").last || a.name.localeCompare(b.name))[0];
       leaderNote = leadingId != null
         ? `${deptName.get(leadingId)} leads this week but has no eligible UTL today; the ERT member who has led least stands in.`
         : "No leading department this week; the ERT member who has led least leads.";
-      if (!leader.acls) leaderNote += " No ACLS holder on the team today.";
     }
     const unfilled: string[] = [];
     if (leader) {
@@ -210,14 +211,12 @@ function planPole(pole: PoleInput, input: RolePlanInput): PolePlan {
       const left = [...remaining];
       for (const role of MEMBER_ROLES.slice(0, remaining.length)) {
         if (!left.length) break;
-        const aclsLeft = left.some(c => c.acls);
-        const poolFor = role.prefersAcls && aclsLeft ? left.filter(c => c.acls) : left;
-        const pick = [...poolFor].sort((a, b) => get(a.userId, role.key).count - get(b.userId, role.key).count || get(a.userId, role.key).last - get(b.userId, role.key).last || a.name.localeCompare(b.name))[0];
+        const pick = [...left].sort((a, b) => get(a.userId, role.key).count - get(b.userId, role.key).count || get(a.userId, role.key).last - get(b.userId, role.key).last || a.name.localeCompare(b.name))[0];
         left.splice(left.findIndex(c => c.userId === pick.userId), 1);
         const hh = get(pick.userId, role.key);
         hist.set(`${pick.userId}|${role.key}`, { count: hh.count + 1, last: dayIndex });
         tally(pick).roleCounts[role.key] = (tally(pick).roleCounts[role.key] ?? 0) + 1;
-        team.push({ person: pick, roleKey: role.key, roleLabel: role.label, note: role.prefersAcls && !pick.acls ? "No ACLS holder free for this role" : null });
+        team.push({ person: pick, roleKey: role.key, roleLabel: role.label, note: null });
       }
       for (const extra of left) team.push({ person: extra, roleKey: "support", roleLabel: "Support (runner, equipment)", note: null });
       for (const role of MEMBER_ROLES.slice(remaining.length)) unfilled.push(role.label);

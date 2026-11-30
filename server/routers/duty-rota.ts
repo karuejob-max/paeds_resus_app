@@ -7,6 +7,7 @@ import {
   inAppNotifications,
   institutionDutyChanges,
   institutionDutyConfirmations,
+  iersRolePerformances,
   institutionDutyEntries,
   institutionDutyNameAliases,
   institutionDutyRotas,
@@ -84,6 +85,22 @@ async function resolveImport(db: Awaited<ReturnType<typeof requireDb>>, input: z
     departmentId: input.departmentId,
   });
   return { resolved, directory, legend: legendState.legend };
+}
+
+/** Users with a verified, unexpired nursing licence on file: the first gate, ahead of any life support proof. */
+async function verifiedLicenceUserIds(db: Awaited<ReturnType<typeof requireDb>>, userIds: number[]): Promise<Set<number>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await db.select({ userId: professionalCredentials.userId, expiresAt: professionalCredentials.expiresAt }).from(professionalCredentials)
+    .where(and(inArray(professionalCredentials.userId, userIds), eq(professionalCredentials.credentialType, "regulatory_license"), eq(professionalCredentials.status, "verified")));
+  const now = Date.now();
+  return new Set(rows.filter(r => !r.expiresAt || r.expiresAt.getTime() >= now).map(r => r.userId));
+}
+
+/** The person listed first on a department's rota (lowest row id): usually the in-charge, held up in managerial work. */
+function firstListedUserId(rows: Array<{ entryId: number; userId: number | null }>): number | null {
+  let best: { entryId: number; userId: number } | null = null;
+  for (const r of rows) if (r.userId != null && (!best || r.entryId < best.entryId)) best = { entryId: r.entryId, userId: r.userId };
+  return best?.userId ?? null;
 }
 
 export const dutyRotaRouter = router({
@@ -291,6 +308,7 @@ export const dutyRotaRouter = router({
 
       const scheduled = await db
         .select({
+          entryId: institutionDutyEntries.id,
           date: institutionDutyEntries.dutyDate,
           userId: institutionDutyEntries.userId,
           rawName: institutionDutyEntries.rawName,
@@ -317,6 +335,8 @@ export const dutyRotaRouter = router({
         ));
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
+      const licensed = await verifiedLicenceUserIds(db, userIds);
+      const firstOnRota = firstListedUserId(scheduled);
 
       const certs = userIds.length
         ? await db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
@@ -352,6 +372,8 @@ export const dutyRotaRouter = router({
           name: r.staffName || r.rawName,
           bls: holds(r.userId!, "bls", date),
           acls: holds(r.userId!, "acls", date),
+          licenceVerified: licensed.has(r.userId!),
+          inCharge: r.userId === firstOnRota,
           startTime: r.startTime,
           endTime: r.endTime,
           endDayOffset: r.endDayOffset ? 1 : 0,
@@ -383,10 +405,17 @@ export const dutyRotaRouter = router({
         .from(facilityDepartments)
         .where(and(eq(facilityDepartments.institutionId, input.institutionId), eq(facilityDepartments.isActive, true), isNotNull(facilityDepartments.confirmedAt), eq(facilityDepartments.requiresPole, true)))
         .orderBy(asc(facilityDepartments.poleSequence), asc(facilityDepartments.createdAt), asc(facilityDepartments.id));
+      // Only departments that run a night shift take turns leading the ERT; the others still get UTLs.
+      const nightRows = await db.selectDistinct({ departmentId: institutionDutyEntries.departmentId }).from(institutionDutyEntries)
+        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+        .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work"), eq(institutionDutyEntries.period, "night"), gte(institutionDutyEntries.dutyDate, replayFrom), lte(institutionDutyEntries.dutyDate, last)));
+      const nightDepts = new Set(nightRows.map(r => r.departmentId));
       const poleInputs = poles
         .map(pole => {
           const inPole = depts.filter(d => d.poleId === pole.id);
-          return { id: pole.id, name: pole.poleName, departments: inPole.map(d => ({ id: d.id, name: d.name })), leadingDepartmentOfWeek: (weekStart: string) => derivePoleRotationDepartmentId(inPole, pole.rotationAnchorDate, weekStart) };
+          const rotating = inPole.filter(d => nightDepts.has(d.id));
+          const leadPool = rotating.length > 0 ? rotating : inPole;
+          return { id: pole.id, name: pole.poleName, departments: inPole.map(d => ({ id: d.id, name: d.name })), leadingDepartmentOfWeek: (weekStart: string) => derivePoleRotationDepartmentId(leadPool, pole.rotationAnchorDate, weekStart) };
         })
         .filter(p => p.departments.length > 0);
       if (poleInputs.length === 0) return { period: input.period, poles: [], setupNeeded: true as const };
@@ -394,6 +423,7 @@ export const dutyRotaRouter = router({
       const deptIds = poleInputs.flatMap(p => p.departments.map(d => d.id));
       const scheduled = await db
         .select({
+          entryId: institutionDutyEntries.id,
           date: institutionDutyEntries.dutyDate, departmentId: institutionDutyEntries.departmentId, userId: institutionDutyEntries.userId, rawName: institutionDutyEntries.rawName,
           startTime: institutionDutyEntries.startTime, endTime: institutionDutyEntries.endTime, endDayOffset: institutionDutyEntries.endDayOffset,
           staffName: institutionalStaffMembers.staffName, staffRole: institutionalStaffMembers.staffRole,
@@ -410,6 +440,9 @@ export const dutyRotaRouter = router({
         ));
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
+      const licensed = await verifiedLicenceUserIds(db, userIds);
+      const firstByDept = new Map<number, number>();
+      for (const id of deptIds) { const f = firstListedUserId(scheduled.filter(r => r.departmentId === id)); if (f != null) firstByDept.set(id, f); }
       const [certs, uploaded] = userIds.length
         ? await Promise.all([
             db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
@@ -424,7 +457,7 @@ export const dutyRotaRouter = router({
         uploaded.some(c => c.userId === userId && c.credentialType.includes(family) && stillValid(c.expiresAt, date));
       const entries: RoleScheduleEntry[] = nurses.map(r => ({
         date: r.date, departmentId: r.departmentId,
-        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
+        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), inCharge: firstByDept.get(r.departmentId) === r.userId, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
       }));
 
       const assigned = await db.select({ date: shiftUtlRosters.shiftDate, departmentId: shiftUtlRosters.departmentId, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
@@ -432,8 +465,55 @@ export const dutyRotaRouter = router({
         .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), inArray(shiftUtlRosters.departmentId, deptIds), eq(shiftUtlRosters.shiftType, input.period), gte(shiftUtlRosters.shiftDate, new Date(`${replayFrom}T00:00:00Z`)), lte(shiftUtlRosters.shiftDate, new Date(`${last}T00:00:00Z`))));
       const assignedUtl = assigned.filter(a => !["declined", "ended", "unassigned"].includes(a.status)).map(a => ({ date: a.date.toISOString().slice(0, 10), departmentId: a.departmentId, userId: a.userId }));
 
-      const plan = planRoles({ poles: poleInputs, entries, assignedUtl, from: input.startDate, to: last });
+      let performedRoles: Array<{ userId: number; roleKey: string; count: number }> = [];
+      if (userIds.length) {
+        try {
+          const perf = await db.select({ userId: iersRolePerformances.providerUserId, roleKey: iersRolePerformances.roleKey }).from(iersRolePerformances)
+            .where(and(eq(iersRolePerformances.institutionId, input.institutionId), inArray(iersRolePerformances.providerUserId, userIds)));
+          const counts = new Map<string, number>();
+          for (const p of perf) counts.set(`${p.userId}|${p.roleKey}`, (counts.get(`${p.userId}|${p.roleKey}`) ?? 0) + 1);
+          performedRoles = [...counts].map(([k, count]) => { const [u, roleKey] = k.split("|"); return { userId: Number(u), roleKey, count }; });
+        } catch { /* table not migrated yet: rotate on the plan alone */ }
+      }
+      const plan = planRoles({ poles: poleInputs, entries, assignedUtl, performedRoles, from: input.startDate, to: last });
       return { period: input.period, poles: plan, setupNeeded: false as const };
+    }),
+
+  /**
+   * Licence first, life support proof second. Nurses on a published rota without a verified nursing licence get the
+   * licence prompt (it is within an RN's scope to give life support whatever her BLS/ACLS status). Licensed nurses with
+   * no AHA eCard or Paeds Resus Provider certificate on file get a gentler second prompt, used only to measure outcomes.
+   */
+  sendProofPrompts: protectedProcedure
+    .input(institutionInput)
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only the department head, its ERCo, or an institution administrator can send these reminders." });
+      const rows = await db.selectDistinct({ userId: institutionDutyEntries.userId, staffRole: institutionalStaffMembers.staffRole, providerType: users.providerType, cadre: users.cadre, cadreOther: users.cadreOther })
+        .from(institutionDutyEntries)
+        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+        .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.id, institutionDutyEntries.staffMemberId))
+        .leftJoin(users, eq(users.id, institutionDutyEntries.userId))
+        .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work")));
+      const userIds = [...new Set(rows.filter(r => r.userId != null && isRegisteredRnProfile(r)).map(r => r.userId!))];
+      if (userIds.length === 0) return { licencePrompts: 0, lifeSupportPrompts: 0 };
+      const licensed = await verifiedLicenceUserIds(db, userIds);
+      const proof = await db.select({ userId: professionalCredentials.userId }).from(professionalCredentials)
+        .where(and(inArray(professionalCredentials.userId, userIds), eq(professionalCredentials.status, "verified"), inArray(professionalCredentials.credentialType, ["external_aha_bls", "external_aha_acls", "paeds_resus_bls_provider", "paeds_resus_acls_provider"])));
+      const certs = await db.select({ userId: certificates.userId }).from(certificates)
+        .where(and(inArray(certificates.userId, userIds), inArray(certificates.programType, ["bls", "paeds_resus_bls_provider", "acls", "paeds_resus_acls_provider"])));
+      const hasProof = new Set([...proof.map(p => p.userId), ...certs.map(c => c.userId)]);
+      const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+      const recent = await db.select({ userId: inAppNotifications.userId, type: inAppNotifications.type }).from(inAppNotifications)
+        .where(and(inArray(inAppNotifications.userId, userIds), inArray(inAppNotifications.type, ["licence_proof_prompt", "life_support_proof_prompt"]), gte(inAppNotifications.createdAt, weekAgo)));
+      const already = new Set(recent.map(r => `${r.userId}|${r.type}`));
+      const base = { actionUrl: "/provider-profile", relatedId: input.institutionId, institutionId: input.institutionId, read: false };
+      const licenceTargets = userIds.filter(id => !licensed.has(id) && !already.has(`${id}|licence_proof_prompt`));
+      const lifeTargets = userIds.filter(id => licensed.has(id) && !hasProof.has(id) && !already.has(`${id}|life_support_proof_prompt`));
+      if (licenceTargets.length) await db.insert(inAppNotifications).values(licenceTargets.map(userId => ({ ...base, userId, type: "licence_proof_prompt", title: "Add your nursing licence", body: "Every licensed nurse can lead and respond in an emergency, whatever life support course they hold. Please add your nursing licence so you can take your turn as a Unit Team Leader and join your Emergency Response Team." })));
+      if (lifeTargets.length) await db.insert(inAppNotifications).values(lifeTargets.map(userId => ({ ...base, userId, type: "life_support_proof_prompt", title: "Add your BLS or ACLS proof (optional)", body: "If you hold an AHA eCard or a Paeds Resus Provider certificate, add it. It does not change your turn; it helps us measure how training improves outcomes." })));
+      return { licencePrompts: licenceTargets.length, lifeSupportPrompts: lifeTargets.length };
     }),
 
   /** Set how much life support a department's shifts need: ACLS, BLS, or none (clinics, administration). */

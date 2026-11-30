@@ -21,19 +21,17 @@ describe("suggestUtlPlan", () => {
     const [s] = suggestUtlPlan([{ date: "2026-12-01", scheduled: team }], new Map([[1, 5]]));
     expect(s.pick?.userId).toBe(2);
   });
-  it("only suggests people with a current BLS or ACLS certificate and says so when none qualify", () => {
-    const uncertified = [person(1, "Ann", { bls: false }), person(2, "Ben", { bls: false })];
-    const [s] = suggestUtlPlan([{ date: "2026-12-01", scheduled: uncertified }]);
-    expect(s.reason).toBe("nobody_credentialed");
-    expect(s.pick).toBeNull();
-    expect(s.ineligible).toHaveLength(2);
-    const [t] = suggestUtlPlan([{ date: "2026-12-01", scheduled: [...uncertified, person(3, "Cy")] }]);
-    expect(t.pick?.userId).toBe(3);
-    expect(t.ineligible).toHaveLength(2);
+  it("gives every scheduled nurse a turn whatever life support proof they hold", () => {
+    const team = [person(1, "Ann", { bls: false }), person(2, "Ben", { bls: false }), person(3, "Cy", { bls: false })];
+    const days = ["2026-12-01", "2026-12-02", "2026-12-03"].map(date => ({ date, scheduled: team }));
+    const plan = suggestUtlPlan(days);
+    expect(plan.map(s => s.pick!.userId).sort()).toEqual([1, 2, 3]);
+    expect(plan.every(s => s.ineligible.length === 0)).toBe(true);
   });
-  it("prefers ACLS on a tie and breaks remaining ties by name", () => {
-    const [s] = suggestUtlPlan([{ date: "2026-12-01", scheduled: [person(1, "Zed"), person(2, "Amy", { acls: true }), person(3, "Bea", { acls: true })] }]);
-    expect(s.pick?.name).toBe("Amy");
+  it("puts the in-charge nurse last in each cycle and breaks other ties by name", () => {
+    const team = [person(1, "Zed", { inCharge: true }), person(2, "Bea"), person(3, "Amy")];
+    const days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].map(date => ({ date, scheduled: team }));
+    expect(suggestUtlPlan(days).map(s => s.pick!.userId)).toEqual([3, 2, 1, 3]);
   });
   it("reports empty days and keeps existing assignments", () => {
     const out = suggestUtlPlan([

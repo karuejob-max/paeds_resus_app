@@ -53,11 +53,25 @@ describe("ERT of a pole", () => {
     const utl = paeds.map(t => t.utlDays);
     expect(Math.max(...utl) - Math.min(...utl)).toBeLessThanOrEqual(4);
   });
-  it("skips nurses without a current BLS/ACLS certificate and lists them", () => {
-    const uncertified = nurse(10, "Jane", false, false);
-    const [plan] = planRoles({ ...base, entries: [...entries, ...everyDay(1, [uncertified])] });
-    expect(plan.notEligible.map(n => n.userId)).toEqual([10]);
-    expect(plan.days.every(d => d.utls.every(u => u.person.userId !== 10))).toBe(true);
+  it("gives nurses without BLS/ACLS the same turns, and only holds back an unverified licence", () => {
+    const untrained = { ...nurse(10, "Jane", false, false) };
+    const [plan] = planRoles({ ...base, entries: [...entries, ...everyDay(1, [untrained])] });
+    expect(plan.notEligible).toEqual([]);
+    expect(plan.tallies.find(t => t.userId === 10)!.utlDays).toBeGreaterThan(0);
+    const unlicensed = { ...nurse(11, "Joy"), licenceVerified: false };
+    const [p2] = planRoles({ ...base, entries: [...entries, ...everyDay(1, [unlicensed])] });
+    expect(p2.notEligible.map(n => n.userId)).toEqual([11]);
+  });
+  it("counts roles already performed before assigning new ones", () => {
+    const wards = [1, 2, 3, 4, 5, 6, 7];
+    const nurses = wards.map(w => ({ w, c: nurse(w * 10, `Nurse ${w}`) }));
+    const rows = nurses.flatMap(({ w, c }) => dates(MON, 1).map(date => ({ date, departmentId: w, candidate: c })));
+    const performed = nurses.map(({ c }) => ({ userId: c.userId, roleKey: "airway_ventilation", count: 3 }));
+    const [plan] = planRoles({ poles: [pole(wards.map(w => [w, `Ward ${w}`] as [number, string]))], entries: rows, performedRoles: performed, from: MON, to: MON });
+    const day = plan.days[0];
+    expect(day.team.filter(t => t.roleKey === "airway_ventilation").length).toBe(1);
+    const airway = day.team.find(t => t.roleKey === "airway_ventilation");
+    expect(airway).toBeTruthy();
   });
   it("shows a department with nobody eligible as a gap and has a stand-in lead when it is the leading one", () => {
     const [plan] = planRoles({ poles: [pole([[1, "Paeds"], [2, "Maternity"]], () => 2)], entries: everyDay(1, wardA, MON, 7), from: MON, to: "2026-11-08" });

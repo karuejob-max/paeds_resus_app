@@ -71,7 +71,7 @@ export default function UtlRotaSuggestions({ institutionId, poleId, departmentId
     <Card className="border-teal-300">
       <CardHeader className="border-b bg-teal-50/60">
         <CardTitle className="flex items-center gap-2 text-teal-950"><Wand2 className="h-5 w-5 text-teal-700" />Plan the week from your rota</CardTitle>
-        <CardDescription>We suggest a UTL for each day from the nurses your published rota schedules on that shift, fairly rotated, and only people with a current BLS or ACLS certificate. Change anyone you like, then approve once.</CardDescription>
+        <CardDescription>We suggest a UTL for each day from the nurses your published rota schedules on that shift, fairly rotated so every licensed nurse gets a turn, whatever BLS or ACLS she holds. Change anyone you like, then approve once.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 pt-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -96,14 +96,14 @@ export default function UtlRotaSuggestions({ institutionId, poleId, departmentId
                       {options.map(o => <option key={o.userId} value={o.userId}>{o.name}{o.acls ? " · ACLS" : o.bls ? " · BLS" : ""}</option>)}
                     </select>
                     {current?.userId === row.pick?.userId && row.why ? <p className="text-xs text-muted-foreground">{row.why}</p> : null}
-                    {row.ineligible.length ? <p className="text-xs text-amber-800">Not suggested (no current BLS/ACLS on record): {row.ineligible.map(i => i.name).join(", ")}</p> : null}
+                    {row.ineligible.length ? <p className="text-xs text-amber-800">Not suggested yet (nursing licence not verified): {row.ineligible.map(i => i.name).join(", ")}</p> : null}
                   </div>
                 ) : row.reason === "already_assigned" ? (
                   <p className="flex items-center gap-1 text-sm text-muted-foreground"><CalendarCheck className="h-4 w-4" />A UTL is already assigned</p>
                 ) : row.reason === "nobody_scheduled" ? (
                   <p className="flex items-center gap-1 text-sm text-amber-800"><AlertTriangle className="h-4 w-4" />Nobody on the rota for this shift. This is a gap in cover.</p>
                 ) : (
-                  <p className="flex items-center gap-1 text-sm text-amber-800"><AlertTriangle className="h-4 w-4" />{row.ineligible.map(i => i.name).join(", ")} scheduled, but none has a current BLS/ACLS certificate on record.</p>
+                  <p className="flex items-center gap-1 text-sm text-amber-800"><AlertTriangle className="h-4 w-4" />{row.ineligible.map(i => i.name).join(", ")} scheduled, but none has a verified nursing licence on record yet.</p>
                 )}
               </div>
             );

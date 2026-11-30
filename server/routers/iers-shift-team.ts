@@ -9,6 +9,8 @@ import {
   institutionMemberships,
   institutionalStaffMembers,
   iersShiftRoleAssignments,
+  iersRolePerformances,
+  iersRoleSkillFollowups,
   iersShiftRoleEvents,
   iersShiftRoleRecommendations,
   iersShiftTeams,
@@ -24,6 +26,7 @@ import { validateShiftInterval } from "../lib/iers-shift-times";
 import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval, currentShiftSortWeight, shiftSortKey, type ShiftState } from "../lib/iers-shift-current";
 import { assertShiftRoleTransition, normalizeShiftRoleKey, type ShiftRoleAssignmentStatus } from "../lib/iers-shift-role-state";
+import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS, declineCategory } from "../../shared/ert-role-decline";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { ensurePublishedTeamForLegacyUtlRoster, projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
 import { activeStaffCondition } from "../lib/institution-active-member";
@@ -450,9 +453,57 @@ export const iersShiftTeamRouter = router({
       }
     }),
 
+
+  /** The nurse declares the ERT role she actually played in a code, so her next assignment is a different role. */
+  declareRolePerformed: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), roleKey: z.string().trim().min(2).max(64), performedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), teamId: z.number().int().positive().optional(), departmentId: z.number().int().positive().optional(), note: z.string().trim().max(500).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await requireActiveMembership(db, ctx.user, input.institutionId);
+      const roleKey = normalizeShiftRoleKey(input.roleKey);
+      await db.insert(iersRolePerformances).values({ institutionId: input.institutionId, departmentId: input.departmentId ?? null, providerUserId: ctx.user.id, roleKey, teamId: input.teamId ?? null, performedOn: input.performedOn, note: input.note ?? null });
+      // Performing a role closes any open skill follow-up for it.
+      await db.update(iersRoleSkillFollowups).set({ status: "closed", closedAt: new Date() }).where(and(
+        eq(iersRoleSkillFollowups.institutionId, input.institutionId), eq(iersRoleSkillFollowups.providerUserId, ctx.user.id),
+        eq(iersRoleSkillFollowups.roleKey, roleKey), eq(iersRoleSkillFollowups.status, "open"),
+      ));
+      return { success: true };
+    }),
+
+  /** Where nurses decline and which skills are open: for the ERCo to see the major challenges. */
+  declineChallenges: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_chair", "iers_coordinator", "iers_reviewer", "iers_governance"]).catch(() => {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only the ERCo can see where roles are being declined." });
+      });
+      try {
+        const declined = await db.select({ roleKey: iersShiftRoleAssignments.roleKey, category: iersShiftRoleAssignments.declineCategory })
+          .from(iersShiftRoleAssignments)
+          .where(and(eq(iersShiftRoleAssignments.institutionId, input.institutionId), eq(iersShiftRoleAssignments.assignmentStatus, "declined")));
+        const open = await db.select({ roleKey: iersRoleSkillFollowups.roleKey, dueOn: iersRoleSkillFollowups.dueOn }).from(iersRoleSkillFollowups)
+          .where(and(eq(iersRoleSkillFollowups.institutionId, input.institutionId), eq(iersRoleSkillFollowups.status, "open")));
+        const byCategory: Record<string, number> = {};
+        const skillGapsByRole: Record<string, number> = {};
+        for (const d of declined) {
+          const k = d.category ?? "other";
+          byCategory[k] = (byCategory[k] ?? 0) + 1;
+          if (k === "competency_gap") skillGapsByRole[d.roleKey] = (skillGapsByRole[d.roleKey] ?? 0) + 1;
+        }
+        const today = new Date().toISOString().slice(0, 10);
+        return { totalDeclined: declined.length, byCategory, skillGapsByRole, openSkillFollowups: open.length, overdueSkillFollowups: open.filter(o => String(o.dueOn) < today).length, categories: DECLINE_CATEGORIES.map(c => ({ key: c.key, label: c.label })) };
+      } catch (error) {
+        if (isMissingTableError(error)) return { totalDeclined: 0, byCategory: {}, skillGapsByRole: {}, openSkillFollowups: 0, overdueSkillFollowups: 0, categories: DECLINE_CATEGORIES.map(c => ({ key: c.key, label: c.label })) };
+        throw error;
+      }
+    }),
+
   /** Assigned provider accepts or declines a dated UTL, ERTL, or ERT-member role. */
   respondToRole: protectedProcedure
-    .input(z.object({ assignmentId: z.number().int().positive(), decision: z.enum(["accepted", "declined"]), reason: z.string().trim().min(3).max(500).optional() }))
+    .input(z.object({ assignmentId: z.number().int().positive(), decision: z.enum(["accepted", "declined"]), reasonCategory: z.enum(DECLINE_CATEGORIES.map(c => c.key) as [string, ...string[]]).optional(), reason: z.string().trim().min(3).max(500).optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
@@ -475,9 +526,12 @@ export const iersShiftTeamRouter = router({
       if (!["pending_acceptance", "approved"].includes(row.assignment.assignmentStatus)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "This role is not awaiting your response." });
       }
-      if (input.decision === "declined" && !input.reason) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "A reason is required when declining a shift role." });
+      const category = declineCategory(input.reasonCategory);
+      if (input.decision === "declined") {
+        if (!category) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a reason for declining this shift role." });
+        if (category.key === "other" && !input.reason) throw new TRPCError({ code: "BAD_REQUEST", message: "Explain the reason when you choose Other." });
       }
+      const declineText = input.decision === "declined" && category ? (input.reason ? `${category.label}: ${input.reason}` : category.label).slice(0, 500) : null;
       const nextStatus = input.decision as ShiftRoleAssignmentStatus;
       assertShiftRoleTransition(row.assignment.assignmentStatus as ShiftRoleAssignmentStatus, nextStatus);
       const now = new Date();
@@ -485,15 +539,25 @@ export const iersShiftTeamRouter = router({
         assignmentStatus: nextStatus,
         acceptedAt: input.decision === "accepted" ? now : null,
         declinedAt: input.decision === "declined" ? now : null,
-        declineReason: input.decision === "declined" ? input.reason ?? null : null,
+        declineReason: declineText,
+        declineCategory: input.decision === "declined" ? category?.key ?? null : null,
       }).where(eq(iersShiftRoleAssignments.id, row.assignment.id));
+      if (input.decision === "declined" && category?.needsSkillFollowup) {
+        // Declining for competency is accepted, but the skill must be worked on soon.
+        const due = new Date(); due.setUTCDate(due.getUTCDate() + SKILL_FOLLOWUP_DAYS);
+        await db.insert(iersRoleSkillFollowups).values({
+          institutionId: row.assignment.institutionId, departmentId: row.assignment.departmentId, providerUserId: ctx.user.id,
+          roleKey: row.assignment.roleKey, assignmentId: row.assignment.id, dueOn: due.toISOString().slice(0, 10),
+        });
+        await notifyUser(db, ctx.user.id, "Work on this skill", `You declined ${row.assignment.roleKey.replace(/_/g, " ")} because you are not yet confident. That is fine this time, but please practise it within ${SKILL_FOLLOWUP_DAYS} days: you will be offered the role again.`, row.assignment.id, "/home");
+      }
       if (row.assignment.roleScope === "utl") {
         await projectShiftRoleDecisionToLegacyUtlRoster(db, {
           assignment: row.assignment,
           team: row.team,
           actorUserId: ctx.user.id,
           decision: input.decision,
-          reason: input.reason ?? null,
+          reason: declineText,
         });
         if (input.decision === "accepted") {
           const [ertlAssignment] = await db.select().from(iersShiftRoleAssignments).where(and(
@@ -524,7 +588,7 @@ export const iersShiftTeamRouter = router({
         toStatus: nextStatus,
         fromRoleKey: row.assignment.roleKey,
         toRoleKey: row.assignment.roleKey,
-        reason: input.reason ?? null,
+        reason: declineText,
       });
       if (input.decision === "declined" && row.assignment.roleScope === "utl" && row.assignment.departmentId) {
         await notifyDepartmentErco(
@@ -532,7 +596,7 @@ export const iersShiftTeamRouter = router({
           row.assignment.institutionId,
           row.assignment.departmentId,
           "UTL duty declined — replacement required",
-          `The assigned UTL declined the ${row.team.shiftType} duty on ${row.team.shiftDate.toISOString().slice(0, 10)}. Confirm a replacement before the shift. Reason: ${input.reason}`,
+          `The assigned UTL declined the ${row.team.shiftType} duty on ${row.team.shiftDate.toISOString().slice(0, 10)}. Confirm a replacement before the shift. Reason: ${declineText}`,
           row.assignment.id,
         );
       }
