@@ -82,6 +82,10 @@ export default function ProviderIersShiftTeamCard() {
     onSuccess: () => toast.success("Saved. Your next assignment will be a different role."),
     onError: (error) => toast.error(error.message),
   });
+  const applyPlanMutation = trpc.iersShiftTeam.applyRolePlan.useMutation({
+    onSuccess: async (r) => { toast.success(r.assigned.length ? `Roles sent to ${r.assigned.length} nurse(s) to accept or decline.` : "Nobody left to assign a role."); await utils.iersShiftTeam.listMyShiftTeams.invalidate(); },
+    onError: (error) => toast.error(error.message),
+  });
   const respondMutation = trpc.iersShiftTeam.respondToRole.useMutation({
     onSuccess: async () => {
       toast.success("Shift-role response saved.");
@@ -234,6 +238,12 @@ export default function ProviderIersShiftTeamCard() {
           return (
             <section key={teamKey} className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
               <CrashCartGaps teamId={team.teamId} />
+              {isAcceptedErtl && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 p-3 text-xs">
+                  <span className="min-w-0 flex-1">Give each team member a role by fair rotation, based on the roles they have actually performed. Each one accepts or declines.</span>
+                  <Button type="button" size="sm" variant="outline" disabled={applyPlanMutation.isPending} onClick={() => applyPlanMutation.mutate({ teamId: team.teamId })}>{applyPlanMutation.isPending ? "Assigning…" : "Assign roles by rotation"}</Button>
+                </div>
+              )}
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="font-semibold text-sm">{team.poleName} · {team.shiftType.replace("morning", "day").replace("evening", "evening").replace("night", "night")} shift</p>

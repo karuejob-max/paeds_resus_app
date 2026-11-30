@@ -26,6 +26,7 @@ import { validateShiftInterval } from "../lib/iers-shift-times";
 import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval, currentShiftSortWeight, shiftSortKey, type ShiftState } from "../lib/iers-shift-current";
 import { assertShiftRoleTransition, normalizeShiftRoleKey, type ShiftRoleAssignmentStatus } from "../lib/iers-shift-role-state";
+import { ERT_ROLES, suggestMemberRoles } from "../../shared/duty-rota-ert";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS, declineCategory } from "../../shared/ert-role-decline";
 import { getRotaAccess } from "../lib/duty-rota-service";
 import { isMissingTableError } from "../lib/is-missing-db-table";
@@ -454,6 +455,58 @@ export const iersShiftTeamRouter = router({
       }
     }),
 
+
+
+  /**
+   * The accepted ERTL gives every other accepted UTL of this team a response role by fair rotation: the role each has
+   * PERFORMED least (declared after codes), then been assigned least. Each nurse then accepts or declines as usual.
+   */
+  applyRolePlan: protectedProcedure
+    .input(z.object({ teamId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      const { team, ertl } = await requireErtlForTeam(db, ctx.user, input.teamId);
+      const rows = await db.select({ a: iersShiftRoleAssignments, name: users.name }).from(iersShiftRoleAssignments)
+        .innerJoin(users, eq(users.id, iersShiftRoleAssignments.providerUserId))
+        .where(and(eq(iersShiftRoleAssignments.teamId, team.id), inArray(iersShiftRoleAssignments.assignmentStatus, ["pending_acceptance", "accepted"])));
+      const haveMemberRole = new Set(rows.filter(r => r.a.roleScope === "ert_member").map(r => r.a.providerUserId));
+      const takenRoles = new Set(rows.filter(r => r.a.roleScope === "ert_member").map(r => r.a.roleKey));
+      const candidates = new Map<number, { userId: number; name: string; departmentId: number | null }>();
+      for (const r of rows) {
+        if (r.a.roleScope === "utl" && r.a.providerUserId !== ertl.providerUserId && !haveMemberRole.has(r.a.providerUserId)) candidates.set(r.a.providerUserId, { userId: r.a.providerUserId, name: r.name ?? "", departmentId: r.a.departmentId });
+      }
+      const members = [...candidates.values()];
+      if (members.length === 0) return { success: true, assigned: [] as Array<{ userId: number; roleKey: string }> };
+      const ids = members.map(m => m.userId);
+      const performed = new Map<string, number>();
+      try {
+        const perf = await db.select({ u: iersRolePerformances.providerUserId, r: iersRolePerformances.roleKey }).from(iersRolePerformances)
+          .where(and(eq(iersRolePerformances.institutionId, team.institutionId), inArray(iersRolePerformances.providerUserId, ids)));
+        for (const p of perf) performed.set(`${p.u}|${p.r}`, (performed.get(`${p.u}|${p.r}`) ?? 0) + 1);
+      } catch (error) { if (!isMissingTableError(error)) throw error; }
+      const assigned = new Map<string, number>();
+      const history = await db.select({ u: iersShiftRoleAssignments.providerUserId, r: iersShiftRoleAssignments.roleKey }).from(iersShiftRoleAssignments)
+        .where(and(eq(iersShiftRoleAssignments.institutionId, team.institutionId), eq(iersShiftRoleAssignments.roleScope, "ert_member"), inArray(iersShiftRoleAssignments.providerUserId, ids), inArray(iersShiftRoleAssignments.assignmentStatus, ["accepted", "pending_acceptance", "ended"])));
+      for (const h of history) assigned.set(`${h.u}|${h.r}`, (assigned.get(`${h.u}|${h.r}`) ?? 0) + 1);
+      const roleKeys = ERT_ROLES.filter(r => r.key !== "team_leader" && ERT_MEMBER_ROLES.has(r.key) && !takenRoles.has(r.key)).map(r => r.key);
+      const plan = suggestMemberRoles(members, roleKeys, performed, assigned);
+      for (const item of plan) {
+        const member = candidates.get(item.userId)!;
+        await db.insert(iersShiftRoleAssignments).values({
+          teamId: team.id, institutionId: team.institutionId, poleId: team.poleId, departmentId: member.departmentId, providerUserId: item.userId,
+          shiftUtlRosterId: null, roleScope: "ert_member", roleKey: item.roleKey, assignmentStatus: "pending_acceptance", proposedByUserId: ctx.user.id,
+        });
+        const [created] = await db.select({ id: iersShiftRoleAssignments.id }).from(iersShiftRoleAssignments).where(and(
+          eq(iersShiftRoleAssignments.teamId, team.id), eq(iersShiftRoleAssignments.providerUserId, item.userId),
+          eq(iersShiftRoleAssignments.roleScope, "ert_member"), eq(iersShiftRoleAssignments.roleKey, item.roleKey),
+        )).orderBy(desc(iersShiftRoleAssignments.id)).limit(1);
+        if (!created) continue;
+        await recordRoleEvent(db, { assignmentId: created.id, teamId: team.id, institutionId: team.institutionId, actorUserId: ctx.user.id, eventType: "role_assigned_by_ertl", fromStatus: "proposed", toStatus: "pending_acceptance", fromRoleKey: null, toRoleKey: item.roleKey, reason: "Assigned by fair rotation: the role this nurse has performed least." });
+        await notifyUser(db, item.userId, "ERT role assigned — acceptance required", `Your ERT role for this shift is ${item.roleKey.replaceAll("_", " ")}. Accept it, or decline with a reason.`, created.id, "/home");
+      }
+      return { success: true, assigned: plan };
+    }),
 
   /** The nurse declares the ERT role she actually played in a code, so her next assignment is a different role. */
   declareRolePerformed: protectedProcedure

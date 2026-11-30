@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planRoles, weekStartOf, ERT_ROLES, type PoleInput, type RoleScheduleEntry } from "./duty-rota-ert";
+import { suggestMemberRoles, planRoles, weekStartOf, ERT_ROLES, type PoleInput, type RoleScheduleEntry } from "./duty-rota-ert";
 import type { UtlCandidate } from "./duty-rota-utl";
 
 const nurse = (userId: number, name: string, acls = true, bls = true): UtlCandidate => ({ userId, name, bls, acls, startTime: "07:30", endTime: "16:30", endDayOffset: 0 });
@@ -66,11 +66,11 @@ describe("ERT of a pole", () => {
     const wards = [1, 2, 3, 4, 5, 6, 7];
     const nurses = wards.map(w => ({ w, c: nurse(w * 10, `Nurse ${w}`) }));
     const rows = nurses.flatMap(({ w, c }) => dates(MON, 1).map(date => ({ date, departmentId: w, candidate: c })));
-    const performed = nurses.map(({ c }) => ({ userId: c.userId, roleKey: "airway_ventilation", count: 3 }));
+    const performed = nurses.map(({ c }) => ({ userId: c.userId, roleKey: "airway_lead", count: 3 }));
     const [plan] = planRoles({ poles: [pole(wards.map(w => [w, `Ward ${w}`] as [number, string]))], entries: rows, performedRoles: performed, from: MON, to: MON });
     const day = plan.days[0];
-    expect(day.team.filter(t => t.roleKey === "airway_ventilation").length).toBe(1);
-    const airway = day.team.find(t => t.roleKey === "airway_ventilation");
+    expect(day.team.filter(t => t.roleKey === "airway_lead").length).toBe(1);
+    const airway = day.team.find(t => t.roleKey === "airway_lead");
     expect(airway).toBeTruthy();
   });
   it("shows a department with nobody eligible as a gap and has a stand-in lead when it is the leading one", () => {
@@ -101,6 +101,19 @@ describe("ERT of a pole", () => {
     }
   });
   it("uses the named Phase 2 roles", () => {
-    expect(ERT_ROLES.map(r => r.key)).toEqual(["team_leader", "airway_ventilation", "iv_io_meds", "monitor_defib_cpr_coach", "compressor_1", "compressor_2", "scribe"]);
+    expect(ERT_ROLES.map(r => r.key)).toEqual(["team_leader", "airway_lead", "breathing_lead", "circulation_lead", "medications_lead", "documentation_lead", "resus_recorder", "safety_observer", "runner"]);
+  });
+});
+
+describe("suggestMemberRoles", () => {
+  it("gives a role to the member who has performed it least, then assigned least", () => {
+    const members = [{ userId: 1, name: "Ann" }, { userId: 2, name: "Ben" }];
+    const performed = new Map([["1|airway_lead", 2]]);
+    const assigned = new Map([["2|airway_lead", 1], ["2|runner", 5]]);
+    const out = suggestMemberRoles(members, ["airway_lead", "runner"], performed, assigned);
+    expect(out).toEqual([{ userId: 2, roleKey: "airway_lead" }, { userId: 1, roleKey: "runner" }]);
+  });
+  it("leaves extra members without a role", () => {
+    expect(suggestMemberRoles([{ userId: 1, name: "A" }, { userId: 2, name: "B" }], ["runner"], new Map(), new Map())).toHaveLength(1);
   });
 });
