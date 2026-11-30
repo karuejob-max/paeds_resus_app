@@ -18,7 +18,26 @@ export async function readRotaFile(file: File): Promise<string[][]> {
       : (result as unknown[][]);
     return rows.map(row => row.map(cellText));
   }
-  if (name.endsWith(".xls")) throw new Error("Old .xls files are not supported. In Excel choose File > Save As > .xlsx or .csv.");
+  // Older Excel (.xls), macro-enabled (.xlsm), binary (.xlsb) and OpenDocument (.ods) files: read the first sheet that has anything in it.
+  if (/\.(xls|xlsm|xlsb|ods)$/.test(name)) {
+    try {
+      const buffer = await file.arrayBuffer();
+      const head = new Uint8Array(buffer.slice(0, 4));
+      const isOle = head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0; // classic .xls
+      const isZip = head[0] === 0x50 && head[1] === 0x4b; // .xlsm, .xlsb, .ods
+      const isMarkup = head[0] === 0x3c; // "<": some systems save an HTML or XML table as .xls
+      if (!isOle && !isZip && !isMarkup) throw new Error("not a spreadsheet");
+      const XLSX = await import("@e965/xlsx");
+      const book = XLSX.read(buffer, { type: "array", cellDates: true });
+      for (const sheetName of book.SheetNames) {
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[sheetName], { header: 1, raw: true, defval: "", blankrows: true });
+        const text = rows.map(row => row.map(cellText));
+        if (text.some(row => row.some(cell => cell !== ""))) return text;
+      }
+    } catch { /* falls through to the friendly message below */ }
+    throw new Error("We could not read that file. In Excel choose File > Save As > Excel Workbook (.xlsx) and try again.");
+  }
+  if (!/\.(csv|txt)$/.test(name) && file.type && !file.type.startsWith("text/")) throw new Error("Use an Excel file (.xlsx, .xls) or a CSV file.");
   return parseCsvGrid(await file.text());
 }
 

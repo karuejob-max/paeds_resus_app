@@ -286,8 +286,8 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
           <Input id="rota-month" type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} />
         </div>
         <div>
-          <Label htmlFor="rota-file" className="text-xs">3. Your rota (Excel or CSV)</Label>
-          <Input id="rota-file" type="file" accept=".xlsx,.csv,text/csv" onChange={e => void onFile(e.target.files?.[0])} />
+          <Label htmlFor="rota-file" className="text-xs">3. Your rota (Excel, .xls or CSV)</Label>
+          <Input id="rota-file" type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,text/csv" onChange={e => void onFile(e.target.files?.[0])} />
         </div>
       </div>
       <p className="text-xs text-muted-foreground">

@@ -11008,3 +11008,22 @@ export const userNameConfirmations = mysqlTable("user_name_confirmations", {
   onlyTwoNames: boolean("only_two_names").default(false).notNull(),
   confirmedAt: timestamp("confirmed_at").defaultNow().notNull(),
 });
+
+/** Institutions that ask their nurses to bring their licence and life-support records up to date before using the portal. */
+export const institutionCredentialRequirements = mysqlTable("institution_credential_requirements", {
+  institutionId: int("institution_id").primaryKey(),
+  required: boolean("required").default(true).notNull(),
+  updatedByUserId: int("updated_by_user_id"),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+/** A nurse saying plainly "my licence / my BLS-ACLS is not current". Silence is never read as "fine". */
+export const userCredentialDeclarations = mysqlTable(
+  "user_credential_declarations",
+  {
+    userId: int("user_id").notNull(),
+    kind: mysqlEnum("kind", ["licence", "life_support"]).notNull(),
+    declaredAt: timestamp("declared_at").defaultNow().notNull(),
+  },
+  table => ({ pk: uniqueIndex("user_credential_declarations_pk").on(table.userId, table.kind) })
+);
