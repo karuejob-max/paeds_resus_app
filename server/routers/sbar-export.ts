@@ -12,7 +12,7 @@ import { z } from 'zod';
 const SBARExportInputSchema = z.object({
   sessionId: z.string(),
   format: z.enum(['text', 'pdf', 'html']),
-  patientName: z.string(),
+  patientName: z.string().optional(), // ignored: names are not collected
   emergencyType: z.string(),
   sbarContent: z.object({
     situation: z.string(),
@@ -32,7 +32,7 @@ export const sbarExportRouter = router({
     .input(SBARExportInputSchema)
     .mutation(async ({ input, ctx }) => {
       try {
-        const { sessionId, format, patientName, emergencyType, sbarContent } = input;
+        const { sessionId, format, emergencyType, sbarContent } = input;
 
         // Format content based on export type
         let exportContent: string;
@@ -65,7 +65,7 @@ export const sbarExportRouter = router({
 
         // Generate filename
         const timestamp = new Date().toISOString().split('T')[0];
-        const filename = `SBAR_${patientName.replace(/\s+/g, '_')}_${timestamp}.${fileExtension}`;
+        const filename = `SBAR_${timestamp}.${fileExtension}`;
 
         // In production, store file in S3 or similar
         // For now, return the content for client-side download

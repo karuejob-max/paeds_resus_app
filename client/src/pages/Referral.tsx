@@ -20,7 +20,6 @@ export default function Referral() {
   const { user, loading } = useAuth({ redirectOnUnauthenticated: true });
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({
-    patientName: "",
     patientAge: 0,
     diagnosis: "",
     urgency: "routine" as const,
@@ -42,8 +41,7 @@ export default function Referral() {
     onSuccess: () => {
       setShowForm(false);
       setFormData({
-        patientName: "",
-        patientAge: 0,
+            patientAge: 0,
         diagnosis: "",
         urgency: "routine",
         reason: "",
@@ -138,16 +136,6 @@ export default function Referral() {
               <CardContent>
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="patientName">Patient Name</Label>
-                      <Input
-                        id="patientName"
-                        name="patientName"
-                        value={formData.patientName}
-                        onChange={handleInputChange}
-                        placeholder="Patient name"
-                      />
-                    </div>
 
                     <div className="space-y-2">
                       <Label htmlFor="patientAge">Patient Age</Label>
@@ -278,7 +266,7 @@ export default function Referral() {
                   <div className="flex items-start justify-between mb-4">
                     <div>
                       <div className="flex items-center gap-3 mb-2">
-                        <h3 className="text-lg font-semibold">{referral.patientName}</h3>
+                        <h3 className="text-lg font-semibold">{`Patient, ${referral.patientAge} yrs`}</h3>
                         <Badge variant={getUrgencyColor(referral.urgency)}>
                           {referral.urgency.toUpperCase()}
                         </Badge>

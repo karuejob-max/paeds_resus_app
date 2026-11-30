@@ -8,6 +8,8 @@ import { sendEmail } from "../email-service";
 
 const APP_BASE = process.env.APP_BASE_URL?.replace(/\/$/, "") || "https://app.paedsresus.com";
 
+const NO_NAME_LABEL = "Name not collected";
+
 export const referralsRouter = router({
   getReferrals: protectedProcedure
     .input(
@@ -45,7 +47,6 @@ export const referralsRouter = router({
   submitReferral: protectedProcedure
     .input(
       z.object({
-        patientName: z.string().min(1),
         patientAge: z.number().min(0).max(120),
         diagnosis: z.string().min(1),
         urgency: z.enum(["routine", "urgent", "emergency"]),
@@ -66,7 +67,7 @@ export const referralsRouter = router({
         .insert(clinicalReferrals)
         .values({
           userId: ctx.user.id,
-          patientName: input.patientName,
+          patientName: NO_NAME_LABEL, // names are never collected; the column is kept for old rows
           patientAge: input.patientAge,
           diagnosis: input.diagnosis,
           urgency: input.urgency,
@@ -151,7 +152,7 @@ export const referralsRouter = router({
 
       if (provider?.email) {
         const r = await sendEmail(provider.email, "referralStatusProvider", {
-          patientName: ref.patientName,
+          patientName: `Patient, ${ref.patientAge} yrs`,
           facilityName: ref.facilityName,
           newStatus,
           appLink,
@@ -161,7 +162,7 @@ export const referralsRouter = router({
 
       if (ref.facilityContactEmail) {
         const r = await sendEmail(ref.facilityContactEmail, "referralStatusFacility", {
-          patientName: ref.patientName,
+          patientName: `Patient, ${ref.patientAge} yrs`,
           referringProvider,
           newStatus,
           appLink,

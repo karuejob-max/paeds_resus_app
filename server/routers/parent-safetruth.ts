@@ -50,7 +50,6 @@ export const parentSafeTruthRouter = router({
     .input(
       z.object({
         childOutcome: z.enum(["discharged", "referred", "passed-away"]),
-        childName: z.string().optional(),
         childAge: z.number().optional(),
         parentName: z.string().optional(),
         parentEmail: z.string().email().optional(),
@@ -104,7 +103,6 @@ export const parentSafeTruthRouter = router({
         .values({
           userId: ctx.user.id,
           hospitalId: input.hospitalId,
-          childName: input.childName,
           childAge: input.childAge,
           childOutcome: input.childOutcome,
           arrivalTime: new Date(input.events[0].time),

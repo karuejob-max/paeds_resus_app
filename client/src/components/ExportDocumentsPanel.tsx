@@ -48,7 +48,6 @@ import {
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface ContextFields {
-  patientName: string;
   patientId: string;
   bedNumber: string;
   ward: string;
@@ -135,15 +134,6 @@ function ContextForm({
 }) {
   return (
     <div className="grid grid-cols-2 gap-3 text-sm">
-      <div className="col-span-2 space-y-1">
-        <Label htmlFor="patientName">Patient Name</Label>
-        <Input
-          id="patientName"
-          placeholder="e.g. Baby Kamau"
-          value={fields.patientName}
-          onChange={(e) => onChange({ patientName: e.target.value })}
-        />
-      </div>
       <div className="space-y-1">
         <Label htmlFor="patientId">IP / OP Number</Label>
         <Input
@@ -279,7 +269,6 @@ export default function ExportDocumentsPanel({
   session,
 }: ExportDocumentsPanelProps) {
   const [fields, setFields] = useState<ContextFields>({
-    patientName: '',
     patientId: '',
     bedNumber: '',
     ward: '',
@@ -304,7 +293,6 @@ export default function ExportDocumentsPanel({
         fromProvider: fields.providerName
           ? `${fields.providerName}${fields.designation ? ' (' + fields.designation + ')' : ''}`
           : undefined,
-        patientName: fields.patientName || undefined,
         patientId: fields.patientId || undefined,
       });
     } else {
@@ -312,7 +300,6 @@ export default function ExportDocumentsPanel({
         nurseName: fields.providerName || undefined,
         designation: fields.designation || undefined,
         ward: fields.ward || undefined,
-        patientName: fields.patientName || undefined,
         patientId: fields.patientId || undefined,
         bedNumber: fields.bedNumber || undefined,
         noteType: type === 'medical' ? 'medical' : 'nursing',

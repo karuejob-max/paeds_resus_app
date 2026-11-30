@@ -13,14 +13,13 @@ import { formatSBARAsText, formatSBARAsHTML } from '@/lib/resus/sbar-generator';
 
 interface SBARReportViewerProps {
   report: SBARReport;
-  patientName: string;
+  patientName?: string; // ignored: names are not collected
   emergencyType: string;
   onClose?: () => void;
 }
 
 export const SBARReportViewer: React.FC<SBARReportViewerProps> = ({
   report,
-  patientName,
   emergencyType,
   onClose,
 }) => {
@@ -36,7 +35,7 @@ export const SBARReportViewer: React.FC<SBARReportViewerProps> = ({
       const textContent = formatSBARAsText(report);
       const element = document.createElement('a');
       element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(textContent));
-      element.setAttribute('download', `SBAR_${patientName}_${new Date().toISOString().split('T')[0]}.txt`);
+      element.setAttribute('download', `SBAR_${new Date().toISOString().split('T')[0]}.txt`);
       element.style.display = 'none';
       document.body.appendChild(element);
       element.click();
@@ -61,7 +60,7 @@ export const SBARReportViewer: React.FC<SBARReportViewerProps> = ({
         printWindow.document.write(`
           <html>
             <head>
-              <title>SBAR Report - ${patientName}</title>
+              <title>SBAR Report</title>
               <style>
                 body { font-family: Arial, sans-serif; margin: 20px; line-height: 1.6; }
                 .sbar-report h1 { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; }
@@ -106,7 +105,6 @@ export const SBARReportViewer: React.FC<SBARReportViewerProps> = ({
       <div className="mb-6 border-b pb-4">
         <h1 className="text-2xl font-bold text-gray-800">SBAR Clinical Handover Summary</h1>
         <p className="text-sm text-gray-600 mt-2">
-          Patient: <span className="font-semibold">{patientName}</span> | 
           Emergency Type: <span className="font-semibold">{emergencyType.replace('_', ' ').toUpperCase()}</span>
         </p>
         <p className="text-xs text-gray-500 mt-1">
