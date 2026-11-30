@@ -20,3 +20,26 @@ export function checkFullName(raw: unknown, opts: { onlyTwoNames?: boolean } = {
   }
   return { ok: true, name };
 }
+
+export interface NameParts { first: string; second: string; surname: string }
+
+/** Prefill the three boxes from one stored name: first word, last word, anything between goes in "second". */
+export function splitFullName(raw: string | null | undefined): NameParts {
+  const parts = (raw ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (parts.length === 0) return { first: "", second: "", surname: "" };
+  if (parts.length === 1) return { first: parts[0], second: "", surname: "" };
+  if (parts.length === 2) return { first: parts[0], second: "", surname: parts[1] };
+  return { first: parts[0], second: parts.slice(1, -1).join(" "), surname: parts[parts.length - 1] };
+}
+
+export function composeFullName(p: NameParts): string {
+  return [p.first, p.second, p.surname].map(x => x.trim()).filter(Boolean).join(" ");
+}
+
+/** Checks the three boxes. Without a second name the person must say they only have two. */
+export function checkNameParts(p: NameParts, opts: { onlyTwoNames?: boolean } = {}): NameCheck {
+  if (!p.first.trim()) return { ok: false, message: "Enter your first name." };
+  if (!p.surname.trim()) return { ok: false, message: "Enter your surname." };
+  if (!opts.onlyTwoNames && !p.second.trim()) return { ok: false, message: "Enter your second name. If you only have two names, tick the box below." };
+  return checkFullName(composeFullName(p), opts);
+}

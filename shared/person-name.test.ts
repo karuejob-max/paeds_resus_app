@@ -20,3 +20,19 @@ describe("checkFullName", () => {
     expect(checkFullName(undefined).ok).toBe(false);
   });
 });
+
+import { checkNameParts, composeFullName, splitFullName } from "./person-name";
+describe("three name boxes", () => {
+  it("splits and joins names", () => {
+    expect(splitFullName("Jane Wanjiru Muthoni")).toEqual({ first: "Jane", second: "Wanjiru", surname: "Muthoni" });
+    expect(splitFullName("Jane Muthoni")).toEqual({ first: "Jane", second: "", surname: "Muthoni" });
+    expect(splitFullName("Mary Jane Wanjiru Kamau")).toEqual({ first: "Mary", second: "Jane Wanjiru", surname: "Kamau" });
+    expect(composeFullName({ first: " Jane ", second: "", surname: "Muthoni" })).toBe("Jane Muthoni");
+  });
+  it("needs every box unless the person has two names", () => {
+    expect(checkNameParts({ first: "Jane", second: "", surname: "Muthoni" }).ok).toBe(false);
+    expect(checkNameParts({ first: "Jane", second: "", surname: "Muthoni" }, { onlyTwoNames: true }).ok).toBe(true);
+    expect(checkNameParts({ first: "Jane", second: "Wanjiru", surname: "Muthoni" })).toEqual({ ok: true, name: "Jane Wanjiru Muthoni" });
+    expect(checkNameParts({ first: "", second: "Wanjiru", surname: "Muthoni" }).ok).toBe(false);
+  });
+});

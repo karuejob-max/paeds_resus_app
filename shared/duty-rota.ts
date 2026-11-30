@@ -54,6 +54,7 @@ export interface RotaIssue {
     | "unknown_shift_code"
     | "duplicate_name"
     | "unmatched_name"
+    | "people_left_off"
     | "ambiguous_name"
     | "column_outside_month"
     | "month_mismatch"
@@ -228,6 +229,8 @@ const NON_STAFF_ROW = /^(day|date)\b[\s\->]*$|^(ratio|totals?|grand total|key|pr
 function isNonStaffRow(rawName: string, cells: string[]): boolean {
   const name = rawName.trim();
   if (NON_STAFF_ROW.test(name)) return true;
+  // Footnotes and shift keys ("N -5:30PM-7:30AM", "M; 7:30 am-4:30pm", "Lc.: Locum  PH: Public Holiday …") are not people.
+  if (/[:;]/.test(name) || /\d\s*(am|pm)\b/i.test(name) || name.length > 60) return true;
   const filled = cells.map(cell => cell.trim()).filter(Boolean);
   if (filled.length === 0) return false;
   if (filled.every(cell => weekdayIndex(cell) >= 0)) return true;
@@ -517,7 +520,7 @@ export interface ResolvedRota {
   issues: RotaIssue[];
   /** True when nothing blocks publishing: no errors, no unmatched names, no unknown codes. */
   readyToPublish: boolean;
-  counts: { people: number; matched: number; needsConfirmation: number; workShifts: number };
+  counts: { people: number; matched: number; needsConfirmation: number; leftOff?: number; workShifts: number };
 }
 
 /**
@@ -529,7 +532,7 @@ export function resolveRota(
   parsed: ParsedRota,
   legend: ShiftCodeDef[],
   directory: DirectoryPerson[],
-  options: { aliases?: Map<string, number>; confirmations?: Map<number, number>; departmentId?: number } = {},
+  options: { aliases?: Map<string, number>; confirmations?: Map<number, number>; departmentId?: number; skippedRows?: Set<number> } = {},
 ): ResolvedRota {
   const legendIndex = indexLegend(legend);
   const issues: RotaIssue[] = [...parsed.issues];
@@ -539,6 +542,7 @@ export function resolveRota(
   const assumed = new Map<string, number>();
   let matched = 0;
   let needsConfirmation = 0;
+  const leftOff: string[] = [];
 
   for (const row of parsed.rows) {
     let match = matchStaffName(row.rawName, directory, options.aliases);
@@ -554,7 +558,10 @@ export function resolveRota(
     if (confirmedId != null) person = directory.find(p => p.staffMemberId === confirmedId) ?? null;
     if (!person && (match.status === "exact" || match.status === "alias")) person = match.candidates[0];
 
-    if (person) {
+    if (!person && options.skippedRows?.has(row.rowNumber)) {
+      // The administrator chose to leave this person off for now: not an error, but never silent.
+      leftOff.push(row.rawName);
+    } else if (person) {
       matched++;
     } else {
       needsConfirmation++;
@@ -627,6 +634,9 @@ export function resolveRota(
     issues.push({ severity: "error", code: "unknown_shift_code", shiftCode: code, rowNumber: info.row, message: `"${code}" is not in your shift list (used ${info.count} time${info.count === 1 ? "" : "s"}). Add what it means.` });
   }
 
+  if (leftOff.length) {
+    issues.push({ severity: "warning", code: "people_left_off", message: `${leftOff.length} ${leftOff.length === 1 ? "person was" : "people were"} left off this rota: ${leftOff.slice(0, 8).join(", ")}${leftOff.length > 8 ? " …" : ""}. They will not appear on duty or get shift notices until you add them to the institution (or confirm who they are) and upload again.` });
+  }
   const blocking = issues.some(issue => issue.severity === "error");
   return {
     month: parsed.month,
@@ -635,7 +645,7 @@ export function resolveRota(
     entries,
     issues,
     readyToPublish: !blocking && entries.length > 0,
-    counts: { people: parsed.rows.length, matched, needsConfirmation, workShifts: entries.filter(e => e.kind === "work").length },
+    counts: { people: parsed.rows.length, matched, needsConfirmation, leftOff: leftOff.length, workShifts: entries.filter(e => e.kind === "work").length },
   };
 }
 

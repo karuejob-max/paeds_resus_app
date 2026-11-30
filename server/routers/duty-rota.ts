@@ -73,8 +73,10 @@ const importInput = institutionInput.extend({
   departmentId: z.number().int().positive(),
   month: z.string().refine(isValidMonth, "Month must look like 2026-12"),
   /** The uploaded sheet as rows of cells (CSV or Excel read in the browser). */
-  grid: z.array(z.array(z.string().max(200)).max(80)).min(2).max(400),
+  grid: z.array(z.array(z.string().transform(cell => (cell.length > 200 ? cell.slice(0, 200) : cell))).max(80)).min(2).max(400),
   confirmations: z.array(z.object({ rowNumber: z.number().int(), staffMemberId: z.number().int().positive() })).max(400).default([]),
+  /** People the administrator chose to leave off for now (row numbers). They are listed in a warning, never silently dropped. */
+  skippedRows: z.array(z.number().int()).max(400).default([]),
   filename: z.string().max(255).optional(),
 });
 
@@ -85,6 +87,7 @@ async function resolveImport(db: Awaited<ReturnType<typeof requireDb>>, input: z
     aliases,
     confirmations: new Map(input.confirmations.map(c => [c.rowNumber, c.staffMemberId])),
     departmentId: input.departmentId,
+    skippedRows: new Set(input.skippedRows),
   });
   return { resolved, directory, legend: legendState.legend };
 }
