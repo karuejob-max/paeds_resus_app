@@ -10937,3 +10937,25 @@ export const iersRoleSkillFollowups = mysqlTable(
     byProvider: index("iers_role_skill_followups_provider_idx").on(table.institutionId, table.providerUserId, table.status),
   })
 );
+
+/** Resupply of a crash-cart gap found by a UTL: an ERT member says they are bringing it, someone on the ward confirms receipt. */
+export const iersGapResupply = mysqlTable(
+  "iers_gap_resupply",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    departmentId: int("department_id").notNull(),
+    teamId: int("team_id").notNull(),
+    checkItemId: int("check_item_id").notNull(),
+    status: mysqlEnum("status", ["bringing", "received"]).default("bringing").notNull(),
+    bringingUserId: int("bringing_user_id").notNull(),
+    bringingAt: timestamp("bringing_at").defaultNow().notNull(),
+    receivedByUserId: int("received_by_user_id"),
+    receivedAt: timestamp("received_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  table => ({
+    itemUnique: uniqueIndex("iers_gap_resupply_item_unique").on(table.checkItemId),
+    byTeam: index("iers_gap_resupply_team_idx").on(table.teamId),
+  })
+);

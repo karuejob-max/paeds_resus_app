@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   facilityDepartments,
+  iersGapResupply,
   iersReadinessTemplateItems,
   iersReadinessTemplates,
   iersUtlReadinessCheckItems,
@@ -11,7 +12,9 @@ import {
   inAppNotifications,
   institutionDepartmentResponseCoordinators,
   institutionMemberships,
+  institutionalStaffMembers,
   shiftUtlRosters,
+  users,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { protectedProcedure, router } from "../_core/trpc";
@@ -21,6 +24,7 @@ import { deriveUtlReadinessStatus, isCriticalReadinessGap } from "../lib/iers-re
 import { ensureDefaultUtlReadinessTemplate } from "../services/iers-readiness-template.service";
 import { assertCurrentClinicalLicence } from "../lib/professional-credential-safety";
 import { TRPCError } from "@trpc/server";
+import { getRotaAccess } from "../lib/duty-rota-service";
 
 const ITEM_STATUSES = [
   "present_and_functional",
@@ -174,5 +178,84 @@ export const iersReadinessRouter = router({
       }
       if (criticalGapCount > 0) await notifyErco(db, team.institutionId, departmentId, "Critical crash-cart readiness gap", `The UTL readiness check for the ${team.shiftType} shift on ${team.shiftDate} found ${criticalGapCount} critical gap(s). Confirm mitigation before the shift.`, checkId);
       return { success: true, checkId, status, criticalGapCount, nonCriticalGapCount };
+    }),
+  /**
+   * Crash-cart gaps for a dated team, so the ERT can see what a ward is lacking (critical first), say they are bringing
+   * it, and have the ward confirm receipt so it is no longer cited as missing. Visible to the team's accepted members
+   * and, scoped, to department heads/ERCos (own departments), institution ERCo and platform admins.
+   */
+  gapsForTeam: protectedProcedure
+    .input(z.object({ teamId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      try {
+        const [team] = await db.select().from(iersShiftTeams).where(eq(iersShiftTeams.id, input.teamId)).limit(1);
+        if (!team) throw new TRPCError({ code: "NOT_FOUND", message: "Team not found." });
+        const [member] = await db.select({ id: iersShiftRoleAssignments.id }).from(iersShiftRoleAssignments)
+          .where(and(eq(iersShiftRoleAssignments.teamId, team.id), eq(iersShiftRoleAssignments.providerUserId, ctx.user.id), eq(iersShiftRoleAssignments.assignmentStatus, "accepted"))).limit(1);
+        const access = member ? null : await getRotaAccess(db, ctx.user, team.institutionId);
+        if (!member && !access) throw new TRPCError({ code: "FORBIDDEN", message: "Only this team's accepted members, the department's head or ERCo, the institution ERCo, or an administrator can see these gaps." });
+        const rows = await db.select({
+          checkItemId: iersUtlReadinessCheckItems.id, itemStatus: iersUtlReadinessCheckItems.itemStatus, isCritical: iersUtlReadinessCheckItems.isCriticalGap, note: iersUtlReadinessCheckItems.note,
+          label: iersReadinessTemplateItems.itemLabel, departmentId: iersUtlReadinessChecks.departmentId, departmentName: facilityDepartments.departmentName, checkedByUserId: iersUtlReadinessChecks.checkedByUserId,
+        }).from(iersUtlReadinessCheckItems)
+          .innerJoin(iersUtlReadinessChecks, eq(iersUtlReadinessChecks.id, iersUtlReadinessCheckItems.checkId))
+          .innerJoin(iersReadinessTemplateItems, eq(iersReadinessTemplateItems.id, iersUtlReadinessCheckItems.templateItemId))
+          .leftJoin(facilityDepartments, eq(facilityDepartments.id, iersUtlReadinessChecks.departmentId))
+          .where(and(eq(iersUtlReadinessChecks.teamId, team.id), ne(iersUtlReadinessChecks.status, "superseded"), ne(iersUtlReadinessCheckItems.itemStatus, "present_and_functional"), ne(iersUtlReadinessCheckItems.itemStatus, "not_applicable")));
+        const scoped = access?.departmentIds ? rows.filter(r => access.departmentIds!.includes(r.departmentId)) : rows;
+        const resupply = scoped.length ? await db.select().from(iersGapResupply).where(inArray(iersGapResupply.checkItemId, scoped.map(r => r.checkItemId))) : [];
+        const userIds = [...new Set(resupply.flatMap(r => [r.bringingUserId, r.receivedByUserId]).filter((x): x is number => x != null))];
+        const names = userIds.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)) : [];
+        const nameOf = new Map(names.map(n => [n.id, n.name ?? "A colleague"]));
+        const gaps = scoped.map(r => {
+          const rs = resupply.find(x => x.checkItemId === r.checkItemId);
+          return { ...r, state: rs ? rs.status : "open" as const, bringingBy: rs ? nameOf.get(rs.bringingUserId) ?? null : null, receivedBy: rs?.receivedByUserId ? nameOf.get(rs.receivedByUserId) ?? null : null, mine: rs?.bringingUserId === ctx.user.id };
+        }).sort((a, b) => Number(b.isCritical) - Number(a.isCritical) || a.departmentName?.localeCompare(b.departmentName ?? "") || 0);
+        return { gaps, openCritical: gaps.filter(g => g.isCritical && g.state !== "received").length };
+      } catch (error) {
+        if (isMissingTableError(error)) return { gaps: [], openCritical: 0 };
+        throw error;
+      }
+    }),
+
+  /** An accepted member of the team says they are bringing the missing item to the ward. */
+  confirmBringing: protectedProcedure
+    .input(z.object({ teamId: z.number().int().positive(), checkItemId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      const [member] = await db.select({ id: iersShiftRoleAssignments.id }).from(iersShiftRoleAssignments)
+        .where(and(eq(iersShiftRoleAssignments.teamId, input.teamId), eq(iersShiftRoleAssignments.providerUserId, ctx.user.id), eq(iersShiftRoleAssignments.assignmentStatus, "accepted"))).limit(1);
+      if (!member) throw new TRPCError({ code: "FORBIDDEN", message: "Only an accepted member of this team can say they are bringing an item." });
+      const [item] = await db.select({ itemId: iersUtlReadinessCheckItems.id, departmentId: iersUtlReadinessChecks.departmentId, institutionId: iersUtlReadinessChecks.institutionId, checkedByUserId: iersUtlReadinessChecks.checkedByUserId, label: iersReadinessTemplateItems.itemLabel })
+        .from(iersUtlReadinessCheckItems)
+        .innerJoin(iersUtlReadinessChecks, eq(iersUtlReadinessChecks.id, iersUtlReadinessCheckItems.checkId))
+        .innerJoin(iersReadinessTemplateItems, eq(iersReadinessTemplateItems.id, iersUtlReadinessCheckItems.templateItemId))
+        .where(and(eq(iersUtlReadinessCheckItems.id, input.checkItemId), eq(iersUtlReadinessChecks.teamId, input.teamId))).limit(1);
+      if (!item) throw new TRPCError({ code: "NOT_FOUND", message: "That gap does not belong to this team." });
+      const [existing] = await db.select().from(iersGapResupply).where(eq(iersGapResupply.checkItemId, item.itemId)).limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: existing.status === "received" ? "This item was already received." : "Someone is already bringing this item." });
+      await db.insert(iersGapResupply).values({ institutionId: item.institutionId, departmentId: item.departmentId, teamId: input.teamId, checkItemId: item.itemId, bringingUserId: ctx.user.id });
+      await db.insert(inAppNotifications).values({ userId: item.checkedByUserId, type: "iers_utl_readiness_gap", title: "Help is bringing a missing item", body: `${item.label} is on its way to your unit. Please confirm when it arrives.`, relatedId: item.itemId, actionUrl: "/home" });
+      return { success: true };
+    }),
+
+  /** Someone on the ward confirms the item arrived, so it is no longer cited as missing. The bringer cannot confirm their own delivery. */
+  confirmReceived: protectedProcedure
+    .input(z.object({ checkItemId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      const [row] = await db.select().from(iersGapResupply).where(eq(iersGapResupply.checkItemId, input.checkItemId)).limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Nobody has said they are bringing this item yet." });
+      if (row.status === "received") return { success: true };
+      if (row.bringingUserId === ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "Someone on the ward must confirm receipt, not the person who brought it." });
+      const [onWard] = await db.select({ id: institutionalStaffMembers.id }).from(institutionalStaffMembers)
+        .where(and(eq(institutionalStaffMembers.userId, ctx.user.id), eq(institutionalStaffMembers.institutionalAccountId, row.institutionId), eq(institutionalStaffMembers.facilityDepartmentId, row.departmentId))).limit(1);
+      if (!onWard) throw new TRPCError({ code: "FORBIDDEN", message: "Only staff of the ward that was lacking the item can confirm receipt." });
+      await db.update(iersGapResupply).set({ status: "received", receivedByUserId: ctx.user.id, receivedAt: new Date() }).where(eq(iersGapResupply.id, row.id));
+      return { success: true };
     }),
 });

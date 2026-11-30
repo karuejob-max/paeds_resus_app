@@ -8,6 +8,7 @@ import {
   institutionDutyChanges,
   institutionDutyConfirmations,
   iersRolePerformances,
+  institutionDepartmentHeads,
   institutionDutyEntries,
   institutionDutyNameAliases,
   institutionDutyRotas,
@@ -96,11 +97,32 @@ async function verifiedLicenceUserIds(db: Awaited<ReturnType<typeof requireDb>>,
   return new Set(rows.filter(r => !r.expiresAt || r.expiresAt.getTime() >= now).map(r => r.userId));
 }
 
-/** The person listed first on a department's rota (lowest row id): usually the in-charge, held up in managerial work. */
 function firstListedUserId(rows: Array<{ entryId: number; userId: number | null }>): number | null {
   let best: { entryId: number; userId: number } | null = null;
   for (const r of rows) if (r.userId != null && (!best || r.entryId < best.entryId)) best = { entryId: r.entryId, userId: r.userId };
   return best?.userId ?? null;
+}
+
+/**
+ * Who counts as in-charge on a department's rota: its active head or deputy when they are on the rota (they are
+ * held up in managerial work), otherwise the person listed first. Returns the set of in-charge user ids.
+ */
+function inChargeUserIds(rows: Array<{ entryId: number; userId: number | null }>, headIds: Set<number>): Set<number> {
+  const onRota = new Set(rows.filter(r => r.userId != null).map(r => r.userId!));
+  const heads = [...headIds].filter(id => onRota.has(id));
+  if (heads.length) return new Set(heads);
+  const first = firstListedUserId(rows);
+  return first != null ? new Set([first]) : new Set();
+}
+
+/** Active heads and deputies per department. */
+async function departmentHeadIds(db: Awaited<ReturnType<typeof requireDb>>, institutionId: number): Promise<Map<number, Set<number>>> {
+  const rows = await db.select({ departmentId: institutionDepartmentHeads.departmentId, userId: institutionDepartmentHeads.userId, status: institutionDepartmentHeads.assignmentStatus, deputyUserId: institutionDepartmentHeads.deputyUserId, deputyStatus: institutionDepartmentHeads.deputyAssignmentStatus })
+    .from(institutionDepartmentHeads).where(eq(institutionDepartmentHeads.institutionalAccountId, institutionId));
+  const map = new Map<number, Set<number>>();
+  const add = (d: number, u: number | null) => { if (u == null) return; (map.get(d) ?? map.set(d, new Set()).get(d)!).add(u); };
+  for (const r of rows) { if (r.status === "active") add(r.departmentId, r.userId); if (r.deputyStatus === "active") add(r.departmentId, r.deputyUserId); }
+  return map;
 }
 
 export const dutyRotaRouter = router({
@@ -336,7 +358,7 @@ export const dutyRotaRouter = router({
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
       const licensed = await verifiedLicenceUserIds(db, userIds);
-      const firstOnRota = firstListedUserId(scheduled);
+      const inCharge = inChargeUserIds(scheduled, (await departmentHeadIds(db, input.institutionId)).get(input.departmentId) ?? new Set());
 
       const certs = userIds.length
         ? await db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
@@ -373,7 +395,7 @@ export const dutyRotaRouter = router({
           bls: holds(r.userId!, "bls", date),
           acls: holds(r.userId!, "acls", date),
           licenceVerified: licensed.has(r.userId!),
-          inCharge: r.userId === firstOnRota,
+          inCharge: inCharge.has(r.userId!),
           startTime: r.startTime,
           endTime: r.endTime,
           endDayOffset: r.endDayOffset ? 1 : 0,
@@ -417,7 +439,9 @@ export const dutyRotaRouter = router({
           const leadPool = rotating.length > 0 ? rotating : inPole;
           return { id: pole.id, name: pole.poleName, departments: inPole.map(d => ({ id: d.id, name: d.name })), leadingDepartmentOfWeek: (weekStart: string) => derivePoleRotationDepartmentId(leadPool, pole.rotationAnchorDate, weekStart) };
         })
-        .filter(p => p.departments.length > 0);
+        .filter(p => p.departments.length > 0)
+        // A departmental ERCo/head sees the ERT of the pole their department belongs to; institution ERCo and admins see every pole.
+        .filter(p => !access.departmentIds || p.departments.some(d => access.departmentIds!.includes(d.id)));
       if (poleInputs.length === 0) return { period: input.period, poles: [], setupNeeded: true as const };
 
       const deptIds = poleInputs.flatMap(p => p.departments.map(d => d.id));
@@ -441,8 +465,9 @@ export const dutyRotaRouter = router({
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
       const licensed = await verifiedLicenceUserIds(db, userIds);
-      const firstByDept = new Map<number, number>();
-      for (const id of deptIds) { const f = firstListedUserId(scheduled.filter(r => r.departmentId === id)); if (f != null) firstByDept.set(id, f); }
+      const heads = await departmentHeadIds(db, input.institutionId);
+      const inChargeByDept = new Map<number, Set<number>>();
+      for (const id of deptIds) inChargeByDept.set(id, inChargeUserIds(scheduled.filter(r => r.departmentId === id), heads.get(id) ?? new Set()));
       const [certs, uploaded] = userIds.length
         ? await Promise.all([
             db.select({ userId: certificates.userId, programType: certificates.programType, expiryDate: certificates.expiryDate }).from(certificates)
@@ -457,7 +482,7 @@ export const dutyRotaRouter = router({
         uploaded.some(c => c.userId === userId && c.credentialType.includes(family) && stillValid(c.expiresAt, date));
       const entries: RoleScheduleEntry[] = nurses.map(r => ({
         date: r.date, departmentId: r.departmentId,
-        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), inCharge: firstByDept.get(r.departmentId) === r.userId, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
+        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), inCharge: inChargeByDept.get(r.departmentId)?.has(r.userId!) ?? false, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
       }));
 
       const assigned = await db.select({ date: shiftUtlRosters.shiftDate, departmentId: shiftUtlRosters.departmentId, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
@@ -480,6 +505,48 @@ export const dutyRotaRouter = router({
     }),
 
   /**
+   * Compares who is listed first on each department's rota with its recorded head and deputy, so the ERCo can see
+   * who the planner treats as in-charge (last in each UTL cycle) and fix the head record if it is wrong.
+   */
+  inChargeCheck: protectedProcedure
+    .input(institutionInput)
+    .query(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can see this." });
+      const since = new Date(); since.setUTCDate(since.getUTCDate() - 60);
+      const rows = await db.select({ entryId: institutionDutyEntries.id, departmentId: institutionDutyEntries.departmentId, userId: institutionDutyEntries.userId, name: institutionalStaffMembers.staffName })
+        .from(institutionDutyEntries)
+        .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+        .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.id, institutionDutyEntries.staffMemberId))
+        .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work"), gte(institutionDutyEntries.dutyDate, since.toISOString().slice(0, 10)), ...(access.departmentIds ? [inArray(institutionDutyEntries.departmentId, access.departmentIds)] : [])));
+      const heads = await db.select({ departmentId: institutionDepartmentHeads.departmentId, userId: institutionDepartmentHeads.userId, status: institutionDepartmentHeads.assignmentStatus, deputyUserId: institutionDepartmentHeads.deputyUserId, deputyStatus: institutionDepartmentHeads.deputyAssignmentStatus })
+        .from(institutionDepartmentHeads).where(eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId));
+      const deptRows = await db.select({ id: facilityDepartments.id, name: facilityDepartments.departmentName }).from(facilityDepartments).where(eq(facilityDepartments.institutionId, input.institutionId));
+      const deptName = new Map(deptRows.map(d => [d.id, d.name]));
+      const userIds = [...new Set([...heads.flatMap(h => [h.userId, h.deputyUserId]), ...rows.map(r => r.userId)].filter((x): x is number => x != null))];
+      const names = userIds.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)) : [];
+      const nameOf = new Map(names.map(n => [n.id, n.name ?? `User ${n.id}`]));
+      const out = [...new Set(rows.map(r => r.departmentId))].map(departmentId => {
+        const deptRowsHere = rows.filter(r => r.departmentId === departmentId);
+        const firstId = firstListedUserId(deptRowsHere);
+        const first = deptRowsHere.find(r => r.entryId === Math.min(...deptRowsHere.filter(x => x.userId != null).map(x => x.entryId)));
+        const h = heads.find(x => x.departmentId === departmentId && x.status === "active");
+        const headId = h?.userId ?? null;
+        const deputyId = h && h.deputyStatus === "active" ? h.deputyUserId : null;
+        const onRota = new Set(deptRowsHere.map(r => r.userId));
+        return {
+          departmentId, departmentName: deptName.get(departmentId) ?? `Department ${departmentId}`,
+          firstListed: first?.name ?? null, head: headId != null ? nameOf.get(headId) ?? null : null, deputy: deputyId != null ? nameOf.get(deputyId) ?? null : null,
+          headOnRota: headId != null && onRota.has(headId), deputyOnRota: deputyId != null && onRota.has(deputyId),
+          firstListedIsHeadOrDeputy: firstId != null && (firstId === headId || firstId === deputyId),
+          treatedAsInCharge: [...inChargeUserIds(deptRowsHere, new Set([headId, deputyId].filter((x): x is number => x != null)))].map(id => nameOf.get(id) ?? deptRowsHere.find(r => r.userId === id)?.name ?? `User ${id}`),
+        };
+      }).sort((a, b) => a.departmentName.localeCompare(b.departmentName));
+      return { departments: out };
+    }),
+
+  /**
    * Licence first, life support proof second. Nurses on a published rota without a verified nursing licence get the
    * licence prompt (it is within an RN's scope to give life support whatever her BLS/ACLS status). Licensed nurses with
    * no AHA eCard or Paeds Resus Provider certificate on file get a gentler second prompt, used only to measure outcomes.
@@ -495,7 +562,11 @@ export const dutyRotaRouter = router({
         .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
         .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.id, institutionDutyEntries.staffMemberId))
         .leftJoin(users, eq(users.id, institutionDutyEntries.userId))
-        .where(and(eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work")));
+        .where(and(
+          eq(institutionDutyEntries.institutionId, input.institutionId), eq(institutionDutyEntries.kind, "work"),
+          // A departmental head/ERCo reminds only their own department's nurses; institution ERCo and admins remind everyone.
+          ...(access.departmentIds ? [inArray(institutionDutyEntries.departmentId, access.departmentIds)] : []),
+        ));
       const userIds = [...new Set(rows.filter(r => r.userId != null && isRegisteredRnProfile(r)).map(r => r.userId!))];
       if (userIds.length === 0) return { licencePrompts: 0, lifeSupportPrompts: 0 };
       const licensed = await verifiedLicenceUserIds(db, userIds);
