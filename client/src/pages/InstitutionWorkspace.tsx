@@ -46,6 +46,7 @@ import InstitutionLearningOperationsPanel from "@/components/InstitutionLearning
 import { ContextHeader } from "@/components/ContextHeader";
 import InstitutionHomePanel from "@/components/InstitutionHomePanel";
 import { InstitutionAccountabilityPanel } from "@/components/InstitutionAccountabilityPanel";
+import { InstitutionReadinessBrief } from "@/components/ReadinessBriefView";
 import { InstitutionReportsInsightsCenter } from "@/components/InstitutionReportsInsightsCenter";
 import { InstitutionalQualityBillingPanel } from "@/components/InstitutionalQualityBillingPanel";
 import InstitutionalQiImprovementPanel from "@/components/InstitutionalQiImprovementPanel";
@@ -422,6 +423,7 @@ export default function InstitutionWorkspace() {
           </TabsContent>
 
           {canViewAccountability ? <TabsContent value="reports" className="space-y-6">
+            <InstitutionReadinessBrief institutionId={institutionId} />
             <InstitutionReportsInsightsCenter institutionId={institutionId} institutionName={institutionName} />
           </TabsContent> : null}
 
