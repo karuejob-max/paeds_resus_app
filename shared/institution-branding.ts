@@ -74,6 +74,38 @@ export function inspectLogoPng(bytes: Uint8Array): LogoCheck {
   return { ok: true, width, height };
 }
 
+/**
+ * Rebuilds a PNG keeping only the chunks a logo needs. Browsers and phones add colour profiles and EXIF
+ * (eXIf, iCCP, cICP, iDOT, text) to perfectly good pictures; those are dropped, not rejected, so a logo copied
+ * from a website just works. Returns null when the bytes are not a readable PNG.
+ */
+export function stripPngMetadata(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length < 33 || PNG_MAGIC.some((b, i) => bytes[i] !== b)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const kept: Uint8Array[] = [bytes.subarray(0, 8)];
+  let offset = 8, sawEnd = false;
+  while (offset + 12 <= bytes.length) {
+    const length = view.getUint32(offset);
+    const end = offset + 12 + length;
+    if (end > bytes.length) return null;
+    const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+    if (ALLOWED_CHUNKS.has(type)) kept.push(bytes.subarray(offset, end));
+    offset = end;
+    if (type === "IEND") { sawEnd = true; break; }
+  }
+  if (!sawEnd) return null;
+  const out = new Uint8Array(kept.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  for (const c of kept) { out.set(c, at); at += c.length; }
+  return out;
+}
+
+export function encodeLogoDataUrl(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:image/png;base64,${btoa(bin)}`;
+}
+
 export function decodeLogoDataUrl(dataUrl: string): Uint8Array | null {
   const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!m) return null;

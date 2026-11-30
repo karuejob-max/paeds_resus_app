@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gte, inArray, isNull, lte, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  cpdAttendees, cpdEvents, enrollments, institutionBriefSnapshots, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments,
+  cpdAttendees, cpdEvents, cprSessions, enrollments, institutionBriefSnapshots, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments,
   iersUtlReadinessCheckItems, iersUtlReadinessChecks, institutionDutyEntries, institutionDutyRotas, institutionalStaffMembers,
   institutionalAccounts, professionalCredentials, shiftUtlRosters, users,
 } from "../../drizzle/schema";
@@ -139,6 +139,11 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
       const since90 = new Date(Date.now() - 90 * 24 * 3600 * 1000);
       const cpdEventsRows = await safe(() => db.select({ id: cpdEvents.id }).from(cpdEvents).where(and(eq(cpdEvents.institutionalAccountId, input.institutionId), gte(cpdEvents.eventDateAt, since90), lte(cpdEvents.eventDateAt, new Date()), notInArray(cpdEvents.lifecycleStatus, ["draft", "cancelled", "voided", "archived"]), ...(scope ? [inArray(cpdEvents.facilityDepartmentId, scope)] : []))), []);
       const attendedUsers = cpdEventsRows.length ? await safe(() => db.select({ u: cpdAttendees.userId }).from(cpdAttendees).where(and(inArray(cpdAttendees.cpdEventId, cpdEventsRows.map(e => e.id)), eq(cpdAttendees.attendanceStatus, "attendance_verified"))), []) : [];
+      const staffIds = [...new Set(staff.map(s => s.userId).filter((u): u is number => u != null))];
+      const resusRows = staffIds.length ? await safe(() => db.select({ outcome: cprSessions.outcome }).from(cprSessions)
+        .where(and(eq(cprSessions.status, "completed"), gte(cprSessions.startTime, since90), inArray(cprSessions.createdBy, staffIds))), [] as { outcome: string | null }[]) : [];
+      const resus = { attempts: resusRows.length, circulationReturned: resusRows.filter(r => r.outcome === "ROSC" || r.outcome === "pCOSCA").length, notSuccessful: resusRows.filter(r => r.outcome === "mortality").length, other: 0 };
+      resus.other = resus.attempts - resus.circulationReturned - resus.notSuccessful;
       const counts = new Map<string, number>();
       for (const d of declines) counts.set(d.roleKey, (counts.get(d.roleKey) ?? 0) + 1);
       const scopeLabel = input.departmentId ? deptRows.find(d => d.id === input.departmentId)?.name ?? "This department" : scope ? "Your departments" : account?.name ?? "This institution";
@@ -160,7 +165,7 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
       const brief = buildInstitutionBrief({
         focus: access.focus,
         scopeLabel, departments, openCriticalGaps, readinessChecks30d: checks.length, notReadyChecks30d: checks.filter(c => c.status === "not_ready").length,
-        cpd: { sessions90d: cpdEventsRows.length, nursesAttended: cpdNursesAttended },
+        cpd: { sessions90d: cpdEventsRows.length, nursesAttended: cpdNursesAttended }, resus,
         unmatchedRotaNames: unmatchedRows.length, staffWithoutDepartment: noDeptRows.length,
         roleDeclines: [...counts].map(([k, count]) => ({ label: roleLabel.get(k) ?? k, count })).sort((a, b) => b.count - a.count),
       });
