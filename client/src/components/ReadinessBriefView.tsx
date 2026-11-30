@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { AlertTriangle, CheckCircle2, Circle, Printer, Copy, ArrowRight, Download } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { downloadFile } from "@/lib/download-file";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Brief, BriefStatus } from "@shared/readiness-brief";
@@ -80,7 +81,7 @@ export function BriefBody({ title, brief, pdfUrl, extra }: { title: string; brie
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button type="button" size="sm" variant="outline" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />Print</Button>
         <Button type="button" size="sm" variant="outline" onClick={() => { void navigator.clipboard.writeText(briefAsText(title, brief)).then(() => toast.success("Summary copied. Paste it into WhatsApp or email.")); }}><Copy className="mr-1 h-4 w-4" />Copy summary</Button>
-        {pdfUrl ? <Button type="button" size="sm" variant="outline" asChild><a href={pdfUrl} download><Download className="mr-1 h-4 w-4" />Download PDF</a></Button> : null}
+        {pdfUrl ? <Button type="button" size="sm" variant="outline" onClick={() => void downloadFile(pdfUrl, "Readiness-brief.pdf")}><Download className="mr-1 h-4 w-4" />Download PDF</Button> : null}
         {extra}
       </div>
     </div>
@@ -124,7 +125,7 @@ export function InstitutionReadinessBrief({ institutionId }: { institutionId: nu
             </select>
           </div>
         )}
-        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} pdfUrl={`/api/institution/${institutionId}/readiness-brief.pdf${departmentId ? `?departmentId=${departmentId}` : ""}`} extra={<Button type="button" size="sm" variant="outline" asChild><a href={`/api/institution/${institutionId}/follow-up-list.csv${departmentId ? `?departmentId=${departmentId}` : ""}`} download><Download className="mr-1 h-4 w-4" />Follow-up list (CSV)</a></Button>} />
+        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} pdfUrl={`/api/institution/${institutionId}/readiness-brief.pdf${departmentId ? `?departmentId=${departmentId}` : ""}`} extra={<Button type="button" size="sm" variant="outline" onClick={() => void downloadFile(`/api/institution/${institutionId}/follow-up-list.csv${departmentId ? `?departmentId=${departmentId}` : ""}`, "Follow-up-list.csv")}><Download className="mr-1 h-4 w-4" />Follow-up list (CSV)</Button>} />
         {departments.length > 1 && !departmentId && (
           <section aria-label="Departments" className="space-y-1.5">
             <h3 className="text-sm font-semibold">Department by department</h3>

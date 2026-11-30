@@ -361,9 +361,11 @@ export default function ProviderToday() {
   const nextUtl = displayDuties?.nextUtl ?? null;
   const nextErtl = displayDuties?.nextErtl ?? null;
   const nextDuty = nextUtl ?? nextErtl;
+  // An expired licence blocks the live-activation list on purpose (safety). That is a licence problem, not a system failure.
+  const activationsLicenceBlocked = (activationsQuery.error as { data?: { code?: string } } | null)?.data?.code === "PRECONDITION_FAILED";
   const authoritativeWorkplaceError = [
     membershipsQuery,
-    activationsQuery,
+    ...(activationsLicenceBlocked ? [] : [activationsQuery]),
     dutiesQuery,
     teamsQuery,
     readinessQuery,
@@ -371,6 +373,15 @@ export default function ProviderToday() {
   const workplaceDataLoading = membershipsQuery.isLoading || (hasActiveMembership && (!secondaryQueriesReady || [activationsQuery, dutiesQuery, teamsQuery, readinessQuery].some((query) => query.isLoading && !hasOfflineSnapshot)));
   const attention = authoritativeWorkplaceError
     ? buildProviderTodayUnverifiedAttention()
+    : activationsLicenceBlocked
+    ? {
+        eyebrow: "Your licence",
+        title: "Renew your nursing licence to see emergency activations",
+        detail: "Your licence is expired, so live emergency activations are hidden from you until a current licence is verified. Your emergency tools remain available.",
+        action: "Update my licence",
+        destination: "/provider-profile#professional-credentials",
+        tone: "amber" as const,
+      }
     : workplaceDataLoading
     ? {
         eyebrow: "Checking your workspace",

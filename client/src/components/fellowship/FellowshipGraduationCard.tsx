@@ -7,6 +7,7 @@ import { Progress } from "@/components/ui/progress";
 import { Award, BookOpen, CheckCircle2, Clock, Download, Heart, Loader2, Stethoscope } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { CertificateDownloadFeedbackDialog } from "@/components/CertificateDownloadFeedbackDialog";
 import { CERTIFICATE_COMPETENCE_DISCLAIMER_SHORT } from "@shared/fellowship-learner-content";
 
 type PillarSlice = {
@@ -71,6 +72,7 @@ export function FellowshipGraduationCard({
 }: FellowshipGraduationCardProps) {
   const utils = trpc.useUtils();
   const [claimed, setClaimed] = useState(false);
+  const [feedbackFor, setFeedbackFor] = useState<number | null>(null);
   const claimMutation = trpc.fellowship.claimGraduation.useMutation({
     onSuccess: async (res) => {
       if (res.success) {
@@ -110,6 +112,9 @@ export function FellowshipGraduationCard({
         } catch {
           toast.error("Failed to save PDF");
         }
+      } else if (res.error === "feedback_required" && "certificateId" in res && typeof res.certificateId === "number") {
+        // Same short feedback step every other certificate download asks for, then the download continues.
+        setFeedbackFor(res.certificateId);
       } else {
         toast.error(typeof res.error === "string" ? res.error : "Download failed");
       }
@@ -241,6 +246,15 @@ export function FellowshipGraduationCard({
           </p>
         )}
       </CardContent>
+      {feedbackFor !== null ? (
+        <CertificateDownloadFeedbackDialog
+          open
+          onOpenChange={(o) => { if (!o) setFeedbackFor(null); }}
+          certificateId={feedbackFor}
+          courseLabel="Fellowship"
+          onFeedbackSaved={() => { setFeedbackFor(null); if (diplomaCertificateNumber) downloadCert.mutate({ certificateNumber: diplomaCertificateNumber }); }}
+        />
+      ) : null}
     </Card>
   );
 }

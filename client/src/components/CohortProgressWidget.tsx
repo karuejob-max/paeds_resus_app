@@ -1,3 +1,4 @@
+import { downloadFile } from "@/lib/download-file";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,12 +34,12 @@ export function CohortProgressWidget({ institutionId }: { institutionId: number 
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="text-lg font-bold flex items-center gap-2">
           <Users className="w-5 h-5 text-blue-900" />
-          Intern Cohort Progress
+          Training progress by staff group
         </CardTitle>
         <Button
           variant="outline"
           size="sm"
-          onClick={() => window.open(`/api/institution/${institutionId}/cohort-readiness-summary.pdf`, "_blank")}
+          onClick={() => void downloadFile(`/api/institution/${institutionId}/cohort-readiness-summary.pdf`, "Cohort-readiness-summary.pdf")}
         >
           <FileText className="w-4 h-4 mr-1.5" />
           Readiness summary (PDF)
@@ -49,11 +50,11 @@ export function CohortProgressWidget({ institutionId }: { institutionId: number 
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b bg-slate-50">
-                <th className="text-left py-2 px-3 font-semibold">Cohort</th>
+                <th className="text-left py-2 px-3 font-semibold">Staff group</th>
                 <th className="text-center py-2 px-3 font-semibold">Total</th>
-                <th className="text-center py-2 px-3 font-semibold">BLS Complete</th>
-                <th className="text-center py-2 px-3 font-semibold">ACLS Complete</th>
-                <th className="text-center py-2 px-3 font-semibold">Phase 2 Complete</th>
+                <th className="text-center py-2 px-3 font-semibold">BLS (current)</th>
+                <th className="text-center py-2 px-3 font-semibold">ACLS (current)</th>
+                <th className="text-center py-2 px-3 font-semibold">Phase 2 done</th>
               </tr>
             </thead>
             <tbody>

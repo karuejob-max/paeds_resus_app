@@ -266,7 +266,6 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
 
   // 7. Life support proof (measurement)
   if (nurses > 0) {
-    areas.push({ key: "proof", title: "BLS/ACLS proof (for measurement)", status: "unknown", headline: `${proof} of ${nurses} nurses have an AHA eCard or Paeds Resus Provider certificate on file`, detail: "This never decides who takes a turn. It lets us compare outcomes of trained and untrained responders." });
     if (proof < nurses && licensed > 0) actions.push({ id: "proof", priority: 3, title: "Encourage nurses to add BLS/ACLS proof (optional)", why: "More proof on file means a fairer comparison of outcomes with and without life support training.", owner: "Nurses, prompted by department heads", href: "/institution?section=iers&iersTab=workforce", count: nurses - proof });
   }
 
