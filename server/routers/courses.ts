@@ -139,29 +139,30 @@ async function fetchMicroCourseEnrollmentsWithCourses(userId: number) {
   if (!database) {
     return [];
   }
-  await ensureMicroCoursesCatalog();
-  const enrollments = await database.query.microCourseEnrollments.findMany({
-    where: (enrollments) => eq(enrollments.userId, userId),
-    orderBy: (e, { desc }) => [
-      // Completed enrollments first so MicroCoursePlayer picks up the right row
-      desc(e.completedAt),
-      desc(e.createdAt),
-    ],
-  });
+  // The catalog check and the learner's rows do not depend on each other: run them together.
+  const [, enrollments] = await Promise.all([
+    ensureMicroCoursesCatalog(),
+    database.query.microCourseEnrollments.findMany({
+      where: (enrollments) => eq(enrollments.userId, userId),
+      orderBy: (e, { desc }) => [
+        // Completed enrollments first so MicroCoursePlayer picks up the right row
+        desc(e.completedAt),
+        desc(e.createdAt),
+      ],
+    }),
+  ]);
   const enriched = await Promise.all(
     enrollments.map(async (enrollment) => {
-      const course = await database.query.microCourses.findFirst({
-        where: (courses) => eq(courses.id, enrollment.microCourseId),
-      });
-      let progressPercentage = enrollment.progressPercentage ?? 0;
-      if (enrollment.enrollmentStatus !== "completed") {
-        progressPercentage = await computeMicroCourseEnrollmentProgress(
-          database,
-          userId,
-          enrollment.id
-        );
-      }
-      return { ...enrollment, progressPercentage, course };
+      // Course row and progress are independent lookups.
+      const [course, progressPercentage] = await Promise.all([
+        database.query.microCourses.findFirst({
+          where: (courses) => eq(courses.id, enrollment.microCourseId),
+        }),
+        enrollment.enrollmentStatus !== "completed"
+          ? computeMicroCourseEnrollmentProgress(database, userId, enrollment.id)
+          : Promise.resolve(enrollment.progressPercentage ?? 0),
+      ]);
+      return { ...enrollment, progressPercentage: progressPercentage ?? 0, course };
     })
   );
   return enriched;

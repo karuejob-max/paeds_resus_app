@@ -119,15 +119,17 @@ export const certificateRouter = router({
   // Get current user's certificates (My Certificates)
   getMyCertificates: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
+    let list = await getCertificatesByUserId(ctx.user.id);
     if (db) {
       try {
-        await ensureAhaCognitiveCertificatesForUser(db, ctx.user.id);
+        // Only enrolments without a certificate need repair; re-read the list only if something was repaired.
+        const repaired = await ensureAhaCognitiveCertificatesForUser(db, ctx.user.id, new Set(list.map(c => c.enrollmentId)));
+        if (repaired > 0) list = await getCertificatesByUserId(ctx.user.id);
       } catch (error) {
         // A repair failure must not hide already-issued certificate records.
         console.error("[Certificate Router] Cognitive certificate repair failed:", error);
       }
     }
-    const list = await getCertificatesByUserId(ctx.user.id);
     return {
       success: true,
       certificates: list.map((c) => ({

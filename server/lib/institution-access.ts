@@ -56,15 +56,11 @@ export async function isInstitutionAdmin(
  * grant) who are not the original registering user.
  */
 export async function getAdministeredInstitutionIds(db: AppDb, userId: number): Promise<number[]> {
-  const owned = await db
-    .select({ id: institutionalAccounts.id })
-    .from(institutionalAccounts)
-    .where(eq(institutionalAccounts.userId, userId));
-
-  const granted = await db
-    .select({ id: institutionalAccountAdmins.institutionalAccountId })
-    .from(institutionalAccountAdmins)
-    .where(eq(institutionalAccountAdmins.userId, userId));
+  // The two lookups are independent: run them together (each database round trip is ~0.5 s).
+  const [owned, granted] = await Promise.all([
+    db.select({ id: institutionalAccounts.id }).from(institutionalAccounts).where(eq(institutionalAccounts.userId, userId)),
+    db.select({ id: institutionalAccountAdmins.institutionalAccountId }).from(institutionalAccountAdmins).where(eq(institutionalAccountAdmins.userId, userId)),
+  ]);
 
   return Array.from(new Set([...owned.map((r) => r.id), ...granted.map((r) => r.id)]));
 }
