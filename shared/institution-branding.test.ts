@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACCENT_PRESETS, accentOrDefault, checkAccent, contrastWithWhite, decodeLogoDataUrl, DEFAULT_ACCENT, inspectLogoPng } from "./institution-branding";
+import { ACCENT_PRESETS, accentOrDefault, checkAccent, contrastWithWhite, decodeLogoDataUrl, DEFAULT_ACCENT, inspectLogoPng, stripPngMetadata } from "./institution-branding";
 
 // A valid 1x1 PNG (IHDR, IDAT, IEND).
 const PNG_1x1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -36,5 +36,21 @@ describe("logo checks", () => {
   });
   it("refuses oversized files", () => {
     expect(inspectLogoPng(new Uint8Array(300 * 1024)).ok).toBe(false);
+  });
+});
+
+describe("stripPngMetadata", () => {
+  const chunk = (type: string, data: number[]) => { const b = new Uint8Array(12 + data.length); const v = new DataView(b.buffer); v.setUint32(0, data.length); for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i); b.set(data, 8); return b; };
+  const png = (...chunks: Uint8Array[]) => { const magic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]; const out = new Uint8Array(8 + chunks.reduce((n, c) => n + c.length, 0)); out.set(magic); let at = 8; for (const c of chunks) { out.set(c, at); at += c.length; } return out; };
+  const ihdr = chunk("IHDR", [0, 0, 1, 0, 0, 0, 0, 64, 8, 6, 0, 0, 0]);
+  it("drops browser metadata chunks so a copied web logo is accepted", () => {
+    const dirty = png(ihdr, chunk("iCCP", [1, 2, 3]), chunk("cICP", [9, 9, 9, 9]), chunk("eXIf", [4, 5]), chunk("iDOT", [7]), chunk("IDAT", [1, 2, 3, 4]), chunk("IEND", []));
+    expect(inspectLogoPng(dirty).ok).toBe(false);
+    const clean = stripPngMetadata(dirty)!;
+    const check = inspectLogoPng(clean);
+    expect(check).toEqual({ ok: true, width: 256, height: 64 });
+  });
+  it("returns null for something that is not a PNG", () => {
+    expect(stripPngMetadata(new Uint8Array(100))).toBeNull();
   });
 });

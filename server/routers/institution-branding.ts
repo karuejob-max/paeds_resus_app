@@ -7,7 +7,7 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { activeStaffCondition } from "../lib/institution-active-member";
 import { assertInstitutionAccess, isInstitutionAdmin } from "../lib/institution-access";
 import { loadInstitutionBrand } from "../lib/institution-branding-data";
-import { checkAccent, decodeLogoDataUrl, inspectLogoPng } from "../../shared/institution-branding";
+import { checkAccent, decodeLogoDataUrl, encodeLogoDataUrl, inspectLogoPng, stripPngMetadata } from "../../shared/institution-branding";
 
 async function requireDb() {
   const db = await getDb();
@@ -41,9 +41,11 @@ export const institutionBrandingRouter = router({
         else {
           const bytes = decodeLogoDataUrl(input.logoDataUrl);
           if (!bytes) throw new TRPCError({ code: "BAD_REQUEST", message: "The logo must be a PNG picture." });
-          const check = inspectLogoPng(bytes);
+          const clean = stripPngMetadata(bytes);
+          if (!clean) throw new TRPCError({ code: "BAD_REQUEST", message: "The logo file is not a valid PNG." });
+          const check = inspectLogoPng(clean);
           if (!check.ok) throw new TRPCError({ code: "BAD_REQUEST", message: check.message });
-          values.logoDataUrl = input.logoDataUrl;
+          values.logoDataUrl = encodeLogoDataUrl(clean);
         }
       }
       if (input.accentColor !== undefined) {

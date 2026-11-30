@@ -22,13 +22,13 @@ export type BriefFocus = "all" | "emergency" | "learning";
 /** What each kind of role sees. Heads and administrators see everything in their scope. */
 const FOCUS_AREAS: Record<BriefFocus, string[] | null> = {
   all: null,
-  emergency: ["licences", "rotas", "utl", "cart", "skills", "training", "data"],
+  emergency: ["licences", "rotas", "utl", "cart", "skills", "training", "outcomes", "data"],
   learning: ["licences", "training", "cpd", "data"],
 };
 const FOCUS_ACTIONS_OUT: Record<BriefFocus, RegExp | null> = {
   all: null,
   emergency: /^cpd$/,
-  learning: /^(rotas|rotas-partial|utl-|cart-|skills-|unmatched)/,
+  learning: /^(rotas|rotas-partial|utl-|cart-|skills-|unmatched|debrief)/,
 };
 const FOCUS_CORE: Record<BriefFocus, string[]> = { all: ["licences", "rotas"], emergency: ["licences", "rotas"], learning: ["licences"] };
 
@@ -103,7 +103,7 @@ export function buildMyBrief(f: MyBriefFacts): Brief {
   }
 
   // Life support proof is for measurement only: it never blocks a turn.
-  if (f.lifeSupportProof) { areas.push({ key: "proof", title: "BLS/ACLS proof", status: "good", headline: "On file" }); good.push("Your BLS/ACLS proof is on file, which helps us measure how training improves outcomes."); }
+  if (f.lifeSupportProof) { areas.push({ key: "proof", title: "BLS/ACLS proof", status: "good", headline: "On file" }); good.push("Your BLS/ACLS proof is on file, which keeps your institution's training numbers accurate."); }
   else {
     areas.push({ key: "proof", title: "BLS/ACLS proof", status: "unknown", headline: "Not added", detail: "Optional. It does not change your turn." });
     if (f.isNurse && f.licence === "verified") actions.push({ id: "proof", priority: 3, title: "Add your BLS or ACLS proof (optional)", why: "An AHA eCard or a Paeds Resus Provider certificate helps us see how training changes outcomes. It does not affect your turns.", owner: "You", href: "/provider-profile" });
@@ -194,6 +194,18 @@ export interface InstitutionBriefFacts {
   focus?: BriefFocus;
   /** CPD sessions held in the last 90 days, and distinct nurses with verified attendance in them. */
   cpd?: { sessions90d: number; nursesAttended: number };
+  /** Resuscitation attempts that staff finished on the CPR Clock in the last 90 days. Counts only; never a score. */
+  resus?: ResusOutcomes;
+}
+export interface ResusOutcomes { attempts: number; circulationReturned: number; notSuccessful: number; other: number }
+
+/** Plain wording for resuscitation outcomes. Deliberately not rated good/urgent: a death after a well-run code is not a failure of the team. */
+export function describeResusOutcomes(r: ResusOutcomes): { headline: string; detail: string } {
+  const tail = "Only attempts finished on the CPR Clock are counted, so this may be lower than the real number. It is for learning together after each event, not for judging a team.";
+  if (r.attempts === 0) return { headline: "No resuscitation attempt finished on the CPR Clock", detail: tail };
+  const parts = [`${r.circulationReturned} with return of circulation`, `${r.notSuccessful} not successful`];
+  if (r.other) parts.push(`${r.other} transferred or outcome not recorded`);
+  return { headline: `${plural(r.attempts, "resuscitation attempt")}: ${parts.join(", ")}`, detail: tail };
 }
 
 export function departmentStatus(d: DepartmentFacts): BriefStatus {
@@ -266,13 +278,19 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
     const bls = deps.reduce((s2, d) => s2 + (d.nursesBls ?? 0), 0);
     const acls = deps.reduce((s2, d) => s2 + (d.nursesAcls ?? 0), 0);
     areas.push({ key: "training", title: "Life support training", status: "unknown", headline: `BLS: ${bls} of ${nurses} nurses · ACLS: ${acls} of ${nurses} nurses`, detail: "Current Paeds Resus Provider certificate or verified AHA eCard. Training builds confidence; it never decides who takes a turn." });
-    if (bls < nurses) actions.push({ id: "training", priority: 3, title: `Enrol ${plural(nurses - bls, "nurse")} in BLS`, why: "Training lifts confidence and helps us compare outcomes. Start with departments on the emergency team.", owner: "Institution administrator or CPD coordinator", href: "/institution?section=learning", count: nurses - bls });
+    if (bls < nurses) actions.push({ id: "training", priority: 3, title: `Enrol ${plural(nurses - bls, "nurse")} in BLS`, why: "Training lifts confidence. Start with departments on the emergency team.", owner: "Institution administrator or CPD coordinator", href: "/institution?section=learning", count: nurses - bls });
   }
   if (f.cpd) {
     const c = f.cpd;
     areas.push({ key: "cpd", title: "CPD (last 90 days)", status: c.sessions90d === 0 ? "attention" : "good", headline: c.sessions90d === 0 ? "No CPD session recorded" : `${plural(c.sessions90d, "session")}, ${c.nursesAttended} of ${nurses || "?"} nurses attended` });
     if (c.sessions90d === 0) actions.push({ id: "cpd", priority: 2, title: "Hold and record a CPD session", why: "A short ward teaching session on a code scenario counts, and builds the habit of learning together.", owner: "CPD coordinator or department head", href: "/institution?section=learning" });
     else good.push(`${plural(c.sessions90d, "CPD session")} held in the last 90 days.`);
+  }
+
+  if (f.resus) {
+    const o = describeResusOutcomes(f.resus);
+    areas.push({ key: "outcomes", title: "Resuscitation attempts (90 days)", status: "unknown", headline: o.headline, detail: o.detail });
+    if (f.resus.notSuccessful > 0) actions.push({ id: "debrief", priority: 3, title: `Hold a short, kind debrief after ${plural(f.resus.notSuccessful, "unsuccessful attempt")}`, why: "A team that talks through what went well and what to change gets stronger. It is not about blame.", owner: "Department ERCo with the team involved", href: "/institution?section=iers" });
   }
 
   // Data quality: anything that makes the numbers above too low
@@ -285,7 +303,7 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
 
   // 7. Life support proof (measurement)
   if (nurses > 0) {
-    if (proof < nurses && licensed > 0) actions.push({ id: "proof", priority: 3, title: "Encourage nurses to add BLS/ACLS proof (optional)", why: "More proof on file means a fairer comparison of outcomes with and without life support training.", owner: "Nurses, prompted by department heads", href: "/institution?section=iers&iersTab=workforce", count: nurses - proof });
+    if (proof < nurses && licensed > 0) actions.push({ id: "proof", priority: 3, title: "Encourage nurses to add BLS/ACLS proof (optional)", why: "More proof on file means the training numbers in this brief are accurate.", owner: "Nurses, prompted by department heads", href: "/institution?section=iers&iersTab=workforce", count: nurses - proof });
   }
 
   const focus: BriefFocus = f.focus ?? "all";

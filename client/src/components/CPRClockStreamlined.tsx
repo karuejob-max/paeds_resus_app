@@ -1276,7 +1276,7 @@ export function CPRClockStreamlined({
                 <p className="mt-1 text-sm text-gray-300">Stop CPR-GPS only after the team has made and documented the clinical decision under local policy. This cannot be undone from the console.</p>
               </div>
               <div className="grid gap-2">
-                <Button onClick={() => completeCode('mortality')} className="min-h-12 bg-red-700 hover:bg-red-800">No ROSC — death declared per local policy</Button>
+                <Button onClick={() => completeCode('mortality')} className="min-h-12 bg-red-700 hover:bg-red-800">Resuscitation not successful — no ROSC, stopped per local policy</Button>
                 <Button onClick={() => completeCode('transferred')} className="min-h-12 bg-blue-700 hover:bg-blue-800">Transferred with ongoing care</Button>
                 <Button onClick={() => completeCode('unknown')} className="min-h-12 bg-slate-700 hover:bg-slate-600">Outcome unknown / handoff incomplete</Button>
               </div>
