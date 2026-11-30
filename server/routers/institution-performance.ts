@@ -1,3 +1,4 @@
+import { loadLifeSupportStatus } from "../lib/life-support-status";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, isNull, lte, notInArray } from "drizzle-orm";
 import { z } from "zod";
@@ -304,10 +305,9 @@ async function buildSourceSnapshot(db: AppDb, user: any, institutionId: number, 
       const horizon = now + 90 * 24 * 60 * 60 * 1000;
       const verifiedRows = rows.filter(row => row.status === "verified");
       const expiringRows = verifiedRows.filter(row => row.expiresAt != null && row.expiresAt.getTime() > now && row.expiresAt.getTime() <= horizon);
-      const lifeSupportTypes = new Set(["paeds_resus_bls_cognitive", "paeds_resus_bls_simulation", "paeds_resus_bls_provider", "paeds_resus_acls_provider", "paeds_resus_pals_provider", "paeds_resus_nrp_provider", "external_aha_bls", "external_aha_acls", "external_aha_pals", "external_aha_nrp", "external_aha_other"]);
-      const lifeRows = rows.filter(row => lifeSupportTypes.has(row.credentialType) && row.status === "verified");
-      const lifeCurrentOrExpiring = new Set(lifeRows.filter(row => row.expiresAt == null || row.expiresAt.getTime() > now).map(row => row.userId)).size;
-      const lifeExpired = new Set(lifeRows.filter(row => row.expiresAt != null && row.expiresAt.getTime() <= now).map(row => row.userId)).size;
+      const lifeStatus = await loadLifeSupportStatus(db, staffIds, now);
+      const lifeCurrentOrExpiring = [...lifeStatus.values()].filter(v => v.anyCurrent).length;
+      const lifeExpired = [...lifeStatus.values()].filter(v => v.expiredOnly).length;
       return { linkedStaff: new Set(rows.map(row => row.userId)).size, verified: verifiedRows.length, expiringWithin90Days: expiringRows.length, expired: verifiedRows.filter(row => row.expiresAt != null && row.expiresAt.getTime() <= now).length, earliestExpiringAt: expiringRows.sort((a, b) => (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity))[0]?.expiresAt?.toISOString() ?? null, lifeSupportCurrentOrExpiring: lifeCurrentOrExpiring, lifeSupportExpired: lifeExpired, lifeSupportMissing: Math.max(0, staffIds.length - lifeCurrentOrExpiring - lifeExpired) };
     }, value => value.linkedStaff === 0),
   ]);

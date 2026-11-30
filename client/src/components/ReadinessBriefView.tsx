@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { AlertTriangle, CheckCircle2, Circle, Printer, Copy, ArrowRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, Printer, Copy, ArrowRight, Download } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ function briefAsText(title: string, b: Brief) {
   return [title, b.headline, "", "Where things stand:", ...b.areas.map(a => `- ${a.title}: ${a.headline}`), "", "What to do next:", ...b.actions.map((a, i) => `${i + 1}. ${a.title} (${a.owner}) - ${a.why}`)].join("\n");
 }
 
-export function BriefBody({ title, brief }: { title: string; brief: Brief }) {
+export function BriefBody({ title, brief, pdfUrl }: { title: string; brief: Brief; pdfUrl?: string }) {
   const tone = TONE[brief.overall];
   return (
     <div className="space-y-4">
@@ -70,6 +70,7 @@ export function BriefBody({ title, brief }: { title: string; brief: Brief }) {
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button type="button" size="sm" variant="outline" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />Print</Button>
         <Button type="button" size="sm" variant="outline" onClick={() => { void navigator.clipboard.writeText(briefAsText(title, brief)).then(() => toast.success("Summary copied. Paste it into WhatsApp or email.")); }}><Copy className="mr-1 h-4 w-4" />Copy summary</Button>
+        {pdfUrl ? <Button type="button" size="sm" variant="outline" asChild><a href={pdfUrl} download><Download className="mr-1 h-4 w-4" />Download PDF</a></Button> : null}
       </div>
     </div>
   );
@@ -83,7 +84,7 @@ export function MyReadinessBrief() {
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-base">Your readiness</CardTitle><CardDescription>Where you stand and the one or two things to do next.</CardDescription></CardHeader>
-      <CardContent><BriefBody title="My readiness" brief={q.data} /></CardContent>
+      <CardContent><BriefBody title="My readiness" brief={q.data} pdfUrl="/api/readiness/my-brief.pdf" /></CardContent>
     </Card>
   );
 }
@@ -112,7 +113,7 @@ export function InstitutionReadinessBrief({ institutionId }: { institutionId: nu
             </select>
           </div>
         )}
-        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} />
+        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} pdfUrl={`/api/institution/${institutionId}/readiness-brief.pdf${departmentId ? `?departmentId=${departmentId}` : ""}`} />
         {departments.length > 1 && !departmentId && (
           <section aria-label="Departments" className="space-y-1.5">
             <h3 className="text-sm font-semibold">Department by department</h3>

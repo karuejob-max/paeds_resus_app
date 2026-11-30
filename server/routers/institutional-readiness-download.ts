@@ -6,6 +6,8 @@ import { sdk } from "../_core/sdk";
 import { institutionalAccounts } from "../../drizzle/schema";
 import { assertInstitutionAccess } from "../lib/institution-access";
 import { getCohortProgressStats } from "../lib/cohort-progress";
+import { computeInstitutionBrief, computeMyBrief } from "../lib/readiness-brief-data";
+import { generateReadinessBriefPdf, readinessBriefFilename } from "../lib/readiness-brief-pdf";
 import { generateCohortReadinessPdf, cohortReadinessFilename } from "../lib/cohort-readiness-pdf";
 
 /**
@@ -63,5 +65,46 @@ export function registerInstitutionalReadinessRoutes(app: Express): void {
       if (!res.headersSent) res.status(500).json({ error: "Summary generation failed" });
     });
     pdfStream.pipe(res);
+  });
+
+  /** The signed-in person's own readiness brief as a PDF. */
+  app.get("/api/readiness/my-brief.pdf", async (req: Request, res: Response) => {
+    const db = await getDb();
+    if (!db) return res.status(500).json({ error: "Database unavailable" });
+    let user;
+    try { user = await sdk.authenticateRequest(req); } catch { user = null; }
+    if (!user) return res.status(401).json({ error: "Authentication required" });
+    try {
+      const brief = await computeMyBrief(db, user);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${readinessBriefFilename("My-readiness")}"`);
+      generateReadinessBriefPdf({ title: "My readiness brief", subtitle: `Prepared for ${user.name ?? "you"}`, brief }).pipe(res);
+    } catch (e) {
+      console.error("[readiness-brief] my PDF failed:", e);
+      if (!res.headersSent) res.status(500).json({ error: "Brief generation failed" });
+    }
+  });
+
+  /** Institution (or one department) readiness brief as a PDF, scoped to what the caller may see. */
+  app.get("/api/institution/:institutionId/readiness-brief.pdf", async (req: Request, res: Response) => {
+    const institutionId = Number(req.params.institutionId);
+    const departmentId = req.query.departmentId ? Number(req.query.departmentId) : undefined;
+    if (!Number.isInteger(institutionId) || institutionId <= 0 || (departmentId !== undefined && (!Number.isInteger(departmentId) || departmentId <= 0))) return res.status(400).json({ error: "Invalid id" });
+    const db = await getDb();
+    if (!db) return res.status(500).json({ error: "Database unavailable" });
+    let user;
+    try { user = await sdk.authenticateRequest(req); } catch { user = null; }
+    if (!user) return res.status(401).json({ error: "Authentication required" });
+    try {
+      const result = await computeInstitutionBrief(db, user, { institutionId, departmentId });
+      const label = result.institutionName || "Institution";
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${readinessBriefFilename(label)}"`);
+      generateReadinessBriefPdf({ title: `Readiness brief - ${label}`, subtitle: departmentId ? "One department" : "Everything you are allowed to see", brief: result.brief, departments: departmentId ? undefined : result.departments.map(d => ({ name: d.name, status: d.status as never, nurses: d.nurses, nursesLicenceVerified: d.nursesLicenceVerified, rotaDaysCovered: d.rotaDaysCovered })) }).pipe(res);
+    } catch (e) {
+      if (e instanceof TRPCError) return res.status(e.code === "FORBIDDEN" ? 403 : e.code === "NOT_FOUND" ? 404 : 500).json({ error: e.message });
+      console.error("[readiness-brief] institution PDF failed:", e);
+      if (!res.headersSent) res.status(500).json({ error: "Brief generation failed" });
+    }
   });
 }

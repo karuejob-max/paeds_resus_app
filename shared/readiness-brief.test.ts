@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildInstitutionBrief, buildMyBrief, departmentStatus, type DepartmentFacts } from "./readiness-brief";
 
-const me = { isNurse: true, licence: "verified" as const, lifeSupportProof: true, upcomingShifts: 5, rolesToAccept: 0, skillFollowups: [], rolesPerformed: 2, rolesTotal: 8 };
+const me = { isNurse: true, licence: "verified" as const, lifeSupportProof: true, upcomingShifts: 5, rolesToAccept: 0, courses: ["BLS"], cpdSessions12m: 3, skillFollowups: [], rolesPerformed: 2, rolesTotal: 8 };
 const dept = (o: Partial<DepartmentFacts> = {}): DepartmentFacts => ({ id: 1, name: "Paeds", staff: 10, nurses: 10, nursesLicenceVerified: 10, nursesWithLifeSupportProof: 5, rotaDaysCovered: 14, utlPending: 0, utlConfirmed: 7, utlDeclined: 0, openSkillFollowups: 0, overdueSkillFollowups: 0, ...o });
 
 describe("my brief", () => {
@@ -14,7 +14,7 @@ describe("my brief", () => {
   });
   it("asks for a role answer and practice, overdue first", () => {
     const b = buildMyBrief({ ...me, rolesToAccept: 2, skillFollowups: [{ roleLabel: "Airway", dueOn: "2026-12-10", overdue: true }] });
-    expect(b.actions.map(a => a.id)).toEqual(["accept-roles", "skill-Airway"]);
+    expect(b.actions.map(a => a.id)).toEqual(["accept-roles", "skill-Airway", "portfolio"]);
   });
 });
 
