@@ -25,6 +25,8 @@ export interface CpdCertificateData {
    */
   coordinatorSignature?: string | null;
   institutionName: string;
+  /** The institution's own logo (plain PNG, verified institutions only). Drawn in the header when present. */
+  logoPng?: Buffer | null;
   approvingCouncil?: string | null;
   cpdPoints?: string | number | null;
 }
@@ -137,29 +139,37 @@ export function generateCpdCertificatePdf(data: CpdCertificateData): PassThrough
 
   // --- Header band ------------------------------------------------------------
   const headerY = 40;
+  // With a logo, it sits at the left of the header and the name uses the space beside it.
+  let logoDrawn = false;
+  if (data.logoPng) {
+    try { doc.image(data.logoPng, 40, headerY - 6, { fit: [120, 48], valign: "center" }); logoDrawn = true; } catch { /* a bad logo never stops a certificate */ }
+  }
+  const headX = logoDrawn ? 170 : 40;
+  const headW = logoDrawn ? W - 210 : W - 80;
   doc
     .fillColor(COLORS.navy)
     .font("Helvetica-Bold")
-    .fontSize(17)
-    .text(institution.toUpperCase(), 40, headerY, {
-      width: W - 80,
+    .fontSize(logoDrawn && institution.length > 28 ? 14 : 17)
+    .text(institution.toUpperCase(), headX, headerY, {
+      width: headW,
       align: "center",
     });
   doc
     .fillColor(COLORS.cyan)
     .font("Helvetica")
     .fontSize(9)
-    .text("CONTINUOUS PROFESSIONAL DEVELOPMENT", 40, headerY + 22, {
-      width: W - 80,
+    .text("CONTINUOUS PROFESSIONAL DEVELOPMENT", headX, headerY + 22, {
+      width: headW,
       align: "center",
       characterSpacing: 2,
     });
 
   // Accent divider under header
   const dividerY = headerY + 40;
+  const dividerX = headX + headW / 2;
   doc
-    .moveTo(W / 2 - 70, dividerY)
-    .lineTo(W / 2 + 70, dividerY)
+    .moveTo(dividerX - 70, dividerY)
+    .lineTo(dividerX + 70, dividerY)
     .lineWidth(1.5)
     .strokeColor(COLORS.pink)
     .stroke();
