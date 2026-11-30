@@ -7,7 +7,7 @@ import {
   institutionalAccounts, professionalCredentials, shiftUtlRosters, users,
 } from "../../drizzle/schema";
 import type { getDb } from "../db";
-import { getRotaAccess } from "./duty-rota-service";
+import { getBriefAccess } from "./brief-access";
 import { activeStaffCondition } from "./institution-active-member";
 import { isRegisteredRnProfile } from "./iers-provider-eligibility";
 import { isMissingTableError } from "./is-missing-db-table";
@@ -73,8 +73,8 @@ export async function computeMyBrief(db: Db, user: BriefUser) {
 export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { institutionId: number; departmentId?: number }) {
   const ctx = { user };
 
-      const access = await getRotaAccess(db, ctx.user, input.institutionId);
-      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can see this report." });
+      const access = await getBriefAccess(db, ctx.user, input.institutionId);
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator, an ERCo, a CPD coordinator or a department head (or their deputies) can see this report." });
       if (input.departmentId && access.departmentIds && !access.departmentIds.includes(input.departmentId)) throw new TRPCError({ code: "FORBIDDEN", message: "You can only see your own departments." });
       const scope: number[] | null = input.departmentId ? [input.departmentId] : access.departmentIds;
       const today = nairobiToday();
@@ -157,26 +157,28 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
         return describeChanges(prior ? { date: prior.snapshotDate, metrics: JSON.parse(prior.metrics) as BriefMetrics } : null, metrics);
       }, null as string[] | null);
       const brief = buildInstitutionBrief({
+        focus: access.focus,
         scopeLabel, departments, openCriticalGaps, readinessChecks30d: checks.length, notReadyChecks30d: checks.filter(c => c.status === "not_ready").length,
         cpd: { sessions90d: cpdEventsRows.length, nursesAttended: cpdNursesAttended },
         unmatchedRotaNames: unmatchedRows.length, staffWithoutDepartment: noDeptRows.length,
         roleDeclines: [...counts].map(([k, count]) => ({ label: roleLabel.get(k) ?? k, count })).sort((a, b) => b.count - a.count),
       });
       brief.asOf = new Date().toISOString();
-      if (changes) brief.changes = changes;
-      return { institutionName: account?.name ?? "", brief, departments: departments.map(d => ({ ...d, status: departmentStatus(d) })) };
+      if (changes) brief.changes = changes.filter(c => access.focus === "all" || (access.focus === "learning" ? !/crash-cart|rota/i.test(c) : !/CPD/i.test(c)));
+      return { institutionName: account?.name ?? "", roleLabel: access.roleLabel, brief, departments: departments.map(d => ({ ...d, status: departmentStatus(d) })) };
 }
 
 
-export interface FollowUpRow { name: string; department: string; licence: "verified" | "pending" | "expired" | "none"; bls: boolean; acls: boolean; onRotaNext14Days: boolean }
+export interface FollowUpRow { name: string; department: string; licence: "verified" | "pending" | "expired" | "none"; bls: boolean; acls: boolean; onRotaNext14Days: boolean; cpdSessions90d: number }
+export interface FollowUpList { focus: "all" | "emergency" | "learning"; rows: FollowUpRow[] }
 
 /**
  * Names for the people responsible for following up (department head/ERCo/deputy for their own departments;
  * institution ERCo, chair, coordinator and admins for all). Same access rule as the rota, which already shows these names.
  */
-export async function computeFollowUpList(db: Db, user: BriefUser, input: { institutionId: number; departmentId?: number }): Promise<FollowUpRow[]> {
-  const access = await getRotaAccess(db, user, input.institutionId);
-  if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can download this list." });
+export async function computeFollowUpList(db: Db, user: BriefUser, input: { institutionId: number; departmentId?: number }): Promise<FollowUpList> {
+  const access = await getBriefAccess(db, user, input.institutionId);
+  if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator, an ERCo, a CPD coordinator or a department head (or their deputies) can download this list." });
   if (input.departmentId && access.departmentIds && !access.departmentIds.includes(input.departmentId)) throw new TRPCError({ code: "FORBIDDEN", message: "You can only see your own departments." });
   const scope: number[] | null = input.departmentId ? [input.departmentId] : access.departmentIds;
   const today = nairobiToday();
@@ -198,6 +200,15 @@ export async function computeFollowUpList(db: Db, user: BriefUser, input: { inst
     if (mine.some(c => c.status === "pending")) return "pending";
     return "none";
   };
-  return nurses.map(n => ({ name: n.name ?? "", department: n.departmentName ?? "", licence: licenceOf(n.userId!), bls: Boolean(status.get(n.userId!)?.bls), acls: Boolean(status.get(n.userId!)?.acls), onRotaNext14Days: onRota.has(n.userId!) }))
+  const since90 = new Date(Date.now() - 90 * 86_400_000);
+  const cpdCount = new Map<number, number>();
+  if (ids.length && access.focus !== "emergency") {
+    const attended = await safe(() => db.select({ u: cpdAttendees.userId }).from(cpdAttendees)
+      .innerJoin(cpdEvents, eq(cpdEvents.id, cpdAttendees.cpdEventId))
+      .where(and(inArray(cpdAttendees.userId, ids), eq(cpdAttendees.attendanceStatus, "attendance_verified"), eq(cpdEvents.institutionalAccountId, input.institutionId), gte(cpdEvents.eventDateAt, since90), lte(cpdEvents.eventDateAt, new Date()), notInArray(cpdEvents.lifecycleStatus, ["draft", "cancelled", "voided", "archived"]))), [] as Array<{ u: number | null }>);
+    for (const a of attended) if (a.u != null) cpdCount.set(a.u, (cpdCount.get(a.u) ?? 0) + 1);
+  }
+  const rows = nurses.map(n => ({ name: n.name ?? "", department: n.departmentName ?? "", licence: licenceOf(n.userId!), bls: Boolean(status.get(n.userId!)?.bls), acls: Boolean(status.get(n.userId!)?.acls), onRotaNext14Days: onRota.has(n.userId!), cpdSessions90d: cpdCount.get(n.userId!) ?? 0 }))
     .sort((a, b) => a.department.localeCompare(b.department) || Number(a.licence === "verified") - Number(b.licence === "verified") || a.name.localeCompare(b.name));
+  return { focus: access.focus, rows }
 }

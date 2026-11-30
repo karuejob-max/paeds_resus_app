@@ -17,6 +17,21 @@ export interface BriefAction {
   href: string;
   count?: number;
 }
+export type BriefFocus = "all" | "emergency" | "learning";
+
+/** What each kind of role sees. Heads and administrators see everything in their scope. */
+const FOCUS_AREAS: Record<BriefFocus, string[] | null> = {
+  all: null,
+  emergency: ["licences", "rotas", "utl", "cart", "skills", "training", "data"],
+  learning: ["licences", "training", "cpd", "data"],
+};
+const FOCUS_ACTIONS_OUT: Record<BriefFocus, RegExp | null> = {
+  all: null,
+  emergency: /^cpd$/,
+  learning: /^(rotas|rotas-partial|utl-|cart-|skills-|unmatched)/,
+};
+const FOCUS_CORE: Record<BriefFocus, string[]> = { all: ["licences", "rotas"], emergency: ["licences", "rotas"], learning: ["licences"] };
+
 export interface Brief {
   overall: BriefStatus;
   headline: string;
@@ -29,6 +44,8 @@ export interface Brief {
   changes?: string[];
   /** When the facts were read. */
   asOf?: string;
+  /** Which view this is: everything, emergency readiness (ERCos), or learning (CPD coordinators). */
+  focus?: BriefFocus;
 }
 
 /** "Ready" is only claimed when the core areas are actually known; missing data never reads as good news. */
@@ -173,6 +190,8 @@ export interface InstitutionBriefFacts {
   unmatchedRotaNames?: number;
   /** Active staff not linked to any department (whole-institution view only). */
   staffWithoutDepartment?: number;
+  /** Which role view to build. Defaults to everything. */
+  focus?: BriefFocus;
   /** CPD sessions held in the last 90 days, and distinct nurses with verified attendance in them. */
   cpd?: { sessions90d: number; nursesAttended: number };
 }
@@ -269,12 +288,16 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
     if (proof < nurses && licensed > 0) actions.push({ id: "proof", priority: 3, title: "Encourage nurses to add BLS/ACLS proof (optional)", why: "More proof on file means a fairer comparison of outcomes with and without life support training.", owner: "Nurses, prompted by department heads", href: "/institution?section=iers&iersTab=workforce", count: nurses - proof });
   }
 
-  const overall = overallOf(areas, ["licences", "rotas"]);
+  const focus: BriefFocus = f.focus ?? "all";
+  const keepAreas = FOCUS_AREAS[focus], dropActions = FOCUS_ACTIONS_OUT[focus];
+  if (keepAreas) for (let i = areas.length - 1; i >= 0; i--) if (!keepAreas.includes(areas[i].key)) areas.splice(i, 1);
+  if (dropActions) for (let i = actions.length - 1; i >= 0; i--) if (dropActions.test(actions[i].id)) actions.splice(i, 1);
+  const overall = overallOf(areas, FOCUS_CORE[focus]);
   const first = sortActions(actions)[0];
   const headline = overall === "good" ? `${f.scopeLabel} is on track. Nothing needs attention right now.`
     : overall === "unknown" ? `${f.scopeLabel}: not enough information yet. Start with the steps below.`
     : first ? `${f.scopeLabel}: ${plural(sortActions(actions).filter(a => a.priority === 1).length || actions.length, "thing")} need${(sortActions(actions).filter(a => a.priority === 1).length || actions.length) === 1 ? "s" : ""} attention. First: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.` : `${f.scopeLabel}: needs attention.`;
-  return { overall, headline, areas, good, actions: sortActions(actions), definitions: INSTITUTION_DEFINITIONS };
+  return { overall, headline, areas, good, actions: sortActions(actions), definitions: INSTITUTION_DEFINITIONS, focus };
 }
 
 

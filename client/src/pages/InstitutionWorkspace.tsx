@@ -1,3 +1,4 @@
+import { InstitutionBanner } from "@/components/InstitutionBrand";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -43,7 +44,6 @@ import { IersDepartmentSetupPanel } from "@/components/IersDepartmentSetupPanel"
 import InstitutionAdministrationPanel from "@/components/InstitutionAdministrationPanel";
 import InstitutionConnectedServicesPanel from "@/components/InstitutionConnectedServicesPanel";
 import InstitutionLearningOperationsPanel from "@/components/InstitutionLearningOperationsPanel";
-import { ContextHeader } from "@/components/ContextHeader";
 import InstitutionHomePanel from "@/components/InstitutionHomePanel";
 import { InstitutionAccountabilityPanel } from "@/components/InstitutionAccountabilityPanel";
 import { InstitutionReadinessBrief } from "@/components/ReadinessBriefView";
@@ -282,13 +282,11 @@ export default function InstitutionWorkspace() {
       <div className="mx-auto min-w-0 max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
         <div className="institution-workspace-chrome mb-4 flex min-w-0 flex-col justify-between gap-3 md:mb-6 md:flex-row md:items-start md:gap-4 print:hidden">
           <div className="min-w-0">
-            <ContextHeader
-              workspace="Facility workspace"
-              title={institutionName}
-              description="Your institutional operations are scoped to this facility and the responsibilities attached to your role."
-              institution={institutionName}
-              scope={isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
-              status={isInstitutionAdmin ? "Administrator" : "Scoped access"}
+            <InstitutionBanner
+              institutionId={institutionId}
+              institutionName={institutionName}
+              roleText={isInstitutionAdmin ? "Administrator" : "Scoped access"}
+              scopeText={isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
             />
             {availableInstitutions.length > 1 ? (
               <label className="mt-3 flex max-w-md items-center gap-2 text-sm text-muted-foreground">

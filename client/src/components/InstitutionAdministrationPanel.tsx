@@ -1,3 +1,4 @@
+import { InstitutionBrandingCard } from "@/components/InstitutionBrand";
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -82,6 +83,7 @@ export function InstitutionAdministrationPanel({ institutionId, institution, det
       <TabsContent value="overview" className="min-w-0 space-y-6">
         <InstitutionAdministrationOverview institutionId={institutionId} onNavigate={setAdministrationTab} />
         <InstitutionDetailsCard institutionId={institutionId} detailsReady={detailsReady} companyName={institution.companyName} contactPhone={institution.contactPhone} contactEmail={institution.contactEmail} staffCount={institution.staffCount} organizationCategory={institution.organizationCategory} facilityOwnership={institution.facilityOwnership} facilityCareLevel={institution.facilityCareLevel} facilityLocalLevel={institution.facilityLocalLevel} />
+        <InstitutionBrandingCard institutionId={institutionId} institutionName={institution.companyName} />
       </TabsContent>
 
       <TabsContent value="institution" className="min-w-0 space-y-6">

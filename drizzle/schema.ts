@@ -10977,3 +10977,23 @@ export const institutionBriefSnapshots = mysqlTable(
     uniqueDay: uniqueIndex("institution_brief_snapshots_day_unique").on(table.institutionId, table.scopeKey, table.snapshotDate),
   })
 );
+
+/**
+ * How an institution looks on its reports and workspace: one logo and one accent colour.
+ * Kept in its own table so the large logo is never loaded with ordinary institution queries.
+ */
+export const institutionBranding = mysqlTable(
+  "institution_branding",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    /** Plain PNG as a data URL; checked and size-limited before it is saved. */
+    logoDataUrl: mediumtext("logo_data_url"),
+    accentColor: varchar("accent_color", { length: 7 }),
+    updatedByUserId: int("updated_by_user_id"),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    institutionUnique: uniqueIndex("institution_branding_institution_unique").on(table.institutionId),
+  })
+);
