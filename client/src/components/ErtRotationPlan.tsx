@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Crown, Scale, Users } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { InChargeCheck, DeclineChallenges } from "@/components/ErtGovernancePanels";
+import { InChargeCheck, DeclineChallenges, RotaDiscrepancies } from "@/components/ErtGovernancePanels";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +42,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
         <Button type="button" size="sm" variant="outline" disabled={prompts.isPending} onClick={() => prompts.mutate({ institutionId })}>{prompts.isPending ? "Sending…" : "Remind nurses"}</Button>
       </div>
       <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Updates by itself: when a ward publishes or re-publishes its rota, and again every night, the platform gives the coming two weeks' UTL duties to whoever the fair rotation names (they accept or decline as usual) and releases duties of nurses the rota no longer has working.</p>
+      <RotaDiscrepancies institutionId={institutionId} />
       <InChargeCheck institutionId={institutionId} />
       <DeclineChallenges institutionId={institutionId} />
       <div className="grid gap-3 sm:grid-cols-2">

@@ -40,3 +40,29 @@ export function DeclineChallenges({ institutionId }: { institutionId: number }) 
     </div>
   );
 }
+
+const KIND_TEXT: Record<string, string> = {
+  head_not_on_rota: "Ward head, not on the rota: the in-charge may have changed or left",
+  deputy_not_on_rota: "Deputy, not on the rota",
+  on_list_not_on_rota: "On the ward list, not on the rota",
+};
+
+/** Ward list vs published rota: each person missing from the rota is a question to settle (moved, on leave, resigned, left off by mistake). */
+export function RotaDiscrepancies({ institutionId }: { institutionId: number }) {
+  const q = trpc.dutyRota.rotaDiscrepancies.useQuery({ institutionId }, { staleTime: 60_000, retry: 1 });
+  if (q.isLoading || q.error || !q.data?.departments.length) return null;
+  return (
+    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+      <p className="font-medium">To review: the ward list and the published rota do not match</p>
+      <p className="mt-1">For each name, find out whether they moved ward, are on long leave, resigned, or were left off the rota by mistake. Then fix the ward list or re-publish the rota. Until then they are not counted in the ERT.</p>
+      <div className="mt-2 space-y-2">
+        {q.data.departments.map(d => (
+          <div key={d.departmentId}>
+            <p className="font-medium">{d.departmentName} <span className="font-normal text-amber-900">({d.rotaMonth})</span></p>
+            <ul className="ml-4 list-disc">{d.items.map(i => <li key={`${i.kind}-${i.userId ?? i.staffMemberId ?? i.name}`}>{i.name}: {KIND_TEXT[i.kind]}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
