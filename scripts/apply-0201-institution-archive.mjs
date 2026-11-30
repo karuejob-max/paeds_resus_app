@@ -17,12 +17,18 @@ try {
     console.log("[0201] Added archive columns to institutionalAccounts.");
   }
 
-  // Widen the audit enum so archive / restore decisions are recorded. Re-running is harmless.
-  await connection.execute(`
-    ALTER TABLE institutionVerificationEvents
-      MODIFY COLUMN eventType ENUM('submitted','verified','rejected','revoked','grandfathered','archived','restored') NOT NULL
-  `);
-  console.log("[0201] institutionVerificationEvents now records 'archived' and 'restored'.");
+  // Widen the audit enum so archive / restore decisions are recorded. Skipped when the column already allows
+  // 'archived' (a later migration, e.g. 0203, widens it further; narrowing it again would fail on existing rows).
+  const [eventCol] = await connection.query("SHOW COLUMNS FROM institutionVerificationEvents LIKE 'eventType'");
+  if (String(eventCol?.[0]?.Type ?? "").includes("'archived'")) {
+    console.log("[0201] institutionVerificationEvents.eventType already records 'archived' and 'restored'; no change needed.");
+  } else {
+    await connection.execute(`
+      ALTER TABLE institutionVerificationEvents
+        MODIFY COLUMN eventType ENUM('submitted','verified','rejected','revoked','grandfathered','archived','restored') NOT NULL
+    `);
+    console.log("[0201] institutionVerificationEvents now records 'archived' and 'restored'.");
+  }
 } finally {
   await connection.end();
 }
