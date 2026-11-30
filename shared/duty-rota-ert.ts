@@ -24,15 +24,17 @@ export interface ErtRole {
   prefersAcls: boolean;
 }
 
-/** Same named roles as the Phase 2 team booking (team leader, airway, two compressors, monitor/defibrillator, IV/IO and medicines, scribe). */
+/** The live shift-team roles the platform already uses (see iers-shift-team), plus the team leader (ERTL). */
 export const ERT_ROLES: readonly ErtRole[] = [
-  { key: "team_leader", label: "Team leader", prefersAcls: true },
-  { key: "airway_ventilation", label: "Airway and ventilation", prefersAcls: true },
-  { key: "iv_io_meds", label: "IV/IO access and medicines", prefersAcls: true },
-  { key: "monitor_defib_cpr_coach", label: "Monitor, defibrillator and CPR coach", prefersAcls: false },
-  { key: "compressor_1", label: "Compressions (1)", prefersAcls: false },
-  { key: "compressor_2", label: "Compressions (2)", prefersAcls: false },
-  { key: "scribe", label: "Scribe and timekeeper", prefersAcls: false },
+  { key: "team_leader", label: "Team leader (ERTL)", prefersAcls: false },
+  { key: "airway_lead", label: "Airway", prefersAcls: false },
+  { key: "breathing_lead", label: "Breathing and ventilation", prefersAcls: false },
+  { key: "circulation_lead", label: "Circulation and compressions", prefersAcls: false },
+  { key: "medications_lead", label: "IV/IO access and medicines", prefersAcls: false },
+  { key: "documentation_lead", label: "Documentation", prefersAcls: false },
+  { key: "resus_recorder", label: "Resus recorder (timer, ResusGPS)", prefersAcls: false },
+  { key: "safety_observer", label: "Safety observer", prefersAcls: false },
+  { key: "runner", label: "Runner (equipment, supplies)", prefersAcls: false },
 ];
 const MEMBER_ROLES = ERT_ROLES.filter(r => r.key !== "team_leader");
 
@@ -236,4 +238,30 @@ function planPole(pole: PoleInput, input: RolePlanInput): PolePlan {
     notEligible: [...tallies.values()].filter(t => !t.eligible).map(t => ({ userId: t.userId, name: t.name })),
     noTurnYet: [...tallies.values()].filter(t => t.eligible && t.utlDays === 0).map(t => ({ userId: t.userId, name: t.name })),
   };
+}
+
+
+/**
+ * Give each member a role by rotation: for each role in turn, the member who has PERFORMED it fewest times,
+ * then been ASSIGNED it fewest times, then by name. Members beyond the number of roles get none.
+ * Keys of the maps are `${userId}|${roleKey}`.
+ */
+export function suggestMemberRoles(
+  members: Array<{ userId: number; name: string }>,
+  roleKeys: string[],
+  performed: Map<string, number>,
+  assigned: Map<string, number>,
+): Array<{ userId: number; roleKey: string }> {
+  const left = [...members];
+  const out: Array<{ userId: number; roleKey: string }> = [];
+  for (const roleKey of roleKeys) {
+    if (!left.length) break;
+    const pick = [...left].sort((a, b) =>
+      (performed.get(`${a.userId}|${roleKey}`) ?? 0) - (performed.get(`${b.userId}|${roleKey}`) ?? 0)
+      || (assigned.get(`${a.userId}|${roleKey}`) ?? 0) - (assigned.get(`${b.userId}|${roleKey}`) ?? 0)
+      || a.name.localeCompare(b.name))[0];
+    left.splice(left.indexOf(pick), 1);
+    out.push({ userId: pick.userId, roleKey });
+  }
+  return out;
 }
