@@ -1,3 +1,4 @@
+import { ttlQuery } from "../lib/ttl-cache";
 import { getLastSchemaDriftReport } from "../lib/schema-drift";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -120,7 +121,7 @@ export const adminStatsRouter = router({
         })
         .optional()
     )
-    .query(async ({ input }) => {
+    .query(ttlQuery(60_000, async ({ input }) => {
       const db = await getDb();
       if (!db) {
         return {
@@ -377,7 +378,7 @@ export const adminStatsRouter = router({
         careSignalStats,
         growthKpis: { activePayingProviders30d },
       };
-    }),
+    })),
 
   /**
    * Financial Strategy §4.2 Premium Analytics launch-gate readiness
@@ -1405,7 +1406,7 @@ export const adminStatsRouter = router({
   /** Provider conversion funnel from provider_conversion events (CONVERSION plan). */
   getProviderConversionFunnel: adminProcedure
     .input(z.object({ lastDays: z.number().min(7).max(90).default(30) }).optional())
-    .query(async ({ input }) => {
+    .query(ttlQuery(60_000, async ({ input }) => {
       const db = await getDb();
       const lastDays = input?.lastDays ?? 30;
       if (!db) {
@@ -1432,7 +1433,7 @@ export const adminStatsRouter = router({
         // The rollup never reads the (large) event payload, so it is not fetched.
         funnel: rollupProviderConversionFunnel(rows.map((r) => ({ ...r, eventData: null })), lastDays),
       };
-    }),
+    })),
 
   /** Fellowship §11 launch checklist — engineering automation + manual rows. */
   getFellowshipLaunchChecklist: adminProcedure.query(async () => {

@@ -1,8 +1,9 @@
+import { courseProgressText, type EnrolmentFact } from "../../shared/course-progress";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, inArray, isNull, lte, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  cpdAttendees, cpdEvents, institutionBriefSnapshots, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments,
+  cpdAttendees, cpdEvents, enrollments, institutionBriefSnapshots, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments,
   iersUtlReadinessCheckItems, iersUtlReadinessChecks, institutionDutyEntries, institutionDutyRotas, institutionalStaffMembers,
   institutionalAccounts, professionalCredentials, shiftUtlRosters, users,
 } from "../../drizzle/schema";
@@ -169,7 +170,7 @@ export async function computeInstitutionBrief(db: Db, user: BriefUser, input: { 
 }
 
 
-export interface FollowUpRow { name: string; department: string; licence: "verified" | "pending" | "expired" | "none"; bls: boolean; acls: boolean; onRotaNext14Days: boolean; cpdSessions90d: number }
+export interface FollowUpRow { name: string; department: string; licence: "verified" | "pending" | "expired" | "none"; bls: boolean; acls: boolean; onRotaNext14Days: boolean; cpdSessions90d: number; courseProgress: string }
 export interface FollowUpList { focus: "all" | "emergency" | "learning"; rows: FollowUpRow[] }
 
 /**
@@ -208,7 +209,13 @@ export async function computeFollowUpList(db: Db, user: BriefUser, input: { inst
       .where(and(inArray(cpdAttendees.userId, ids), eq(cpdAttendees.attendanceStatus, "attendance_verified"), eq(cpdEvents.institutionalAccountId, input.institutionId), gte(cpdEvents.eventDateAt, since90), lte(cpdEvents.eventDateAt, new Date()), notInArray(cpdEvents.lifecycleStatus, ["draft", "cancelled", "voided", "archived"]))), [] as Array<{ u: number | null }>);
     for (const a of attended) if (a.u != null) cpdCount.set(a.u, (cpdCount.get(a.u) ?? 0) + 1);
   }
-  const rows = nurses.map(n => ({ name: n.name ?? "", department: n.departmentName ?? "", licence: licenceOf(n.userId!), bls: Boolean(status.get(n.userId!)?.bls), acls: Boolean(status.get(n.userId!)?.acls), onRotaNext14Days: onRota.has(n.userId!), cpdSessions90d: cpdCount.get(n.userId!) ?? 0 }))
+  const progress = new Map<number, EnrolmentFact[]>();
+  if (ids.length && access.focus !== "emergency") {
+    const enrolled = await safe(() => db.select({ u: enrollments.userId, programType: enrollments.programType, cognitiveModulesComplete: enrollments.cognitiveModulesComplete, practicalSkillsSignedOff: enrollments.practicalSkillsSignedOff })
+      .from(enrollments).where(and(inArray(enrollments.userId, ids), eq(enrollments.enrollmentStatus, "active"), inArray(enrollments.programType, ["bls", "acls", "pals"]))), [] as { u: number; programType: string; cognitiveModulesComplete: boolean; practicalSkillsSignedOff: boolean }[]);
+    for (const e of enrolled) progress.set(e.u, [...(progress.get(e.u) ?? []), e]);
+  }
+  const rows = nurses.map(n => ({ name: n.name ?? "", department: n.departmentName ?? "", licence: licenceOf(n.userId!), bls: Boolean(status.get(n.userId!)?.bls), acls: Boolean(status.get(n.userId!)?.acls), onRotaNext14Days: onRota.has(n.userId!), cpdSessions90d: cpdCount.get(n.userId!) ?? 0, courseProgress: courseProgressText(progress.get(n.userId!) ?? [], [...(status.get(n.userId!)?.bls ? ["bls"] : []), ...(status.get(n.userId!)?.acls ? ["acls"] : [])]) }))
     .sort((a, b) => a.department.localeCompare(b.department) || Number(a.licence === "verified") - Number(b.licence === "verified") || a.name.localeCompare(b.name));
   return { focus: access.focus, rows }
 }

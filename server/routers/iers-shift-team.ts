@@ -6,6 +6,8 @@ import {
   facilityPoles,
   inAppNotifications,
   institutionDepartmentResponseCoordinators,
+  institutionProductRoles,
+  institutionalProducts,
   institutionMemberships,
   institutionalStaffMembers,
   iersShiftRoleAssignments,
@@ -173,6 +175,27 @@ type ShiftTeamView = {
   assignments: ShiftTeamAssignmentView[];
 };
 
+/** Active institution-level ERCo, chair and governance members: they own the whole institution's emergency readiness. */
+async function institutionErcoUserIds(db: DbClient, institutionId: number): Promise<number[]> {
+  try {
+    const rows = await db
+      .select({ userId: institutionProductRoles.userId })
+      .from(institutionProductRoles)
+      .innerJoin(institutionalProducts, eq(institutionalProducts.id, institutionProductRoles.productId))
+      .where(and(
+        eq(institutionProductRoles.institutionalAccountId, institutionId),
+        eq(institutionalProducts.productKey, "iers"),
+        eq(institutionProductRoles.roleStatus, "active"),
+        inArray(institutionProductRoles.roleKey, ["iers_coordinator", "iers_chair", "iers_governance"]),
+      ));
+    return rows.map(r => r.userId).filter((id): id is number => id !== null);
+  } catch (error) {
+    if (isMissingTableError(error)) return [];
+    throw error;
+  }
+}
+
+/** The department ERCo, backup and deputy, and also the institution ERCo (a department-only notice used to leave them blind). */
 async function notifyDepartmentErco(db: DbClient, institutionId: number, departmentId: number, title: string, body: string, relatedId: number) {
   const [coordinator] = await db
     .select({ coordinatorUserId: institutionDepartmentResponseCoordinators.coordinatorUserId, backupUserId: institutionDepartmentResponseCoordinators.backupUserId, deputyUserId: institutionDepartmentResponseCoordinators.deputyUserId })
@@ -183,8 +206,8 @@ async function notifyDepartmentErco(db: DbClient, institutionId: number, departm
       eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
     ))
     .limit(1);
-  if (!coordinator) return;
-  for (const userId of new Set([coordinator.coordinatorUserId, coordinator.backupUserId, coordinator.deputyUserId].filter((id): id is number => id !== null))) {
+  const recipients = new Set<number>([...(coordinator ? [coordinator.coordinatorUserId, coordinator.backupUserId, coordinator.deputyUserId] : []), ...(await institutionErcoUserIds(db, institutionId))].filter((id): id is number => id !== null && id !== undefined));
+  for (const userId of recipients) {
     await notifyUser(db, userId, title, body, relatedId, "/institution?section=iers&iersTab=workforce&workforceTab=roster");
   }
 }
