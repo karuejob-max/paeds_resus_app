@@ -17,8 +17,26 @@ export interface BriefAction {
   href: string;
   count?: number;
 }
-export interface Brief { overall: BriefStatus; headline: string; areas: BriefArea[]; good: string[]; actions: BriefAction[] }
+export interface Brief {
+  overall: BriefStatus;
+  headline: string;
+  areas: BriefArea[];
+  good: string[];
+  actions: BriefAction[];
+  /** How each number was counted, so nobody has to guess what a figure means. */
+  definitions: string[];
+  /** Change since an earlier snapshot, in words (institution briefs). */
+  changes?: string[];
+  /** When the facts were read. */
+  asOf?: string;
+}
 
+/** "Ready" is only claimed when the core areas are actually known; missing data never reads as good news. */
+const overallOf = (areas: BriefArea[], core: string[]): BriefStatus => {
+  const w = worst(areas);
+  if (w === "good" && core.some(k => (areas.find(a => a.key === k)?.status ?? "unknown") === "unknown")) return "unknown";
+  return w;
+};
 const worst = (areas: BriefArea[]): BriefStatus => {
   const known = areas.filter(a => a.status !== "unknown");
   if (known.some(a => a.status === "urgent")) return "urgent";
@@ -96,12 +114,29 @@ export function buildMyBrief(f: MyBriefFacts): Brief {
     if (f.rolesPerformed > 0) good.push(`You have performed ${f.rolesPerformed} of ${f.rolesTotal} emergency team roles. Each new role builds your skills.`);
   }
 
-  const overall = worst(areas);
+  const overall = overallOf(areas, ["licence"]);
   const first = sortActions(actions)[0];
-  const headline = overall === "good" ? "You are ready. Nothing needs your attention right now."
+  const headline = overall === "good" ? "You are on track. Nothing needs your attention right now."
     : first ? `Next step: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.` : "Your readiness picture will fill in as you use the platform.";
-  return { overall, headline, areas, good, actions: sortActions(actions) };
+  return { overall, headline, areas, good, actions: sortActions(actions), definitions: MY_DEFINITIONS };
 }
+
+const MY_DEFINITIONS = [
+  "Nursing licence: a licence a reviewer has verified on the platform and that has not expired.",
+  "BLS/ACLS proof: a current Paeds Resus Provider certificate or a verified AHA eCard. It is for measurement and never decides your turn.",
+  "Shifts: days in the next 14 where you are on a published duty rota.",
+  "CPD sessions: sessions in the last 12 months where your attendance was verified.",
+];
+const INSTITUTION_DEFINITIONS = [
+  "Nurses: active staff recorded as registered nurses and linked to the department. Other cadres are not counted here.",
+  "Licence verified: a nursing licence a reviewer has verified on the platform that has not expired.",
+  "BLS/ACLS held: a current Paeds Resus Provider certificate or a verified AHA eCard. Training is for measurement; it never decides who takes a turn.",
+  "Rota cover: days in the next 14 on which at least one nurse is on a published rota for the department.",
+  "Unit Team Leaders: duties in the next 7 days. Confirmed means the nurse accepted.",
+  "Crash-cart gaps: critical items found missing in checks of the last 30 days that nobody has yet confirmed as received.",
+  "CPD: sessions in the last 90 days, and nurses with verified attendance.",
+  "A figure shown as unknown means we have no record, not that the answer is no.",
+];
 
 // --------------------------------------------------------------- institution
 
@@ -134,6 +169,10 @@ export interface InstitutionBriefFacts {
   readinessChecks30d: number;
   notReadyChecks30d: number;
   roleDeclines: Array<{ label: string; count: number }>;
+  /** Names on published rotas (next 14 days) we could not match to a staff account: those people are missing from every count. */
+  unmatchedRotaNames?: number;
+  /** Active staff not linked to any department (whole-institution view only). */
+  staffWithoutDepartment?: number;
   /** CPD sessions held in the last 90 days, and distinct nurses with verified attendance in them. */
   cpd?: { sessions90d: number; nursesAttended: number };
 }
@@ -217,16 +256,50 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
     else good.push(`${plural(c.sessions90d, "CPD session")} held in the last 90 days.`);
   }
 
+  // Data quality: anything that makes the numbers above too low
+  const unmatched = f.unmatchedRotaNames ?? 0, noDept = f.staffWithoutDepartment ?? 0;
+  if (unmatched > 0 || noDept > 0) {
+    areas.push({ key: "data", title: "Records we could not use", status: "attention", headline: [unmatched ? `${plural(unmatched, "name")} on a rota not matched to a staff account` : null, noDept ? `${plural(noDept, "staff member")} not linked to a department` : null].filter(Boolean).join(" · "), detail: "These people are left out of the figures above, so some numbers may be lower than the truth." });
+    if (unmatched > 0) actions.push({ id: "unmatched", priority: 2, title: `Match ${plural(unmatched, "name")} on the rota to staff accounts`, why: "Until matched, these nurses do not count towards rota cover, turns or licence follow-up.", owner: "Department head", href: "/institution?section=iers&iersTab=workforce", count: unmatched });
+    if (noDept > 0) actions.push({ id: "no-department", priority: 2, title: `Link ${plural(noDept, "staff member")} to a department`, why: "Staff without a department are not counted in any department's figures.", owner: "Institution administrator", href: "/institution?section=administration", count: noDept });
+  }
+
   // 7. Life support proof (measurement)
   if (nurses > 0) {
     areas.push({ key: "proof", title: "BLS/ACLS proof (for measurement)", status: "unknown", headline: `${proof} of ${nurses} nurses have an AHA eCard or Paeds Resus Provider certificate on file`, detail: "This never decides who takes a turn. It lets us compare outcomes of trained and untrained responders." });
     if (proof < nurses && licensed > 0) actions.push({ id: "proof", priority: 3, title: "Encourage nurses to add BLS/ACLS proof (optional)", why: "More proof on file means a fairer comparison of outcomes with and without life support training.", owner: "Nurses, prompted by department heads", href: "/institution?section=iers&iersTab=workforce", count: nurses - proof });
   }
 
-  const overall = worst(areas);
+  const overall = overallOf(areas, ["licences", "rotas"]);
   const first = sortActions(actions)[0];
-  const headline = overall === "good" ? `${f.scopeLabel} is ready. Nothing needs attention right now.`
+  const headline = overall === "good" ? `${f.scopeLabel} is on track. Nothing needs attention right now.`
     : overall === "unknown" ? `${f.scopeLabel}: not enough information yet. Start with the steps below.`
     : first ? `${f.scopeLabel}: ${plural(sortActions(actions).filter(a => a.priority === 1).length || actions.length, "thing")} need${(sortActions(actions).filter(a => a.priority === 1).length || actions.length) === 1 ? "s" : ""} attention. First: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.` : `${f.scopeLabel}: needs attention.`;
-  return { overall, headline, areas, good, actions: sortActions(actions) };
+  return { overall, headline, areas, good, actions: sortActions(actions), definitions: INSTITUTION_DEFINITIONS };
+}
+
+
+// ------------------------------------------------------------------- trends
+
+export interface BriefMetrics {
+  nurses: number; licensed: number; bls: number; acls: number; departmentsWithRota: number; departments: number;
+  cpdSessions90d: number; cpdNursesAttended: number; openCriticalGaps: number;
+}
+
+const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** What changed since an earlier snapshot, in words. Says plainly when there is nothing to compare yet. */
+export function describeChanges(previous: { date: string; metrics: BriefMetrics } | null, now: BriefMetrics): string[] {
+  if (!previous) return ["First snapshot taken today. From next week this section shows what has changed."];
+  const p = previous.metrics, since = `since ${dayLabel(previous.date)}`;
+  const rows: Array<[string, number, number, boolean]> = [
+    ["Nurses with a verified licence", p.licensed, now.licensed, true],
+    ["Nurses with a current BLS", p.bls, now.bls, true],
+    ["Nurses with a current ACLS", p.acls, now.acls, true],
+    ["Departments with a published rota", p.departmentsWithRota, now.departmentsWithRota, true],
+    ["Nurses attending CPD (90 days)", p.cpdNursesAttended, now.cpdNursesAttended, true],
+    ["Open critical crash-cart items", p.openCriticalGaps, now.openCriticalGaps, false],
+  ];
+  const out = rows.filter(([, a, b]) => a !== b).map(([label, a, b, higherIsBetter]) => `${label}: ${b > a ? "+" : "-"}${Math.abs(b - a)} ${since} (${a} to ${b})${(b > a) === higherIsBetter ? "" : " - worth a look"}`);
+  return out.length ? out : [`No change in the headline numbers ${since}.`];
 }

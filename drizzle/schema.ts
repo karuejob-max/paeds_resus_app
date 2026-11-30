@@ -10959,3 +10959,19 @@ export const iersGapResupply = mysqlTable(
     byTeam: index("iers_gap_resupply_team_idx").on(table.teamId),
   })
 );
+
+/** Daily snapshot of the headline readiness numbers per scope, so briefs can say what changed since last week. */
+export const institutionBriefSnapshots = mysqlTable(
+  "institution_brief_snapshots",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    scopeKey: varchar("scope_key", { length: 64 }).notNull(),
+    snapshotDate: date("snapshot_date", { mode: "string" }).notNull(),
+    metrics: text("metrics").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  table => ({
+    uniqueDay: uniqueIndex("institution_brief_snapshots_day_unique").on(table.institutionId, table.scopeKey, table.snapshotDate),
+  })
+);

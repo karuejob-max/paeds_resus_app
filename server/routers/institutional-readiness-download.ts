@@ -6,7 +6,7 @@ import { sdk } from "../_core/sdk";
 import { institutionalAccounts } from "../../drizzle/schema";
 import { assertInstitutionAccess } from "../lib/institution-access";
 import { getCohortProgressStats } from "../lib/cohort-progress";
-import { computeInstitutionBrief, computeMyBrief } from "../lib/readiness-brief-data";
+import { computeFollowUpList, computeInstitutionBrief, computeMyBrief } from "../lib/readiness-brief-data";
 import { generateReadinessBriefPdf, readinessBriefFilename } from "../lib/readiness-brief-pdf";
 import { generateCohortReadinessPdf, cohortReadinessFilename } from "../lib/cohort-readiness-pdf";
 
@@ -105,6 +105,34 @@ export function registerInstitutionalReadinessRoutes(app: Express): void {
       if (e instanceof TRPCError) return res.status(e.code === "FORBIDDEN" ? 403 : e.code === "NOT_FOUND" ? 404 : 500).json({ error: e.message });
       console.error("[readiness-brief] institution PDF failed:", e);
       if (!res.headersSent) res.status(500).json({ error: "Brief generation failed" });
+    }
+  });
+
+  /** Who to follow up, as a CSV: one row per nurse with licence, BLS/ACLS and rota status. Same access as the brief. */
+  app.get("/api/institution/:institutionId/follow-up-list.csv", async (req: Request, res: Response) => {
+    const institutionId = Number(req.params.institutionId);
+    const departmentId = req.query.departmentId ? Number(req.query.departmentId) : undefined;
+    if (!Number.isInteger(institutionId) || institutionId <= 0 || (departmentId !== undefined && (!Number.isInteger(departmentId) || departmentId <= 0))) return res.status(400).json({ error: "Invalid id" });
+    const db = await getDb();
+    if (!db) return res.status(500).json({ error: "Database unavailable" });
+    let user;
+    try { user = await sdk.authenticateRequest(req); } catch { user = null; }
+    if (!user) return res.status(401).json({ error: "Authentication required" });
+    try {
+      const rows = await computeFollowUpList(db, user, { institutionId, departmentId });
+      // Neutralise spreadsheet formulas in names typed by users.
+      const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
+      const licenceText = { verified: "Verified", pending: "Uploaded, waiting for review", expired: "Expired", none: "Not added" } as const;
+      const lines = [["Name", "Department", "Nursing licence", "Current BLS", "Current ACLS", "On a published rota in the next 14 days", "Suggested follow-up"].map(cell).join(",")]
+        .concat(rows.map(r => [r.name, r.department, licenceText[r.licence], r.bls ? "Yes" : "No", r.acls ? "Yes" : "No", r.onRotaNext14Days ? "Yes" : "No",
+          r.licence === "none" ? "Ask to add nursing licence" : r.licence === "expired" ? "Ask to renew licence" : r.licence === "pending" ? "Licence reviewer to verify" : r.bls ? "" : "Optional: encourage BLS"].map(cell).join(",")));
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="Follow-up-list-${institutionId}.csv"`);
+      res.send("\uFEFF" + lines.join("\r\n"));
+    } catch (e) {
+      if (e instanceof TRPCError) return res.status(e.code === "FORBIDDEN" ? 403 : e.code === "NOT_FOUND" ? 404 : 500).json({ error: e.message });
+      console.error("[readiness-brief] follow-up CSV failed:", e);
+      if (!res.headersSent) res.status(500).json({ error: "List generation failed" });
     }
   });
 }

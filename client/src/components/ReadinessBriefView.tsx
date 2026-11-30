@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { Brief, BriefStatus } from "@shared/readiness-brief";
 
 const TONE: Record<BriefStatus, { label: string; box: string; dot: string }> = {
-  good: { label: "Ready", box: "border-green-200 bg-green-50 text-green-900", dot: "bg-green-500" },
+  good: { label: "On track", box: "border-green-200 bg-green-50 text-green-900", dot: "bg-green-500" },
   attention: { label: "Needs attention", box: "border-amber-200 bg-amber-50 text-amber-900", dot: "bg-amber-500" },
   urgent: { label: "Act now", box: "border-red-200 bg-red-50 text-red-900", dot: "bg-red-500" },
   unknown: { label: "Not enough information", box: "border-slate-200 bg-slate-50 text-slate-800", dot: "bg-slate-400" },
@@ -19,7 +19,7 @@ function briefAsText(title: string, b: Brief) {
   return [title, b.headline, "", "Where things stand:", ...b.areas.map(a => `- ${a.title}: ${a.headline}`), "", "What to do next:", ...b.actions.map((a, i) => `${i + 1}. ${a.title} (${a.owner}) - ${a.why}`)].join("\n");
 }
 
-export function BriefBody({ title, brief, pdfUrl }: { title: string; brief: Brief; pdfUrl?: string }) {
+export function BriefBody({ title, brief, pdfUrl, extra }: { title: string; brief: Brief; pdfUrl?: string; extra?: React.ReactNode }) {
   const tone = TONE[brief.overall];
   return (
     <div className="space-y-4">
@@ -67,10 +67,21 @@ export function BriefBody({ title, brief, pdfUrl }: { title: string; brief: Brie
           <ul className="space-y-1 text-sm">{brief.good.map(g => <li key={g} className="flex gap-2"><Circle className="mt-1.5 h-2 w-2 shrink-0 fill-green-500 text-green-500" aria-hidden />{g}</li>)}</ul>
         </section>
       )}
+      {brief.changes && brief.changes.length > 0 && (
+        <section aria-label="What changed" className="space-y-1.5">
+          <h3 className="text-sm font-semibold">What has changed</h3>
+          <ul className="space-y-1 text-sm">{brief.changes.map(c => <li key={c} className="flex gap-2"><Circle className="mt-1.5 h-2 w-2 shrink-0 fill-slate-400 text-slate-400" aria-hidden />{c}</li>)}</ul>
+        </section>
+      )}
+      <details className="rounded-md border p-2 text-xs text-muted-foreground">
+        <summary className="cursor-pointer font-medium">How we counted{brief.asOf ? ` (as of ${new Date(brief.asOf).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi" })} EAT)` : ""}</summary>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4">{brief.definitions.map(d => <li key={d}>{d}</li>)}</ul>
+      </details>
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button type="button" size="sm" variant="outline" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />Print</Button>
         <Button type="button" size="sm" variant="outline" onClick={() => { void navigator.clipboard.writeText(briefAsText(title, brief)).then(() => toast.success("Summary copied. Paste it into WhatsApp or email.")); }}><Copy className="mr-1 h-4 w-4" />Copy summary</Button>
         {pdfUrl ? <Button type="button" size="sm" variant="outline" asChild><a href={pdfUrl} download><Download className="mr-1 h-4 w-4" />Download PDF</a></Button> : null}
+        {extra}
       </div>
     </div>
   );
@@ -113,7 +124,7 @@ export function InstitutionReadinessBrief({ institutionId }: { institutionId: nu
             </select>
           </div>
         )}
-        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} pdfUrl={`/api/institution/${institutionId}/readiness-brief.pdf${departmentId ? `?departmentId=${departmentId}` : ""}`} />
+        <BriefBody title={`Readiness brief${institutionName ? ` - ${institutionName}` : ""}`} brief={brief} pdfUrl={`/api/institution/${institutionId}/readiness-brief.pdf${departmentId ? `?departmentId=${departmentId}` : ""}`} extra={<Button type="button" size="sm" variant="outline" asChild><a href={`/api/institution/${institutionId}/follow-up-list.csv${departmentId ? `?departmentId=${departmentId}` : ""}`} download><Download className="mr-1 h-4 w-4" />Follow-up list (CSV)</a></Button>} />
         {departments.length > 1 && !departmentId && (
           <section aria-label="Departments" className="space-y-1.5">
             <h3 className="text-sm font-semibold">Department by department</h3>

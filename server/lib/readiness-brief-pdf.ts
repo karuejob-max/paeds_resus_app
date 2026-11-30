@@ -3,7 +3,7 @@ import { PassThrough } from "stream";
 import type { Brief, BriefStatus } from "../../shared/readiness-brief";
 
 const C = { teal: "#1a4d4d", ink: "#1a2233", muted: "#5b6577", line: "#dfe6e6", good: "#2e8b57", attention: "#d98a00", urgent: "#c0392b", unknown: "#8a94a6" };
-const LABEL: Record<BriefStatus, string> = { good: "Ready", attention: "Needs attention", urgent: "Act now", unknown: "Not enough information" };
+const LABEL: Record<BriefStatus, string> = { good: "On track", attention: "Needs attention", urgent: "Act now", unknown: "Not enough information" };
 const PRIORITY = { 1: "Do first", 2: "Then", 3: "When you can" } as const;
 
 export function readinessBriefFilename(label: string): string {
@@ -68,6 +68,11 @@ export function generateReadinessBriefPdf(input: BriefPdfInput): PassThrough {
     input.brief.good.forEach(g => { ensure(18); doc.font("Helvetica").fontSize(9).fillColor(C.ink).text(`•  ${g}`, 58, doc.y, { width: contentW - 8 }); doc.moveDown(0.2); });
   }
 
+  if (input.brief.changes?.length) {
+    h2("What has changed");
+    input.brief.changes.forEach(c => { ensure(18); doc.font("Helvetica").fontSize(9).fillColor(C.ink).text(`•  ${c}`, 58, doc.y, { width: contentW - 8 }); doc.moveDown(0.2); });
+  }
+
   if (input.departments && input.departments.length > 1) {
     h2("Department by department");
     const cols = [54, 300, 350, 435];
@@ -89,6 +94,8 @@ export function generateReadinessBriefPdf(input: BriefPdfInput): PassThrough {
   doc.moveDown(1);
   ensure(30);
   doc.font("Helvetica").fontSize(7.5).fillColor(C.muted).text(`Based only on records on the Paeds Resus platform at ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC. Where a record is missing the brief says so; nothing is estimated. Life support proof is used for measurement only and never decides who takes a turn. Paeds Resus Limited, www.paedsresus.com`, 54, doc.y, { width: contentW });
+  h2(`How we counted${input.brief.asOf ? ` (as of ${new Date(input.brief.asOf).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi" })} EAT)` : ""}`);
+  input.brief.definitions.forEach(d => { ensure(18); doc.font("Helvetica").fontSize(8).fillColor(C.muted).text(`•  ${d}`, 58, doc.y, { width: contentW - 8 }); doc.moveDown(0.15); });
   doc.end();
   return stream;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInstitutionBrief, buildMyBrief, departmentStatus, type DepartmentFacts } from "./readiness-brief";
+import { describeChanges, buildInstitutionBrief, buildMyBrief, departmentStatus, type DepartmentFacts } from "./readiness-brief";
 
 const me = { isNurse: true, licence: "verified" as const, lifeSupportProof: true, upcomingShifts: 5, rolesToAccept: 0, courses: ["BLS"], cpdSessions12m: 3, skillFollowups: [], rolesPerformed: 2, rolesTotal: 8 };
 const dept = (o: Partial<DepartmentFacts> = {}): DepartmentFacts => ({ id: 1, name: "Paeds", staff: 10, nurses: 10, nursesLicenceVerified: 10, nursesWithLifeSupportProof: 5, rotaDaysCovered: 14, utlPending: 0, utlConfirmed: 7, utlDeclined: 0, openSkillFollowups: 0, overdueSkillFollowups: 0, ...o });
@@ -38,5 +38,26 @@ describe("institution brief", () => {
     const b = buildInstitutionBrief({ scopeLabel: "X", departments: [dept({ nursesLicenceVerified: 2, nursesLicencePending: 3 })], openCriticalGaps: 0, readinessChecks30d: 0, notReadyChecks30d: 0, roleDeclines: [] });
     expect(b.actions.find(a => a.id === "licences")!.count).toBe(5);
     expect(b.actions.find(a => a.id === "licences-review")!.count).toBe(3);
+  });
+});
+
+describe("trust and trends", () => {
+  it("never says on track when the core areas are unknown", () => {
+    const b = buildInstitutionBrief({ scopeLabel: "X", departments: [dept({ nurses: 0 })], openCriticalGaps: 0, readinessChecks30d: 0, notReadyChecks30d: 0, roleDeclines: [] });
+    expect(b.overall).toBe("unknown");
+    expect(b.headline).toContain("not enough information");
+  });
+  it("flags names and staff we could not use, as numbers that may be too low", () => {
+    const b = buildInstitutionBrief({ scopeLabel: "X", departments: [dept()], openCriticalGaps: 0, readinessChecks30d: 0, notReadyChecks30d: 0, roleDeclines: [], unmatchedRotaNames: 4, staffWithoutDepartment: 2 });
+    expect(b.actions.map(a => a.id)).toEqual(expect.arrayContaining(["unmatched", "no-department"]));
+    expect(b.areas.find(a => a.key === "data")!.detail).toContain("lower than the truth");
+  });
+  it("describes change in words and is honest when there is none or no baseline", () => {
+    const m = { nurses: 100, licensed: 7, bls: 22, acls: 3, departmentsWithRota: 1, departments: 16, cpdSessions90d: 14, cpdNursesAttended: 88, openCriticalGaps: 0 };
+    expect(describeChanges(null, m)[0]).toContain("First snapshot");
+    expect(describeChanges({ date: "2026-11-23", metrics: m }, m)[0]).toContain("No change");
+    const out = describeChanges({ date: "2026-11-23", metrics: m }, { ...m, licensed: 19, openCriticalGaps: 2 });
+    expect(out[0]).toContain("+12");
+    expect(out.join(" ")).toContain("worth a look");
   });
 });
