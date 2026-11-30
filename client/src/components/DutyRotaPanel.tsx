@@ -71,13 +71,13 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
               return (
                 <Card key={d.departmentId} className={!d.hasRota || d.counts.total === 0 ? "border-amber-300 bg-amber-50/50" : ""}>
                   <CardContent className="p-3">
-                    <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen(open === d.departmentId ? null : d.departmentId)} aria-expanded={open === d.departmentId}>
-                      <div className="min-w-0">
-                        <p className="font-medium">{d.departmentName}</p>
+                    <button type="button" className="flex w-full flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-3" onClick={() => setOpen(open === d.departmentId ? null : d.departmentId)} aria-expanded={open === d.departmentId}>
+                      <div className="min-w-0 sm:flex-1">
+                        <p className="break-words font-medium">{d.departmentName}</p>
                         {gap ? <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />{gap}</p> : <p className="mt-0.5 text-xs text-muted-foreground">Rota version {d.rotaVersion}</p>}
                         {d.lifeSupportGaps.map(g => <p key={g} className="mt-0.5 flex items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3 w-3" />{g}</p>)}
                       </div>
-                      <div className="flex shrink-0 gap-1.5 text-xs">
+                      <div className="flex flex-wrap gap-1.5 text-xs sm:shrink-0 sm:justify-end">
                         {d.counts.total > 0 ? <Badge variant="outline" title="People who tapped I am on shift">{d.confirmedCount}/{d.counts.total} confirmed</Badge> : null}<Badge variant="outline">M {d.counts.morning}</Badge><Badge variant="outline">E {d.counts.evening}</Badge><Badge variant="outline">N {d.counts.night}</Badge>
                         {d.counts.onLeave ? <Badge variant="secondary">{d.counts.onLeave} on leave</Badge> : null}
                       </div>
@@ -91,12 +91,12 @@ function OnDutyBoard({ institutionId }: { institutionId: number }) {
                       </div>
                     ) : null}
                     {open === d.departmentId ? (
-                      <ul className="mt-3 grid gap-1 border-t pt-3 text-sm sm:grid-cols-2">
+                      <ul className="mt-3 grid grid-cols-1 gap-2 border-t pt-3 text-sm lg:grid-cols-2">
                         {d.people.length === 0 ? <li className="text-muted-foreground">No one scheduled.</li> : d.people.map((p, i) => (
-                          <li key={`${p.entryId}`} className="space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span>{p.name}{p.kind === "work" && query.data.changes.some(c => c.toStaffMemberId === p.staffMemberId && c.shiftCode === p.code && c.isLocum) ? <span className="ml-1.5 rounded bg-violet-100 px-1.5 text-xs font-medium text-violet-800">Locum</span> : null}{p.kind === "work" ? (p.confirmed ? <span className="ml-1.5 text-xs font-medium text-emerald-700">✓ confirmed on shift</span> : null) : null}{p.courses.length ? <span className="ml-1.5 text-xs text-teal-700">{p.courses.join(" · ")}</span> : p.kind === "work" ? <span className="ml-1.5 text-xs text-amber-700">no current life support on record</span> : null}</span>
-                              <span className="flex items-center gap-2 text-xs text-muted-foreground">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}{p.kind === "work" ? <button type="button" className="text-primary underline" onClick={() => { setChanging(changing === p.entryId ? null : p.entryId); setToStaff(""); setReason(""); setLocum(false); }}>Change</button> : null}</span>
+                          <li key={`${p.entryId}`} className="space-y-1 rounded-md border bg-card/50 p-2 sm:border-0 sm:bg-transparent sm:p-0">
+                            <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
+                              <span className="min-w-0 break-words">{p.name}{p.kind === "work" && query.data.changes.some(c => c.toStaffMemberId === p.staffMemberId && c.shiftCode === p.code && c.isLocum) ? <span className="ml-1.5 rounded bg-violet-100 px-1.5 text-xs font-medium text-violet-800">Locum</span> : null}{p.kind === "work" ? (p.confirmed ? <span className="ml-1.5 inline-block text-xs font-medium text-emerald-700">✓ confirmed on shift</span> : null) : null}{p.courses.length ? <span className="ml-1.5 text-xs text-teal-700">{p.courses.join(" · ")}</span> : p.kind === "work" ? <span className="ml-1.5 text-xs text-amber-700">no current life support on record</span> : null}</span>
+                              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:shrink-0 sm:justify-end">{p.label}{p.startTime ? ` ${p.startTime}–${p.endTime}` : ""}{p.kind === "work" ? <button type="button" className="text-primary underline" onClick={() => { setChanging(changing === p.entryId ? null : p.entryId); setToStaff(""); setReason(""); setLocum(false); }}>Change</button> : null}</span>
                             </div>
                             {changing === p.entryId ? (
                               <div className="grid gap-2 rounded-md border bg-muted/30 p-2 sm:grid-cols-[1fr_1fr_auto]">
