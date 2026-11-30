@@ -15,6 +15,16 @@ import { ROTA_TEMPLATE_CSV, downloadText, readRotaFile } from "@/lib/duty-rota-f
 
 const nativeSelect = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 
+/** A confirmation of -1 means "leave this person off the rota for now". */
+const LEAVE_OFF = -1;
+function splitChoices(conf: Record<number, number>) {
+  const entries = Object.entries(conf).map(([row, id]) => [Number(row), id] as const);
+  return {
+    confirmations: entries.filter(([, id]) => id > 0).map(([rowNumber, staffMemberId]) => ({ rowNumber, staffMemberId })),
+    skippedRows: entries.filter(([, id]) => id === LEAVE_OFF).map(([rowNumber]) => rowNumber),
+  };
+}
+
 function currentMonth() {
   return nairobiToday().slice(0, 7);
 }
@@ -206,7 +216,7 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
     month,
     grid: g,
     filename,
-    confirmations: Object.entries(conf).filter(([, id]) => id).map(([rowNumber, staffMemberId]) => ({ rowNumber: Number(rowNumber), staffMemberId })),
+    ...splitChoices(conf),
   });
   const run = (g = grid, conf = confirmations) => { if (g && departmentId) preview.mutate(payload(g, conf)); };
 
@@ -234,7 +244,7 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
         const d = JSON.parse(raw) as { departmentId: number | ""; month: string; grid: string[][]; filename: string; confirmations: Record<number, number> };
         if (Array.isArray(d.grid) && d.departmentId) {
           setDepartmentId(d.departmentId); setMonth(d.month); setGrid(d.grid); setFilename(d.filename ?? ""); setConfirmations(d.confirmations ?? {}); setRestored(true);
-          preview.mutate({ institutionId, departmentId: Number(d.departmentId), month: d.month, grid: d.grid, filename: d.filename ?? "", confirmations: Object.entries(d.confirmations ?? {}).filter(([, id]) => id).map(([rowNumber, staffMemberId]) => ({ rowNumber: Number(rowNumber), staffMemberId })) });
+          preview.mutate({ institutionId, departmentId: Number(d.departmentId), month: d.month, grid: d.grid, filename: d.filename ?? "", ...splitChoices(d.confirmations ?? {}) });
         }
       }
     } catch { /* storage unavailable: the upload simply is not remembered */ }
@@ -336,12 +346,16 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
                     <p className="text-sm"><span className="font-medium">{r.rawName}</span> <span className="text-xs text-muted-foreground">(row {r.rowNumber})</span></p>
                     <select aria-label={`Who is ${r.rawName}`} className={nativeSelect} value={confirmations[r.rowNumber] ?? ""} onChange={e => { const next = { ...confirmations, [r.rowNumber]: Number(e.target.value) }; setConfirmations(next); run(grid, next); }}>
                       <option value="">{r.candidates.length ? "Choose the right person…" : "Not found — choose from staff…"}</option>
+                      <option value={LEAVE_OFF}>Leave off this rota for now</option>
                       {r.candidates.length ? <optgroup label="Likely">{r.candidates.map(c => <option key={c.staffMemberId} value={c.staffMemberId}>{c.name}</option>)}</optgroup> : null}
                       <optgroup label="All staff">{(staff.data ?? []).map(s => <option key={s.staffMemberId} value={s.staffMemberId}>{s.name}</option>)}</optgroup>
                     </select>
                   </div>
                 ))}
-                <p className="text-xs text-muted-foreground">Someone missing from the list? Add them to your staff first, then upload again.</p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button type="button" variant="outline" size="sm" onClick={() => { const next = { ...confirmations }; for (const r of needsPeople) if (!next[r.rowNumber]) next[r.rowNumber] = LEAVE_OFF; setConfirmations(next); run(grid, next); }}>Leave off everyone not yet chosen</Button>
+                  <span className="text-xs text-muted-foreground">You can still publish. People left off will not appear on duty or get shift notices; add them to your staff and upload again to include them.</span>
+                </div>
               </CardContent>
             </Card>
           ) : null}
@@ -359,7 +373,7 @@ function UploadWizard({ institutionId, departments, legend, onLegendChanged, onP
 
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" disabled={!data.readyToPublish || publish.isPending} onClick={() => grid && publish.mutate(payload(grid, confirmations))}>
-              <Upload className="mr-2 h-4 w-4" />Publish rota
+              <Upload className="mr-2 h-4 w-4" />{(data.counts.leftOff ?? 0) > 0 ? `Publish without ${data.counts.leftOff} ${data.counts.leftOff === 1 ? "person" : "people"}` : "Publish rota"}
             </Button>
             {!data.readyToPublish ? <span className="text-xs text-muted-foreground">Fix the items above to publish.</span> : <span className="text-xs text-muted-foreground">Staff will be told their shifts are ready.</span>}
           </div>
@@ -387,12 +401,12 @@ export default function DutyRotaPanel({ institutionId, initialTab = "on_duty" }:
       </CardHeader>
       <CardContent>
         <Tabs defaultValue={initialTab}>
-          <TabsList className="mb-4 h-auto flex-wrap justify-start">
-            <TabsTrigger value="brief">Readiness brief</TabsTrigger>
-            <TabsTrigger value="on_duty">On duty</TabsTrigger>
-            <TabsTrigger value="ert">Team leaders &amp; ERT</TabsTrigger>
-            <TabsTrigger value="upload">Upload rota</TabsTrigger>
-            <TabsTrigger value="shifts">Shift list</TabsTrigger>
+          <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1">
+            <TabsTrigger value="brief" className="h-9 flex-none">Readiness brief</TabsTrigger>
+            <TabsTrigger value="on_duty" className="h-9 flex-none">On duty</TabsTrigger>
+            <TabsTrigger value="ert" className="h-9 flex-none">Team leaders &amp; ERT</TabsTrigger>
+            <TabsTrigger value="upload" className="h-9 flex-none">Upload rota</TabsTrigger>
+            <TabsTrigger value="shifts" className="h-9 flex-none">Shift list</TabsTrigger>
           </TabsList>
           <TabsContent value="brief"><InstitutionReadinessBrief institutionId={institutionId} /></TabsContent>
           <TabsContent value="on_duty"><OnDutyBoard institutionId={institutionId} /></TabsContent>

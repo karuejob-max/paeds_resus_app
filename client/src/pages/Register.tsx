@@ -18,7 +18,8 @@ import { LegalExternalLink } from "@/components/LegalExternalLink";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { buildLoginUrl, readSafeNextPathFromSearch } from "@/lib/authRedirect";
-import { checkFullName } from "@shared/person-name";
+import { checkNameParts, type NameParts } from "@shared/person-name";
+import NameFields from "@/components/NameFields";
 import type { PhoneCountryMode } from "@shared/user-phone";
 import { normalizeUserPhone } from "@shared/user-phone";
 
@@ -31,7 +32,7 @@ export default function Register() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [name, setName] = useState("");
+  const [nameParts, setNameParts] = useState<NameParts>({ first: "", second: "", surname: "" });
   const [onlyTwoNames, setOnlyTwoNames] = useState(false);
   const [userType, setUserType] = useState<UserType>("individual");
   const [phoneMode, setPhoneMode] = useState<PhoneCountryMode>("ke");
@@ -62,8 +63,7 @@ export default function Register() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    const trimmedName = name.trim();
-    const nameCheck = checkFullName(trimmedName, { onlyTwoNames });
+    const nameCheck = checkNameParts(nameParts, { onlyTwoNames });
     if (!nameCheck.ok) {
       setError(nameCheck.message);
       return;
@@ -145,23 +145,11 @@ export default function Register() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="name">Full name (all three names)</Label>
-              <Input
-                id="name"
-                type="text"
-                placeholder="e.g. Jane Wanjiru Muthoni"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="name"
-                required
-              />
+              <Label>Your name</Label>
+              <NameFields idPrefix="register-name" value={nameParts} onChange={setNameParts} onlyTwoNames={onlyTwoNames} onOnlyTwoNamesChange={setOnlyTwoNames} />
               <p className="text-xs text-muted-foreground">
-                First, middle and surname, spelled as on your ID. This is how your certificates, rotas and licence are matched to you.
+                As on your ID. This is how your certificates, rotas and licence are matched to you.
               </p>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" checked={onlyTwoNames} onChange={(e) => setOnlyTwoNames(e.target.checked)} />
-                I only have two names
-              </label>
             </div>
 
             <div className="space-y-2">

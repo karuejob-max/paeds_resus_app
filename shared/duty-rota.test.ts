@@ -278,3 +278,35 @@ describe("same name in two departments", () => {
     expect(noHint.rows[0].match.status).toBe("ambiguous");
   });
 });
+
+describe("footnotes and leaving people off", () => {
+  const header = ["", "DATE--->", "1", "2", "3", "4", "5", "6", "7"];
+  const grid = [
+    header,
+    ["1", "JANE WANJIRU", "M", "M", "DO", "N", "N", "NO", "DO"],
+    ["2", "UNKNOWN PERSON", "M", "M", "DO", "N", "N", "NO", "DO"],
+    ["", "KEY:", "", "", "", "", "", "", ""],
+    ["", "N -5:30PM-7:30AM", "M", "7:30AM-5:30 AM", "", "", "", "", ""],
+    ["", "M; 7:30 am-4:30pm", "M", "M", "", "", "", "", ""],
+    ["", "Lc.: Locum    PH: Public Holiday    Docf: Day Off Carried Forward", "M", "", "", "", "", "", ""],
+  ];
+  const legend = DEFAULT_SHIFT_CODES;
+  const directory = [{ staffMemberId: 1, userId: 11, name: "Jane Wanjiru", departmentId: 5 }];
+
+  it("does not treat legend and footnote lines as people", () => {
+    const parsed = parseRotaGrid(grid, "2026-12");
+    expect(parsed.rows.map(r => r.rawName)).toEqual(["JANE WANJIRU", "UNKNOWN PERSON"]);
+  });
+
+  it("blocks publishing for an unmatched person until they are left off, then says who was left off", () => {
+    const parsed = parseRotaGrid(grid, "2026-12");
+    const blocked = resolveRota(parsed, legend, directory, { departmentId: 5 });
+    expect(blocked.readyToPublish).toBe(false);
+    const skipped = parsed.rows.find(r => r.rawName === "UNKNOWN PERSON")!.rowNumber;
+    const ok = resolveRota(parsed, legend, directory, { departmentId: 5, skippedRows: new Set([skipped]) });
+    expect(ok.readyToPublish).toBe(true);
+    expect(ok.counts.leftOff).toBe(1);
+    expect(ok.issues.find(i => i.code === "people_left_off")?.message).toMatch(/UNKNOWN PERSON/);
+    expect(ok.entries.every(e => e.rawName === "JANE WANJIRU")).toBe(true);
+  });
+});

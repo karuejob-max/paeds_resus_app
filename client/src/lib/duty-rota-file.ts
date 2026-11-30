@@ -3,7 +3,8 @@ import { parseCsvGrid } from "@shared/duty-rota";
 function cellText(value: unknown): string {
   if (value == null) return "";
   if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value).trim();
+  // A very long note under the table (a key, a signature line) must not stop the whole upload.
+  return String(value).trim().slice(0, 200);
 }
 
 /** Read an uploaded rota (.csv, .xlsx) into rows of text cells. Excel is loaded only when needed. */

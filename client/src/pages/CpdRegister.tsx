@@ -32,7 +32,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, CheckCircle, CalendarClock, AlertCircle } from "lucide-react";
 import { DepartmentSelectors } from "@/components/DepartmentSelectors";
 import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
-import { checkFullName } from "@shared/person-name";
+import { checkNameParts, composeFullName, splitFullName, type NameParts } from "@shared/person-name";
+import NameFields from "@/components/NameFields";
 import { ALL_STANDARD_SPECIALTIES } from "@/lib/cadre-taxonomy";
 
 const registrationSchema = z
@@ -218,6 +219,7 @@ export default function CpdRegister() {
 
   const nameStatus = trpc.personName.status.useQuery(undefined, { retry: false });
   const [onlyTwoNames, setOnlyTwoNames] = useState(false);
+  const [nameParts, setNameParts] = useState<NameParts>({ first: "", second: "", surname: "" });
   useEffect(() => { if (nameStatus.data?.onlyTwoNames) setOnlyTwoNames(true); }, [nameStatus.data?.onlyTwoNames]);
   const form = useForm<RegistrationValues>({
     resolver: zodResolver(registrationSchema),
@@ -243,6 +245,7 @@ export default function CpdRegister() {
       const prefillDept = currentEventQuery.data?.userDepartment || "";
       const prefillDepartmentId = currentEventQuery.data?.userFacilityDepartmentId ?? null;
 
+      setNameParts(splitFullName(user.name));
       form.reset({
         fullName: user.name || "",
         email: user.email || "",
@@ -283,7 +286,7 @@ export default function CpdRegister() {
         finalCadreOther = values.subSpecialty === "Other" ? values.cadreOther : values.subSpecialty;
       }
 
-      const nameCheck = checkFullName(values.fullName, { onlyTwoNames });
+      const nameCheck = checkNameParts(nameParts, { onlyTwoNames });
       if (!nameCheck.ok) { form.setError("fullName", { message: nameCheck.message }); return; }
       await submitMutation.mutateAsync({
         institutionId,
@@ -488,16 +491,16 @@ export default function CpdRegister() {
                   <FormField
                     control={form.control}
                     name="fullName"
-                    render={({ field }) => (
+                    render={() => (
                       <FormItem>
-                        <FormLabel>Full Name (all three names) *</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g. Jane Wanjiku Mwangi" {...field} />
-                        </FormControl>
-                        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <input type="checkbox" checked={onlyTwoNames} onChange={(e) => setOnlyTwoNames(e.target.checked)} />
-                          I only have two names
-                        </label>
+                        <FormLabel>Your name *</FormLabel>
+                        <NameFields
+                          idPrefix="cpd-name"
+                          value={nameParts}
+                          onChange={next => { setNameParts(next); form.setValue("fullName", composeFullName(next), { shouldValidate: true }); }}
+                          onlyTwoNames={onlyTwoNames}
+                          onOnlyTwoNamesChange={setOnlyTwoNames}
+                        />
                         <FormMessage />
                       </FormItem>
                     )}
