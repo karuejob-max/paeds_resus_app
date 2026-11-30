@@ -74,7 +74,7 @@ export default function CredentialCheckGate() {
         </section>
 
         <p className="text-xs text-muted-foreground">
-          Emergency tools stay open: <Link href="/resus" className="underline">open ResusGPS</Link>. Your records stay private to you, your institution's administrators and the reviewers.
+          Emergency tools stay open: <Link href="/resus" className="underline">open ResusGPS</Link>. Your records stay private to you, your institution's administrators and the reviewers. An AHA eCard can be uploaded as a photo or PDF: it shows "waiting for review" until a reviewer verifies it, and you can carry on meanwhile. Stuck, or no working email? Ask your in-charge to help, or write to <a href="mailto:support@paedsresus.com" className="underline">support@paedsresus.com</a>.
         </p>
       </DialogContent>
     </Dialog>
