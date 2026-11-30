@@ -8769,6 +8769,8 @@ export const iersShiftRoleAssignments = mysqlTable(
     acceptedAt: timestamp("accepted_at"),
     declinedAt: timestamp("declined_at"),
     declineReason: varchar("decline_reason", { length: 500 }),
+    /** Preset reason: physical_limitation, competency_gap, other_duty, leave_or_unwell, other. */
+    declineCategory: varchar("decline_category", { length: 32 }),
     supersededAt: timestamp("superseded_at"),
     endedAt: timestamp("ended_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -10894,5 +10896,44 @@ export const institutionDutyChanges = mysqlTable(
   },
   table => ({
     byDate: index("institution_duty_changes_date_idx").on(table.institutionId, table.dutyDate),
+  })
+);
+
+/** ERT role a nurse actually PERFORMED in a code (declared afterwards). Drives role rotation ahead of what was merely assigned. */
+export const iersRolePerformances = mysqlTable(
+  "iers_role_performances",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    departmentId: int("department_id"),
+    providerUserId: int("provider_user_id").notNull(),
+    roleKey: varchar("role_key", { length: 64 }).notNull(),
+    teamId: int("team_id"),
+    performedOn: date("performed_on", { mode: "string" }).notNull(),
+    note: varchar("note", { length: 500 }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  table => ({
+    byProvider: index("iers_role_performances_provider_idx").on(table.institutionId, table.providerUserId),
+  })
+);
+
+/** A skill a nurse declined an ERT role for (competency), to be worked on soon. Closed when the nurse later performs the role. */
+export const iersRoleSkillFollowups = mysqlTable(
+  "iers_role_skill_followups",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    departmentId: int("department_id"),
+    providerUserId: int("provider_user_id").notNull(),
+    roleKey: varchar("role_key", { length: 64 }).notNull(),
+    assignmentId: int("assignment_id"),
+    status: mysqlEnum("status", ["open", "closed"]).default("open").notNull(),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    closedAt: timestamp("closed_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  table => ({
+    byProvider: index("iers_role_skill_followups_provider_idx").on(table.institutionId, table.providerUserId, table.status),
   })
 );
