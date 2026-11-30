@@ -3,13 +3,14 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { ALWAYS_OPEN_PATHS } from "@shared/credential-check";
 import { checkNameParts, splitFullName, type NameParts } from "@shared/person-name";
 import NameFields from "@/components/NameFields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-/** Pages where a person is signing in or reading legal text: never interrupt them there. */
-const QUIET_PATHS = /^\/(login|register|terms|privacy|forgot|reset|logout)/;
+/** Sign-in, legal text and emergency tools (ResusGPS, CPR clock) are never interrupted. */
+const isQuiet = (path: string) => ALWAYS_OPEN_PATHS.test(path) && !path.startsWith("/provider-profile");
 
 /**
  * Asks every signed-in person to confirm the spelling of their full name once, before they carry on.
@@ -29,7 +30,7 @@ export default function NameConfirmationGate() {
     onError: e => setError(e.data?.code === "BAD_REQUEST" || e.data?.code === "PRECONDITION_FAILED" ? e.message : "We could not save that just now. Please try again."),
   });
 
-  const open = isAuthenticated && status.data?.confirmed === false && !QUIET_PATHS.test(path);
+  const open = isAuthenticated && status.data?.confirmed === false && !isQuiet(path);
   const check = checkNameParts(parts, { onlyTwoNames: onlyTwo });
 
   return (

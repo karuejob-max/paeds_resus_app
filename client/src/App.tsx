@@ -18,6 +18,7 @@ import { buildLoginUrl, getCurrentAppPath } from "@/lib/authRedirect";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import NameConfirmationGate from "@/components/NameConfirmationGate";
+import CredentialCheckGate from "@/components/CredentialCheckGate";
 import { Toaster } from "@/components/ui/sonner";
 import { ReasonDialogHost } from "@/lib/ask-reason";
 import { LegalReconsentGate } from "@/components/LegalReconsentGate";
@@ -845,6 +846,7 @@ function App() {
           <Toaster />
           <ReasonDialogHost />
           <NameConfirmationGate />
+          <CredentialCheckGate />
           <Router />
         </TooltipProvider>
       </ThemeProvider>
