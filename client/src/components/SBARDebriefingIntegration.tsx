@@ -139,7 +139,6 @@ export const SBARDebriefingIntegration: React.FC<SBARDebriefingIntegrationProps>
     return (
       <SBARReportViewer
         report={report}
-        patientName={sessionData.patient.name}
         emergencyType={sessionData.emergencyType}
         onClose={() => setShowReport(false)}
       />

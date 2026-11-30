@@ -124,7 +124,6 @@ export function generateReferralLetter(
     fromFacility?: string;
     fromProvider?: string;
     toFacility?: string;
-    patientName?: string;
     patientId?: string;
   }
 ): string {
@@ -135,7 +134,7 @@ export function generateReferralLetter(
   const from = opt.fromFacility || '[REFERRING FACILITY]';
   const to = opt.toFacility || '[RECEIVING FACILITY]';
   const provider = opt.fromProvider || '[REFERRING PROVIDER / DESIGNATION]';
-  const patientName = opt.patientName || '[PATIENT NAME]';
+  const patientName = '[affix patient label]';
   const patientId = opt.patientId || '[IP/OP NUMBER]';
 
   // ── Header ──
@@ -153,7 +152,7 @@ export function generateReferralLetter(
   lines.push('──────────────────────────────────────────────────────────');
   lines.push('PATIENT DETAILS');
   lines.push('──────────────────────────────────────────────────────────');
-  lines.push(`Patient Name:  ${patientName}`);
+  lines.push(`Patient:       ${patientName}`);
   lines.push(`Patient ID:    ${patientId}`);
   if (session.patientAge) lines.push(`Age:           ${session.patientAge}`);
   if (session.patientWeight) lines.push(`Weight:        ${session.patientWeight} kg`);
@@ -294,7 +293,6 @@ export function generateProgressNote(
     nurseName?: string;
     designation?: string;
     ward?: string;
-    patientName?: string;
     patientId?: string;
     bedNumber?: string;
     noteType?: 'nursing' | 'medical';
@@ -307,7 +305,7 @@ export function generateProgressNote(
   const nurseName = opt.nurseName || '[NURSE / CLINICIAN NAME]';
   const designation = opt.designation || (opt.noteType === 'medical' ? 'Medical Officer' : 'Registered Nurse');
   const ward = opt.ward || '[WARD / UNIT]';
-  const patientName = opt.patientName || '[PATIENT NAME]';
+  const patientName = '[affix patient label]';
   const patientId = opt.patientId || '[IP/OP NUMBER]';
   const bed = opt.bedNumber || '[BED]';
   const noteLabel = opt.noteType === 'medical' ? 'CONTINUATION NOTE' : 'NURSING PROGRESS NOTE';
