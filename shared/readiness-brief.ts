@@ -42,6 +42,9 @@ export interface MyBriefFacts {
   upcomingShifts: number;
   /** Dated UTL/ERT roles waiting for you to accept or decline. */
   rolesToAccept: number;
+  /** Learning: life support courses held and CPD sessions attended in the last 12 months. */
+  courses: string[];
+  cpdSessions12m: number;
   /** Skills you declined a role for and agreed to practise. */
   skillFollowups: Array<{ roleLabel: string; dueOn: string; overdue: boolean }>;
   rolesPerformed: number;
@@ -70,6 +73,10 @@ export function buildMyBrief(f: MyBriefFacts): Brief {
     areas.push({ key: "proof", title: "BLS/ACLS proof", status: "unknown", headline: "Not added", detail: "Optional. It does not change your turn." });
     if (f.isNurse && f.licence === "verified") actions.push({ id: "proof", priority: 3, title: "Add your BLS or ACLS proof (optional)", why: "An AHA eCard or a Paeds Resus Provider certificate helps us see how training changes outcomes. It does not affect your turns.", owner: "You", href: "/provider-profile" });
   }
+
+  // Learning
+  areas.push({ key: "learning", title: "Learning and CPD", status: f.courses.length || f.cpdSessions12m ? "good" : "unknown", headline: [f.courses.length ? `Certificates: ${f.courses.join(", ")}` : "No life support certificate yet", `${plural(f.cpdSessions12m, "CPD session")} attended in the last 12 months`].join(" · ") });
+  actions.push({ id: "portfolio", priority: 3, title: "Download your professional report", why: "A signed, verifiable record of your learning, certificates and CPD that you can share with your employer or regulator.", owner: "You", href: "/my-progress?section=progress" });
 
   // Duty and roles
   if (f.rolesToAccept > 0) {
@@ -115,6 +122,9 @@ export interface DepartmentFacts {
   utlDeclined: number;
   openSkillFollowups: number;
   overdueSkillFollowups: number;
+  /** Nurses holding a current BLS / ACLS (Paeds Resus Provider certificate or verified AHA eCard). */
+  nursesBls?: number;
+  nursesAcls?: number;
 }
 export interface InstitutionBriefFacts {
   scopeLabel: string;
@@ -124,6 +134,8 @@ export interface InstitutionBriefFacts {
   readinessChecks30d: number;
   notReadyChecks30d: number;
   roleDeclines: Array<{ label: string; count: number }>;
+  /** CPD sessions held in the last 90 days, and distinct nurses with verified attendance in them. */
+  cpd?: { sessions90d: number; nursesAttended: number };
 }
 
 export function departmentStatus(d: DepartmentFacts): BriefStatus {
@@ -191,7 +203,21 @@ export function buildInstitutionBrief(f: InstitutionBriefFacts): Brief {
     if (overdue) actions.push({ id: "skills-overdue", priority: 2, title: `Support ${plural(overdue, "nurse")} who are behind on a skill`, why: "They agreed to practise a skill after declining a role. A short bedside practice usually closes it.", owner: "Department ERCo", href: "/institution?section=iers&iersTab=workforce", count: overdue });
   }
 
-  // 6. Life support proof (measurement)
+  // 6. Learning: life support training and CPD
+  if (nurses > 0) {
+    const bls = deps.reduce((s2, d) => s2 + (d.nursesBls ?? 0), 0);
+    const acls = deps.reduce((s2, d) => s2 + (d.nursesAcls ?? 0), 0);
+    areas.push({ key: "training", title: "Life support training", status: "unknown", headline: `BLS: ${bls} of ${nurses} nurses · ACLS: ${acls} of ${nurses} nurses`, detail: "Current Paeds Resus Provider certificate or verified AHA eCard. Training builds confidence; it never decides who takes a turn." });
+    if (bls < nurses) actions.push({ id: "training", priority: 3, title: `Enrol ${plural(nurses - bls, "nurse")} in BLS`, why: "Training lifts confidence and helps us compare outcomes. Start with departments on the emergency team.", owner: "Institution administrator or CPD coordinator", href: "/institution?section=learning", count: nurses - bls });
+  }
+  if (f.cpd) {
+    const c = f.cpd;
+    areas.push({ key: "cpd", title: "CPD (last 90 days)", status: c.sessions90d === 0 ? "attention" : "good", headline: c.sessions90d === 0 ? "No CPD session recorded" : `${plural(c.sessions90d, "session")}, ${c.nursesAttended} of ${nurses || "?"} nurses attended` });
+    if (c.sessions90d === 0) actions.push({ id: "cpd", priority: 2, title: "Hold and record a CPD session", why: "A short ward teaching session on a code scenario counts, and builds the habit of learning together.", owner: "CPD coordinator or department head", href: "/institution?section=learning" });
+    else good.push(`${plural(c.sessions90d, "CPD session")} held in the last 90 days.`);
+  }
+
+  // 7. Life support proof (measurement)
   if (nurses > 0) {
     areas.push({ key: "proof", title: "BLS/ACLS proof (for measurement)", status: "unknown", headline: `${proof} of ${nurses} nurses have an AHA eCard or Paeds Resus Provider certificate on file`, detail: "This never decides who takes a turn. It lets us compare outcomes of trained and untrained responders." });
     if (proof < nurses && licensed > 0) actions.push({ id: "proof", priority: 3, title: "Encourage nurses to add BLS/ACLS proof (optional)", why: "More proof on file means a fairer comparison of outcomes with and without life support training.", owner: "Nurses, prompted by department heads", href: "/institution?section=iers&iersTab=workforce", count: nurses - proof });
