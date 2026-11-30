@@ -136,12 +136,12 @@ export function registerInstitutionalReadinessRoutes(app: Express): void {
       const licenceText = { verified: "Verified", pending: "Uploaded, waiting for review", expired: "Expired", none: "Not added" } as const;
       const yes = (v: boolean) => (v ? "Yes" : "No");
       // Each role only gets the columns its work needs: CPD coordinators get learning, not licence or rota details.
-      const header = focus === "learning" ? ["Name", "Department", "Current BLS", "Current ACLS", "CPD sessions attended (90 days)", "Suggested follow-up"]
-        : ["Name", "Department", "Nursing licence", "Current BLS", "Current ACLS", "On a published rota in the next 14 days", ...(focus === "all" ? ["CPD sessions attended (90 days)"] : []), "Suggested follow-up"];
+      const header = focus === "learning" ? ["Name", "Department", "Current BLS", "Current ACLS", "CPD sessions attended (90 days)", "Courses in progress", "Suggested follow-up"]
+        : ["Name", "Department", "Nursing licence", "Current BLS", "Current ACLS", "On a published rota in the next 14 days", ...(focus === "all" ? ["CPD sessions attended (90 days)", "Courses in progress"] : []), "Suggested follow-up"];
       const licenceAction = (r: (typeof rows)[number]) => r.licence === "none" ? "Ask to add nursing licence" : r.licence === "expired" ? "Ask to renew licence" : r.licence === "pending" ? "Licence reviewer to verify" : r.bls ? "" : "Optional: encourage BLS";
       const lines = [header.map(cell).join(",")].concat(rows.map(r => (focus === "learning"
-        ? [r.name, r.department, yes(r.bls), yes(r.acls), String(r.cpdSessions90d), r.cpdSessions90d === 0 ? "Invite to the next CPD session" : r.bls ? "" : "Optional: encourage BLS"]
-        : [r.name, r.department, licenceText[r.licence], yes(r.bls), yes(r.acls), yes(r.onRotaNext14Days), ...(focus === "all" ? [String(r.cpdSessions90d)] : []), licenceAction(r)]).map(cell).join(",")));
+        ? [r.name, r.department, yes(r.bls), yes(r.acls), String(r.cpdSessions90d), r.courseProgress, r.cpdSessions90d === 0 ? "Invite to the next CPD session" : r.bls ? "" : "Optional: encourage BLS"]
+        : [r.name, r.department, licenceText[r.licence], yes(r.bls), yes(r.acls), yes(r.onRotaNext14Days), ...(focus === "all" ? [String(r.cpdSessions90d), r.courseProgress] : []), licenceAction(r)]).map(cell).join(",")));
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename="Follow-up-list-${institutionId}.csv"`);
       res.send("\uFEFF" + lines.join("\r\n"));
