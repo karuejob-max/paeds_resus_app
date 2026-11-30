@@ -13,6 +13,7 @@ import {
   time,
   json,
   uniqueIndex,
+  primaryKey,
   index,
 } from "drizzle-orm/mysql-core";
 
@@ -11025,5 +11026,5 @@ export const userCredentialDeclarations = mysqlTable(
     kind: mysqlEnum("kind", ["licence", "life_support"]).notNull(),
     declaredAt: timestamp("declared_at").defaultNow().notNull(),
   },
-  table => ({ pk: uniqueIndex("user_credential_declarations_pk").on(table.userId, table.kind) })
+  table => ({ pk: primaryKey({ columns: [table.userId, table.kind] }) })
 );

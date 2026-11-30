@@ -15,7 +15,7 @@ try {
     user_id INT NOT NULL,
     kind ENUM('licence','life_support') NOT NULL,
     declared_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY user_credential_declarations_pk (user_id, kind)
+    PRIMARY KEY (user_id, kind)
   )`);
   console.log("[0218] credential check tables are ready.");
 } finally {
