@@ -1039,7 +1039,8 @@ export const institutionAccountabilityRouter = router({
       }
       const allowedTransitions: Record<string, string[]> = {
         pending: ["verified", "rejected"],
-        rejected: ["verified"],
+        // "rejected" again = the reviewer corrects the feedback the person sees (they are notified of the new wording).
+        rejected: ["verified", "rejected"],
         verified: ["revoked"],
         revoked: [],
         superseded: [],
