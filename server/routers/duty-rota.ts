@@ -394,6 +394,14 @@ export const dutyRotaRouter = router({
       return computeRolePlan(db, { ...input, departmentIds: access.departmentIds ?? null });
     }),
 
+  /** Brings the dated UTL duties (and so the ERT) in line with the published rotas right now, instead of waiting for the nightly run. */
+  syncErt: protectedProcedure.input(institutionInput).mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const access = await getRotaAccess(db, ctx.user, input.institutionId);
+    if (!access || access.departmentIds) throw new TRPCError({ code: "FORBIDDEN", message: "Only the institution ERCo or an institution administrator can update the whole ERT." });
+    return syncErtFromRotas(db, input.institutionId, ctx.user.id);
+  }),
+
   /** Everyone on a ward's list who is not on its published rota, and heads/deputies who are not on it: raised for review. */
   rotaDiscrepancies: protectedProcedure.input(institutionInput).query(async ({ ctx, input }) => {
     const db = await requireDb();

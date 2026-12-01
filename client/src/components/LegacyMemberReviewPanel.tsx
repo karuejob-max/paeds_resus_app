@@ -18,6 +18,8 @@ export function LegacyMemberReviewPanel({ institutionId }: { institutionId: numb
   const scope = trpc.institutionMemberReview.myScope.useQuery({ institutionId });
   const list = trpc.institutionMemberReview.list.useQuery({ institutionId }, { enabled: Boolean(scope.data) });
   const [chosen, setChosen] = useState<Record<number, string>>({});
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [confirmingMany, setConfirmingMany] = useState(false);
 
   const refresh = () => utils.institutionMemberReview.list.invalidate({ institutionId });
   const done = (message: string) => () => {
@@ -32,7 +34,22 @@ export function LegacyMemberReviewPanel({ institutionId }: { institutionId: numb
 
   if (!scope.data || !list.data || list.data.members.length === 0) return null;
   const isInstitution = list.data.tier === "institution";
-  const busy = confirm.isPending || notMine.isPending || remove.isPending || assign.isPending;
+  const unflagged = list.data.members.filter(m => m.flagCount === 0).map(m => m.membershipId);
+  const toggle = (id: number) => setSelected(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const confirmSelected = async () => {
+    setConfirmingMany(true);
+    let ok = 0;
+    const failedNames: string[] = [];
+    for (const m of list.data!.members.filter(x => selected.has(x.membershipId))) {
+      try { await confirm.mutateAsync({ institutionId, membershipId: m.membershipId }); ok++; } catch { failedNames.push(m.name); }
+    }
+    setConfirmingMany(false);
+    setSelected(new Set());
+    if (ok) toast.success(`Confirmed ${ok} ${ok === 1 ? "person" : "people"}.`);
+    if (failedNames.length) toast.error(`Could not confirm: ${failedNames.join(", ")}.`);
+    void refresh();
+  };
+  const busy = confirmingMany || confirm.isPending || notMine.isPending || remove.isPending || assign.isPending;
 
   const ask = async (question: string) => (await askReason(question)) ?? "";
 
@@ -51,13 +68,22 @@ export function LegacyMemberReviewPanel({ institutionId }: { institutionId: numb
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 p-2 text-xs">
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setSelected(new Set(unflagged))}>Select everyone not flagged ({unflagged.length})</Button>
+          {selected.size ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setSelected(new Set())}>Clear</Button> : null}
+          <Button size="sm" disabled={busy || selected.size === 0} onClick={() => void confirmSelected()}>{confirmingMany ? "Confirming…" : `Confirm selected (${selected.size})`}</Button>
+          <span className="text-muted-foreground">Tick the people who work here. Flagged people are never selected for you.</span>
+        </div>
         {list.data.members.map((member) => (
           <div key={member.membershipId} className="rounded-lg border p-3 text-sm space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="font-medium">{member.name}</p>
-                <p className="text-xs text-muted-foreground">{member.email} · {member.department ?? "No department"}</p>
-              </div>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={selected.has(member.membershipId)} onChange={() => toggle(member.membershipId)} aria-label={`Select ${member.name}`} />
+                <span>
+                <span className="block font-medium">{member.name}</span>
+                <span className="block text-xs text-muted-foreground">{member.email} · {member.department ?? "No department"}</span>
+                </span>
+              </label>
               {member.flagCount > 0 ? <Badge variant="outline" className="border-amber-300 text-amber-800">Flagged by {member.flagCount}</Badge> : null}
             </div>
             {isInstitution && member.flags.length > 0 ? (

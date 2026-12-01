@@ -1202,6 +1202,19 @@ export const institutionAccountabilityRouter = router({
         const ertLicenceDecision = evaluateClinicalLicenceRows(
           license ? [license] : [],
         );
+        // Experience comes from the date first licensed on a reviewed licence (kept through renewals). The roster column defaults to 0, so 0 there means "not recorded", never "no experience".
+        const firstLicensed = rows
+          .filter(row => row.credentialType === "regulatory_license" && ["verified", "superseded"].includes(row.status) && row.issuedAt)
+          .map(row => new Date(row.issuedAt as Date))
+          .sort((a, b) => a.getTime() - b.getTime())[0];
+        let derivedYears: number | null = null;
+        if (firstLicensed && firstLicensed.getTime() <= Date.now()) {
+          const now = new Date();
+          const beforeAnniversary = now.getUTCMonth() < firstLicensed.getUTCMonth() || (now.getUTCMonth() === firstLicensed.getUTCMonth() && now.getUTCDate() < firstLicensed.getUTCDate());
+          derivedYears = Math.max(0, now.getUTCFullYear() - firstLicensed.getUTCFullYear() - (beforeAnniversary ? 1 : 0));
+        } else if (Number(staff.yearsOfExperience ?? 0) > 0) {
+          derivedYears = Number(staff.yearsOfExperience);
+        }
         if (staff.facilityDepartmentId != null) {
           staffByDepartment.set(
             staff.facilityDepartmentId,
@@ -1217,10 +1230,10 @@ export const institutionAccountabilityRouter = router({
               staff.facilityDepartmentId,
               (ertDutyReadyCounts.get(staff.facilityDepartmentId) ?? 0) + 1
             );
-          if (staff.yearsOfExperience != null) {
+          if (derivedYears != null) {
             experienceTotals.set(
               staff.facilityDepartmentId,
-              (experienceTotals.get(staff.facilityDepartmentId) ?? 0) + Number(staff.yearsOfExperience)
+              (experienceTotals.get(staff.facilityDepartmentId) ?? 0) + derivedYears
             );
             experienceCounts.set(
               staff.facilityDepartmentId,
@@ -1248,8 +1261,8 @@ export const institutionAccountabilityRouter = router({
               ? (departmentById.get(staff.facilityDepartmentId) ?? "Unassigned")
               : "Unassigned"),
           cadre: staff.staffRole,
-          yearsOfExperience: staff.yearsOfExperience ?? null,
-          experienceRecorded: staff.yearsOfExperience != null,
+          yearsOfExperience: derivedYears,
+          experienceRecorded: derivedYears != null,
           licenseStatus,
           licenseExpiresAt: license?.expiresAt ?? null,
           ertClinicalDutyEligible: ertLicenceDecision.allowed,
@@ -1637,11 +1650,19 @@ export const institutionAccountabilityRouter = router({
                 input.institutionId
               ),
               eq(institutionDepartmentHeads.departmentId, input.departmentId),
-              eq(institutionDepartmentHeads.assignmentStatus, "active")
+              inArray(institutionDepartmentHeads.assignmentStatus, ["active", "pending_acceptance"])
             )
           )
+          .orderBy(desc(institutionDepartmentHeads.id))
           .limit(1);
-        if (active && active.userId === input.userId) {
+        // Old rows that ended or were declined can still hold the "one head per department" key; release it so the new head can take it.
+        await tx.update(institutionDepartmentHeads).set({ activeAssignmentKey: null }).where(and(
+          eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
+          eq(institutionDepartmentHeads.departmentId, input.departmentId),
+          inArray(institutionDepartmentHeads.assignmentStatus, ["ended", "declined"]),
+          isNotNull(institutionDepartmentHeads.activeAssignmentKey),
+        ));
+        if (active && active.userId === input.userId && active.assignmentStatus === "active") {
           return {
             success: true as const,
             assignmentId: active.id,
@@ -1758,6 +1779,7 @@ export const institutionAccountabilityRouter = router({
           assignmentRole: "primary" as const,
         };
       });
+      const [headDept] = await db.select({ name: facilityDepartments.departmentName }).from(facilityDepartments).where(eq(facilityDepartments.id, input.departmentId)).limit(1);
       await db.insert(inAppNotifications).values({
         userId: input.userId,
         type: "institution_role_assignment",
@@ -1765,7 +1787,7 @@ export const institutionAccountabilityRouter = router({
         severity: "action_required",
         requiresAction: true,
         title: "Departmental Head role assigned — acceptance required",
-        body: `You were assigned Departmental Head for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
+        body: `You were assigned Departmental Head for ${headDept?.name ?? "your department"}. Open My Shift to accept or decline the role.`,
         actionUrl: "/my-shift?tab=team",
         relatedId: result.assignmentId,
         dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "department_head", assignmentId: result.assignmentId, action: "accept_or_decline" }),

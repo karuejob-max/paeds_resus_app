@@ -221,7 +221,18 @@ export const ierpRouter = router({
   getMyEnrollment: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-    return getIerpEnrollment(db, ctx.user.id);
+    const program = await getIerpEnrollment(db, ctx.user.id);
+    return program?.lifecycleStatus === "withdrawn" ? null : program;
+  }),
+
+  /** The intern leaves the IERP pathway (for example already certified another way). Records are kept; the reminders stop. */
+  withdrawFromProgram: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+    const program = await getIerpEnrollment(db, ctx.user.id);
+    if (!program || program.lifecycleStatus === "withdrawn" || program.lifecycleStatus === "completed") return { success: true as const };
+    await db.update(ierpProgramEnrollments).set({ lifecycleStatus: "withdrawn" }).where(eq(ierpProgramEnrollments.id, program.id));
+    return { success: true as const };
   }),
 
   /**
@@ -556,7 +567,7 @@ export const ierpRouter = router({
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
     const program = await getIerpEnrollment(db, ctx.user.id);
-    if (!program) return null;
+    if (!program || program.lifecycleStatus === "withdrawn") return null;
 
     // Keep canonical BLS/ACLS progress authoritative and fail closed. Other
     // panels are useful but must not blank the learner's progress when one

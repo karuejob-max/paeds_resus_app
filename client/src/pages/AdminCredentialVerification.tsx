@@ -48,11 +48,13 @@ export default function AdminCredentialVerification() {
     providerName: string;
   } | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
+  const [checks, setChecks] = useState({ number: false, dates: false, name: false });
   const queue =
     trpc.institutionAccountability.listCredentialReviewQueue.useQuery(
       { search: search.trim() || undefined, status, limit: 100 },
       { retry: false }
     );
+  const [verifyTarget, setVerifyTarget] = useState<NonNullable<typeof queue.data>[number] | null>(null);
   const review = trpc.institutionAccountability.reviewCredential.useMutation({
     onSuccess: result => {
       toast({
@@ -213,6 +215,8 @@ export default function AdminCredentialVerification() {
                   <span>
                     Evidence: {item.evidenceUploaded ? "uploaded" : "missing"}
                   </span>
+                  <span>{item.credentialType === "regulatory_license" ? "Date first licensed" : "Issued"}: {item.issuedAt ? new Date(item.issuedAt).toLocaleDateString() : "not provided"}</span>
+                  {item.jurisdiction ? <span>Jurisdiction: {item.jurisdiction}</span> : null}
                   {item.expiresAt ? (
                     <span>
                       Valid until:{" "}
@@ -240,21 +244,8 @@ export default function AdminCredentialVerification() {
                     </Button>
                   ) : null}
                   {item.status === "pending" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() =>
-                        review.mutate({
-                          institutionId: item.institutionId ?? undefined,
-                          credentialId: item.id,
-                          decision: "verified",
-                          reason:
-                            "Professional credential evidence reviewed by platform administration.",
-                        })
-                      }
-                      disabled={review.isPending || !item.evidenceUploaded}
-                    >
-                      Verify
+                    <Button type="button" size="sm" onClick={() => { setChecks({ number: false, dates: false, name: false }); setVerifyTarget(item); }} disabled={review.isPending || !item.evidenceUploaded}>
+                      Check and verify
                     </Button>
                   ) : null}
                   {item.status === "pending" ? (
@@ -281,6 +272,33 @@ export default function AdminCredentialVerification() {
           </div>
         </CardContent>
       </Card>
+      <Dialog open={verifyTarget !== null} onOpenChange={open => { if (!open && !review.isPending) setVerifyTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Check the evidence before verifying</DialogTitle>
+            <DialogDescription>Open the uploaded document and compare it with what {verifyTarget?.userName ?? "the provider"} typed. Verify only when all three match.</DialogDescription>
+          </DialogHeader>
+          {verifyTarget ? (
+            <div className="space-y-3 text-sm">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-muted/40 p-3">
+                <dt className="text-muted-foreground">Name</dt><dd>{verifyTarget.userName ?? "—"}</dd>
+                <dt className="text-muted-foreground">Licence / certificate no.</dt><dd>{verifyTarget.credentialNumber ?? "not provided"}</dd>
+                <dt className="text-muted-foreground">{verifyTarget.credentialType === "regulatory_license" ? "Date first licensed" : "Issued"}</dt><dd>{verifyTarget.issuedAt ? new Date(verifyTarget.issuedAt).toLocaleDateString() : "not provided"}</dd>
+                <dt className="text-muted-foreground">Valid until</dt><dd>{verifyTarget.expiresAt ? new Date(verifyTarget.expiresAt).toLocaleDateString() : "not provided"}</dd>
+                <dt className="text-muted-foreground">Body / jurisdiction</dt><dd>{[verifyTarget.issuer, verifyTarget.jurisdiction].filter(Boolean).join(" · ") || "—"}</dd>
+              </dl>
+              <Button type="button" size="sm" variant="outline" onClick={() => void openEvidence(verifyTarget.institutionId, verifyTarget.id)}><ExternalLink className="mr-1 h-3 w-3" />Open the document</Button>
+              {([["number", "The number on the document matches"], ["dates", "The dates (and that it is still valid) match"], ["name", "The name on the document matches the provider"]] as const).map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={checks[key]} onChange={e => setChecks(c => ({ ...c, [key]: e.target.checked }))} />{label}</label>
+              ))}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setVerifyTarget(null)} disabled={review.isPending}>Cancel</Button>
+            <Button type="button" disabled={review.isPending || !checks.number || !checks.dates || !checks.name} onClick={() => verifyTarget && review.mutate({ institutionId: verifyTarget.institutionId ?? undefined, credentialId: verifyTarget.id, decision: "verified", reason: "Number, dates and name checked against the uploaded document by a reviewer." }, { onSuccess: () => setVerifyTarget(null) })}>Verify</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={rejectionTarget !== null}
         onOpenChange={open => {

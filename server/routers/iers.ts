@@ -1345,6 +1345,8 @@ export const iersRouter = router({
         .where(and(
           eq(iersActivationResponders.userId, ctx.user.id),
           inArray(iersActivationEvents.status, ["notifying", "acknowledged", "responding", "at_scene", "stabilized", "debrief_pending"]),
+          // An activation nobody closed within a day is history (or a drill), not something to respond to now.
+          gte(iersActivationEvents.triggeredAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
         ))
         .orderBy(desc(iersActivationEvents.triggeredAt))
         .limit(20);

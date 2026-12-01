@@ -405,10 +405,20 @@ export const nerpRouter = router({
     };
   }),
 
+  /** The learner no longer wants to follow the NERP pathway (for example she got her certification another way). Only possible while nothing has been paid. */
+  leaveProgram: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await requireDb();
+    const offer = await getOfferForUser(db, ctx.user.id);
+    if (!offer || offer.status === "cancelled") return { success: true as const };
+    if (Number(offer.amountPaidKes) > 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "You have already made a payment on this programme. Please write to support@paedsresus.com so we can settle it with you." });
+    await db.update(nerpOfferEnrollments).set({ status: "cancelled", cancelledAt: new Date() }).where(eq(nerpOfferEnrollments.id, offer.id));
+    return { success: true as const };
+  }),
+
   getJourneyStatus: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     const offer = await getOfferForUser(db, ctx.user.id);
-    if (!offer) return null;
+    if (!offer || offer.status === "cancelled") return null;
     const [verification, bls, acls] = await Promise.all([
       getVerificationState(db, offer.id),
       getCanonicalAhaEnrollment(db, ctx.user.id, "bls"),
@@ -423,7 +433,7 @@ export const nerpRouter = router({
     const phase2Verified = verification.phase2?.status === "verified";
     const phase3Verified = verification.phase3?.status === "verified";
     const ahaEvidenceVerified = !!(bls?.certificateVerified && acls?.certificateVerified) || phase2Verified;
-    const pathwayNextAction = getNerpNextAction({
+    const rawNextAction = getNerpNextAction({
       bls: bls && { id: Number(bls.id), courseId: bls.courseId, cognitiveComplete: bls.cognitiveModulesComplete, progress: bls.progressPercentage },
       acls: acls && { id: Number(acls.id), courseId: acls.courseId, cognitiveComplete: acls.cognitiveModulesComplete, progress: acls.progressPercentage },
       phase2Verified,
@@ -432,6 +442,11 @@ export const nerpRouter = router({
       ahaEvidenceVerified,
       offerStatus: offer.status,
     });
+    // The learner already uploaded the AHA eLearning proof: say it is waiting for a reviewer instead of asking for it again.
+    const proofUploaded = Boolean((acls as { videoPreworkCertificateUrl?: string | null } | null)?.videoPreworkCertificateUrl || (acls as { precourseAssessmentCertificateUrl?: string | null } | null)?.precourseAssessmentCertificateUrl);
+    const pathwayNextAction = rawNextAction.phase === "phase_1" && rawNextAction.label === "Submit AHA eLearning proof" && proofUploaded
+      ? { ...rawNextAction, label: "AHA proof submitted: waiting for a reviewer to confirm it" }
+      : rawNextAction;
     const journey = calculateProgramJourney({
       blsProgress: Number(bls?.progressPercentage ?? (bls?.cognitiveModulesComplete ? 100 : 0)) / 100,
       aclsProgress: Number(acls?.progressPercentage ?? (acls?.cognitiveModulesComplete ? 100 : 0)) / 100,

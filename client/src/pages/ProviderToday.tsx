@@ -12,6 +12,7 @@ import { ProviderOrientationActionCentre } from "@/components/OrientationActionC
 import { ContextHeader } from "@/components/ContextHeader";
 import IersNotificationSetup from "@/components/IersNotificationSetup";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
+import { LeaveProgramLink } from "@/components/LeaveProgramLink";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,7 +70,7 @@ type DutySummary = {
 };
 
 export type ProviderTodaySignals = {
-  activeActivation: { location: string; department?: string | null } | null;
+  activeActivation: { location: string; department?: string | null; activationType?: string | null; priority?: string | null; bedNumber?: string | null; institution?: string | null; triggeredAt?: Date | string | null } | null;
   pendingMembership: { companyName: string } | null;
   currentPendingRole: { roleScope: string; roleKey: string } | null;
   pendingReadiness: boolean;
@@ -97,8 +98,8 @@ export function buildProviderTodayAttention(signals: ProviderTodaySignals): Atte
   if (activeActivation) {
     return {
       eyebrow: "Live action",
-      title: "A facility activation needs your response",
-      detail: `${activeActivation.location}${activeActivation.department ? ` · ${activeActivation.department}` : ""}`,
+      title: `${activeActivation.activationType ? activeActivation.activationType.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()) : "Emergency activation"}${activeActivation.priority ? ` (${activeActivation.priority})` : ""} needs your response`,
+      detail: [activeActivation.institution, activeActivation.department, activeActivation.location, activeActivation.bedNumber ? `bed ${activeActivation.bedNumber}` : null, activeActivation.triggeredAt ? `called ${new Date(activeActivation.triggeredAt).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : null].filter(Boolean).join(" · "),
       action: "Open activation response",
       destination: "/my-shift?tab=respond",
       tone: "red",
@@ -392,7 +393,7 @@ export default function ProviderToday() {
         tone: "teal" as const,
       }
     : buildProviderTodayAttention({
-        activeActivation: activeActivations[0] ? { location: activeActivations[0].location, department: activeActivations[0].department } : null,
+        activeActivation: activeActivations[0] ? { location: activeActivations[0].location, department: activeActivations[0].department, activationType: activeActivations[0].activationType, priority: activeActivations[0].priority, bedNumber: activeActivations[0].bedNumber, institution: activeActivations[0].companyName, triggeredAt: activeActivations[0].triggeredAt } : null,
         pendingMembership: pendingMembership ? { companyName: pendingMembership.companyName } : null,
         currentPendingRole: currentPendingRole ? { roleScope: currentPendingRole.roleScope, roleKey: currentPendingRole.roleKey } : null,
         pendingReadiness,
@@ -494,9 +495,13 @@ export default function ProviderToday() {
         <IersNotificationSetup enabled={hasActiveMembership && isOnline} />
 
         {nerpJourney ? (
-          <ProgramJourneyCard title={nerpJourney.programName} subtitle="Programme progress is an orientation aid, not a clinical competence score." percentComplete={nerpJourney.percentComplete} phases={nerpJourney.phases} nextAction={nerpJourney.nextAction} compact />
+          <div className="space-y-2">
+            <ProgramJourneyCard title={nerpJourney.programName} subtitle="Programme progress is an orientation aid, not a clinical competence score." percentComplete={nerpJourney.percentComplete} phases={nerpJourney.phases} nextAction={nerpJourney.nextAction} compact />
+            <LeaveProgramLink program="nerp" />
+          </div>
         ) : null}
 
+        {ierpSummaryQuery.isLoading || ierpSummaryQuery.isError || ierpSummaryQuery.data ? (
         <Card className="border-2 border-indigo-300 bg-indigo-50 shadow-sm">
           <CardHeader className="pb-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Intern Emergency Readiness</p>
@@ -537,8 +542,10 @@ export default function ProviderToday() {
                 Open IERP programme <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             )}
+            {ierpSummaryQuery.data ? <div className="mt-3"><LeaveProgramLink program="ierp" /></div> : null}
           </CardContent>
         </Card>
+        ) : null}
 
         <Card className="border-2 border-violet-300 bg-violet-50 shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
