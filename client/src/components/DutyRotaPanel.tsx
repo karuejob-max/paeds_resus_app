@@ -400,7 +400,7 @@ export default function DutyRotaPanel({ institutionId, initialTab = "on_duty" }:
         <CardDescription>Upload the rota your department already keeps. See who is on duty each day, spot gaps, and keep a record you can look back on.</CardDescription>
       </CardHeader>
       <CardContent>
-        <Tabs defaultValue={initialTab}>
+        <Tabs defaultValue={(["brief", "on_duty", "ert", "upload", "shifts"] as const).find(t => t === (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("rotaTab") : null)) ?? initialTab}>
           <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="brief" className="h-9 flex-none">Readiness brief</TabsTrigger>
             <TabsTrigger value="on_duty" className="h-9 flex-none">On duty</TabsTrigger>

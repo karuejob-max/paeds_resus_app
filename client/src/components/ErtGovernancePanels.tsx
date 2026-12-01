@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { fixLinks } from "@/lib/fix-links";
 import { DECLINE_CATEGORIES } from "@shared/ert-role-decline";
 import { ERT_ROLES } from "@shared/duty-rota-ert";
 
@@ -17,7 +18,7 @@ export function InChargeCheck({ institutionId }: { institutionId: number }) {
           <tr key={d.departmentId} className="border-t align-top">
             <td className="py-1 pr-2">{d.departmentName}</td>
             <td className="px-2">{d.firstListed ?? "—"}</td>
-            <td className="px-2">{[d.head, d.deputy].filter(Boolean).join(" / ") || <span className="text-amber-800">No head on record</span>}{d.headLeftInstitution ? <span className="block text-amber-800">{d.head} is no longer an active member here: the in-charge has probably changed or resigned.</span> : d.headLikelyChanged ? <span className="block text-amber-800">{d.head} is not on this ward's rota: the in-charge has probably changed. {d.suggestedHead ? `${d.suggestedHead} is listed first and is being treated as in-charge.` : ""} Ask an administrator to update the ward head.</span> : null}</td>
+            <td className="px-2">{[d.head, d.deputy].filter(Boolean).join(" / ") || <span className="text-amber-800">No head on record</span>}{d.headLeftInstitution ? <span className="block text-amber-800">{d.head} is no longer an active member here: the in-charge has probably changed or resigned.</span> : d.headLikelyChanged ? <span className="block text-amber-800">{d.head} is not on this ward's rota: the in-charge has probably changed. {d.suggestedHead ? `${d.suggestedHead} is listed first and is being treated as in-charge.` : ""} Update the ward head: <a className="underline" href={fixLinks.wardHead(institutionId)}>open ERCo governance</a>.</span> : null}</td>
             <td className="px-2">{d.treatedAsInCharge.join(", ") || "—"}{d.head && !d.firstListedIsHeadOrDeputy && !d.headLikelyChanged && !d.headLeftInstitution ? <span className="block text-amber-800">First listed differs from head</span> : null}</td>
           </tr>))}</tbody>
       </table></div>
@@ -55,6 +56,11 @@ export function RotaDiscrepancies({ institutionId }: { institutionId: number }) 
     <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
       <p className="font-medium">To review: the ward list and the published rota do not match</p>
       <p className="mt-1">For each name, find out whether they moved ward, are on long leave, resigned, or were left off the rota by mistake. Then fix the ward list or re-publish the rota. Until then they are not counted in the ERT.</p>
+      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-medium">
+        <a className="underline" href={fixLinks.wardList(institutionId)}>Fix the ward list (staff and departments)</a>
+        <a className="underline" href={fixLinks.uploadRota(institutionId)}>Upload the corrected rota</a>
+        <a className="underline" href={fixLinks.wardHead(institutionId)}>Change a ward head</a>
+      </p>
       <div className="mt-2 space-y-2">
         {q.data.departments.map(d => (
           <div key={d.departmentId}>

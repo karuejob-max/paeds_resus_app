@@ -62,7 +62,7 @@ function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
             <CardTitle className="text-base">
               {row.userName || "Unnamed learner"}
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="break-all">
               {row.userEmail || "No email"} · {row.programType.toUpperCase()} ·
               Enrollment #{row.enrollmentId}
             </CardDescription>
@@ -78,10 +78,10 @@ function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="rounded bg-slate-50 p-2 text-sm">Learner-reported precourse score: <strong>{row.precourseAssessmentScore ?? "not recorded"}/100</strong></p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 md:grid-cols-3">
           <Button
             variant="outline"
-            className="justify-between"
+            className="h-auto min-w-0 justify-between gap-2 whitespace-normal py-2 text-left"
             onClick={() => openEvidence(video)}
             disabled={!row.videoPreworkCertificateUrl || video.isFetching}
           >
@@ -90,7 +90,7 @@ function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
           </Button>
           <Button
             variant="outline"
-            className="justify-between"
+            className="h-auto min-w-0 justify-between gap-2 whitespace-normal py-2 text-left"
             onClick={() => openEvidence(assessment)}
             disabled={
               !row.precourseAssessmentCertificateUrl || assessment.isFetching
@@ -99,10 +99,21 @@ function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
             {labels.precourse_assessment}
             <ExternalLink className="h-4 w-4" />
           </Button>
-          <Button variant="outline" className="justify-between" onClick={() => openEvidence(screenshot)} disabled={!row.precourseAssessmentScreenshotUrl || screenshot.isFetching}>
+          <Button variant="outline" className="h-auto min-w-0 justify-between gap-2 whitespace-normal py-2 text-left" onClick={() => openEvidence(screenshot)} disabled={!row.precourseAssessmentScreenshotUrl || screenshot.isFetching}>
             {labels.precourse_assessment_screenshot}<ExternalLink className="h-4 w-4" />
           </Button>
         </div>
+        {!row.verifiedAt && (() => {
+          const missing = [
+            !row.cognitiveModulesComplete && "cognitive modules not finished",
+            !row.videoPreworkCertificateUrl && "video prework certificate",
+            !row.precourseAssessmentCertificateUrl && "precourse assessment certificate",
+            !row.precourseAssessmentScreenshotUrl && "score screenshot",
+            row.precourseAssessmentScore == null && "score not recorded",
+            row.precourseAssessmentScore != null && row.precourseAssessmentPassed !== true && "score is below the pass mark",
+          ].filter(Boolean);
+          return missing.length ? <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">Cannot be verified yet: {missing.join("; ")}.</p> : null;
+        })()}
         {row.rejectionReason && (
           <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">
             <strong>Previous reason:</strong> {row.rejectionReason}
@@ -213,7 +224,7 @@ function IerpReviewRow({
             <Button
               key={row.evidenceId}
               variant="outline"
-              className="justify-between"
+              className="h-auto min-w-0 justify-between gap-2 whitespace-normal py-2 text-left"
               onClick={() => openEvidence(row.evidenceId)}
             >
               {row.documentType === "video_prework"
