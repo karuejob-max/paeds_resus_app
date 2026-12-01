@@ -32,6 +32,7 @@ import { registerInstitutionalReadinessRoutes } from "../routers/institutional-r
 import { registerNerpCampaignRoutes } from "../nerp-campaign-routes";
 import { registerPromotionalCampaignRoutes } from "../promotional-campaign-routes";
 import { registerProfessionalProgressRoutes } from "../professional-progress-routes";
+import { registerMyCredentialsRoutes } from "../my-credentials-routes";
 import { handleInstitutionalPaymentWebhook } from "../webhooks/institutional-payment";
 import { getDb } from "../db";
 import { sql } from "drizzle-orm";
@@ -133,6 +134,7 @@ async function startServer() {
   registerInstitutionalReadinessRoutes(app);
   // Signed professional progress report PDFs — streamed owner-authenticated downloads.
   registerProfessionalProgressRoutes(app);
+  registerMyCredentialsRoutes(app);
   // NERP recipient-specific unsubscribe route; it only records opt-out suppression.
   registerNerpCampaignRoutes(app);
   registerPromotionalCampaignRoutes(app);
