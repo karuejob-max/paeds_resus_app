@@ -37,6 +37,7 @@ import {
 import { suggestUtlPlan, type UtlCandidate } from "../../shared/duty-rota-utl";
 import { planRoles, weekStartOf, type RoleScheduleEntry } from "../../shared/duty-rota-ert";
 import { syncErtFromRotas } from "../lib/ert-auto-sync";
+import { loadTeamSetupStatus } from "../lib/team-setup-status";
 import { findRotaDiscrepancies, raiseRotaDiscrepancies } from "../lib/rota-discrepancies";
 import { computeRolePlan, departmentHeadIds, firstListedUserId, inChargeUserIds } from "../lib/ert-role-plan";
 import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
@@ -401,6 +402,14 @@ export const dutyRotaRouter = router({
     const access = await getRotaAccess(db, ctx.user, input.institutionId);
     if (!access || access.departmentIds) throw new TRPCError({ code: "FORBIDDEN", message: "Only the institution ERCo or an institution administrator can update the whole ERT." });
     return syncErtFromRotas(db, input.institutionId, ctx.user.id);
+  }),
+
+  /** Which setup steps are done and which need attention, so the page opens on the first one that needs work. */
+  setupStatus: protectedProcedure.input(institutionInput).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const access = await getRotaAccess(db, ctx.user, input.institutionId);
+    if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can see this." });
+    return loadTeamSetupStatus(db, input.institutionId);
   }),
 
   /** Everyone on a ward's list who is not on its published rota, and heads/deputies who are not on it: raised for review. */

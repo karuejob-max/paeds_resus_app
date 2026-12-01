@@ -1,3 +1,4 @@
+import { ahaProofMissing, isGrandfatheredAhaProof } from "@shared/aha-proof";
 import { useState } from "react";
 import {
   CheckCircle2,
@@ -25,7 +26,7 @@ const labels = {
   precourse_assessment_screenshot: "Score screenshot",
 } as const;
 
-function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
+export function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
   const [reason, setReason] = useState("");
   const utils = trpc.useUtils();
   const review = trpc.courses.reviewElearningProof.useMutation({
@@ -104,15 +105,12 @@ function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
           </Button>
         </div>
         {!row.verifiedAt && (() => {
-          const missing = [
-            !row.cognitiveModulesComplete && "cognitive modules not finished",
-            !row.videoPreworkCertificateUrl && "video prework certificate",
-            !row.precourseAssessmentCertificateUrl && "precourse assessment certificate",
-            !row.precourseAssessmentScreenshotUrl && "score screenshot",
-            row.precourseAssessmentScore == null && "score not recorded",
-            row.precourseAssessmentScore != null && row.precourseAssessmentPassed !== true && "score is below the pass mark",
-          ].filter(Boolean);
-          return missing.length ? <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">Cannot be verified yet: {missing.join("; ")}.</p> : null;
+          const missing = ahaProofMissing({ ...row, submittedAt: row.submittedAt });
+          return missing.length
+            ? <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">Cannot be verified yet: {missing.join("; ")}.</p>
+            : isGrandfatheredAhaProof(row.submittedAt) && (!row.precourseAssessmentScreenshotUrl || row.precourseAssessmentScore == null)
+              ? <p className="rounded-md bg-sky-50 p-2 text-xs text-sky-900">Submitted before the score screenshot and score were required, so both certificates are enough.</p>
+              : null;
         })()}
         {row.rejectionReason && (
           <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">
@@ -129,15 +127,7 @@ function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void }) {
             />
             <div className="flex flex-wrap gap-2">
               <Button
-                disabled={
-                  review.isPending ||
-                  !row.cognitiveModulesComplete ||
-                  !row.videoPreworkCertificateUrl ||
-                  !row.precourseAssessmentCertificateUrl ||
-                  !row.precourseAssessmentScreenshotUrl ||
-                  row.precourseAssessmentScore == null ||
-                  row.precourseAssessmentPassed !== true
-                }
+                disabled={review.isPending || ahaProofMissing({ ...row, submittedAt: row.submittedAt }).length > 0}
                 onClick={() =>
                   review.mutate({
                     enrollmentId: row.enrollmentId,

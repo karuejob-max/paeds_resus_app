@@ -7,6 +7,7 @@ import { notifyOwner } from "../_core/notification";
 import { router, publicProcedure, protectedProcedure } from '../_core/trpc';
 import { z } from 'zod';
 import { TRPCError } from "@trpc/server";
+import { ahaProofMissing } from "../../shared/aha-proof";
 import { randomUUID } from "node:crypto";
 import { getDb } from '../db';
 import { storageGet, storagePut } from "../storage";
@@ -1569,8 +1570,9 @@ export const coursesRouter = router({
         .limit(1);
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Enrollment not found" });
       if (!row.elearningProofSubmittedAt) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Learner must submit both certificates before review." });
-      if (input.decision === "verified" && (!row.cognitiveModulesComplete || !row.videoPreworkCertificateUrl || !row.precourseAssessmentCertificateUrl || !row.precourseAssessmentScreenshotUrl || row.precourseAssessmentScore == null || row.precourseAssessmentPassed !== true)) {
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "All three AHA evidence documents, a recorded score, and the required cognitive completion must be present before verification." });
+      if (input.decision === "verified") {
+        const missing = ahaProofMissing({ ...row, submittedAt: row.elearningProofSubmittedAt });
+        if (missing.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `This proof cannot be verified yet: ${missing.join("; ")}.` });
       }
       const reviewedAt = new Date();
       await db.update(enrollments).set({

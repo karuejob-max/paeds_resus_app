@@ -16,6 +16,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { UserVerificationsCard } from "@/components/UserVerificationsCard";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
@@ -96,6 +97,8 @@ export default function AdminUser360() {
               {Object.entries(detail.sourceStatus).some(([, value]) => value === "unavailable") ? <Card className="border-orange-200 bg-orange-50/60"><CardContent className="p-4 text-sm text-orange-950"><p className="font-semibold">Some User 360 sections could not be read</p><p className="mt-1">The available sections below are still usable. Retry later for the unavailable domains.</p></CardContent></Card> : null}
 
               {detail.attention.length > 0 && <Card className="border-orange-200 bg-orange-50/60"><CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base text-orange-950"><AlertTriangle className="h-5 w-5 text-orange-700" />Attention required</CardTitle><CardDescription className="text-orange-900/70">Workflow signals only. They require review; they are not clinical, professional, or fraud judgements.</CardDescription></CardHeader><CardContent className="grid gap-2 md:grid-cols-2">{detail.attention.map(item => <div key={item.key} className="rounded-lg border border-orange-200 bg-white p-3"><div className="flex items-center justify-between gap-2"><p className="font-semibold text-slate-900">{item.label}</p><Badge variant={item.severity === "high" ? "destructive" : "secondary"}>{item.severity}</Badge></div><p className="mt-1 text-sm text-slate-600">{item.detail}</p></div>)}</CardContent></Card>}
+
+              <UserVerificationsCard userId={selectedId as number} email={detail.user.email ?? null} />
 
               <div className="grid gap-5 lg:grid-cols-2">
                 <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><UserRound className="h-5 w-5 text-teal-700" />Identity & professional profile</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2"><LabelValue label="Provider type" value={detail.user.providerType} /><LabelValue label="Cadre" value={detail.user.cadreOther || detail.user.cadre} /><LabelValue label="Institutional role" value={detail.user.institutionalRole} /><LabelValue label="Login method" value={detail.user.loginMethod} /><LabelValue label="Account created" value={formatDate(detail.user.createdAt)} /><LabelValue label="Profile updated" value={formatDate(detail.user.updatedAt)} /><LabelValue label="Instructor number" value={detail.user.instructorNumber} /><LabelValue label="Instructor tier" value={detail.user.instructorTier} /></CardContent></Card>
