@@ -9,6 +9,7 @@ import {
   facilityDepartments,
   institutionDepartmentHeadEvents,
   institutionDepartmentHeads,
+  institutionHospitalCovers,
   institutionEducationCoordinators,
   institutionalAccounts,
   institutionAccountScopes,
@@ -215,6 +216,8 @@ function latestCredential(
   );
 }
 
+import { isNursingDivisionAdministrator } from "../lib/nursing-division";
+
 export async function getCredentialAccess(
   db: AppDb,
   user: any,
@@ -248,6 +251,15 @@ export async function getCredentialAccess(
       !["FORBIDDEN", "PRECONDITION_FAILED"].includes(error.code)
     )
       throw error;
+  }
+
+  if (await isNursingDivisionAdministrator(db, user.id, institutionId)) {
+    return {
+      role: "credential_manager" as const,
+      departmentIds: null as number[] | null,
+      canViewIndividuals: true,
+      canViewEvidence: true,
+    };
   }
 
   let headRows: Array<{ departmentId: number }> = [];
@@ -1583,6 +1595,51 @@ export const institutionAccountabilityRouter = router({
     }),
 
   /** Institution administrator appoints or reassigns one Departmental Head per department. */
+  listHospitalCovers: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      try {
+        return await db
+          .select({ id: institutionHospitalCovers.id, userId: institutionHospitalCovers.userId, name: users.name, email: users.email, assignedAt: institutionHospitalCovers.assignedAt })
+          .from(institutionHospitalCovers)
+          .leftJoin(users, eq(users.id, institutionHospitalCovers.userId))
+          .where(and(eq(institutionHospitalCovers.institutionId, input.institutionId), eq(institutionHospitalCovers.status, "active")))
+          .orderBy(institutionHospitalCovers.assignedAt);
+      } catch (error) {
+        if (isMissingTableError(error, "institution_hospital_covers")) return [];
+        throw error;
+      }
+    }),
+
+  addHospitalCover: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), userId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId);
+      const [staff] = await db.select({ userId: institutionalStaffMembers.userId }).from(institutionalStaffMembers)
+        .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), eq(institutionalStaffMembers.userId, input.userId), sql`${institutionalStaffMembers.removedAt} IS NULL`)).limit(1);
+      if (!staff?.userId) throw new TRPCError({ code: "BAD_REQUEST", message: "A Hospital Cover must be an active linked staff member of this institution." });
+      const [existing] = await db.select({ id: institutionHospitalCovers.id }).from(institutionHospitalCovers)
+        .where(and(eq(institutionHospitalCovers.institutionId, input.institutionId), eq(institutionHospitalCovers.userId, input.userId), eq(institutionHospitalCovers.status, "active"))).limit(1);
+      if (existing) return { success: true as const, action: "unchanged" as const };
+      await db.insert(institutionHospitalCovers).values({ institutionId: input.institutionId, userId: input.userId, assignedByUserId: ctx.user.id });
+      return { success: true as const, action: "added" as const };
+    }),
+
+  endHospitalCover: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), coverId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId);
+      await db.update(institutionHospitalCovers).set({ status: "ended", endedAt: new Date() })
+        .where(and(eq(institutionHospitalCovers.id, input.coverId), eq(institutionHospitalCovers.institutionId, input.institutionId)));
+      return { success: true as const };
+    }),
+
   assignDepartmentHead: protectedProcedure
     .input(
       z.object({
@@ -1641,10 +1698,11 @@ export const institutionAccountabilityRouter = router({
           .where(and(
             eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
             eq(institutionDepartmentHeads.departmentId, input.departmentId),
-            eq(institutionDepartmentHeads.assignmentStatus, "active"),
+            inArray(institutionDepartmentHeads.assignmentStatus, ["active", "pending_acceptance"]),
           ))
+          .orderBy(desc(institutionDepartmentHeads.id))
           .limit(1);
-        if (!primary) throw new TRPCError({ code: "BAD_REQUEST", message: "Assign and accept the primary Departmental Head before assigning a Deputy." });
+        if (!primary) throw new TRPCError({ code: "BAD_REQUEST", message: "Appoint the Head first (they can accept later), then add the Deputy." });
         if (primary.userId === input.userId) throw new TRPCError({ code: "BAD_REQUEST", message: "The Deputy Departmental Head must be different from the primary." });
         if (primary.deputyUserId === input.userId) return { success: true as const, assignmentId: primary.id, action: "unchanged" as const, assignmentRole: "deputy" as const };
         await db.update(institutionDepartmentHeads).set({

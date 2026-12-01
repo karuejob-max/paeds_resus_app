@@ -11028,3 +11028,21 @@ export const userCredentialDeclarations = mysqlTable(
   },
   table => ({ pk: primaryKey({ columns: [table.userId, table.kind] }) })
 );
+
+
+/** Hospital Covers: nurses who cover the hospital for the Nursing Division (several can be appointed). */
+export const institutionHospitalCovers = mysqlTable(
+  "institution_hospital_covers",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    userId: int("user_id").notNull(),
+    status: mysqlEnum("status", ["active", "ended"]).default("active").notNull(),
+    assignedByUserId: int("assigned_by_user_id").notNull(),
+    assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+    endedAt: timestamp("ended_at"),
+  },
+  table => ({
+    byInstitution: index("institution_hospital_covers_inst_idx").on(table.institutionId, table.status),
+  })
+);

@@ -36,3 +36,11 @@ describe("three name boxes", () => {
     expect(checkNameParts({ first: "", second: "Wanjiru", surname: "Muthoni" }).ok).toBe(false);
   });
 });
+
+import { capitalizeNameWords } from "./person-name";
+describe("capitalizeNameWords", () => {
+  it("capitalises each part", () => expect(capitalizeNameWords("esther wairimu mwangi")).toBe("Esther Wairimu Mwangi"));
+  it("handles hyphens and apostrophes", () => expect(capitalizeNameWords("mary-jane o'neil")).toBe("Mary-Jane O'Neil"));
+  it("keeps typed capitals", () => expect(capitalizeNameWords("McDonald")).toBe("McDonald"));
+  it("works while typing", () => expect(capitalizeNameWords("j")).toBe("J"));
+});

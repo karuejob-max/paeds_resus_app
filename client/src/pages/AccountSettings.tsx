@@ -1,3 +1,4 @@
+import { capitalizeNameWords } from "@shared/person-name";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -133,7 +134,7 @@ export default function AccountSettings() {
                 <Input
                   id="acct-name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => setName(capitalizeNameWords(e.target.value))}
                   autoComplete="name"
                   required
                 />

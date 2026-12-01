@@ -1,3 +1,4 @@
+import { divisionAwareLabel } from "@shared/nursing-division";
 import { AlertTriangle, ArrowRight, Link2, UserRound } from "lucide-react";
 import {
   Card,
@@ -91,7 +92,7 @@ export function PeopleNeedsAttention({
     return slots
       .filter(({ slot }) => slot.status === "pending_acceptance" || slot.status === "declined")
       .map(({ slot, departmentLabel }) => ({
-        label: `${labels[slot.kind]}${departmentLabel ? ` · ${departmentLabel}` : ""}`,
+        label: `${divisionAwareLabel(slot.kind, labels[slot.kind], departmentLabel)}${departmentLabel ? ` · ${departmentLabel}` : ""}`,
         count: 1,
         view: "roles" as const,
         focus: { kind: "role", slotKey: `${slot.kind}-${slot.departmentId ?? "institution"}` } as const,
