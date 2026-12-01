@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ERT_ROLES } from "@shared/duty-rota-ert";
 import { nairobiToday } from "@shared/duty-rota";
+import { fixLinks } from "@/lib/fix-links";
 
 type Period = "morning" | "evening" | "night";
 const PERIODS: Array<{ value: Period; label: string }> = [{ value: "morning", label: "Morning" }, { value: "evening", label: "Evening" }, { value: "night", label: "Night" }];
@@ -87,7 +88,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
                   </ul>
                 )}
                 {day.leaderNote ? <p className="mt-1 flex items-start gap-1 text-xs text-amber-800"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{day.leaderNote}</p> : null}
-                {day.utlGaps.map(g => <p key={g.departmentId} className="mt-1 flex items-start gap-1 text-xs text-amber-800"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{g.departmentName}: {g.reason === "nobody_scheduled" ? "nobody scheduled, so no UTL" : "nobody scheduled has a verified nursing licence yet"}</p>)}
+                {day.utlGaps.map(g => <p key={g.departmentId} className="mt-1 flex items-start gap-1 text-xs text-amber-800"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{g.departmentName}: {g.reason === "nobody_scheduled" ? <>nobody scheduled, so no UTL. <a className="underline" href={fixLinks.uploadRota(institutionId)}>Upload or fix the rota</a></> : <>nobody scheduled has a nursing licence on file yet. <a className="underline" href={fixLinks.licenceReview(institutionId)}>Review licences waiting</a></>}</p>)}
                 {day.unfilledRoles.length ? <p className="mt-1 text-xs text-muted-foreground">Not filled (team too small): {day.unfilledRoles.join(", ")}</p> : null}
               </article>
             ))}
@@ -106,7 +107,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
                 </tbody>
               </table>
             </div>
-            {pole.notEligible.length ? <p className="mt-2 text-xs text-amber-800">Waiting for licence proof first: {pole.notEligible.map(n => n.name).join(", ")}. Once their nursing licence is verified they join the rotation.</p> : null}
+            {pole.notEligible.length ? <p className="mt-2 text-xs text-amber-800">Waiting for licence proof first: {pole.notEligible.map(n => n.name).join(", ")}. Once their nursing licence is uploaded they join the rotation. <a className="underline" href={fixLinks.licenceReview(institutionId)}>Review licences waiting</a></p> : null}
             {pole.noTurnYet.length ? <p className="mt-1 text-xs text-muted-foreground">Eligible but no UTL turn yet in this period: {pole.noTurnYet.map(n => n.name).join(", ")}.</p> : null}
           </details>
         </section>

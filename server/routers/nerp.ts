@@ -432,7 +432,8 @@ export const nerpRouter = router({
     });
     const phase2Verified = verification.phase2?.status === "verified";
     const phase3Verified = verification.phase3?.status === "verified";
-    const ahaEvidenceVerified = !!(bls?.certificateVerified && acls?.certificateVerified) || phase2Verified;
+    // A reviewer verifying the AHA eLearning proof sets elearningProofVerifiedAt on the ACLS enrolment (BLS is taken on this platform).
+    const ahaEvidenceVerified = !!(bls?.certificateVerified && acls?.certificateVerified) || !!acls?.elearningProofVerifiedAt || phase2Verified;
     const rawNextAction = getNerpNextAction({
       bls: bls && { id: Number(bls.id), courseId: bls.courseId, cognitiveComplete: bls.cognitiveModulesComplete, progress: bls.progressPercentage },
       acls: acls && { id: Number(acls.id), courseId: acls.courseId, cognitiveComplete: acls.cognitiveModulesComplete, progress: acls.progressPercentage },
@@ -443,7 +444,7 @@ export const nerpRouter = router({
       offerStatus: offer.status,
     });
     // The learner already uploaded the AHA eLearning proof: say it is waiting for a reviewer instead of asking for it again.
-    const proofUploaded = Boolean((acls as { videoPreworkCertificateUrl?: string | null } | null)?.videoPreworkCertificateUrl || (acls as { precourseAssessmentCertificateUrl?: string | null } | null)?.precourseAssessmentCertificateUrl);
+    const proofUploaded = Boolean(acls?.elearningProofSubmittedAt || acls?.videoPreworkCertificateUrl || acls?.precourseAssessmentCertificateUrl) && !acls?.elearningProofRejectedAt;
     const pathwayNextAction = rawNextAction.phase === "phase_1" && rawNextAction.label === "Submit AHA eLearning proof" && proofUploaded
       ? { ...rawNextAction, label: "AHA proof submitted: waiting for a reviewer to confirm it" }
       : rawNextAction;

@@ -51,6 +51,7 @@ import { InstitutionReportsInsightsCenter } from "@/components/InstitutionReport
 import { InstitutionalQualityBillingPanel } from "@/components/InstitutionalQualityBillingPanel";
 import InstitutionalQiImprovementPanel from "@/components/InstitutionalQiImprovementPanel";
 import DutyRotaPanel from "@/components/DutyRotaPanel";
+import { StepSwitcher } from "@/components/StepSwitcher";
 import { IersWorkforceTab, resolveIersTab, workforceAnchor } from "@/lib/institution-readiness-navigation";
 import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-access";
 import { buildAdministrationUrl, resolveAdministrationLocation } from "@shared/institution-administration-location";
@@ -387,16 +388,12 @@ export default function InstitutionWorkspace() {
                 <TabsContent value="evidence"><IersEvidencePanel institutionId={institutionId} /></TabsContent>
                 <TabsContent value="drills"><IersDrillPanel institutionId={institutionId} /></TabsContent>
                 <TabsContent value="workforce" className="mt-4 min-w-0 space-y-10">
-                  <nav aria-label="Team and shift setup steps" className="sticky top-2 z-10 flex min-w-0 flex-wrap gap-2 rounded-lg border bg-background/95 p-2 text-xs shadow-sm backdrop-blur sm:text-sm">
-                    <a href="#team-setup-departments" className="rounded-md px-2 py-1.5 font-medium text-primary hover:bg-muted">Step 1: Departments & poles</a>
-                    <a href="#team-setup-erco" className="rounded-md px-2 py-1.5 font-medium text-primary hover:bg-muted">Step 2: ERCo governance</a>
-                    <a href="#team-setup-rota" className="rounded-md px-2 py-1.5 font-medium text-primary hover:bg-muted">Step 3: Duty rota</a>
-                    <a href="#team-setup-roster" className="rounded-md px-2 py-1.5 font-medium text-primary hover:bg-muted">Step 4: UTL & ERT assignments</a>
-                  </nav>
-                  <section id="team-setup-departments" className="scroll-mt-24 space-y-3"><h2 className="text-base font-semibold sm:text-lg">Step 1 — Departments & poles</h2><IersDepartmentSetupPanel institutionId={institutionId} /></section>
-                  <section id="team-setup-erco" className="scroll-mt-24 space-y-3"><h2 className="text-base font-semibold sm:text-lg">Step 2 — ERCo governance</h2><InstitutionErcoGovernancePanel institutionId={institutionId} /></section>
-                  <section id="team-setup-rota" className="scroll-mt-24 space-y-3"><h2 className="text-base font-semibold sm:text-lg">Step 3 — Duty rota</h2><DutyRotaPanel institutionId={institutionId} /></section>
-                  <section id="team-setup-roster" className="scroll-mt-24 space-y-3"><h2 className="text-base font-semibold sm:text-lg">Step 4 — UTL & ERT assignments</h2><ErtRosterPanel institutionId={institutionId} /></section>
+                  <StepSwitcher idPrefix="team-setup" ariaLabel="Team and shift setup steps" steps={[
+                    { key: "departments", label: "Departments & poles", content: <><h2 className="text-base font-semibold sm:text-lg">Departments & poles</h2><IersDepartmentSetupPanel institutionId={institutionId} /></> },
+                    { key: "erco", label: "ERCo governance", content: <><h2 className="text-base font-semibold sm:text-lg">ERCo governance</h2><InstitutionErcoGovernancePanel institutionId={institutionId} /></> },
+                    { key: "rota", label: "Duty rota", content: <><h2 className="text-base font-semibold sm:text-lg">Duty rota</h2><DutyRotaPanel institutionId={institutionId} /></> },
+                    { key: "roster", label: "UTL & ERT assignments", content: <><h2 className="text-base font-semibold sm:text-lg">UTL & ERT assignments</h2><ErtRosterPanel institutionId={institutionId} /></> },
+                  ]} />
                 </TabsContent>
                 <TabsContent value="equipment" className="mt-4 min-w-0 space-y-8">
                   <section>

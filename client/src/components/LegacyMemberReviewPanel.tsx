@@ -82,6 +82,7 @@ export function LegacyMemberReviewPanel({ institutionId }: { institutionId: numb
                 <span>
                 <span className="block font-medium">{member.name}</span>
                 <span className="block text-xs text-muted-foreground">{member.email} · {member.department ?? "No department"}</span>
+                <span className="mt-0.5 block text-xs"><span className={`rounded px-1.5 py-0.5 ${/student|intern|\bnoi\b|\bcoi\b|\bmoi\b/i.test(member.cadre ?? "") ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground"}`}>{member.cadre ?? "Cadre not stated"}</span>{member.staffRole ? <span className="ml-1 text-muted-foreground">· {member.staffRole}</span> : null}</span>
                 </span>
               </label>
               {member.flagCount > 0 ? <Badge variant="outline" className="border-amber-300 text-amber-800">Flagged by {member.flagCount}</Badge> : null}

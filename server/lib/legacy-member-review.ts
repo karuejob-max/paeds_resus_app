@@ -12,6 +12,7 @@ import {
   institutionMemberships,
   institutionProductRoles,
   institutionalStaffMembers,
+  users,
 } from "../../drizzle/schema";
 import { isInstitutionAdmin } from "./institution-access";
 import { endMembershipAccess } from "./institution-membership-exit";
@@ -169,6 +170,9 @@ type Member = {
   email: string;
   department: string | null;
   facilityDepartmentId: number | null;
+  /** What the person registered as (cadre), so an intern or student is not mistaken for staff. */
+  cadre: string | null;
+  staffRole: string | null;
 };
 
 async function loadMembers(db: Db, institutionId: number, membershipId?: number): Promise<Member[]> {
@@ -194,10 +198,15 @@ async function loadMembers(db: Db, institutionId: number, membershipId?: number)
           staffName: institutionalStaffMembers.staffName,
           department: institutionalStaffMembers.department,
           facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId,
+          staffRole: institutionalStaffMembers.staffRole,
+          userId: institutionalStaffMembers.userId,
         })
         .from(institutionalStaffMembers)
         .where(and(inArray(institutionalStaffMembers.id, staffIds), isNull(institutionalStaffMembers.removedAt)))
     : [];
+  const userIds = [...new Set(memberships.map((m) => m.userId).filter((id): id is number => id != null))];
+  const userRows = userIds.length ? await db.select({ id: users.id, cadre: users.cadre, cadreOther: users.cadreOther, providerType: users.providerType }).from(users).where(inArray(users.id, userIds)) : [];
+  const userById = new Map(userRows.map((u) => [u.id, u]));
   const staffById = new Map(staffRows.map((row) => [row.id, row]));
   return memberships.map((m) => {
     const staff = m.staffMemberId != null ? staffById.get(m.staffMemberId) : undefined;
@@ -209,6 +218,8 @@ async function loadMembers(db: Db, institutionId: number, membershipId?: number)
       email: m.invitedEmail,
       department: staff?.department ?? null,
       facilityDepartmentId: staff?.facilityDepartmentId ?? null,
+      cadre: (() => { const u = m.userId != null ? userById.get(m.userId) : undefined; const c = [u?.cadre, u?.cadreOther].filter(Boolean).join(" · "); return c || u?.providerType || null; })(),
+      staffRole: staff?.staffRole ?? null,
     };
   });
 }
@@ -227,6 +238,8 @@ export async function listLegacyMembers(db: Db, scope: ReviewScope, institutionI
       email: member.email,
       department: member.department,
       facilityDepartmentId: member.facilityDepartmentId,
+      cadre: member.cadre,
+      staffRole: member.staffRole,
       unassigned: member.facilityDepartmentId == null,
       flagCount: state.flags.length,
       // Flag notes are for the institution-level reviewer; department reviewers see only that a flag exists.
