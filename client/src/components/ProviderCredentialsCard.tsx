@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { AlertCircle, AlertTriangle, CheckCircle2, Clock, FileLock2, Upload } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Clock, Download, FileLock2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SearchableDropdown } from "./CadreProgressiveSelector";
 import { LIFE_SUPPORT_COURSES, findCourse, suggestedExpiry } from "@shared/life-support-courses";
@@ -171,6 +171,7 @@ function LicenceStatusBanner({ licence, renewalPending }: { licence: SubmittedRo
 }
 
 export function ProviderCredentialsCard() {
+  const utils = trpc.useUtils();
   const credentialsQuery = trpc.institutionAccountability.getMyCredentials.useQuery();
   const { data: user } = trpc.auth.me.useQuery();
   const [credentialType, setCredentialType] = useState<CredentialType>("regulatory_license");
@@ -493,7 +494,14 @@ export function ProviderCredentialsCard() {
 
         {submitted.length ? (
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Your submissions</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Your submissions</h3>
+              {submitted.some(row => row.evidenceUploaded) ? (
+                <a href="/api/my-credentials.zip" download className="inline-flex items-center gap-1 rounded-md border px-3 py-1 text-xs font-medium hover:bg-muted">
+                  <Download className="h-3.5 w-3.5" /> Download all my credentials (ZIP)
+                </a>
+              ) : null}
+            </div>
             {submitted.map(row => (
               <div key={row.id} className="rounded-lg border p-3 text-sm">
                 <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
@@ -504,7 +512,17 @@ export function ProviderCredentialsCard() {
                       {row.credentialNumber ? ` · ${row.credentialType === "regulatory_license" ? "Licence no." : "Reference"}: ${row.credentialNumber}` : ""} · Valid until {dateLabel(row.expiresAt)}
                     </p>
                   </div>
-                  <span className="rounded-full bg-muted px-2 py-1 text-xs capitalize">{statusLabel(row.displayStatus)}</span>
+                  <div className="flex items-center gap-2">
+                    {row.evidenceUploaded ? (
+                      <button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-primary underline" onClick={async () => {
+                        try {
+                          const file = await utils.institutionAccountability.getMyCredentialEvidenceUrl.fetch({ credentialId: row.id });
+                          window.open(file.url, "_blank", "noopener");
+                        } catch { setMessage("We could not open that file. Please try again."); }
+                      }}><Download className="h-3.5 w-3.5" /> Download</button>
+                    ) : null}
+                    <span className="rounded-full bg-muted px-2 py-1 text-xs capitalize">{statusLabel(row.displayStatus)}</span>
+                  </div>
                 </div>
                 {row.reviewReason && (row.displayStatus === "rejected" || row.displayStatus === "revoked") ? (
                   <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">Reviewer's note: {row.reviewReason}</p>
