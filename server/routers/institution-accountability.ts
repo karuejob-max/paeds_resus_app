@@ -388,6 +388,51 @@ export const institutionAccountabilityRouter = router({
       }));
     }),
 
+  /** Institution-level reviewers (administrator, credential manager, or a department head for their own department): the same queue, limited to this institution's staff. */
+  listInstitutionCredentialQueue: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      search: z.string().trim().max(120).optional(),
+      status: z.enum(["pending", "verified", "rejected", "revoked", "all"]).default("pending"),
+      limit: z.number().int().min(1).max(200).default(100),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const access = await getCredentialAccess(db, ctx.user, input.institutionId);
+      if (!access.canViewEvidence) throw new TRPCError({ code: "FORBIDDEN", message: "Reviewing credentials needs an institution administrator, credential manager, or authorised Departmental Head." });
+      const search = input.search ? `%${input.search}%` : undefined;
+      const rows = await db
+        .select({
+          credential: professionalCredentials,
+          userName: users.name,
+          userEmail: users.email,
+          institutionName: institutionalAccounts.companyName,
+          departmentId: institutionalStaffMembers.facilityDepartmentId,
+        })
+        .from(institutionalStaffMembers)
+        .innerJoin(professionalCredentials, eq(professionalCredentials.userId, institutionalStaffMembers.userId))
+        .innerJoin(users, eq(users.id, professionalCredentials.userId))
+        .innerJoin(institutionalAccounts, eq(institutionalAccounts.id, institutionalStaffMembers.institutionalAccountId))
+        .where(and(
+          eq(institutionalStaffMembers.institutionalAccountId, input.institutionId),
+          isNull(institutionalStaffMembers.removedAt),
+          input.status === "all" ? undefined : eq(professionalCredentials.status, input.status),
+          access.departmentIds ? inArray(institutionalStaffMembers.facilityDepartmentId, access.departmentIds) : undefined,
+          search ? or(like(users.name, search), like(users.email, search), like(professionalCredentials.credentialNumber, search)) : undefined,
+        ))
+        .orderBy(input.status === "pending" ? asc(professionalCredentials.createdAt) : desc(professionalCredentials.updatedAt))
+        .limit(input.limit);
+      const seen = new Set<number>();
+      return rows.filter(r => (seen.has(r.credential.id) ? false : (seen.add(r.credential.id), true))).map(row => ({
+        id: row.credential.id, userId: row.credential.userId, userName: row.userName, userEmail: row.userEmail,
+        institutionId: input.institutionId as number | null, institutionName: row.institutionName as string | null, departmentId: row.departmentId,
+        credentialType: row.credential.credentialType, sourceType: row.credential.sourceType, issuer: row.credential.issuer, jurisdiction: row.credential.jurisdiction,
+        cadre: row.credential.cadre, credentialNumber: row.credential.credentialNumber, issuedAt: row.credential.issuedAt, expiresAt: row.credential.expiresAt,
+        status: row.credential.status, evidenceUploaded: row.credential.evidenceKey != null, verifiedAt: row.credential.verifiedAt,
+        verifiedByUserId: row.credential.verifiedByUserId, reviewReason: row.credential.reviewReason, createdAt: row.credential.createdAt,
+      }));
+    }),
+
   /** Workspace entry projection: institution admins and active linked members only. */
   getMyWorkspace: protectedProcedure
     .input(z.object({ institutionId: z.number().int().positive().optional() }).optional())

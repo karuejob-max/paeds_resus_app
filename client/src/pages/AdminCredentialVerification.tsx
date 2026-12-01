@@ -49,11 +49,17 @@ export default function AdminCredentialVerification() {
   } | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [checks, setChecks] = useState({ number: false, dates: false, name: false });
-  const queue =
-    trpc.institutionAccountability.listCredentialReviewQueue.useQuery(
-      { search: search.trim() || undefined, status, limit: 100 },
-      { retry: false }
-    );
+  // Institution reviewers arrive with ?institutionId=: the same screen, limited to their institution.
+  const scopedInstitutionId = Number(new URLSearchParams(window.location.search).get("institutionId")) || null;
+  const platformQueue = trpc.institutionAccountability.listCredentialReviewQueue.useQuery(
+    { search: search.trim() || undefined, status, limit: 100 },
+    { retry: false, enabled: scopedInstitutionId == null }
+  );
+  const scopedQueue = trpc.institutionAccountability.listInstitutionCredentialQueue.useQuery(
+    { institutionId: scopedInstitutionId ?? 1, search: search.trim() || undefined, status, limit: 100 },
+    { retry: false, enabled: scopedInstitutionId != null }
+  );
+  const queue = (scopedInstitutionId != null ? scopedQueue : platformQueue) as typeof platformQueue;
   const [verifyTarget, setVerifyTarget] = useState<NonNullable<typeof queue.data>[number] | null>(null);
   const review = trpc.institutionAccountability.reviewCredential.useMutation({
     onSuccess: result => {
@@ -112,7 +118,7 @@ export default function AdminCredentialVerification() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
-            <ShieldCheck className="h-4 w-4" /> Platform governance
+            <ShieldCheck className="h-4 w-4" /> {scopedInstitutionId != null ? "Institution review" : "Platform governance"}
           </div>
           <h1 className="mt-1 text-2xl font-semibold">
             Professional credential verification
@@ -126,9 +132,9 @@ export default function AdminCredentialVerification() {
         <Button
           type="button"
           variant="outline"
-          onClick={() => setLocation("/admin")}
+          onClick={() => setLocation(scopedInstitutionId != null ? `/institution?institutionId=${scopedInstitutionId}&section=accountability` : "/admin")}
         >
-          Back to admin hub
+          {scopedInstitutionId != null ? "Back to institution" : "Back to admin hub"}
         </Button>
       </header>
 

@@ -16,6 +16,8 @@ export interface UtlCandidate {
   acls: boolean;
   /** Has a verified nursing licence on file. The platform asks for it first; it does not decide who gets a turn. */
   licenceVerified?: boolean;
+  /** Eligible on an uploaded licence still waiting for review. */
+  licenceProvisional?: boolean;
   /** First person listed on the department rota, or the department head/deputy: usually held up in managerial work, so goes last in each cycle. */
   inCharge?: boolean;
   startTime: string | null;

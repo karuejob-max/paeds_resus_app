@@ -40,7 +40,7 @@ import { syncErtFromRotas } from "../lib/ert-auto-sync";
 import { findRotaDiscrepancies, raiseRotaDiscrepancies } from "../lib/rota-discrepancies";
 import { computeRolePlan, departmentHeadIds, firstListedUserId, inChargeUserIds } from "../lib/ert-role-plan";
 import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
-import { verifiedLicenceUserIds } from "../lib/licence-facts";
+import { utlEligibleLicences, verifiedLicenceUserIds } from "../lib/licence-facts";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -333,7 +333,7 @@ export const dutyRotaRouter = router({
         ));
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
-      const licensed = await verifiedLicenceUserIds(db, userIds);
+      const { eligible: licensed, provisional } = await utlEligibleLicences(db, userIds);
       const inCharge = inChargeUserIds(scheduled, (await departmentHeadIds(db, input.institutionId)).get(input.departmentId) ?? new Set());
 
       const certs = userIds.length
@@ -371,6 +371,7 @@ export const dutyRotaRouter = router({
           bls: holds(r.userId!, "bls", date),
           acls: holds(r.userId!, "acls", date),
           licenceVerified: licensed.has(r.userId!),
+          licenceProvisional: provisional.has(r.userId!),
           inCharge: inCharge.has(r.userId!),
           startTime: r.startTime,
           endTime: r.endTime,

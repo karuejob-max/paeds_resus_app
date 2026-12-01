@@ -9,7 +9,7 @@ import { planRoles, weekStartOf, type RoleScheduleEntry } from "../../shared/dut
 import { getDb } from "../db";
 import { derivePoleRotationDepartmentId } from "./iers-pole-rotation";
 import { isRegisteredRnProfile } from "./iers-provider-eligibility";
-import { verifiedLicenceUserIds } from "./licence-facts";
+import { utlEligibleLicences } from "./licence-facts";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -101,7 +101,7 @@ export async function computeRolePlan(db: Db, input: RolePlanRequest) {
         ));
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
-      const licensed = await verifiedLicenceUserIds(db, userIds);
+      const { eligible: licensed, provisional } = await utlEligibleLicences(db, userIds);
       const heads = await departmentHeadIds(db, input.institutionId);
       const inChargeByDept = new Map<number, Set<number>>();
       for (const id of deptIds) inChargeByDept.set(id, inChargeUserIds(scheduled.filter(r => r.departmentId === id), heads.get(id) ?? new Set()));
@@ -119,7 +119,7 @@ export async function computeRolePlan(db: Db, input: RolePlanRequest) {
         uploaded.some(c => c.userId === userId && c.credentialType.includes(family) && stillValid(c.expiresAt, date));
       const entries: RoleScheduleEntry[] = nurses.map(r => ({
         date: r.date, departmentId: r.departmentId,
-        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), inCharge: inChargeByDept.get(r.departmentId)?.has(r.userId!) ?? false, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
+        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), licenceProvisional: provisional.has(r.userId!), inCharge: inChargeByDept.get(r.departmentId)?.has(r.userId!) ?? false, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
       }));
 
       const assigned = await db.select({ date: shiftUtlRosters.shiftDate, departmentId: shiftUtlRosters.departmentId, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })

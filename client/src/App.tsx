@@ -431,6 +431,7 @@ function Router() {
               <AdminCredentialVerification />
             </AdminGate>
           )}</Route>
+          <Route path="/institution/credential-review"><AdminCredentialVerification /></Route>
           <Route path="/admin/aha-proof-review">{() => (
             <AdminGate>
               <AdminAhaProofReview />
