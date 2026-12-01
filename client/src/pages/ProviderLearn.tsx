@@ -97,7 +97,7 @@ export default function ProviderLearn() {
       ? {
           title: inProgressAha.courseTitle ?? `${inProgressAha.programType.toUpperCase()} training`,
           detail: `${Math.round(Number(inProgressAha.progressPercentage ?? 0))}% cognitive progress${inProgressAha.practicalSkillsSignedOff ? "" : " · practical sign-off pending"}`,
-          action: "Continue AHA training",
+          action: "Continue Life Support training",
           destination: getProviderCourseDestination(inProgressAha.programType, inProgressAha.id, "/aha-courses", inProgressAha.courseId ?? undefined),
         }
       : null;

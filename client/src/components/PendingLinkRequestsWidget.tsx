@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CadreBadge } from "@/components/CadreBadge";
 
 /**
  * Institution-admin review surface for provider-to-facility relationships.
@@ -142,6 +143,7 @@ export function PendingLinkRequestsWidget({
                         {request.county ? ` · ${request.county}` : ""}
                         {request.department ? ` · ${request.department}` : ""}
                       </p>
+                      <p className="mt-1 text-xs"><CadreBadge cadre={request.requesterCadre} other={request.requesterCadreOther} /></p>
                       <span className="mt-2 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
                         Pending review
                       </span>
@@ -227,6 +229,7 @@ export function PendingLinkRequestsWidget({
                   <p className="text-xs text-slate-600">
                     {request.staffEmail} · {request.staffRole}
                   </p>
+                  <p className="mt-1 text-xs"><CadreBadge cadre={request.cadre} other={request.cadreOther} /></p>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Button

@@ -299,7 +299,7 @@ export default function AdminAhaProofReview() {
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
-          AHA eLearning proof review
+          Life Support eLearning proof review
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Review private Video Prework and Passed Precourse Self-Assessment
@@ -332,7 +332,7 @@ export default function AdminAhaProofReview() {
         </p>
       )}
       <h2 className="pt-4 text-lg font-semibold">
-        NERP and independent AHA proof — needs review
+        NERP and independent Life Support proof — needs review
       </h2>
       {!queue.isLoading &&
         !queue.error &&

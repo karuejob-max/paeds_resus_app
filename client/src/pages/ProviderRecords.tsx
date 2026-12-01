@@ -360,7 +360,7 @@ export default function ProviderRecords({ focusCertificates = false, embedded = 
         </div>
 
         {activeTab === "aha" && (
-          <section role="tabpanel" aria-label="My AHA records" className="space-y-4">
+          <section role="tabpanel" aria-label="My Life Support records" className="space-y-4">
             <Card className="border-emerald-200 bg-white">
               <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Award className="h-5 w-5 text-emerald-700" />Life Support course records</CardTitle><CardDescription>Choose a course to see its actual pathway. Supporting gatepass records are separate from the final provider certificate.</CardDescription></CardHeader>
               <CardContent className="space-y-4">

@@ -1175,6 +1175,10 @@ export const institutionAccountabilityRouter = router({
       const userIds = staffRows
         .map(row => row.userId)
         .filter((id): id is number => id != null);
+      const registeredCadreRows = userIds.length
+        ? await db.select({ id: users.id, cadre: users.cadre, cadreOther: users.cadreOther }).from(users).where(inArray(users.id, userIds))
+        : [];
+      const registeredCadreByUser = new Map(registeredCadreRows.map(r => [r.id, [r.cadre, r.cadreOther].filter(Boolean).join(" · ") || null]));
       // Credential projections are synchronized when authoritative enrollment /
       // certificate state changes and refreshed opportunistically below. Never
       // await a full-roster backfill inside this read request.
@@ -1317,7 +1321,7 @@ export const institutionAccountabilityRouter = router({
             (staff.facilityDepartmentId != null
               ? (departmentById.get(staff.facilityDepartmentId) ?? "Unassigned")
               : "Unassigned"),
-          cadre: staff.staffRole,
+          cadre: (staff.userId != null ? registeredCadreByUser.get(staff.userId) : null) ?? staff.staffRole,
           yearsOfExperience: derivedYears,
           experienceRecorded: derivedYears != null,
           licenseStatus,

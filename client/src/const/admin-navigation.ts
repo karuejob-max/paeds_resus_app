@@ -220,9 +220,9 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         risk: "review",
       },
       {
-        label: "AHA proof review",
+        label: "Life Support proof review",
         href: "/admin/aha-proof-review",
-        description: "Review private AHA Video Prework and Self-Assessment certificates.",
+        description: "Review private Life Support Video Prework and Self-Assessment certificates.",
         icon: ClipboardCheck,
         risk: "review",
       },

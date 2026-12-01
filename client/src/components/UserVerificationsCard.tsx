@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ShieldCheck } from "lucide-react";
 
 /**
- * Everything awaiting (or already given) verification for one person, in their file: licences, external certificates and AHA eLearning proof
+ * Everything awaiting (or already given) verification for one person, in their file: licences, external certificates and Life Support eLearning proof
  * with the precourse score. Decisions are taken here, so the reviewer never has to leave the person to find the queue.
  */
 export function UserVerificationsCard({ userId, email }: { userId: number; email: string | null }) {
@@ -19,7 +19,7 @@ export function UserVerificationsCard({ userId, email }: { userId: number; email
     <Card className={waiting ? "border-amber-300" : undefined}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-5 w-5 text-teal-700" />Verifications{waiting ? ` (${waiting} waiting)` : ""}</CardTitle>
-        <CardDescription>Licences, certificates and AHA eLearning proof (with the precourse score). Verify or reject here.</CardDescription>
+        <CardDescription>Licences, certificates and Life Support eLearning proof (with the precourse score). Verify or reject here.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {credentials.isLoading || proofs.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
@@ -27,7 +27,7 @@ export function UserVerificationsCard({ userId, email }: { userId: number; email
         {myCredentials.length ? <div className="space-y-2"><h3 className="text-sm font-semibold">Licences and certificates</h3><CredentialReviewList items={myCredentials} onChanged={() => void credentials.refetch()} /></div> : null}
         {myProofs.length ? (
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">AHA eLearning proof</h3>
+            <h3 className="text-sm font-semibold">Life Support eLearning proof</h3>
             {myProofs.map(p => <ReviewRow key={p.enrollmentId} row={p} onRefresh={() => void proofs.refetch()} />)}
           </div>
         ) : null}
