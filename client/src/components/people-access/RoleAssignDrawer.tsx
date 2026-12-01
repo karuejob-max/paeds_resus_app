@@ -1,3 +1,4 @@
+import { divisionAwareLabel } from "@shared/nursing-division";
 import { useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -290,7 +291,7 @@ export function RoleAssignDrawer({
               : drawerMode === "change"
                 ? "Change"
                 : "Assign"}{" "}
-            {labels[slot.kind]}
+            {divisionAwareLabel(slot.kind, labels[slot.kind], departmentLabel)}
           </SheetTitle>
           <SheetDescription>
             {departmentLabel
@@ -301,7 +302,7 @@ export function RoleAssignDrawer({
         </SheetHeader>
         <div className="space-y-4 px-4">
           <div className="rounded-md border bg-muted/20 p-3 text-sm">
-            <strong>Selected slot:</strong> {labels[slot.kind]}
+            <strong>Selected slot:</strong> {divisionAwareLabel(slot.kind, labels[slot.kind], departmentLabel)}
             {departmentLabel ? ` · ${departmentLabel}` : ""}
           </div>
           {endWarning && drawerMode !== "end" && (
@@ -394,7 +395,7 @@ export function RoleAssignDrawer({
                 )}
                 <p className="text-sm text-muted-foreground">
                   {selected
-                    ? `Assign ${selected.staffName} as ${labels[slot.kind]}${departmentLabel ? ` for ${departmentLabel}` : ""}. They must accept before it takes effect.`
+                    ? `Assign ${selected.staffName} as ${divisionAwareLabel(slot.kind, labels[slot.kind], departmentLabel)}${departmentLabel ? ` for ${departmentLabel}` : ""}. They must accept before it takes effect.`
                     : "Select a person to see eligibility before submitting."}
                 </p>
               </>

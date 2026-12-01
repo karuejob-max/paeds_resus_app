@@ -31,6 +31,8 @@ export interface RotaAccess {
  * department; a department head, deputy, or active ERCo/backup sees only their own department.
  * Returns null for everyone else (they only ever see their own shifts).
  */
+import { isNursingDivisionAdministrator } from "./nursing-division";
+
 export async function getRotaAccess(db: AppDb, user: { id: number; role?: string | null; email?: string | null }, institutionId: number): Promise<RotaAccess | null> {
   if (user.role === "admin" || (await isInstitutionAdmin(db, user.id, institutionId))) {
     return { role: "institution_admin", departmentIds: null };
@@ -41,6 +43,8 @@ export async function getRotaAccess(db: AppDb, user: { id: number; role?: string
   } catch (error) {
     if (!(error instanceof TRPCError) || !["FORBIDDEN", "PRECONDITION_FAILED"].includes(error.code)) throw error;
   }
+
+  if (await isNursingDivisionAdministrator(db, user.id, institutionId)) return { role: "iers_governance", departmentIds: null };
 
   const heads = await db
     .select({ departmentId: institutionDepartmentHeads.departmentId })

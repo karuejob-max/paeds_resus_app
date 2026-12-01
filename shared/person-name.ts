@@ -43,3 +43,8 @@ export function checkNameParts(p: NameParts, opts: { onlyTwoNames?: boolean } = 
   if (!opts.onlyTwoNames && !p.second.trim()) return { ok: false, message: "Enter your second name. If you only have two names, tick the box below." };
   return checkFullName(composeFullName(p), opts);
 }
+
+/** Capitalise the first letter of every part of a name ("jane wanjiru-muthoni" -> "Jane Wanjiru-Muthoni"). Later letters are left as typed, so "McDonald" survives. */
+export function capitalizeNameWords(value: string): string {
+  return value.replace(/(^|[\s\-'’])(\p{Ll})/gu, (_m, sep: string, ch: string) => sep + ch.toLocaleUpperCase());
+}

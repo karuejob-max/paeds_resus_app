@@ -8,6 +8,7 @@ import {
 import type { User } from "../../drizzle/schema";
 import type { AppDb } from "./institution-access";
 import { isInstitutionAdmin } from "./institution-access";
+import { isNursingDivisionAdministrator } from "./nursing-division";
 import { assertInstitutionProductRole } from "./institution-product-roles";
 
 export type InstitutionalRoleArea = "iers" | "cpd_portal";
@@ -66,6 +67,7 @@ export async function assertCanManageArea(
       .limit(1);
     if (head) return { authority: "department_head" as const };
   }
+  if (await isNursingDivisionAdministrator(db, user.id, institutionId)) return { authority: "department_head" as const };
 
   if (area === "iers") {
     try {
@@ -122,6 +124,7 @@ export async function assertCanManageDepartmentHead(
       .limit(1);
     if (head) return { authority: "department_head" as const };
   }
+  if (await isNursingDivisionAdministrator(db, user.id, institutionId)) return { authority: "department_head" as const };
   throw new TRPCError({
     code: "FORBIDDEN",
     message: departmentId == null

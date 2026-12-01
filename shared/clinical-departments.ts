@@ -3,6 +3,8 @@
  * Used across CPD registration, institutional dashboards, and staff management.
  */
 
+import { isNursingDivisionName, NURSING_DIVISION_NAME } from "./nursing-division";
+
 export interface ParentDepartmentOption {
   name: string;
   subs: string[];
@@ -428,6 +430,7 @@ export function resolvePresetDepartment(value: string | null | undefined): Prese
 
 /** Canonicalize a preset label; custom values remain trimmed and untouched. */
 export function canonicalizeDepartmentLabel(value: string): string {
+  if (isNursingDivisionName(value)) return NURSING_DIVISION_NAME;
   return resolvePresetDepartment(value)?.label ?? value.trim();
 }
 
