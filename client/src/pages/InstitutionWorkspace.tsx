@@ -51,6 +51,7 @@ import { InstitutionReportsInsightsCenter } from "@/components/InstitutionReport
 import { InstitutionalQualityBillingPanel } from "@/components/InstitutionalQualityBillingPanel";
 import InstitutionalQiImprovementPanel from "@/components/InstitutionalQiImprovementPanel";
 import DutyRotaPanel from "@/components/DutyRotaPanel";
+import { Fold } from "@/components/Fold";
 import { StepSwitcher } from "@/components/StepSwitcher";
 import { IersWorkforceTab, resolveIersTab, workforceAnchor } from "@/lib/institution-readiness-navigation";
 import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-access";
@@ -423,7 +424,7 @@ export default function InstitutionWorkspace() {
 
           {canViewAccountability ? <TabsContent value="reports" className="space-y-6">
             <InstitutionReadinessBrief institutionId={institutionId} />
-            <InstitutionReportsInsightsCenter institutionId={institutionId} institutionName={institutionName} />
+            <Fold id="insights" title="Insights and reports" hint="Detailed charts and downloadable reports"><InstitutionReportsInsightsCenter institutionId={institutionId} institutionName={institutionName} /></Fold>
           </TabsContent> : null}
 
           {canViewAccountability ? <TabsContent value="accountability" className="space-y-6">
@@ -432,8 +433,8 @@ export default function InstitutionWorkspace() {
 
           {isInstitutionAdmin ? <TabsContent value="administration" className="space-y-6">
             <InstitutionAdministrationPanel institutionId={institutionId} detailsReady={Boolean(adminInstitutionDetails)} institution={adminInstitutionDetails ?? { id: institutionId ?? 0, companyName: institutionName, contactPhone: myInstitution?.institution?.contactPhone ?? null, contactEmail: myInstitution?.institution?.contactEmail ?? "", staffCount: myInstitution?.institution?.staffCount ?? null, organizationCategory: myInstitution?.institution?.organizationCategory ?? null, facilityOwnership: myInstitution?.institution?.facilityOwnership ?? null, facilityCareLevel: myInstitution?.institution?.facilityCareLevel ?? null, facilityLocalLevel: myInstitution?.institution?.facilityLocalLevel ?? null }} controlledActiveTab={activeAdminTab} onAdministrationTabChange={setAdminTab} hideNavigation />
-            <InstitutionalQualityBillingPanel institutionId={institutionId} canManageBilling />
-            <AdministrationSummary institutionId={institutionId} catalog={catalog ?? []} />
+            <Fold id="quality-billing" title="Quality and billing" hint="Quality reports and subscription billing"><InstitutionalQualityBillingPanel institutionId={institutionId} canManageBilling /></Fold>
+            <Fold id="admin-summary" title="Administration summary" hint="Products and roles at a glance"><AdministrationSummary institutionId={institutionId} catalog={catalog ?? []} /></Fold>
           </TabsContent> : null}
 
               <TabsContent value="connected" className="space-y-6">
