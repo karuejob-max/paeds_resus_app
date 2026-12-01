@@ -3,6 +3,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { getProviderCourseDestination } from "@/lib/providerCourseRoutes";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
+import { LeaveProgramLink } from "@/components/LeaveProgramLink";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -166,6 +167,7 @@ export default function ProviderLearn() {
             {nerpJourney ? (
               <div className="sm:col-span-2">
                 <ProgramJourneyCard title={nerpJourney.programName} subtitle="Programme progress is an orientation aid, not a clinical competence score." percentComplete={nerpJourney.percentComplete} phases={nerpJourney.phases} nextAction={nerpJourney.nextAction} compact />
+                <div className="mt-2"><LeaveProgramLink program="nerp" /></div>
               </div>
             ) : showNerpOffer ? (
               <div className="rounded-lg border border-orange-200 bg-white p-3">

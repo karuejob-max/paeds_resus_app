@@ -116,7 +116,7 @@ export function buildMyBrief(f: MyBriefFacts): Brief {
   // Duty and roles
   if (f.rolesToAccept > 0) {
     areas.push({ key: "duty", title: "Your emergency team duties", status: "attention", headline: `${plural(f.rolesToAccept, "role")} waiting for your answer` });
-    actions.push({ id: "accept-roles", priority: 1, title: `Accept or decline ${plural(f.rolesToAccept, "role")}`, why: "Your team plans around your answer. If you decline, choose a reason so we can support you.", owner: "You", href: "/home", count: f.rolesToAccept });
+    actions.push({ id: "accept-roles", priority: 1, title: `Accept or decline ${plural(f.rolesToAccept, "role")}`, why: "Your team plans around your answer. If you decline, choose a reason so we can support you.", owner: "You", href: "/my-shift?tab=team", count: f.rolesToAccept });
   } else {
     areas.push({ key: "duty", title: "Your emergency team duties", status: f.upcomingShifts > 0 ? "good" : "unknown", headline: f.upcomingShifts > 0 ? `${plural(f.upcomingShifts, "shift")} in the next 14 days` : "No shifts on a published rota in the next 14 days" });
   }

@@ -28,6 +28,8 @@ import { useToast } from "@/hooks/use-toast";
 export default function AdminHub() {
   const { user, isAuthenticated, loading } = useAuth();
   const [, setLocation] = useLocation();
+  const isPlatformAdmin = (user as { role?: string } | null)?.role === "admin";
+  const waitingCredentials = trpc.institutionAccountability.listCredentialReviewQueue.useQuery({ status: "pending", limit: 200 }, { enabled: isPlatformAdmin, retry: false, staleTime: 60_000 });
 
   useEffect(() => {
     if (loading) return;
@@ -90,7 +92,7 @@ export default function AdminHub() {
         aria-label="Priority admin actions"
       >
         <PriorityCard
-          title="Credential verification"
+          title={waitingCredentials.data?.length ? `Credential verification (${waitingCredentials.data.length} waiting)` : "Credential verification"}
           description="Review professional licences and external clinical evidence awaiting a decision."
           href="/admin/credential-verification"
           icon={<Shield className="h-5 w-5 text-indigo-600" />}

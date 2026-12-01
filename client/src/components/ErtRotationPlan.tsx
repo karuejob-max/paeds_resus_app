@@ -30,6 +30,11 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
     onSuccess: r => toast.success(`Sent ${r.licencePrompts} licence reminder(s) and ${r.lifeSupportPrompts} optional life support proof reminder(s).`),
     onError: e => toast.error(e.message),
   });
+  const utils = trpc.useUtils();
+  const syncNow = trpc.dutyRota.syncErt.useMutation({
+    onSuccess: r => { toast.success(`ERT updated: ${r.created} duty(ies) given, ${r.revoked} released${r.failed ? `, ${r.failed} could not be set` : ""}.`); void utils.dutyRota.rolePlan.invalidate(); },
+    onError: e => toast.error(e.message),
+  });
   const query = trpc.dutyRota.rolePlan.useQuery({ institutionId, startDate, days: 7, period }, { staleTime: 30_000 });
 
   return (
@@ -41,7 +46,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
         <span className="min-w-0 flex-1">Step 1: every nurse proves her nursing licence. Step 2 (optional): she adds an AHA eCard or Paeds Resus Provider certificate, which carries the same weight, so we can measure outcomes.</span>
         <Button type="button" size="sm" variant="outline" disabled={prompts.isPending} onClick={() => prompts.mutate({ institutionId })}>{prompts.isPending ? "Sending…" : "Remind nurses"}</Button>
       </div>
-      <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Updates by itself: when a ward publishes or re-publishes its rota, and again every night, the platform gives the coming two weeks' UTL duties to whoever the fair rotation names (they accept or decline as usual) and releases duties of nurses the rota no longer has working.</p>
+      <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Updates by itself: when a ward publishes or re-publishes its rota, and again every night, the platform gives the coming two weeks' UTL duties to whoever the fair rotation names (they accept or decline as usual) and releases duties of nurses the rota no longer has working. <Button type="button" size="sm" variant="outline" className="ml-2 h-7" disabled={syncNow.isPending} onClick={() => syncNow.mutate({ institutionId })}>{syncNow.isPending ? "Updating…" : "Update now"}</Button></p>
       <RotaDiscrepancies institutionId={institutionId} />
       <InChargeCheck institutionId={institutionId} />
       <DeclineChallenges institutionId={institutionId} />

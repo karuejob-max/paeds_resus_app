@@ -37,7 +37,7 @@ export function MyDutiesCard({ days = 7, compact = false }: { days?: number; com
       <CardContent className="space-y-1.5">
         {shown.map((d, i) => (
           <div key={`${d.date}-${d.code}-${i}`} className={`flex flex-col gap-1 rounded-md px-2 py-1.5 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${d.date === today ? "bg-teal-50" : ""}`}>
-            <span className="flex min-w-0 items-center gap-2"><PeriodIcon period={d.period} /><span className="w-20 shrink-0 font-medium">{dayLabel(d.date, today)}</span><span className="min-w-0 break-words">{d.label}</span></span>
+            <span className="flex min-w-0 flex-1 items-center gap-2"><PeriodIcon period={d.period} /><span className="w-20 shrink-0 font-medium">{dayLabel(d.date, today)}</span><span className="min-w-0 flex-1 break-normal">{d.label}</span></span>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-xs text-muted-foreground sm:pl-0 sm:justify-end">{d.kind === "work" && d.date === today ? (d.confirmed ? <span className="font-medium text-emerald-700">✓ On shift</span> : <Button type="button" size="sm" className="h-7" disabled={confirm.isPending} onClick={() => confirm.mutate({ entryId: d.entryId })}>I am on shift</Button>) : null}{d.kind === "work" && d.startTime ? `${d.startTime}–${d.endTime}` : ""}{d.departmentName ? ` · ${d.departmentName}` : ""}</span>
           </div>
         ))}
