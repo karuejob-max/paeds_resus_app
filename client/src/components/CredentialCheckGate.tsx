@@ -64,7 +64,7 @@ export default function CredentialCheckGate() {
             <p className="flex items-center gap-2 text-sm text-emerald-800"><Clock className="h-4 w-4" />Recorded as not up to date. Add your certificate when you renew.</p>
           ) : (
             <>
-              <p className="text-sm text-muted-foreground">Add your current AHA (or Paeds Resus) BLS/ACLS certificate. If it has expired or you do not have one, say so.</p>
+              <p className="text-sm text-muted-foreground">Add your current Life Support (BLS/ACLS) certificate, from AHA or Paeds Resus. If it has expired or you do not have one, say so.</p>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" onClick={addRecords}>Add my BLS / ACLS certificate</Button>
                 <Button type="button" size="sm" variant="outline" disabled={declare.isPending} onClick={() => declare.mutate({ kind: "life_support" })}>My BLS / ACLS is not up to date</Button>

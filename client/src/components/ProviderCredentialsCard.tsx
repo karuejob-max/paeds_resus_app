@@ -32,6 +32,24 @@ function asDataUrl(file: File): Promise<string> {
   });
 }
 
+/** Phone photos are often 6-12 MB. Shrink big images in the browser so they fit the 5 MB limit; PDFs and small files pass through. */
+async function shrinkImageIfLarge(file: File): Promise<File> {
+  if (!/^image\/(jpeg|png)$/.test(file.type) || file.size <= 1.5 * 1024 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 function dateLabel(value: string | Date | null | undefined): string {
   if (!value) return "Not recorded";
   return new Date(value).toLocaleDateString();
@@ -244,13 +262,15 @@ export function ProviderCredentialsCard() {
   function chooseCourse(code: string) {
     const course = findCourse(code);
     setCourseCode(code);
+    // The licence's "date first licensed" must never leak into a certificate's issue date.
+    const issued = issuedAt && issuedAt === knownFirstLicensed ? "" : issuedAt;
+    if (issued !== issuedAt) setIssuedAt(issued);
     if (course) {
       setCredentialType(course.credentialType);
       setIssuer(course.issuer);
       setIssuerTouched(false);
       setExpiryTouched(false);
-      const suggestion = suggestedExpiry(course, issuedAt);
-      setExpiresAt(suggestion ?? "");
+      setExpiresAt(suggestedExpiry(course, issued) ?? "");
     }
   }
 
@@ -270,7 +290,7 @@ export function ProviderCredentialsCard() {
       isRegulatory && !credentialNumber.trim() && "licence number",
       !issuedAt && !(isRegulatory && knownFirstLicensed) && (isRegulatory ? "date first licensed" : "issue date"),
       !expiresAt && "valid-until date",
-      !evidenceFile && "photo or PDF of the licence",
+      !evidenceFile && (isRegulatory ? "photo or PDF of the licence" : "photo or PDF of the certificate"),
     ].filter(Boolean) as string[];
     if (missing.length) {
       setMessage(`Still needed: ${missing.join(", ")}.`);
@@ -288,18 +308,19 @@ export function ProviderCredentialsCard() {
       setMessage("That licence has already expired. Submit the renewed licence instead.");
       return;
     }
-    if (evidenceFile) {
-      if (!["application/pdf", "image/jpeg", "image/png"].includes(evidenceFile.type)) {
+    const uploadFile = evidenceFile ? await shrinkImageIfLarge(evidenceFile) : null;
+    if (uploadFile) {
+      if (!["application/pdf", "image/jpeg", "image/png"].includes(uploadFile.type)) {
         setMessage("Use a PDF, JPG or PNG file. Photos from your phone camera are fine.");
         return;
       }
-      if (evidenceFile.size > 5 * 1024 * 1024) {
+      if (uploadFile.size > 5 * 1024 * 1024) {
         setMessage("That file is over 5 MB. Take the photo again at a lower quality or scan it as a PDF.");
         return;
       }
     }
     try {
-      const evidenceBase64 = evidenceFile ? await asDataUrl(evidenceFile) : undefined;
+      const evidenceBase64 = uploadFile ? await asDataUrl(uploadFile) : undefined;
       await submitCredential.mutateAsync({
         credentialType,
         courseCode: isRegulatory ? undefined : courseCode,
@@ -311,8 +332,8 @@ export function ProviderCredentialsCard() {
         issuedAt: issuedAt || undefined,
         expiresAt: expiresAt || undefined,
         evidenceBase64,
-        evidenceFileName: evidenceFile?.name,
-        evidenceContentType: evidenceFile?.type as "application/pdf" | "image/jpeg" | "image/png" | undefined,
+        evidenceFileName: uploadFile?.name,
+        evidenceContentType: uploadFile?.type as "application/pdf" | "image/jpeg" | "image/png" | undefined,
       });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Submission failed. Please try again.");
@@ -343,7 +364,7 @@ export function ProviderCredentialsCard() {
         {!formOpen ? (
           <div className="flex flex-wrap gap-2">
             {identityBlocked ? null : (
-              <Button type="button" variant="outline" onClick={() => { setCredentialType("regulatory_license"); setShowForm(true); }}>
+              <Button type="button" variant="outline" onClick={() => { if (!isRegulatory) { setIssuedAt(""); setExpiresAt(""); } setCredentialType("regulatory_license"); setShowForm(true); }}>
                 {licence ? "Renew or replace my licence" : "Add my licence"}
               </Button>
             )}
@@ -355,7 +376,7 @@ export function ProviderCredentialsCard() {
           <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border p-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold">{isRegulatory ? "Add your licence" : "Add a life-support certificate"}</h3>
-              <Button type="button" size="sm" variant="ghost" onClick={() => { setShowForm(false); setMessage(""); setCredentialType("regulatory_license"); }}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { if (!isRegulatory) { setIssuedAt(""); setExpiresAt(""); } setShowForm(false); setMessage(""); setCredentialType("regulatory_license"); }}>
                 Cancel
               </Button>
             </div>
