@@ -496,9 +496,9 @@ export function ProviderCredentialsCard() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Your submissions</h3>
-              {submitted.some(row => row.evidenceUploaded) ? (
+              {submitted.some(row => row.evidenceUploaded) || derivedSummary.length > 0 ? (
                 <a href="/api/my-credentials.zip" download className="inline-flex items-center gap-1 rounded-md border px-3 py-1 text-xs font-medium hover:bg-muted">
-                  <Download className="h-3.5 w-3.5" /> Download all my credentials (ZIP)
+                  <Download className="h-3.5 w-3.5" /> Download all my credentials (ZIP): licences, BLS/ACLS, ETAT, Paeds Resus certificates, AHA prework
                 </a>
               ) : null}
             </div>
