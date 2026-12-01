@@ -41,6 +41,7 @@ export function InstitutionAccountabilityPanel({
   institutionId: number;
   isInstitutionAdmin: boolean;
 }) {
+  const waitingReview = trpc.institutionAccountability.listInstitutionCredentialQueue.useQuery({ institutionId, status: "pending", limit: 200 }, { retry: false, staleTime: 60_000 });
   const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
   const [selectedUserId, setSelectedUserId] = useState("");
   const [peopleFilter, setPeopleFilter] = useState<"all" | "action" | "expiring" | "learning">("all");
@@ -167,7 +168,13 @@ export function InstitutionAccountabilityPanel({
             </Badge>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {waitingReview.data ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <span>{waitingReview.data.length ? <><strong>{waitingReview.data.length}</strong> licence or certificate {waitingReview.data.length === 1 ? "submission is" : "submissions are"} waiting for your review.</> : "Nothing is waiting for review."}</span>
+              <a href={`/institution/credential-review?institutionId=${institutionId}`} className="font-medium underline">Open the review list</a>
+            </div>
+          ) : null}
           <p className="text-xs text-muted-foreground">
             Names are shown only to authorised administrators and scoped
             accountability leads. Private phone numbers, personal contacts,

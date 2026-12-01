@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gte, inArray, isNull, lte, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  cpdAttendees, cpdEvents, cprSessions, enrollments, institutionBriefSnapshots, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments,
+  cpdAttendees, cpdEvents, cprSessions, enrollments, institutionBriefSnapshots, facilityDepartments, iersGapResupply, iersRolePerformances, iersRoleSkillFollowups, iersShiftRoleAssignments, iersShiftTeams,
   iersUtlReadinessCheckItems, iersUtlReadinessChecks, institutionDutyEntries, institutionDutyRotas, institutionalStaffMembers,
   institutionalAccounts, professionalCredentials, shiftUtlRosters, users,
 } from "../../drizzle/schema";
@@ -55,7 +55,10 @@ export async function computeMyBrief(db: Db, user: BriefUser) {
     const shifts = await db.select({ date: institutionDutyEntries.dutyDate }).from(institutionDutyEntries)
       .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
       .where(and(eq(institutionDutyEntries.userId, ctx.user.id), eq(institutionDutyEntries.kind, "work"), gte(institutionDutyEntries.dutyDate, today), lte(institutionDutyEntries.dutyDate, addDays(today, 13))));
-    const rolesToAccept = await safe(async () => (await db.select({ id: iersShiftRoleAssignments.id }).from(iersShiftRoleAssignments).where(and(eq(iersShiftRoleAssignments.providerUserId, ctx.user.id), eq(iersShiftRoleAssignments.assignmentStatus, "pending_acceptance")))).length, 0);
+    const rolesToAccept = await safe(async () => (await db.select({ id: iersShiftRoleAssignments.id }).from(iersShiftRoleAssignments)
+      // Only shifts still to come can be answered: roles for days already gone are history, not a to-do.
+      .innerJoin(iersShiftTeams, eq(iersShiftTeams.id, iersShiftRoleAssignments.teamId))
+      .where(and(eq(iersShiftRoleAssignments.providerUserId, ctx.user.id), eq(iersShiftRoleAssignments.assignmentStatus, "pending_acceptance"), gte(iersShiftTeams.shiftDate, new Date(new Date().setHours(0, 0, 0, 0)))))).length, 0);
     const followups = await safe(() => db.select({ roleKey: iersRoleSkillFollowups.roleKey, dueOn: iersRoleSkillFollowups.dueOn }).from(iersRoleSkillFollowups).where(and(eq(iersRoleSkillFollowups.providerUserId, ctx.user.id), eq(iersRoleSkillFollowups.status, "open"))), []);
     const performed = await safe(() => db.select({ roleKey: iersRolePerformances.roleKey }).from(iersRolePerformances).where(eq(iersRolePerformances.providerUserId, ctx.user.id)), []);
     const memberRoles = ERT_ROLES.filter(r => r.key !== "team_leader");
