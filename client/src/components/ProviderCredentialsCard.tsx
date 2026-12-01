@@ -257,6 +257,13 @@ export function ProviderCredentialsCard() {
   // Open the form straight away when there is something to do; keep it tucked away when the licence is fine.
   const needsLicence = !licence || (["rejected", "revoked", "expired"].includes(licence.displayStatus) && !renewalPending);
   const identityBlocked = isRegulatory && !hasLicensedIdentity && providerType == null;
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("add") === "life-support") {
+      chooseCourse("BLS");
+      setShowForm(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const formOpen = !identityBlocked && (showForm ?? (needsLicence && credentialType === "regulatory_license"));
 
   function chooseCourse(code: string) {
@@ -379,6 +386,13 @@ export function ProviderCredentialsCard() {
               <Button type="button" size="sm" variant="ghost" onClick={() => { if (!isRegulatory) { setIssuedAt(""); setExpiresAt(""); } setShowForm(false); setMessage(""); setCredentialType("regulatory_license"); }}>
                 Cancel
               </Button>
+            </div>
+
+            <div className="inline-flex rounded-md border p-0.5 text-sm" role="tablist" aria-label="What are you adding?">
+              {identityBlocked ? null : (
+                <button type="button" role="tab" aria-selected={isRegulatory} className={`rounded px-3 py-1 ${isRegulatory ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`} onClick={() => { if (!isRegulatory) { setIssuedAt(""); setExpiresAt(""); } setCredentialType("regulatory_license"); }}>Nursing licence</button>
+              )}
+              <button type="button" role="tab" aria-selected={!isRegulatory} className={`rounded px-3 py-1 ${!isRegulatory ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`} onClick={() => { if (isRegulatory) chooseCourse("BLS"); }}>BLS / ACLS certificate</button>
             </div>
 
             {!isRegulatory ? (

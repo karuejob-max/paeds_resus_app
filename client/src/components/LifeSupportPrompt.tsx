@@ -29,7 +29,7 @@ export function LifeSupportPrompt() {
             <p className="mt-0.5 text-xs text-rose-900/75">{expiring ? "Upload the renewed certificate so your shifts keep counting toward your unit's emergency cover." : "Trained somewhere else? Upload the certificate once. After a quick check it shows your unit that you are ready for emergencies."}</p>
           </div>
         </div>
-        <Button type="button" variant="outline" className="shrink-0" onClick={() => setLocation("/provider-profile#professional-credentials")}>{expiring ? "Renew" : "Add certificate"}</Button>
+        <Button type="button" variant="outline" className="shrink-0" onClick={() => setLocation("/provider-profile?add=life-support#professional-credentials")}>{expiring ? "Renew" : "Add certificate"}</Button>
       </CardContent>
     </Card>
   );

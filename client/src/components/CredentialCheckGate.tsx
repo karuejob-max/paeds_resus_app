@@ -25,7 +25,7 @@ export default function CredentialCheckGate() {
   const data = status.data && status.data.required ? status.data : null;
   const open = Boolean(data && !data.done) && !ALWAYS_OPEN_PATHS.test(path);
   if (!data) return null;
-  const addRecords = () => setLocation("/provider-profile#professional-credentials");
+  const addRecords = () => setLocation("/provider-profile?add=life-support#professional-credentials");
 
   return (
     <Dialog open={open} onOpenChange={() => undefined}>
