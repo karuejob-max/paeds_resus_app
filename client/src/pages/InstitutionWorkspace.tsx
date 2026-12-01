@@ -190,6 +190,10 @@ export default function InstitutionWorkspace() {
   const { hasIersRole, hasCpdRole, canOperateIers } = deriveInstitutionWorkspaceAccess(isInstitutionAdmin, roleKeys);
   const canViewAccountability = myInstitution?.canViewAccountability === true;
   const visibleSection = (activeSection === "accountability" && !canViewAccountability) || (activeSection === "reports" && !canViewAccountability) || (activeSection === "connected" && !isInstitutionAdmin) || (activeSection === "iers" && !hasIersRole) || (activeSection === "learning" && !hasCpdRole && !hasIersRole) ? "overview" : activeSection;
+  const setupStatus = trpc.dutyRota.setupStatus.useQuery(
+    resolvedInstitutionId ? { institutionId: resolvedInstitutionId } : { institutionId: 0 },
+    { enabled: Boolean(resolvedInstitutionId), retry: false, staleTime: 30_000 }
+  );
   const { data: adminInstitutionDetails } = trpc.institution.getDetails.useQuery(
     { institutionId: institutionId ?? 0 },
     {
@@ -389,10 +393,10 @@ export default function InstitutionWorkspace() {
                 <TabsContent value="drills"><IersDrillPanel institutionId={institutionId} /></TabsContent>
                 <TabsContent value="workforce" className="mt-4 min-w-0 space-y-10">
                   <StepSwitcher idPrefix="team-setup" ariaLabel="Team and shift setup steps" steps={[
-                    { key: "departments", label: "Departments & poles", content: <><h2 className="text-base font-semibold sm:text-lg">Departments & poles</h2><IersDepartmentSetupPanel institutionId={institutionId} /></> },
-                    { key: "erco", label: "ERCo governance", content: <><h2 className="text-base font-semibold sm:text-lg">ERCo governance</h2><InstitutionErcoGovernancePanel institutionId={institutionId} /></> },
-                    { key: "rota", label: "Duty rota", content: <><h2 className="text-base font-semibold sm:text-lg">Duty rota</h2><DutyRotaPanel institutionId={institutionId} /></> },
-                    { key: "roster", label: "UTL & ERT assignments", content: <><h2 className="text-base font-semibold sm:text-lg">UTL & ERT assignments</h2><ErtRosterPanel institutionId={institutionId} /></> },
+                    { key: "departments", state: setupStatus.data?.departments.state, hint: setupStatus.data?.departments.hint, label: "Departments & poles", content: <><h2 className="text-base font-semibold sm:text-lg">Departments & poles</h2><IersDepartmentSetupPanel institutionId={institutionId} /></> },
+                    { key: "erco", state: setupStatus.data?.erco.state, hint: setupStatus.data?.erco.hint, label: "ERCo governance", content: <><h2 className="text-base font-semibold sm:text-lg">ERCo governance</h2><InstitutionErcoGovernancePanel institutionId={institutionId} /></> },
+                    { key: "rota", state: setupStatus.data?.rota.state, hint: setupStatus.data?.rota.hint, label: "Duty rota", content: <><h2 className="text-base font-semibold sm:text-lg">Duty rota</h2><DutyRotaPanel institutionId={institutionId} /></> },
+                    { key: "roster", state: setupStatus.data?.roster.state, hint: setupStatus.data?.roster.hint, label: "UTL & ERT assignments", content: <><h2 className="text-base font-semibold sm:text-lg">UTL & ERT assignments</h2><ErtRosterPanel institutionId={institutionId} /></> },
                   ]} />
                 </TabsContent>
                 <TabsContent value="equipment" className="mt-4 min-w-0 space-y-8">
