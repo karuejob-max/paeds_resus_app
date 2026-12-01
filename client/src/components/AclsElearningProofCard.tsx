@@ -41,7 +41,7 @@ export function AclsElearningProofCard({ compact = false, programType = "acls" }
   const [score, setScore] = useState("");
   const submit = trpc.courses.submitElearningProofFiles.useMutation({
     onSuccess: async (result) => { toast.success(result.message); setFiles(emptyFiles); setScore(""); await utils.courses.getElearningProofStatus.invalidate({ programType }); },
-    onError: (error) => toast.error(error.message || "Could not submit the AHA evidence."),
+    onError: (error) => toast.error(error.message || "Could not submit the Life Support evidence."),
   });
   useEffect(() => {
     if (data && typeof window !== "undefined" && window.location.hash === `#aha-prework-${programType}`) document.getElementById(`aha-prework-${programType}`)?.scrollIntoView({ behavior: "smooth", block: "start" });

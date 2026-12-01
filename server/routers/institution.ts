@@ -5013,13 +5013,17 @@ export const institutionRouter = router({
 
       await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
-      return await db
+      const rows = await db
         .select()
         .from(institutionalStaffMembers)
         .where(and(
           eq(institutionalStaffMembers.institutionalAccountId, input.institutionId),
           eq(institutionalStaffMembers.facilityLinkStatus, "pending")
         ));
+      const ids = rows.map(r => r.userId).filter((x): x is number => x != null);
+      const cadres = ids.length ? await db.select({ id: users.id, cadre: users.cadre, cadreOther: users.cadreOther }).from(users).where(inArray(users.id, ids)) : [];
+      const byId = new Map(cadres.map(c => [c.id, c]));
+      return rows.map(r => ({ ...r, cadre: r.userId != null ? byId.get(r.userId)?.cadre ?? null : null, cadreOther: r.userId != null ? byId.get(r.userId)?.cadreOther ?? null : null }));
     }),
 
   getDepartmentMismatchReports: protectedProcedure

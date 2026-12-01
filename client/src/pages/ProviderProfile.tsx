@@ -142,7 +142,7 @@ export default function ProviderProfile() {
           </CardContent>
         </Card>
 
-        <ProfileSection id="professional-credentials" title="Licences and professional evidence" description="Add or renew your nursing licence and your BLS/ACLS (AHA) certificates. Uploaded evidence is private and reviewed only by authorised reviewers." defaultOpen>
+        <ProfileSection id="professional-credentials" title="Licences and professional evidence" description="Add or renew your nursing licence and your BLS/ACLS (Life Support) certificates. Uploaded evidence is private and reviewed only by authorised reviewers." defaultOpen>
           <ProviderCredentialsCard />
         </ProfileSection>
 

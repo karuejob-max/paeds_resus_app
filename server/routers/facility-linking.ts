@@ -837,6 +837,8 @@ export const facilityLinkingRouter = router({
           requesterUserId: facilityMembershipRequests.userId,
           requesterEmail: facilityMembershipRequests.requesterEmail,
           requesterName: facilityMembershipRequests.requesterName,
+          requesterCadre: users.cadre,
+          requesterCadreOther: users.cadreOther,
           relationshipType: facilityMembershipRequests.relationshipType,
           department: facilityMembershipRequests.department,
           facilityDepartmentId: facilityMembershipRequests.facilityDepartmentId,
@@ -855,6 +857,7 @@ export const facilityLinkingRouter = router({
           careFacilities,
           eq(careFacilities.id, facilityMembershipRequests.careFacilityId)
         )
+        .leftJoin(users, eq(users.id, facilityMembershipRequests.userId))
         .where(
           and(
             eq(

@@ -425,7 +425,7 @@ export default function ProviderToday() {
   const ierpCourseLabel = ierpNextAction?.label === "Continue IERP ACLS learning"
     ? "Continue ACLS coursework"
     : ierpNextAction?.label === "Submit IERP Phase 1 evidence"
-      ? "Upload AHA certificates"
+      ? "Upload Life Support certificates"
       : ierpNextAction?.label === "Continue IERP Phase 2 simulations"
         ? "Open IERP simulations"
         : ierpBlsEnrollment?.cognitiveModulesComplete

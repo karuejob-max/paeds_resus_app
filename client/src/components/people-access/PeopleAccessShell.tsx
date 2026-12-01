@@ -1,3 +1,5 @@
+import { InstitutionDepartmentFile } from "@/components/InstitutionDepartmentFile";
+import { Fold } from "@/components/Fold";
 import { useEffect, useRef, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -280,9 +282,14 @@ export function PeopleAccessShell({
           </div>
         </TabsContent>
         <TabsContent value="departments" className="mt-0">
-          <InstitutionDepartmentReconciliationPanel
-            institutionId={institutionId}
-          />
+          <div className="space-y-6">
+            <InstitutionDepartmentFile institutionId={institutionId} />
+            <Fold id="department-reconciliation" title="Department names and mapping" hint="Fix department labels and map unrecognised ones">
+              <InstitutionDepartmentReconciliationPanel
+                institutionId={institutionId}
+              />
+            </Fold>
+          </div>
         </TabsContent>
         <TabsContent
           value="admins"
