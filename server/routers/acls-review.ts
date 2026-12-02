@@ -5,6 +5,9 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { createAuditLog } from "../db";
 import { createPlatformFeedbackTicket } from "../lib/platform-feedback-tickets";
+import { angoffSummary, cutToCorrect, ANGOFF_MIN_REVIEWERS } from "@shared/acls-angoff";
+import { ACLS_DRILL_PASS_CORRECT } from "@shared/acls-role-drills";
+import { ACLS_ROLE_RUN_PASS_RATIO } from "@shared/acls-role-runs";
 import { buildReviewCatalogue, renderReviewPackMarkdown, type ReviewState } from "@shared/acls-review-catalogue";
 
 const rowsOf = (r: unknown) => ((r as unknown) as any[][])[0] as any[];
@@ -81,6 +84,32 @@ export const aclsReviewRouter = router({
     await db.execute(sql`UPDATE acls_content_flags SET status = ${input.resolution}, resolution_note = ${input.note}, resolved_by = ${ctx.user.id}, resolved_at = NOW() WHERE id = ${input.flagId} AND status = 'open'`);
     await createAuditLog({ userId: ctx.user.id, action: "aclsReview.resolveFlag", details: { flagId: input.flagId, resolution: input.resolution } });
     return { success: true as const };
+  }),
+
+  /** Record this reviewer's Angoff rating: the chance (0-100) that a just-competent provider answers the item correctly. */
+  angoffRate: protectedProcedure.input(z.object({ itemId: z.string(), p: z.number().int().min(0).max(100) })).mutation(async ({ ctx, input }) => {
+    assertReviewer(ctx.user); const db = await requireDb();
+    const item = catalogueById().get(input.itemId);
+    if (!item || (item.kind !== "drill" && item.kind !== "role_call")) throw new TRPCError({ code: "BAD_REQUEST", message: "Only quiz questions can be rated" });
+    await db.execute(sql`INSERT INTO acls_angoff_ratings (item_id, reviewer_id, p) VALUES (${item.id}, ${ctx.user.id}, ${input.p}) ON DUPLICATE KEY UPDATE p = ${input.p}`);
+    return { success: true as const };
+  }),
+
+  /** Suggested pass marks from the ratings so far, next to the marks in use today. */
+  angoffOverview: protectedProcedure.query(async ({ ctx }) => {
+    assertReviewer(ctx.user); const db = await requireDb();
+    const rows = rowsOf(await db.execute(sql`SELECT item_id, reviewer_id, p FROM acls_angoff_ratings`));
+    const all = rows.map((r) => ({ itemId: String(r.item_id), reviewerId: Number(r.reviewer_id), p: Number(r.p) }));
+    const items = buildReviewCatalogue();
+    const total = (k: string) => items.filter((i) => i.kind === k).length;
+    const drill = angoffSummary(all, (id) => id.startsWith("drill:"));
+    const call = angoffSummary(all, (id) => id.startsWith("role-call:"));
+    return {
+      mine: Object.fromEntries(all.filter((r) => r.reviewerId === ctx.user.id).map((r) => [r.itemId, r.p])),
+      minReviewers: ANGOFF_MIN_REVIEWERS,
+      drill: { ...drill, totalItems: total("drill"), currentCorrect: ACLS_DRILL_PASS_CORRECT, currentOf: 6, suggestedCorrect: drill.cutPercent === null ? null : cutToCorrect(drill.cutPercent, 6) },
+      roleRun: { ...call, totalItems: total("role_call"), currentPercent: Math.round(ACLS_ROLE_RUN_PASS_RATIO * 100) },
+    };
   }),
 
   exportPack: protectedProcedure.query(async ({ ctx }) => {
