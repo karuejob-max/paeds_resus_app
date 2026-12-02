@@ -15,7 +15,7 @@ export default function AdminAclsProgress() {
   const sorted = d ? [...d.learners].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)) : [];
   return <div className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
     <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">ACLS Simulation Hub</p><h1 className="mt-1 text-2xl font-bold">Who is where on Phase 2</h1>
-      <p className="text-sm text-slate-600">Phase 2 = every one of the {d?.leaderRequired ?? 13} scenarios cleared and each of the {d?.rolesRequired ?? 6} team roles cleared.</p></div>
+      <p className="text-sm text-slate-600">Phase 2 = every one of the {d ? `${d.leaderRequired} scenarios cleared and each of the ${d.rolesRequired} team roles cleared.` : "scenario and team-role requirement."}</p></div>
     {q.isLoading && <Card><CardContent className="p-5 text-sm text-slate-500">Loading…</CardContent></Card>}
     {q.error && <Card><CardContent className="p-5 text-sm text-rose-700">Could not load: {q.error.message}</CardContent></Card>}
     {d && <>

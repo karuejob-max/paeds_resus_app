@@ -12,7 +12,8 @@ export type TeamBoard = {
   streakDays: number;
 };
 
-export const MIN_TEAM_SIZE = 3;
+/** Five, not three: with three people each viewer could subtract their own data and learn the other two's. */
+export const MIN_TEAM_SIZE = 5;
 const DAY = 86_400_000;
 const EAT_MS = 3 * 3_600_000;
 const day = (ms: number) => new Date(ms + EAT_MS).toISOString().slice(0, 10);

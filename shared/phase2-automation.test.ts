@@ -177,4 +177,12 @@ describe("ACLS competency requirement", () => {
     expect([...ids].sort()).toEqual(ADULT_ACLS_SCENARIOS.map((s) => s.id).sort());
     for (const r of getPhase2Requirements("acls").filter((x) => x.scenarioIds)) expect(r.requiredAttempts).toBe(r.scenarioIds!.length);
   });
+
+  it("keeps counting earlier-version clears for unchanged scenarios, but not for scenarios added later", () => {
+    const old = (scenarioId: string) => ({ trackId: "adult_acls_world", scenarioId, score: 90, passed: true, scenarioVersion: "1.5.0" });
+    const r = calculatePhase2AutomationStatus("acls", [old("vf-pulseless-vt"), old("pea"), old("tamponade-arrest")]);
+    expect(r.requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(2);
+    expect(r.requirements.find((x) => x.id === "special-circumstances")!.attempts).toBe(0);
+    expect(calculatePhase2AutomationStatus("acls", [{ ...old("pea"), scenarioVersion: "0.9.0" }]).requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(0);
+  });
 });

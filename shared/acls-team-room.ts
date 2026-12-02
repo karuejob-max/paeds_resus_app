@@ -12,7 +12,12 @@ export const TEAM_ROOM_MIN_PLAYERS = 2;
 
 export type TeamPlanStep = { index: number; command: AdultAclsCommand; leaderLine: string; roles: AclsDrillRole[] };
 
+const PLAN_CACHE = new Map<string, TeamPlanStep[]>();
 export function teamRoomPlan(scenarioId: AdultAclsScenarioId): TeamPlanStep[] {
+  const hit = PLAN_CACHE.get(scenarioId); if (hit) return hit;
+  const plan = buildPlan(scenarioId); PLAN_CACHE.set(scenarioId, plan); return plan;
+}
+function buildPlan(scenarioId: AdultAclsScenarioId): TeamPlanStep[] {
   return buildLeaderPath(scenarioId).map((s) => ({
     index: s.index, command: s.command, leaderLine: s.leaderLine,
     roles: ACLS_DRILL_ROLES.filter((r) => { const call = ROLE_CALLS[r][callKey(s.command)]; return !!call && (!call.only || call.only.includes(scenarioId)); }),

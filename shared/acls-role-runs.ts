@@ -82,7 +82,14 @@ const LEADER_LINES: Record<string, string> = {
 const leaderLine = (cmd: AdultAclsCommand) => LEADER_LINES[callKey(cmd)] ?? (cmd.type === "assess" ? `Leader: 'Check ${cmd.target.replace(/_/g, " ")}.'` : "Leader: 'Continue.'");
 
 /** The simulated leader's script: the engine's guided path, condensed (repeats collapsed, reassessment only after a treatment). */
+const PATH_CACHE = new Map<string, PathStep[]>();
+/** The script is deterministic, so it is computed once per scenario. Callers must not mutate the result. */
 export function buildLeaderPath(scenarioId: AdultAclsScenarioId, maxSteps = 12): PathStep[] {
+  const key = `${scenarioId}:${maxSteps}`; const hit = PATH_CACHE.get(key);
+  if (hit) return hit;
+  const built = computeLeaderPath(scenarioId, maxSteps); PATH_CACHE.set(key, built); return built;
+}
+function computeLeaderPath(scenarioId: AdultAclsScenarioId, maxSteps: number): PathStep[] {
   let s = createAdultAclsSimulation(scenarioId, "team_leader", "guided");
   const steps: PathStep[] = []; let lastKey = ""; let sinceTreatment = false; let prevApplied = "";
   for (let i = 0; i < 60 && steps.length < maxSteps; i++) {

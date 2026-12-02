@@ -21,10 +21,11 @@ export function AclsTeamRoom({ onClose }: { onClose: () => void }) {
   const start = trpc.aclsTeam.start.useMutation(); const answer = trpc.aclsTeam.answer.useMutation(); const skip = trpc.aclsTeam.skip.useMutation();
   const [fb, setFb] = useState<Feedback | null>(null);
   const remember = (c: string | null) => { setCode(c); try { c ? sessionStorage.setItem("acls-team-code", c) : sessionStorage.removeItem("acls-team-code"); } catch { /* optional */ } };
-  const st = trpc.aclsTeam.state.useQuery({ code: code ?? "" }, { enabled: !!code, refetchInterval: 2000, retry: false });
+  const st = trpc.aclsTeam.state.useQuery({ code: code ?? "" }, { enabled: !!code, refetchInterval: (q) => (q.state.data?.status === "done" ? false : 2000), retry: 2 });
   const d = st.data;
   useEffect(() => { if (d && fb && fb.step !== d.step) setFb(null); }, [d, fb]);
-  useEffect(() => { if (st.error && code) { remember(null); } }, [st.error]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only a definite answer (room gone, or not a member) sends the learner back; a dropped connection keeps the room and retries.
+  useEffect(() => { const c = st.error?.data?.code; if (code && (c === "NOT_FOUND" || c === "FORBIDDEN")) remember(null); }, [st.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : "Something went wrong");
 
   const monitorState = useMemo(() => {

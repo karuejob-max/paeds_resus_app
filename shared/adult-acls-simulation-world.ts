@@ -4,6 +4,13 @@ import { getSimulationClinicalPackage } from "./simulation-clinical-packages";
 
 export const ADULT_ACLS_WORLD_VERSION = "1.6.0";
 export const ADULT_ACLS_SCENARIO_VERSION = "1.6.0";
+/**
+ * Earlier scenario versions whose evidence still counts for scenarios that did not change.
+ * 1.6.0 only ADDED four special-circumstance scenarios; the original 13 behave exactly as in 1.5.0,
+ * so a learner's earlier clears must not silently stop counting.
+ */
+export const ADULT_ACLS_COMPATIBLE_VERSIONS: readonly string[] = ["1.5.0"];
+export const ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0: readonly string[] = ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"];
 export const ADULT_ACLS_CLINICAL_STATUS = "clinical_review" as const;
 export const ADULT_ACLS_END_STATE_MIN_SPO2 = 90;
 /** Untreated ACS escalates to VF arrest after this many simulated seconds without reperfusion activation. Must stay below the physiological PEA-arrest time (~110 s). Clinical owner to confirm. */

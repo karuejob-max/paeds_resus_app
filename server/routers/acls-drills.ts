@@ -20,6 +20,7 @@ async function requireDb() {
   return db;
 }
 const rowsOf = (r: unknown) => ((r as unknown) as any[][])[0] as any[];
+const affected = (r: unknown) => Number(((r as unknown) as any[])[0]?.affectedRows ?? 0);
 
 /** Best-effort response log for item analysis. Never blocks the learner. */
 async function logItems(db: Awaited<ReturnType<typeof requireDb>>, userId: number, items: Array<{ itemId: string; correct: boolean }>) {
@@ -53,7 +54,8 @@ export const aclsDrillsRouter = router({
     if (rows[0].status !== "open") throw new TRPCError({ code: "CONFLICT", message: "This drill was already submitted" });
     const questions = pickDrillQuestions(rows[0].role, Number(rows[0].seed));
     const result = scoreDrill(questions, input.answers);
-    await db.execute(sql`UPDATE acls_role_drills SET status = 'done', correct = ${result.correct}, total = ${result.total}, passed = ${result.passed ? 1 : 0}, completed_at = NOW() WHERE id = ${input.drillId} AND status = 'open'`);
+    const saved = affected(await db.execute(sql`UPDATE acls_role_drills SET status = 'done', correct = ${result.correct}, total = ${result.total}, passed = ${result.passed ? 1 : 0}, completed_at = NOW() WHERE id = ${input.drillId} AND status = 'open'`));
+    if (saved !== 1) throw new TRPCError({ code: "CONFLICT", message: "This drill was already submitted" });
     await logItems(db, ctx.user.id, result.results.map((r) => ({ itemId: `drill:${r.id}`, correct: r.correct })));
     return { ...result, questions: questions.map((qn, i) => ({ situation: qn.situation, options: [...qn.options], ...result.results[i] })) };
   }),
@@ -84,6 +86,7 @@ export const aclsDrillsRouter = router({
 
   /** Answer one step and get instant feedback. A step can be answered once. */
   answerRoleStep: protectedProcedure.input(z.object({ runId: z.number().int(), step: z.number().int().min(0).max(40), choice: z.number().int().min(0).max(10) })).mutation(async ({ ctx, input }) => {
+    assertTrainingWorkspaceOrAdmin(ctx.user);
     const db = await requireDb();
     const rows = rowsOf(await db.execute(sql`SELECT role, scenario_id, seed, status, answers_json FROM acls_role_runs WHERE id = ${input.runId} AND user_id = ${ctx.user.id} LIMIT 1`));
     if (!rows.length) throw new TRPCError({ code: "NOT_FOUND", message: "Run not found" });
@@ -94,12 +97,15 @@ export const aclsDrillsRouter = router({
     let answers: Record<string, number> = {}; try { answers = JSON.parse(rows[0].answers_json ?? "{}"); } catch { answers = {}; }
     if (answers[String(input.step)] !== undefined) throw new TRPCError({ code: "CONFLICT", message: "Step already answered" });
     answers[String(input.step)] = input.choice;
-    await db.execute(sql`UPDATE acls_role_runs SET answers_json = ${JSON.stringify(answers)} WHERE id = ${input.runId} AND status = 'open'`);
+    // Optimistic concurrency: only write if nobody changed the answers since we read them, so two quick taps cannot lose or double-count an answer.
+    const wrote = affected(await db.execute(sql`UPDATE acls_role_runs SET answers_json = ${JSON.stringify(answers)} WHERE id = ${input.runId} AND status = 'open' AND answers_json <=> ${rows[0].answers_json ?? null}`));
+    if (wrote !== 1) throw new TRPCError({ code: "CONFLICT", message: "That answer was already recorded. Reload to continue." });
     await logItems(db, ctx.user.id, [{ itemId: q.itemId, correct: input.choice === q.correct }]);
     return { correct: input.choice === q.correct, answer: q.correct, why: q.why };
   }),
 
   finishRoleRun: protectedProcedure.input(z.object({ runId: z.number().int() })).mutation(async ({ ctx, input }) => {
+    assertTrainingWorkspaceOrAdmin(ctx.user);
     const db = await requireDb();
     const rows = rowsOf(await db.execute(sql`SELECT role, scenario_id, seed, status, answers_json FROM acls_role_runs WHERE id = ${input.runId} AND user_id = ${ctx.user.id} LIMIT 1`));
     if (!rows.length) throw new TRPCError({ code: "NOT_FOUND", message: "Run not found" });
@@ -108,7 +114,8 @@ export const aclsDrillsRouter = router({
     let answers: Record<string, number> = {}; try { answers = JSON.parse(rows[0].answers_json ?? "{}"); } catch { answers = {}; }
     if (qs.some((q) => answers[String(q.step)] === undefined)) throw new TRPCError({ code: "BAD_REQUEST", message: "Answer every call before finishing" });
     const result = scoreRoleRun(qs, answers);
-    await db.execute(sql`UPDATE acls_role_runs SET status = 'done', correct = ${result.correct}, total = ${result.total}, passed = ${result.passed ? 1 : 0}, completed_at = NOW() WHERE id = ${input.runId} AND status = 'open'`);
+    const closed = affected(await db.execute(sql`UPDATE acls_role_runs SET status = 'done', correct = ${result.correct}, total = ${result.total}, passed = ${result.passed ? 1 : 0}, completed_at = NOW() WHERE id = ${input.runId} AND status = 'open'`));
+    if (closed !== 1) throw new TRPCError({ code: "CONFLICT", message: "This run is finished" });
     // A passed live run clears the role for Phase 2, exactly like a passed drill.
     if (result.passed) await db.execute(sql`INSERT INTO acls_role_drills (user_id, role, seed, status, correct, total, passed, completed_at) VALUES (${ctx.user.id}, ${rows[0].role}, ${Number(rows[0].seed)}, 'done', ${result.correct}, ${result.total}, 1, NOW())`);
     return { correct: result.correct, total: result.total, passed: result.passed };
