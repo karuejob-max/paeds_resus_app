@@ -1,0 +1,45 @@
+import { ADULT_ACLS_SCENARIOS, type AdultAclsCommand, type AdultAclsScenarioId } from "./adult-acls-simulation-world";
+import { ACLS_DRILL_ROLES, type AclsDrillRole } from "./acls-role-drills";
+import { ROLE_CALLS, ACLS_ROLE_RUN_PASS_RATIO, ACLS_ROLE_RUN_MIN_QUESTIONS, buildLeaderPath, callKey, roleRunQuestions } from "./acls-role-runs";
+
+/**
+ * Real-team simulation. People join one room, each takes a different role, and the case moves on only when
+ * everyone whose role is called has answered. The leader's script is the engine's guided path. Roles nobody holds
+ * stand by (simulated). The room keeps only a step counter: the patient is replayed from the script.
+ */
+export const TEAM_ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const TEAM_ROOM_MIN_PLAYERS = 2;
+
+export type TeamPlanStep = { index: number; command: AdultAclsCommand; leaderLine: string; roles: AclsDrillRole[] };
+
+export function teamRoomPlan(scenarioId: AdultAclsScenarioId): TeamPlanStep[] {
+  return buildLeaderPath(scenarioId).map((s) => ({
+    index: s.index, command: s.command, leaderLine: s.leaderLine,
+    roles: ACLS_DRILL_ROLES.filter((r) => { const call = ROLE_CALLS[r][callKey(s.command)]; return !!call && (!call.only || call.only.includes(scenarioId)); }),
+  }));
+}
+
+export function teamRoomScenarios(): AdultAclsScenarioId[] {
+  return ADULT_ACLS_SCENARIOS.map((x) => x.id as AdultAclsScenarioId).filter((id) => teamRoomPlan(id).some((s) => s.roles.length > 0));
+}
+
+/** Roles whose human holder must answer at this step. */
+export const requiredAt = (plan: readonly TeamPlanStep[], step: number, heldRoles: readonly string[]) => (plan[step]?.roles ?? []).filter((r) => heldRoles.includes(r));
+
+/** First step at or after `from` where a human is needed; steps nobody holds are simulated and skipped. Returns plan.length when the case is over. */
+export function nextWorkStep(plan: readonly TeamPlanStep[], from: number, heldRoles: readonly string[]): number {
+  let i = from;
+  while (i < plan.length && requiredAt(plan, i, heldRoles).length === 0) i++;
+  return i;
+}
+
+export type TeamAnswer = { userId: number; step: number; correct: boolean };
+export type TeamMember = { userId: number; role: AclsDrillRole };
+
+export function teamMemberScores(scenarioId: AdultAclsScenarioId, seed: number, members: readonly TeamMember[], answers: readonly TeamAnswer[]) {
+  return members.map((m) => {
+    const total = roleRunQuestions(m.role, scenarioId, seed).length;
+    const correct = answers.filter((a) => a.userId === m.userId && a.correct).length;
+    return { userId: m.userId, role: m.role, correct, total, passed: total >= ACLS_ROLE_RUN_MIN_QUESTIONS && correct / total >= ACLS_ROLE_RUN_PASS_RATIO };
+  });
+}

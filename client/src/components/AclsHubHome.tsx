@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Flame, Lock, Play, Star, Trophy, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AclsRoleDrills } from "@/components/AclsRoleDrills";
 import { AclsTeamBoard } from "@/components/AclsTeamBoard";
+import { AclsTeamRoom } from "@/components/AclsTeamRoom";
 import { ACLS_GUIDELINE_BASIS } from "@shared/acls-guideline-basis";
 import { AclsFlagButton } from "@/components/AclsFlagButton";
 import { trpc } from "@/lib/trpc";
@@ -18,6 +19,7 @@ function Stars({ n }: { n: number }) {
 
 /** The front door of the ACLS Hub: where you are, what is next, one tap to play. */
 export function AclsHubHome({ phase2Status, onPlay }: Props) {
+  const [teamOpen, setTeamOpen] = useState(false);
   const reviewStatus = trpc.aclsReview.publicStatus.useQuery(undefined, { staleTime: 60_000 });
   const runsQuery = trpc.practiceLab.getAclsHubRuns.useQuery(undefined, { staleTime: 10_000 });
   const runs: AclsRun[] = useMemo(() => (runsQuery.data ?? []).map((r) => ({ ...r, createdAt: r.createdAt as unknown as string })), [runsQuery.data]);
@@ -87,6 +89,7 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
     </section>)}
 
     <AclsTeamBoard />
+    {teamOpen ? <AclsTeamRoom onClose={() => setTeamOpen(false)} /> : <button type="button" onClick={() => setTeamOpen(true)} className="flex w-full items-center justify-between rounded-2xl border border-cyan-400/40 bg-slate-900 p-4 text-left text-white hover:border-cyan-300" data-testid="acls-team-room-entry"><span><span className="block font-semibold">Run a code with your team</span><span className="block text-xs text-slate-400">Join one room, take a role each, and work the case together.</span></span><span className="text-sm text-cyan-300">Open</span></button>}
     <AclsRoleDrills />
 
     <details className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300" data-testid="acls-evidence">
