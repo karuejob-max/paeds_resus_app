@@ -560,6 +560,18 @@ export const practiceLabRouter = router({
         .limit(input.limit);
     }),
 
+  /** Saved ACLS simulation runs for the hub journey (levels, streaks, badges are derived client-side from these). */
+  getAclsHubRuns: protectedProcedure.query(async ({ ctx }) => {
+    assertTrainingWorkspaceOrAdmin(ctx.user);
+    const db = await getDb();
+    if (!db) return [];
+    const rows = await db.select({ scenarioId: ahaPracticeLabAttempts.scenarioId, score: ahaPracticeLabAttempts.score, criticalFailure: ahaPracticeLabAttempts.criticalFailure, createdAt: ahaPracticeLabAttempts.createdAt })
+      .from(ahaPracticeLabAttempts)
+      .where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.programType, "acls"), eq(ahaPracticeLabAttempts.trackId, "adult_acls_world")))
+      .orderBy(desc(ahaPracticeLabAttempts.createdAt)).limit(500);
+    return rows.map((r) => ({ scenarioId: r.scenarioId, mode: "standard" as const, score: r.score, criticalFailures: r.criticalFailure ? 1 : 0, createdAt: r.createdAt }));
+  }),
+
   /** Server-computed Phase 2 mastery status. It never issues a credential or signs off Phase 3. */
   getPhase2AutomationStatus: protectedProcedure
     .input(z.object({ enrollmentId: z.number() }))

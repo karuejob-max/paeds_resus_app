@@ -1,0 +1,86 @@
+import { useMemo } from "react";
+import { Flame, Lock, Play, Star, Trophy, Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { trpc } from "@/lib/trpc";
+import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
+import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, type AclsRun } from "@shared/acls-hub-progress";
+import type { Phase2AutomationStatus } from "@shared/phase2-automation";
+
+type Props = { phase2Status?: Phase2AutomationStatus | null; onPlay: (scenarioId: AdultAclsScenarioId) => void };
+
+function Stars({ n }: { n: number }) {
+  return <span className="inline-flex" aria-label={`${n} of 3 stars`}>{[1, 2, 3].map((i) => <Star key={i} className={`h-3.5 w-3.5 ${i <= n ? "fill-amber-300 text-amber-300" : "text-slate-600"}`} />)}</span>;
+}
+
+/** The front door of the ACLS Hub: where you are, what is next, one tap to play. */
+export function AclsHubHome({ phase2Status, onPlay }: Props) {
+  const runsQuery = trpc.practiceLab.getAclsHubRuns.useQuery(undefined, { staleTime: 10_000 });
+  const runs: AclsRun[] = useMemo(() => (runsQuery.data ?? []).map((r) => ({ ...r, createdAt: r.createdAt as unknown as string })), [runsQuery.data]);
+  const stats = useMemo(() => scenarioStats(runs), [runs]);
+  const xp = useMemo(() => totalXp(runs), [runs]);
+  const level = levelFor(xp);
+  const streak = useMemo(() => streakFor(runs), [runs]);
+  const badges = useMemo(() => badgesFor(runs, stats, streak.days), [runs, stats, streak.days]);
+  const next = useMemo(() => nextBestRun(stats, phase2Status ?? null), [stats, phase2Status]);
+  const daily = dailyCode();
+  const dailyDone = runs.some((r) => r.scenarioId === daily && new Date(r.createdAt).toDateString() === new Date().toDateString());
+  const earned = badges.filter((b) => b.earned);
+  const passedCount = [...stats.values()].filter((s) => s.passed).length;
+  const title = (id: string) => getAdultAclsScenario(id as AdultAclsScenarioId).title;
+
+  return <div className="space-y-5" data-testid="acls-hub-home">
+    <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-br from-rose-500/15 via-slate-900 to-slate-900 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-rose-300">Level {level.level}</p>
+          <h2 className="text-2xl font-bold text-white">{level.title}</h2>
+          <div className="mt-2 h-2 w-64 max-w-full overflow-hidden rounded-full bg-slate-700" role="progressbar" aria-valuenow={Math.round(level.progress * 100)} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-rose-400" style={{ width: `${Math.round(level.progress * 100)}%` }} /></div>
+          <p className="mt-1 text-xs text-slate-400">{level.next ? `${level.xpToNext} XP to ${level.next.title}` : "Top level reached"} · {xp} XP</p>
+        </div>
+        <div className="flex gap-3 text-center">
+          <div className="rounded-xl bg-slate-800/80 px-4 py-2"><Flame className={`mx-auto h-5 w-5 ${streak.days ? "text-orange-400" : "text-slate-500"}`} /><p className="text-lg font-bold text-white">{streak.days}</p><p className="text-[11px] text-slate-400">day streak</p></div>
+          <div className="rounded-xl bg-slate-800/80 px-4 py-2"><Trophy className="mx-auto h-5 w-5 text-amber-300" /><p className="text-lg font-bold text-white">{passedCount}/13</p><p className="text-[11px] text-slate-400">cleared</p></div>
+        </div>
+      </div>
+      {streak.atRisk && <p className="mt-3 rounded-lg bg-orange-400/10 px-3 py-2 text-sm text-orange-200">Your {streak.days}-day streak ends tonight. One run keeps it alive.</p>}
+    </div>
+
+    <div className="grid gap-4 md:grid-cols-2">
+      <div className="rounded-2xl border border-cyan-400/40 bg-cyan-400/10 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">{next.qualifying ? "Next for Phase 2" : "Next best run"}</p>
+        <p className="mt-1 text-lg font-semibold text-white">{title(next.scenarioId)}</p>
+        <p className="text-sm text-slate-300">{next.reason}</p>
+        <Button className="mt-3 bg-cyan-500 text-slate-950 hover:bg-cyan-400" onClick={() => onPlay(next.scenarioId)}><Play className="mr-2 h-4 w-4" />Start now</Button>
+      </div>
+      <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Today's code</p>
+        <p className="mt-1 text-lg font-semibold text-white">{title(daily)}</p>
+        <p className="text-sm text-slate-300">{dailyDone ? "Done today. Come back tomorrow for a new one." : "Same case for every learner today. Beat your best."}</p>
+        <Button variant="outline" className="mt-3 border-amber-300/50 bg-transparent text-amber-100 hover:bg-amber-400/20" onClick={() => onPlay(daily)}><Zap className="mr-2 h-4 w-4" />{dailyDone ? "Play again" : "Play today's code"}</Button>
+      </div>
+    </div>
+
+    {phase2Status && <div className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+      <p className="text-sm font-semibold text-white">Phase 2 progress: {phase2Status.completedRequirements} of {phase2Status.totalRequirements} done</p>
+      <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">(best {r.bestScore}, need {r.minimumScore}+ in {r.requiredAttempts})</span></li>)}</ul>
+    </div>}
+
+    {ACLS_ZONES.map((zone) => <section key={zone.id} aria-label={zone.title}>
+      <h3 className="text-base font-semibold text-white">{zone.title}</h3>
+      <p className="mb-2 text-xs text-slate-400">{zone.tagline}</p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{zone.scenarioIds.map((id) => {
+        const s = stats.get(id)!;
+        return <button key={id} type="button" onClick={() => onPlay(id)} className={`rounded-xl border p-3 text-left transition hover:border-cyan-300 ${s.passed ? "border-emerald-400/40 bg-emerald-400/10" : "border-slate-700 bg-slate-900"}`}>
+          <div className="flex items-center justify-between"><Stars n={s.stars} />{s.attempts === 0 ? <span className="text-[11px] text-cyan-300">New</span> : <span className="text-[11px] text-slate-400">best {s.best}</span>}</div>
+          <p className="mt-1 text-sm font-semibold text-white">{title(id)}</p>
+          <p className="text-[11px] text-slate-400">{s.passed ? `Cleared (${PASS_SCORE}+)` : s.attempts ? `${s.attempts} tries, keep going` : "Not tried yet"}</p>
+        </button>;
+      })}</div>
+    </section>)}
+
+    <section aria-label="Badges">
+      <h3 className="text-base font-semibold text-white">Badges <span className="text-xs font-normal text-slate-400">{earned.length} of {badges.length}</span></h3>
+      <div className="mt-2 flex flex-wrap gap-2">{badges.map((b) => <span key={b.id} title={b.description} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs ${b.earned ? "border-amber-300/60 bg-amber-300/15 text-amber-100" : "border-slate-700 text-slate-500"}`}>{!b.earned && <Lock className="h-3 w-3" />}{b.title}</span>)}</div>
+    </section>
+  </div>;
+}

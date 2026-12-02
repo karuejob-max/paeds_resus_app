@@ -11,6 +11,7 @@ import { RhythmRecognitionTrack } from "@/components/practice-lab/RhythmRecognit
 import { AiRoleplayTrack } from "@/components/practice-lab/AiRoleplayTrack";
 import { PalsCapstoneSimulation } from "@/components/PalsCapstoneSimulation";
 import { SimulationWorldRoom } from "@/components/SimulationWorldRoom";
+import { AclsHubHome } from "@/components/AclsHubHome";
 import { AdultAclsSimulationRoom } from "@/components/AdultAclsSimulationRoom";
 import { NrpSimulationRoom } from "@/components/NrpSimulationRoom";
 import { InteractiveResuscitationTrack } from "@/components/InteractiveResuscitationTrack";
@@ -312,6 +313,20 @@ export default function SimulationHub() {
     }
   };
 
+  const playAclsScenario = (scenarioId: string) => {
+    const enr = eligibleEnrollments[0];
+    if (!enr) return;
+    if (enr.id !== enrollmentId) setEnrollmentId(enr.id);
+    setSelectedScenarioId(scenarioId);
+    setPlayingScenarioId(scenarioId);
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      params.set("scenario", scenarioId);
+      window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
+    }
+    setStage("playing");
+  };
+
   const startMission = () => {
     const missionEnrollment = eligibleEnrollments.find((enrollment) => enrollment.id === effectiveEnrollmentId) ?? eligibleEnrollments[0];
     if (!missionEnrollment) return;
@@ -433,7 +448,8 @@ export default function SimulationHub() {
             <CardContent className="space-y-3"><div className="h-2 overflow-hidden rounded-lg bg-slate-950/70" role="progressbar" aria-label="Phase 2 automated mastery progress" aria-valuemin={0} aria-valuemax={phase2Status.totalRequirements} aria-valuenow={phase2Status.completedRequirements}><div className={`h-full rounded-lg transition-all ${phase2Status.phase3Eligible ? "bg-emerald-300" : "bg-cyan-300"}`} style={{ width: `${phase2Status.totalRequirements ? Math.round((phase2Status.completedRequirements / phase2Status.totalRequirements) * 100) : 0}%` }} /></div><p className="text-sm font-semibold text-slate-100">{phase2Status.nextAction}</p>{phase2Recommendation && <div className="rounded-lg border border-emerald-300/40 bg-emerald-300/10 p-3"><p className="text-xs font-bold uppercase tracking-wide text-emerald-200">Your next best step</p><p className="mt-1 font-semibold text-white">{phase2Recommendation.scenarioTitle}</p><p className="mt-1 text-xs leading-5 text-emerald-100/80">{phase2Recommendation.reason}</p><Button className="mt-3 min-h-11 bg-emerald-300 text-slate-950 hover:bg-emerald-200" onClick={openRecommendedPhase2Scenario}>Open recommended rehearsal <span className="ml-2">→</span></Button></div>}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{phase2Status.requirements.map((requirement) => <div key={requirement.id} className={`rounded-lg border p-3 text-xs ${requirement.complete ? "border-emerald-400/30 bg-emerald-400/10" : "border-slate-800 bg-slate-950/60"}`}><div className="flex items-start justify-between gap-2"><span className="font-semibold text-slate-100">{requirement.label}</span><span className={requirement.complete ? "text-emerald-300" : "text-amber-200"}>{requirement.complete ? "Complete" : `${requirement.attempts}/${requirement.requiredAttempts}`}</span></div><p className="mt-1 text-slate-400">Best qualifying score: {requirement.bestScore}% · target {requirement.minimumScore}%</p></div>)}</div><p className="text-[11px] leading-5 text-slate-400">Automated mastery may make you eligible for a governed next step only where the server has approved that course lane; it never issues an AHA credential or replaces Phase 3 practical assessment.</p></CardContent>
           </Card>}
 
-          {stage === "map" && selectedEnrollment && (
+          {stage === "map" && selectedEnrollment && effectiveProgram === "acls" && <AclsHubHome phase2Status={phase2Status} onPlay={playAclsScenario} />}
+          {stage === "map" && selectedEnrollment && effectiveProgram !== "acls" && (
             <div className="grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
               <Card className="border-slate-800 bg-slate-900 text-white">
                   <CardHeader><CardTitle className="flex items-center gap-2"><HeartPulse className="h-5 w-5 text-rose-300" />Choose your next mission</CardTitle><CardDescription className="text-slate-400">Start with the first safe action. Increase uncertainty only after your basics are reliable. The Hub recommends a next mission so you do not have to manage the curriculum alone.</CardDescription></CardHeader>
