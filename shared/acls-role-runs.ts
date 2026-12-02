@@ -68,6 +68,7 @@ export const ROLE_CALLS: Record<AclsDrillRole, Record<string, RoleCall>> = {
   },
 };
 
+export const roleCallItemId = (role: string, key: string) => `role-call:${role}:${key}`;
 export function callKey(cmd: AdultAclsCommand): string { return cmd.type === "assess" ? `assess:${cmd.target}` : cmd.type; }
 
 export type PathStep = { index: number; command: AdultAclsCommand; leaderLine: string };
@@ -115,7 +116,7 @@ export function roleRunQuestions(role: AclsDrillRole, scenarioId: AdultAclsScena
   return buildRoleRun(role, scenarioId).filter((s) => s.call).map((s) => {
     const call = s.call!; const order = call.options.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    return { step: s.index, prompt: call.prompt, options: order.map((i) => call.options[i]), correct: order.indexOf(call.correct), why: call.why };
+    return { step: s.index, itemId: roleCallItemId(role, callKey(s.command)), prompt: call.prompt, options: order.map((i) => call.options[i]), correct: order.indexOf(call.correct), why: call.why };
   });
 }
 export function scoreRoleRun(questions: ReturnType<typeof roleRunQuestions>, answers: Record<string, number>) {
