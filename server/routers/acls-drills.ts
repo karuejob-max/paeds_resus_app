@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { randomInt } from "node:crypto";
+import { integritySignals, type AttemptRow } from "@shared/acls-integrity";
 import { analyseItems } from "@shared/acls-item-analysis";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
@@ -133,6 +134,19 @@ export const aclsDrillsRouter = router({
       items: analyseItems(items.map((r) => ({ itemId: String(r.item_id), attempts: Number(r.attempts), correct: Number(r.correct) }))),
       scenarios: scen.map((r) => ({ scenarioId: String(r.scenarioId), runs: Number(r.runs), learners: Number(r.learners), meanScore: Math.round(Number(r.mean_score ?? 0)), passRate: Number(r.runs) ? Math.round((Number(r.passes) / Number(r.runs)) * 100) : 0, criticalRate: Number(r.runs) ? Math.round((Number(r.critical) / Number(r.runs)) * 100) : 0 })).sort((a, b) => a.passRate - b.passRate),
     };
+  }),
+
+  /** Fair-play signals from the last 60 days. A prompt for a human look, never an automatic penalty. */
+  adminIntegrity: adminProcedure.query(async () => {
+    const db = await requireDb();
+    const d = rowsOf(await db.execute(sql`SELECT user_id, role, total, passed, UNIX_TIMESTAMP(created_at) AS s, UNIX_TIMESTAMP(completed_at) AS c FROM acls_role_drills WHERE status = 'done' AND completed_at IS NOT NULL AND completed_at > (NOW() - INTERVAL 60 DAY)`));
+    const r = rowsOf(await db.execute(sql`SELECT user_id, role, total, passed, UNIX_TIMESTAMP(created_at) AS s, UNIX_TIMESTAMP(completed_at) AS c FROM acls_role_runs WHERE status = 'done' AND completed_at IS NOT NULL AND completed_at > (NOW() - INTERVAL 60 DAY)`));
+    const toRow = (kind: AttemptRow["kind"]) => (x: any): AttemptRow => ({ userId: Number(x.user_id), kind, role: String(x.role), total: Number(x.total ?? 0), passed: !!Number(x.passed), startedAt: Number(x.s) * 1000, completedAt: Number(x.c) * 1000 });
+    const signals = integritySignals([...d.map(toRow("drill")), ...r.map(toRow("role_run"))]).slice(0, 100);
+    const ids = [...new Set(signals.map((x) => x.userId))];
+    const names = ids.length ? rowsOf(await db.execute(sql`SELECT id, name, email FROM users WHERE id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`)) : [];
+    const who = new Map(names.map((n) => [Number(n.id), { name: (n.name as string | null) ?? "(no name)", email: n.email as string | null }]));
+    return { signals: signals.map((x) => ({ ...x, ...(who.get(x.userId) ?? { name: "(unknown)", email: null }) })) };
   }),
 
   adminOverview: adminProcedure.query(async () => {
