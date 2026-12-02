@@ -69,7 +69,7 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
 
     {phase2Status && <div className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
       <p className="text-sm font-semibold text-white">Phase 2 progress: {phase2Status.completedRequirements} of {phase2Status.totalRequirements} done</p>
-      <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">(best {r.bestScore}, need {r.minimumScore}+ in {r.requiredAttempts})</span></li>)}</ul>
+      <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">({Math.min(r.attempts, r.requiredAttempts)} of {r.requiredAttempts} cleared{r.bestScore ? `, best ${r.bestScore}` : ""})</span></li>)}</ul>
     </div>}
 
     {ACLS_ZONES.map((zone) => <section key={zone.id} aria-label={zone.title}>

@@ -57,7 +57,7 @@ export function AclsRoleDrills() {
 
   return <div className="space-y-3 rounded-2xl border border-violet-400/30 bg-violet-400/5 p-4" data-testid="acls-roles">
     <div className="flex items-center gap-2"><Users className="h-5 w-5 text-violet-300" /><h3 className="text-base font-semibold text-white">Team roles</h3></div>
-    {p && <p className="text-sm text-slate-300">Leader runs: <strong className="text-white">{Math.min(p.leaderRuns, p.leaderRequired)} of {p.leaderRequired}</strong> · Roles cleared: <strong className="text-white">{p.rolesPassed} of {p.rolesRequired}</strong></p>}
+    {p && <p className="text-sm text-slate-300">Roles cleared: <strong className="text-white">{p.rolesPassed} of {p.rolesRequired}</strong>. Play a live case as each role, or take the quick drill.</p>}
     <div className="grid gap-2 sm:grid-cols-2">{(p?.roles ?? []).map((r) => <button key={r.role} type="button" onClick={() => setPicker(r.role as AclsDrillRole)} className={`rounded-xl border p-3 text-left hover:border-violet-300 ${r.passed ? "border-emerald-400/40 bg-emerald-400/10" : "border-slate-700 bg-slate-900"}`}><div className="flex items-center gap-2 text-sm font-semibold text-white">{r.passed ? <CheckCircle2 className="h-4 w-4 text-emerald-300" /> : <Circle className="h-4 w-4 text-slate-500" />}{r.title}</div><p className="mt-1 text-xs text-slate-400">{r.job}</p><p className="mt-1 text-[11px] text-slate-500">{r.tries ? `Best ${r.best}/6 · ${r.tries} tries` : "Not tried yet"}</p></button>)}</div>
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
   </div>;
