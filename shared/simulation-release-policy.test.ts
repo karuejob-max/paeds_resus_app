@@ -31,6 +31,8 @@ describe("Simulation Hub public-release policy", () => {
       const scenarios = getSimulationScenarioCatalog(course);
       const requirements = getPhase2Requirements(course);
       for (const requirement of requirements) {
+        // Role drills are delivered by the ACLS role-drill panel, not the scenario catalog.
+        if (requirement.trackIds?.includes("acls_role_drill")) continue;
         const matching = scenarios.filter((scenario) =>
           (!requirement.trackIds || requirement.trackIds.includes(scenario.trackId)) &&
           (!requirement.scenarioIds || requirement.scenarioIds.includes(scenario.id)),
