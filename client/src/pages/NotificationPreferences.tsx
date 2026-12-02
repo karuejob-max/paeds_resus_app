@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { OwnerAlertSettingsCard } from "@/components/OwnerAlertSettingsCard";
 
 type PreferenceKey =
   | "emailNotifications"
@@ -256,6 +257,8 @@ export default function NotificationPreferences() {
             ))}
           </CardContent>
         </Card>
+
+        {user.role === "admin" && <OwnerAlertSettingsCard />}
 
         <Card className="border-amber-200 bg-amber-50/40">
           <CardHeader>

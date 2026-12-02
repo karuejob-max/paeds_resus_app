@@ -8,6 +8,7 @@ import { eq, like, sql } from "drizzle-orm";
 import { microCourses, moduleSections, quizQuestions } from "../../drizzle/schema";
 import { runSchemaDriftCheck } from "../lib/schema-drift";
 import { DUTY_ROTA_DDL } from "../lib/duty-rota-ddl";
+import { OWNER_ALERT_DDL } from "../lib/owner-alert-ddl";
 import { ensureMicroCoursesCatalog, MICRO_COURSE_CATALOG } from "../lib/micro-course-catalog";
 
 
@@ -65,6 +66,8 @@ export async function runMigrations() {
 
     // 0207: duty rota tables. Additive and idempotent.
     for (const statement of DUTY_ROTA_DDL) await db.execute(sql.raw(statement));
+    // Owner alerts: mute settings + de-duplication ledger. Additive and idempotent.
+    for (const statement of OWNER_ALERT_DDL) await db.execute(sql.raw(statement));
 
     // Generic guard: repair safe additive drift between the Drizzle schema and the live database.
     await runSchemaDriftCheck(db, { repair: process.env.SCHEMA_AUTO_REPAIR !== "false" });
