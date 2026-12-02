@@ -16,6 +16,7 @@ import {
 } from "./lib/fpkb-pattern-detector";
 import { queueRenewalNotifications } from "./lib/institution-renewal-notifications";
 import { syncAllErtFromRotas } from "./lib/ert-auto-sync";
+import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
@@ -375,6 +376,12 @@ function scheduleSafeTruthFacilityMatching() {
  */
 /** Nightly: the ERT follows the published duty rotas (new UTL duties, released ones). */
 function scheduleErtFromRotas() {
+  cron.schedule("*/15 * * * *", async () => {
+    try { const db = await requireDb(); const r = await runOwnerAlertSweep(db); if (r.enrolments || r.payments || r.reviews) console.log(`[Scheduler] owner alerts: enrolments=${r.enrolments} payments=${r.payments} reviews=${r.reviews}${r.baseline ? " (baseline)" : ""}`); } catch (error) { console.error("[Scheduler] owner alert sweep failed:", error); }
+  });
+  cron.schedule("30 7 * * *", async () => {
+    try { const db = await requireDb(); const r = await sendOwnerDigest(db); console.log(`[Scheduler] owner daily digest sent=${r.sent}`); } catch (error) { console.error("[Scheduler] owner daily digest failed:", error); }
+  }, { timezone: "Africa/Nairobi" });
   cron.schedule("40 2 * * *", async () => {
     try { await syncAllErtFromRotas(); } catch (error) { console.error("[Scheduler] ERT from rotas failed:", error); }
   }, { timezone: "Africa/Nairobi" });

@@ -151,6 +151,7 @@ import { recommendationEngineRouter } from "./routers/recommendation-engine";
 import { streakTrackingRouter } from "./routers/streak-tracking";
 import { resusAutoLaunch } from "./routers/resus-auto-launch";
 import { adminNotifications } from "./routers/admin-notifications";
+import { ownerAlertsRouter } from "./routers/owner-alerts";
 import { institutionDepartmentReconciliation } from "./routers/institution-department-reconciliation";
 import { facilityBenchmarking } from "./routers/facility-benchmarking";
 import { coursesRouter } from "./routers/courses";
@@ -633,6 +634,7 @@ export const appRouter = router({
   provider: providerRouter,
   resusAutoLaunch,
   adminNotifications,
+  ownerAlerts: ownerAlertsRouter,
   institutionDepartmentReconciliation,
   facilityBenchmarking,
   securityIntegration: securityIntegrationRouter,
