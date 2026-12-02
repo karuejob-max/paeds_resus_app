@@ -236,6 +236,19 @@ export const ierpRouter = router({
     return { success: true as const };
   }),
 
+  /** Administrator closes an intern's IERP enrolment on their behalf (for example they are certified another way). Records are kept. */
+  adminWithdrawIntern: adminProcedure
+    .input(z.object({ userId: z.number().int().positive(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const program = await getIerpEnrollment(db, input.userId);
+      if (!program) throw new TRPCError({ code: "NOT_FOUND", message: "This person has no IERP enrolment." });
+      if (program.lifecycleStatus === "withdrawn" || program.lifecycleStatus === "completed") return { success: true as const, changed: false as const };
+      await db.update(ierpProgramEnrollments).set({ lifecycleStatus: "withdrawn" }).where(eq(ierpProgramEnrollments.id, program.id));
+      return { success: true as const, changed: true as const };
+    }),
+
   /**
    * Start the Intern Emergency Readiness Program after the individual intern
    * profile has been submitted. This writes only the user-owned IERP table and
