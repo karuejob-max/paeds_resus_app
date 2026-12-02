@@ -53,7 +53,8 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const obs = state.observations as Record<string, unknown>;
   const rhythmSeen = obs.rhythm !== undefined;
 
-  if (arrestConfirmed || state.patient.phase === "cardiac_arrest") {
+  // Arrest scenarios also begin at scene safety; the pulse check is what reveals the arrest.
+  if (arrestConfirmed || (state.patient.phase === "cardiac_arrest" && (resumed || furthest > APPROACH_STEPS.indexOf("bls")))) {
     const rhythmChecked = obs.rhythm !== undefined;
     const arrestAssess = ARREST_ASSESSMENTS[arrestStep].map((a) => {
       const done = findingText(state, a.target);
