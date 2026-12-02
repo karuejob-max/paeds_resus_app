@@ -12,4 +12,9 @@ export const ACLS_DRILL_DDL: string[] = [
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TIMESTAMP NULL,
     PRIMARY KEY (id), KEY acls_role_runs_user_idx (user_id, role, status)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS acls_item_responses (
+    id BIGINT NOT NULL AUTO_INCREMENT, user_id INT NOT NULL, item_id VARCHAR(100) NOT NULL, correct TINYINT(1) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id), KEY acls_item_responses_item_idx (item_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
