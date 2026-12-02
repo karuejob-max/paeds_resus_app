@@ -11,4 +11,9 @@ export const ACLS_REVIEW_DDL: string[] = [
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id), KEY acls_content_flags_item_idx (item_id, status), KEY acls_content_flags_user_idx (user_id, created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS acls_angoff_ratings (
+    id INT NOT NULL AUTO_INCREMENT, item_id VARCHAR(120) NOT NULL, reviewer_id INT NOT NULL, p TINYINT UNSIGNED NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id), UNIQUE KEY acls_angoff_item_reviewer (item_id, reviewer_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
