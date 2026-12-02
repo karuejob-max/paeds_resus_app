@@ -47,6 +47,10 @@ describe("ACLS hub progress", () => {
     const next = nextBestRun(stats, { requirements: [{ id: "arrest-sequence", label: "Adult arrest", complete: false, scenarioIds: ["vf-pulseless-vt", "pea"] }] });
     expect(next.qualifying).toBe(true); expect(["vf-pulseless-vt", "pea"]).toContain(next.scenarioId);
   });
+  it("does not send learners to a scenario for the role-drill requirement", () => {
+    const next = nextBestRun(scenarioStats([]), { requirements: [{ id: "team-roles", label: "roles", complete: false, trackIds: ["acls_role_drill"] }] });
+    expect(next.qualifying).toBe(false);
+  });
   it("suggests the weakest scenario once Phase 2 is met", () => {
     const next = nextBestRun(scenarioStats([run({ scenarioId: "pea", score: 75 })]), { requirements: [{ id: "x", label: "x", complete: true }] });
     expect(next.qualifying).toBe(false);

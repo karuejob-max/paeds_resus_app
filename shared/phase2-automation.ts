@@ -36,7 +36,7 @@ export type Phase2AutomationStatus = {
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v7-acls-wave1-2026-10-28";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v8-acls-roles-2026-12-02";
 export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
@@ -70,6 +70,8 @@ const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
     { id: "rhythm-action", label: "Adult rhythm and stability decisions", trackIds: ["adult_acls_world", "rhythm_recognition"], minimumScore: 70, requiredAttempts: 2 },
     { id: "arrest-sequence", label: "Adult arrest and reversible-cause management", trackIds: ["adult_acls_world"], scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"], minimumScore: 70, requiredAttempts: 2 },
     { id: "post-rosc", label: "ROSC and post-arrest reassessment", trackIds: ["adult_acls_world"], scenarioIds: ["rosc-post-arrest"], minimumScore: 70, requiredAttempts: 1 },
+    // One cleared drill in each of the six code-team roles. Synthetic attempts are built from acls_role_drills (scenarioId = role).
+    { id: "team-roles", label: "Code-team roles (airway, two compressors, monitor/defibrillator, IV/IO meds, scribe)", trackIds: ["acls_role_drill"], minimumScore: 70, requiredAttempts: 6 },
   ],
   nrp: [
     { id: "initial-steps", label: "Initial newborn steps and ventilation", trackIds: ["nrp_world"], minimumScore: 70, requiredAttempts: 2 },
