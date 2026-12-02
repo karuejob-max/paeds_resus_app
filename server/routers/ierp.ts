@@ -22,6 +22,7 @@ import {
   IERP_DESIGNATIONS,
   IERP_COGNITIVE_PROGRAMS,
   IERP_TOTAL_FEE_KES,
+  validateIerpPaymentAmount,
 } from "../lib/ierp-program-state";
 import { getPaedsResusCertificateStatusForUser } from "../lib/paeds-resus-certificate-issuance";
 import { isMissingTableError } from "../lib/is-missing-db-table";
@@ -515,8 +516,9 @@ export const ierpRouter = router({
       if (pendingPayment) {
         throw new TRPCError({ code: "CONFLICT", message: "An IERP payment is already awaiting M-Pesa confirmation. Wait for the result before trying again." });
       }
-      if (input.amountKsh !== remaining) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `IERP requires one full payment of the remaining KES ${remaining.toLocaleString()} balance. Instalment amounts are not accepted.` });
+      const amountCheck = validateIerpPaymentAmount({ amountKes: input.amountKsh, balanceKes: remaining });
+      if (!amountCheck.valid) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: amountCheck.reason });
       }
       const phoneNumber = normalizeKenyanPhoneNumber(input.phoneNumber);
       if (!phoneNumber) {

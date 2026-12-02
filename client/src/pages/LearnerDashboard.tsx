@@ -1074,6 +1074,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
   });
   const utils = trpc.useUtils();
   const [paymentPhone, setPaymentPhone] = useState(() => formatKenyanPhoneForDisplay(user?.phone));
+  const [ierpAmountText, setIerpAmountText] = useState("");
   const canonicalPaymentPhone = normalizeKenyanPhoneNumber(paymentPhone);
   const [designation, setDesignation] = useState<"noi" | "coi_bsc" | "coi_diploma" | "moi" | "">("");
   const { data: internProfile } = trpc.ierp.getMyInternProfile.useQuery(undefined, { retry: false });
@@ -1082,7 +1083,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
   const startMutation = trpc.ierp.start.useMutation({
     onSuccess: async (result) => {
       toast.success(result.cognitiveAccessLocked
-        ? "Your IERP enrolment is ready. Complete the full KES 15,000 payment before starting cognitive learning."
+        ? "Your IERP enrolment is ready. Pay your first instalment (from KES 2,500) to start cognitive learning."
         : "Your IERP enrolment is ready. Continue to Phase 1 while your intern evidence review continues.");
       await Promise.all([
         utils.ierp.getMyEnrollment.invalidate(),
@@ -1092,6 +1093,11 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
     onError: (error) => toast.error(error.message || "Could not start IERP"),
   });
 
+  const ierpBalance = ierpLedger?.balanceKsh ?? 0;
+  const ierpMinAmount = Math.min(2500, ierpBalance);
+  const ierpDefaultAmount = Math.min(2500, ierpBalance);
+  const ierpPayAmount = ierpAmountText ? Number(ierpAmountText) : ierpDefaultAmount;
+  const ierpAmountValid = ierpPayAmount >= ierpMinAmount && ierpPayAmount <= ierpBalance && ierpPayAmount > 0;
   const paymentMutation = trpc.ierp.initiatePayment.useMutation({
     onSuccess: async (result) => {
       toast.success(result.message);
@@ -1398,12 +1404,26 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
           {summary?.payment.deferredStartWindow && summary.payment.paymentDeadline && !summary.payment.cognitiveAccessLocked && (
             <span>Payment deadline for deferred access: {new Date(summary.payment.paymentDeadline).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" })} EAT.</span>
           )}
-          {summary?.payment.cognitiveAccessLocked && <span className="font-semibold text-red-700">Cognitive coursework and Phase 2 access are locked until the full KES 15,000 balance is paid.</span>}
+          {summary?.payment.cognitiveAccessLocked && <span className="font-semibold text-red-700">Cognitive coursework and Phase 2 access open with your first instalment (from KES 2,500).</span>}
         </div>
         {ierpLedger && ierpLedger.balanceKsh > 0 && enrollment.paymentStatus !== "not_required" && (
           <div id="ierp-payment" tabIndex={-1} className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3 space-y-2 outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
             <p className="text-xs font-semibold text-slate-950">{summary?.payment.deferredStartWindow && !summary.payment.cognitiveAccessLocked ? "Pay IERP early (optional)" : "Complete IERP payment"}</p>
-            <p className="text-xs text-slate-600">{summary?.payment.deferredStartWindow && !summary.payment.cognitiveAccessLocked ? `Not required yet — you are covered until 1 December EAT. Pay now if you would rather clear the KES ${ierpLedger.balanceKsh.toLocaleString()} balance early.` : `From 1 December EAT, IERP requires the remaining balance of KES ${ierpLedger.balanceKsh.toLocaleString()} in one payment. No instalment plan is used for IERP.`}</p>
+            <p className="text-xs text-slate-600">{summary?.payment.deferredStartWindow && !summary.payment.cognitiveAccessLocked ? `Not required yet — you are covered until 1 December EAT. Pay now if you would rather clear the KES ${ierpLedger.balanceKsh.toLocaleString()} balance early.` : `Pay in instalments (Lipa Mdogo Mdogo): KES 2,500 a month over 6 months, or any amount from KES 2,500 up to your KES ${ierpLedger.balanceKsh.toLocaleString()} balance. Your first payment opens learning. The full balance is needed before Phase 3.`}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="ierp-amount" className="text-xs font-medium text-slate-700">Amount (KES)</label>
+              <Input
+                id="ierp-amount"
+                inputMode="numeric"
+                aria-label="IERP payment amount in KES"
+                value={ierpAmountText}
+                placeholder={String(ierpDefaultAmount)}
+                onChange={(event) => setIerpAmountText(event.target.value.replace(/[^0-9]/g, ""))}
+                className="h-9 w-28 text-sm"
+              />
+              <Button type="button" variant="outline" size="sm" onClick={() => setIerpAmountText(String(ierpLedger.balanceKsh))}>Pay full balance</Button>
+              {!ierpAmountValid && <span className="text-xs text-red-700">Enter KES {ierpMinAmount.toLocaleString()} to {ierpLedger.balanceKsh.toLocaleString()}.</span>}
+            </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 aria-label="IERP M-Pesa phone number"
@@ -1415,10 +1435,10 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
               <Button
                 size="sm"
                 className="bg-slate-950 text-white hover:bg-slate-800"
-                disabled={internReviewBlocked || paymentMutation.isPending || !canonicalPaymentPhone}
-                onClick={() => canonicalPaymentPhone && paymentMutation.mutate({ amountKsh: ierpLedger.balanceKsh, phase: "general", phoneNumber: canonicalPaymentPhone })}
+                disabled={internReviewBlocked || paymentMutation.isPending || !canonicalPaymentPhone || !ierpAmountValid}
+                onClick={() => canonicalPaymentPhone && ierpPayAmount > 0 && paymentMutation.mutate({ amountKsh: ierpPayAmount, phase: "general", phoneNumber: canonicalPaymentPhone })}
               >
-                {paymentMutation.isPending ? "Sending…" : `Pay KES ${ierpLedger.balanceKsh.toLocaleString()}`}
+                {paymentMutation.isPending ? "Sending…" : `Pay KES ${ierpPayAmount.toLocaleString()}`}
               </Button>
             </div>
             <p className="text-[11px] text-muted-foreground">Enter 2547…, +2547…, 07…, 7…, or 00 254…; the number is normalized before the M-Pesa request. Your payment stays pending until the provider callback confirms it. No IERS access is created by this payment.</p>

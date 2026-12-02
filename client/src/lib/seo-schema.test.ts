@@ -155,8 +155,8 @@ describe("public discovery copy boundaries", () => {
     expect(llms).toContain("The campaign enrolment cutoff is 30 November 2026; it is an enrolment deadline, not a payment deadline or temporary discount.");
     expect(llms).toContain("The standard fee remains KES 15,000 after the cutoff, with no post-cutoff price increase.");
     expect(llms).toContain("For interns whose IERP start date falls from 1 August through 30 November, Phase 1 online cognitive coursework and Phase 2 online team simulations may begin before payment.");
-    expect(llms).toContain("From 1 December EAT, the full remaining balance must be paid in one payment before continued access to cognitive coursework or booking further Phase 2 sessions.");
-    expect(llms).toContain("For interns whose IERP start date falls from 1 December through 31 July, the full KES 15,000 fee must be paid before Phase 1 or Phase 2 access.");
+    expect(llms).toContain("From 1 December EAT, a first instalment (from KES 2,500) is needed before continued access to cognitive coursework or booking further Phase 2 sessions; IERP can be paid in instalments (Lipa Mdogo Mdogo).");
+    expect(llms).toContain("For interns whose IERP start date falls from 1 December through 31 July, a first instalment (from KES 2,500) must be paid before Phase 1 or Phase 2 access; the full KES 15,000 is needed before Phase 3.");
     expect(llms).toContain("AHA ACLS certification and Paeds Resus BLS certification");
     expect(llms).toContain("Fellowship micro-courses are free and distinct from paid life-support courses");
     expect(llms).not.toContain("catalogue pricing applies");

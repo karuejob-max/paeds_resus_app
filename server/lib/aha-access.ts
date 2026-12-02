@@ -412,7 +412,7 @@ export async function getAhaAccessDecision(
             : "Access granted through the IERP pathway.",
         );
       } else {
-        ierpBlockMessage = "IERP cognitive access is locked until the full KES 15,000 programme fee is paid.";
+        ierpBlockMessage = "IERP cognitive access opens once your first instalment (from KES 2,500) is paid.";
       }
     }
   }

@@ -1931,7 +1931,7 @@ export const coursesRouter = router({
         if (payment.phase2BookingLocked) {
           throw new TRPCError({
             code: "FORBIDDEN",
-            message: "IERP Phase 2 access now requires the full KES 15,000 programme fee. Complete payment before continuing.",
+            message: "IERP Phase 2 access now requires your first instalment (from KES 2,500). Pay it to continue.",
           });
         }
       }

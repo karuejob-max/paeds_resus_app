@@ -5,6 +5,7 @@ import {
   isIerpInternProfileReady,
   IERP_NAMED_TEAM_MEMBER_ROLES,
   IERP_TOTAL_FEE_KES,
+  validateIerpPaymentAmount,
 } from "./ierp-program-state";
 
 describe("IERP authoritative programme state", () => {
@@ -64,15 +65,15 @@ describe("IERP authoritative programme state", () => {
     expect(access.isPaidInFull).toBe(false);
   });
 
-  it("requires full payment immediately for December-to-July starters", () => {
+  it("lets December-to-July starters in after their first instalment", () => {
     const access = getIerpPaymentAccess(
       { enrolledAt: new Date("2026-12-01T09:00:00+03:00"), totalPaidAmount: "2500.00" },
       new Date("2026-12-01T09:01:00+03:00")
     );
     expect(access.deferredStartWindow).toBe(false);
     expect(access.paymentDeadline).toBeNull();
-    expect(access.cognitiveAccessLocked).toBe(true);
-    expect(access.phase2BookingLocked).toBe(true);
+    expect(access.cognitiveAccessLocked).toBe(false);
+    expect(access.phase2BookingLocked).toBe(false);
     expect(access.balance).toBe(IERP_TOTAL_FEE_KES - 2500);
   });
 
@@ -100,6 +101,34 @@ describe("IERP authoritative programme state", () => {
     expect(access.cognitiveAccessLocked).toBe(false);
     expect(access.phase2BookingLocked).toBe(false);
     expect(access.balance).toBe(0);
+  });
+
+  it("opens access after the first instalment but keeps the balance outstanding", () => {
+    const access = getIerpPaymentAccess(
+      { enrolledAt: new Date("2026-09-10T09:00:00+03:00"), totalPaidAmount: "2500" },
+      new Date("2026-12-02T09:00:00+03:00")
+    );
+    expect(access.isPaidInFull).toBe(false);
+    expect(access.balance).toBe(IERP_TOTAL_FEE_KES - 2500);
+    expect(access.cognitiveAccessLocked).toBe(false);
+    expect(access.phase2BookingLocked).toBe(false);
+  });
+
+  it("still locks an unpaid intern after 1 December", () => {
+    const access = getIerpPaymentAccess(
+      { enrolledAt: new Date("2026-09-10T09:00:00+03:00"), totalPaidAmount: "0" },
+      new Date("2026-12-02T09:00:00+03:00")
+    );
+    expect(access.cognitiveAccessLocked).toBe(true);
+  });
+
+  it("validates instalment amounts", () => {
+    expect(validateIerpPaymentAmount({ amountKes: 2500, balanceKes: 15000 }).valid).toBe(true);
+    expect(validateIerpPaymentAmount({ amountKes: 15000, balanceKes: 15000 }).valid).toBe(true);
+    expect(validateIerpPaymentAmount({ amountKes: 1000, balanceKes: 15000 }).valid).toBe(false);
+    expect(validateIerpPaymentAmount({ amountKes: 15001, balanceKes: 15000 }).valid).toBe(false);
+    expect(validateIerpPaymentAmount({ amountKes: 1500, balanceKes: 1500 }).valid).toBe(true);
+    expect(validateIerpPaymentAmount({ amountKes: 0, balanceKes: 1500 }).valid).toBe(false);
   });
 
   it("uses the enrolment timestamp as the December deadline for a November EAT starter", () => {

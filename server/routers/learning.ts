@@ -135,7 +135,7 @@ async function assertAhaCognitiveAccess(
       throw new TRPCError({ code: "FORBIDDEN", message: profileMessage ?? "Complete your IERP Intern Profile before starting coursework." });
     }
     if (ierpPayment.cognitiveAccessLocked) {
-      throw new TRPCError({ code: "FORBIDDEN", message: "IERP cognitive access is locked until the full KES 15,000 programme fee is paid. August–November interns may continue before 1 December EAT." });
+      throw new TRPCError({ code: "FORBIDDEN", message: "IERP cognitive access opens once your first instalment (from KES 2,500) is paid. August–November interns may continue before 1 December EAT." });
     }
     return;
   }
