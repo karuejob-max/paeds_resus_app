@@ -121,6 +121,13 @@ function requireDb(): Promise<AppDb> {
   });
 }
 
+function isDuplicateKeyError(error: unknown): boolean {
+  const candidate = error as { code?: string; errno?: number; message?: string };
+  return candidate?.code === "ER_DUP_ENTRY"
+    || candidate?.errno === 1062
+    || candidate?.message?.toLowerCase().includes("duplicate entry") === true;
+}
+
 function parseDateOnly(
   value: string | null | undefined,
   label: string
@@ -1835,36 +1842,61 @@ export const institutionAccountabilityRouter = router({
             })
             .where(eq(institutionDepartmentHeads.id, endedForUser.id));
         } else {
-          const result = await tx.insert(institutionDepartmentHeads).values({
-            institutionalAccountId: input.institutionId,
-            departmentId: input.departmentId,
-            userId: input.userId,
-            assignmentStatus: "pending_acceptance",
-            activeAssignmentKey: activeAssignmentKey(
-              input.institutionId,
-              input.departmentId
-            ),
-            assignedByUserId: ctx.user.id,
-          });
-          const insertedId = Number((result as unknown as { insertId?: number | string }).insertId);
-          if (Number.isInteger(insertedId) && insertedId > 0) {
-            assignmentId = insertedId;
-          } else {
-            const [created] = await tx
-              .select({ id: institutionDepartmentHeads.id })
+          try {
+            const result = await tx.insert(institutionDepartmentHeads).values({
+              institutionalAccountId: input.institutionId,
+              departmentId: input.departmentId,
+              userId: input.userId,
+              assignmentStatus: "pending_acceptance",
+              activeAssignmentKey: activeAssignmentKey(
+                input.institutionId,
+                input.departmentId
+              ),
+              assignedByUserId: ctx.user.id,
+            });
+            const insertedId = Number((result as unknown as { insertId?: number | string }).insertId);
+            if (Number.isInteger(insertedId) && insertedId > 0) {
+              assignmentId = insertedId;
+            } else {
+              const [created] = await tx
+                .select({ id: institutionDepartmentHeads.id })
+                .from(institutionDepartmentHeads)
+                .where(and(
+                  eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
+                  eq(institutionDepartmentHeads.departmentId, input.departmentId),
+                  eq(institutionDepartmentHeads.userId, input.userId),
+                  eq(institutionDepartmentHeads.assignmentStatus, "pending_acceptance"),
+                ))
+                .orderBy(desc(institutionDepartmentHeads.id))
+                .limit(1);
+              if (!created?.id) {
+                throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Departmental Head assignment was not created; no assignment ID was returned." });
+              }
+              assignmentId = created.id;
+            }
+          } catch (error) {
+            if (!isDuplicateKeyError(error)) throw error;
+            const [racedAssignment] = await tx
+              .select({ id: institutionDepartmentHeads.id, userId: institutionDepartmentHeads.userId })
               .from(institutionDepartmentHeads)
               .where(and(
                 eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
                 eq(institutionDepartmentHeads.departmentId, input.departmentId),
-                eq(institutionDepartmentHeads.userId, input.userId),
                 eq(institutionDepartmentHeads.assignmentStatus, "pending_acceptance"),
               ))
-              .orderBy(desc(institutionDepartmentHeads.id))
               .limit(1);
-            if (!created?.id) {
-              throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Departmental Head assignment was not created; no assignment ID was returned." });
+            if (racedAssignment?.userId === input.userId) {
+              return {
+                success: true as const,
+                assignmentId: racedAssignment.id,
+                action: "unchanged" as const,
+                assignmentRole: "primary" as const,
+              };
             }
-            assignmentId = created.id;
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This department already has an active or pending Departmental Head. Refresh the roster before retrying.",
+            });
           }
         }
         if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
@@ -1887,21 +1919,23 @@ export const institutionAccountabilityRouter = router({
           assignmentRole: "primary" as const,
         };
       });
-      const [headDept] = await db.select({ name: facilityDepartments.departmentName }).from(facilityDepartments).where(eq(facilityDepartments.id, input.departmentId)).limit(1);
-      await db.insert(inAppNotifications).values({
-        userId: input.userId,
-        type: "institution_role_assignment",
-        domain: "role",
-        severity: "action_required",
-        requiresAction: true,
-        title: "Departmental Head role assigned — acceptance required",
-        body: `You were assigned Departmental Head for ${headDept?.name ?? "your department"}. Open My Shift to accept or decline the role.`,
-        actionUrl: "/my-shift?tab=team",
-        relatedId: result.assignmentId,
-        dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "department_head", assignmentId: result.assignmentId, action: "accept_or_decline" }),
-        dedupeKey: `institution-role:department-head:${result.assignmentId}:${input.userId}`,
-        read: false,
-      });
+      if (result.action !== "unchanged") {
+        const [headDept] = await db.select({ name: facilityDepartments.departmentName }).from(facilityDepartments).where(eq(facilityDepartments.id, input.departmentId)).limit(1);
+        await db.insert(inAppNotifications).values({
+          userId: input.userId,
+          type: "institution_role_assignment",
+          domain: "role",
+          severity: "action_required",
+          requiresAction: true,
+          title: "Departmental Head role assigned — acceptance required",
+          body: `You were assigned Departmental Head for ${headDept?.name ?? "your department"}. Open My Shift to accept or decline the role.`,
+          actionUrl: "/my-shift?tab=team",
+          relatedId: result.assignmentId,
+          dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "department_head", assignmentId: result.assignmentId, action: "accept_or_decline" }),
+          dedupeKey: `institution-role:department-head:${result.assignmentId}:${input.userId}`,
+          read: false,
+        });
+      }
       return result;
     }),
 

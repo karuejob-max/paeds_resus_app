@@ -99,52 +99,57 @@ export async function runAdminOpsAlerts(): Promise<{
   const rules: AlertRule[] = [];
   const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const fortyEightHoursAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  const paymentAlertsDisabled = /^(1|true|yes)$/i.test(
+    process.env.DISABLE_PAYMENT_ALERTS?.trim() ?? "",
+  );
 
-  const staleMpesa = await db
-    .select({ id: payments.id })
-    .from(payments)
-    .where(
-      and(
-        eq(payments.status, "pending"),
-        eq(payments.paymentMethod, "mpesa"),
-        lt(payments.createdAt, twentyFourHoursAgo)
-      )
-    );
-  if (staleMpesa.length >= 5) {
-    rules.push({
-      ruleKey: "stale_mpesa_pending",
-      subject: `${staleMpesa.length} stale M-Pesa payments (>24h)`,
-      body: `${staleMpesa.length} M-Pesa payments are still pending after 24 hours. Open M-Pesa reconciliation in admin.`,
-      metricValue: staleMpesa.length,
-    });
-  }
+  if (!paymentAlertsDisabled) {
+    const staleMpesa = await db
+      .select({ id: payments.id })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.status, "pending"),
+          eq(payments.paymentMethod, "mpesa"),
+          lt(payments.createdAt, twentyFourHoursAgo)
+        )
+      );
+    if (staleMpesa.length >= 5) {
+      rules.push({
+        ruleKey: "stale_mpesa_pending",
+        subject: `${staleMpesa.length} stale M-Pesa payments (>24h)`,
+        body: `${staleMpesa.length} M-Pesa payments are still pending after 24 hours. Open M-Pesa reconciliation in admin.`,
+        metricValue: staleMpesa.length,
+      });
+    }
 
-  const failedPayments = await db
-    .select({ id: payments.id })
-    .from(payments)
-    .where(and(eq(payments.status, "failed"), gte(payments.createdAt, twentyFourHoursAgo)));
-  if (failedPayments.length >= 10) {
-    rules.push({
-      ruleKey: "failed_payments_spike",
-      subject: `${failedPayments.length} failed payments in 24h`,
-      body: `Payment failures spiked in the last 24 hours (${failedPayments.length} rows). Check webhook log and M-Pesa config.`,
-      metricValue: failedPayments.length,
-    });
-  }
+    const failedPayments = await db
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.status, "failed"), gte(payments.createdAt, twentyFourHoursAgo)));
+    if (failedPayments.length >= 10) {
+      rules.push({
+        ruleKey: "failed_payments_spike",
+        subject: `${failedPayments.length} failed payments in 24h`,
+        body: `Payment failures spiked in the last 24 hours (${failedPayments.length} rows). Check webhook log and M-Pesa config.`,
+        metricValue: failedPayments.length,
+      });
+    }
 
-  const stuckEnrollments = await db
-    .select({ id: enrollments.id })
-    .from(enrollments)
-    .where(
-      and(eq(enrollments.paymentStatus, "pending"), lt(enrollments.createdAt, fortyEightHoursAgo))
-    );
-  if (stuckEnrollments.length >= 20) {
-    rules.push({
-      ruleKey: "stuck_enrollments",
-      subject: `${stuckEnrollments.length} enrollments pending payment >48h`,
-      body: `${stuckEnrollments.length} enrollments have paymentStatus=pending for over 48 hours.`,
-      metricValue: stuckEnrollments.length,
-    });
+    const stuckEnrollments = await db
+      .select({ id: enrollments.id })
+      .from(enrollments)
+      .where(
+        and(eq(enrollments.paymentStatus, "pending"), lt(enrollments.createdAt, fortyEightHoursAgo))
+      );
+    if (stuckEnrollments.length >= 20) {
+      rules.push({
+        ruleKey: "stuck_enrollments",
+        subject: `${stuckEnrollments.length} enrollments pending payment >48h`,
+        body: `${stuckEnrollments.length} enrollments have paymentStatus=pending for over 48 hours.`,
+        metricValue: stuckEnrollments.length,
+      });
+    }
   }
 
   const criticalErrors = await db
