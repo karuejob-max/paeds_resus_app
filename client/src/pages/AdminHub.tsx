@@ -99,6 +99,13 @@ export default function AdminHub() {
           action="Open verification"
         />
         <PriorityCard
+          title="ACLS Phase 2 progress"
+          description="Who is complete, active, stuck or not started in the ACLS simulation hub."
+          href="/admin/acls-progress"
+          icon={<Shield className="h-5 w-5 text-rose-600" />}
+          action="See who is stuck"
+        />
+        <PriorityCard
           title="Access grants"
           description="Issue named, auditable free or discounted programme access."
           href="/admin/access-grants"

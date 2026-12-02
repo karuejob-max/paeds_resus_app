@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Flame, Lock, Play, Star, Trophy, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AclsRoleDrills } from "@/components/AclsRoleDrills";
 import { trpc } from "@/lib/trpc";
 import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
 import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, type AclsRun } from "@shared/acls-hub-progress";
@@ -77,6 +78,8 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
         </button>;
       })}</div>
     </section>)}
+
+    <AclsRoleDrills />
 
     <section aria-label="Badges">
       <h3 className="text-base font-semibold text-white">Badges <span className="text-xs font-normal text-slate-400">{earned.length} of {badges.length}</span></h3>

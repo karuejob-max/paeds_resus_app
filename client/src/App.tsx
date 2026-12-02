@@ -162,6 +162,7 @@ const AdminNerpVerification = lazy(() => import("./pages/AdminNerpVerification")
 const AdminCredentialVerification = lazy(() => import("./pages/AdminCredentialVerification"));
 const AdminAhaProofReview = lazy(() => import("./pages/AdminAhaProofReview"));
 const AdminCompletionRecords = lazy(() => import("./pages/AdminCompletionRecords"));
+const AdminAclsProgress = lazy(() => import("./pages/AdminAclsProgress"));
 const AdminAdultAclsEvidence = lazy(() => import("./pages/AdminAdultAclsEvidence"));
 const AdminNerpCampaign = lazy(() => import("./pages/AdminNerpCampaign"));
 const AdminPromotionalMessaging = lazy(() => import("./pages/AdminPromotionalMessaging"));
@@ -440,6 +441,11 @@ function Router() {
           <Route path="/admin/completion-records">{() => (
             <AdminGate>
               <AdminCompletionRecords />
+            </AdminGate>
+          )}</Route>
+          <Route path="/admin/acls-progress">{() => (
+            <AdminGate>
+              <AdminAclsProgress />
             </AdminGate>
           )}</Route>
           <Route path="/admin/adult-acls-evidence">{() => (
