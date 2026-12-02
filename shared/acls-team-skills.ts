@@ -1,0 +1,57 @@
+import type { AdultAclsEvent, AdultAclsState } from "./adult-acls-simulation-world";
+
+/** Formative team-skill indicators derived from what the learner actually did. They are not part of the score. */
+export type TeamSkill = { id: "awareness" | "prioritising" | "decisiveness" | "safety"; label: string; rating: "strong" | "developing" | "needs_work"; evidence: string; tip: string };
+
+const NOISE = new Set(["time_advanced", "rehearsal_ended", "end_rehearsal"]);
+const isAssess = (e: AdultAclsEvent) => e.type === "assessment" || e.type === "cause_assessment" || e.type === "reassessment";
+const CPR_WINDOW_SECONDS = 15;
+
+export function buildTeamSkills(state: Pick<AdultAclsState, "events" | "patient" | "criticalFailures">): TeamSkill[] {
+  const events = state.events.filter((e) => !NOISE.has(e.type));
+  const arrested = events.some((e) => e.type === "cpr" || e.type === "defibrillation") || state.patient.phase === "cardiac_arrest";
+  const firstAssess = events.findIndex(isAssess);
+  const firstAction = events.findIndex((e) => !isAssess(e));
+  const causeTreat = events.findIndex((e) => e.type === "cause_treatment");
+  const out: TeamSkill[] = [];
+
+  // Situational awareness: look before you act; look for the cause before treating it.
+  const lookedFirst = firstAssess !== -1 && (firstAction === -1 || firstAssess < firstAction);
+  const causeInformed = causeTreat === -1 || events.slice(0, causeTreat).some((e) => e.type === "cause_assessment");
+  out.push({
+    id: "awareness", label: "Situational awareness",
+    rating: lookedFirst && causeInformed ? "strong" : lookedFirst || causeInformed ? "developing" : "needs_work",
+    evidence: `${lookedFirst ? "You assessed before acting." : "You acted before assessing."} ${causeTreat === -1 ? "" : causeInformed ? "You gathered cause findings before treating the cause." : "You treated a cause without gathering findings first."}`.trim(),
+    tip: "Say what you see out loud: rhythm, pulse, then the clues to the cause. Name the cause before you treat it.",
+  });
+
+  // Prioritising: in arrest, high-quality CPR starts almost at once.
+  const cprAt = events.find((e) => e.type === "cpr")?.timestamp;
+  if (arrested) out.push({
+    id: "prioritising", label: "Prioritising",
+    rating: cprAt === undefined ? "needs_work" : cprAt <= CPR_WINDOW_SECONDS ? "strong" : "developing",
+    evidence: cprAt === undefined ? "CPR was not started." : `CPR started at ${cprAt}s${cprAt <= CPR_WINDOW_SECONDS ? "." : `; aim for under ${CPR_WINDOW_SECONDS}s.`}`,
+    tip: "In a pulseless patient the first job is compressions. Everything else can run around them.",
+  });
+
+  // Decisiveness: avoid repeated checking without acting.
+  let run = 0, longest = 0;
+  for (const e of events) { run = e.type === "reassessment" ? run + 1 : 0; longest = Math.max(longest, run); }
+  out.push({
+    id: "decisiveness", label: "Decisiveness",
+    rating: longest >= 3 ? "needs_work" : longest === 2 ? "developing" : "strong",
+    evidence: longest >= 2 ? `You reassessed ${longest} times in a row without acting in between.` : "You acted between checks.",
+    tip: "Check, decide, act, then recheck. Repeated checks without a decision cost the patient time.",
+  });
+
+  // Safety: no unsafe or poor choices.
+  const poor = events.filter((e) => e.judgement === "poor_choice").length;
+  const crit = state.criticalFailures.length;
+  out.push({
+    id: "safety", label: "Safe practice",
+    rating: crit > 0 ? "needs_work" : poor > 0 ? "developing" : "strong",
+    evidence: crit > 0 ? `${crit} critical error(s).` : poor > 0 ? `${poor} poor choice(s) noted.` : "No unsafe or poor choices.",
+    tip: "Pause for one second before every high-risk action: right patient state, right drug, right dose.",
+  });
+  return out;
+}
