@@ -48,3 +48,15 @@ describe("systematic approach", () => {
     }
   });
 });
+
+import { ARREST_ASSESSMENTS, ARREST_STEPS, nextArrestStep, visibleArrestActions } from "./acls-systematic-approach";
+describe("arrest steps", () => {
+  it("goes CPR -> rhythm -> shock/drugs -> causes and hides shock/drugs until the rhythm is known", () => {
+    expect(ARREST_STEPS).toEqual(["cpr", "rhythm", "treat", "causes"]);
+    expect(nextArrestStep("causes")).toBeNull();
+    expect(visibleArrestActions("cpr", false)).toContain("Start CPR");
+    expect(visibleArrestActions("treat", false)).toEqual([]);
+    expect(visibleArrestActions("treat", true)).toContain("Defibrillate");
+    expect(ARREST_ASSESSMENTS.cpr).toEqual([]);
+  });
+});

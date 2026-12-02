@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AdultAclsCommand, AdultAclsState } from "@shared/adult-acls-simulation-world";
 import {
   AIRWAY_ACTIONS, APPROACH_LABEL, APPROACH_STEPS, SCENE_FEEDBACK_OK, SCENE_FEEDBACK_WRONG, SCENE_OPTIONS, STEP_ASSESSMENTS,
+  ARREST_ASSESSMENTS, ARREST_LABEL, ARREST_STEPS, nextArrestStep, visibleArrestActions, type ArrestStep,
   airwayFeedback, airwayFinding, blsDecision, helpFeedback, nextStep, perfusionFinding, stimulateFinding, visibleActions,
   type AirwayAction, type ApproachAssess, type ApproachStep,
 } from "@shared/acls-systematic-approach";
@@ -37,12 +38,10 @@ type Props = {
   commands: ReadonlyMap<string, AdultAclsCommand>;
   /** The bedside monitor; it shows the rhythm, so it appears only once the learner attaches it. */
   monitor: ReactNode;
-  /** Shown instead of the guide once cardiac arrest is confirmed. */
-  arrest: ReactNode;
   lastResult: ReactNode;
 };
 
-export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor, arrest, lastResult }: Props) {
+export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor, lastResult }: Props) {
   const resumed = state.events.some((e) => e.type !== "time_advanced");
   const [step, setStep] = useState<ApproachStep>(resumed ? "airway" : "scene");
   const [furthest, setFurthest] = useState<number>(resumed ? APPROACH_STEPS.indexOf("airway") : 0);
@@ -50,15 +49,44 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [stimulated, setStimulated] = useState(resumed);
   const [helpDone, setHelpDone] = useState(resumed);
   const [arrestConfirmed, setArrestConfirmed] = useState(false);
+  const [arrestStep, setArrestStep] = useState<ArrestStep>("cpr");
   const obs = state.observations as Record<string, unknown>;
   const rhythmSeen = obs.rhythm !== undefined;
 
   if (arrestConfirmed || state.patient.phase === "cardiac_arrest") {
-    return <div className="space-y-3">
-      <div role="status" className="rounded-lg border-2 border-rose-300 bg-rose-50 p-3 text-rose-950"><p className="text-xs font-bold uppercase tracking-wide">No pulse: cardiac arrest</p><p className="font-semibold">Start CPR, attach the monitor, then follow the arrest algorithm.</p></div>
-      {monitor}
-      {arrest}
-    </div>;
+    const rhythmChecked = obs.rhythm !== undefined;
+    const arrestAssess = ARREST_ASSESSMENTS[arrestStep].map((a) => {
+      const done = findingText(state, a.target);
+      return <div key={a.target} className="space-y-1">
+        <Button variant={done ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => void act({ type: "assess", target: a.target })}>{done ? <Check className="mr-1 h-4 w-4" /> : null}{a.label}</Button>
+        {done && <p className="rounded-md bg-slate-100 px-3 py-2 text-sm font-medium text-slate-900">{done}</p>}
+      </div>;
+    });
+    const arrestActions = visibleArrestActions(arrestStep, rhythmChecked).map((label) => {
+      const command = commands.get(label);
+      return command ? <Button key={label} variant="outline" size="sm" disabled={busy} onClick={() => void act(command)}>{label}</Button> : null;
+    });
+    const upNext = nextArrestStep(arrestStep);
+    return <Card className="border-rose-300">
+      <CardHeader className="space-y-3 pb-2">
+        <div role="status" className="rounded-lg border-2 border-rose-300 bg-rose-50 p-3 text-rose-950"><p className="text-xs font-bold uppercase tracking-wide">No pulse: cardiac arrest</p><p className="font-semibold">Start CPR now. Then work through the algorithm one step at a time.</p></div>
+        <nav aria-label="Cardiac arrest steps" className="flex flex-wrap gap-1">{ARREST_STEPS.map((s) => <button key={s} type="button" onClick={() => setArrestStep(s)} aria-current={s === arrestStep ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === arrestStep ? "border-rose-600 bg-rose-600 text-white" : "border-rose-200 bg-rose-50 text-rose-900"}`}>{ARREST_LABEL[s]}</button>)}</nav>
+        <CardTitle className="text-lg">{ARREST_LABEL[arrestStep]}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        {arrestStep === "rhythm" && !rhythmChecked && <p className="font-medium">CPR continues while the monitor is attached. What rhythm do you see?</p>}
+        {arrestStep === "treat" && !rhythmChecked && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">Check the rhythm first. The shock and drug choices depend on it.</p>}
+        {arrestStep === "causes" && <p className="font-medium">Look for a reversible cause, then treat it.</p>}
+        <div className="flex flex-wrap gap-3">{arrestAssess}</div>
+        {rhythmChecked && arrestStep !== "cpr" && monitor}
+        {arrestActions.some(Boolean) && <div className="flex flex-wrap gap-2">{arrestActions}</div>}
+        {lastResult}
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          {upNext && <Button onClick={() => setArrestStep(upNext)}>Next: {ARREST_LABEL[upNext]} →</Button>}
+          <Button variant="outline" disabled={busy} onClick={() => void act({ type: "reassess" })}>Reassess the patient</Button>
+        </div>
+      </CardContent>
+    </Card>;
   }
 
   const go = (to: ApproachStep) => { setStep(to); setNote(null); setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to))); };

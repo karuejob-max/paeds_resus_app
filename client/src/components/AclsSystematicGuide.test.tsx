@@ -7,7 +7,7 @@ import { createAdultAclsSimulation } from "@shared/adult-acls-simulation-world";
 const state = () => createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard");
 const setup = (s = state()) => {
   const act = vi.fn(async () => undefined);
-  const utils = render(<AclsSystematicGuide state={s} mode="standard" busy={false} act={act} commands={new Map()} monitor={<div>MONITOR</div>} arrest={<div>ARREST PANEL</div>} lastResult={null} />);
+  const utils = render(<AclsSystematicGuide state={s} mode="standard" busy={false} act={act} commands={new Map()} monitor={<div>MONITOR</div>} lastResult={null} />);
   return { act, ...utils };
 };
 
@@ -29,10 +29,18 @@ describe("AclsSystematicGuide", () => {
     fireEvent.click(screen.getByText(/Approach the patient/));
     expect(screen.getByText(/Tap the shoulders/)).toBeTruthy();
   });
-  it("shows the arrest panel when the patient is in cardiac arrest", () => {
+  it("in cardiac arrest shows CPR first, and keeps the monitor and shock choices hidden until the rhythm is checked", () => {
     const s = createAdultAclsSimulation("asystole", "team_leader", "standard");
-    setup(s);
-    expect(screen.getByText("ARREST PANEL")).toBeTruthy();
-    expect(screen.getByText("MONITOR")).toBeTruthy();
+    const act = vi.fn(async () => undefined);
+    const commands = new Map<string, never>([["Start CPR", { type: "start_cpr" } as never], ["Defibrillate", { type: "defibrillate" } as never]]);
+    render(<AclsSystematicGuide state={s} mode="standard" busy={false} act={act} commands={commands} monitor={<div>MONITOR</div>} lastResult={null} />);
+    expect(screen.getByText(/No pulse: cardiac arrest/)).toBeTruthy();
+    expect(screen.getByText("Start CPR")).toBeTruthy();
+    expect(screen.queryByText("Defibrillate")).toBeNull();
+    expect(screen.queryByText("MONITOR")).toBeNull();
+    fireEvent.click(screen.getByText(/Shock \/ drugs/));
+    expect(screen.getByText(/Check the rhythm first/)).toBeTruthy();
+    expect(screen.queryByText("Defibrillate")).toBeNull();
   });
+});
 });
