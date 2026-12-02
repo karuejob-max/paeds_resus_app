@@ -20,6 +20,7 @@ function Stars({ n }: { n: number }) {
 /** The front door of the ACLS Hub: where you are, what is next, one tap to play. */
 export function AclsHubHome({ phase2Status, onPlay }: Props) {
   const [teamOpen, setTeamOpen] = useState(false);
+  const [tab, setTab] = useState<"today" | "cases" | "team" | "progress">("today");
   const reviewStatus = trpc.aclsReview.publicStatus.useQuery(undefined, { staleTime: 60_000 });
   const runsQuery = trpc.practiceLab.getAclsHubRuns.useQuery(undefined, { staleTime: 10_000 });
   const runs: AclsRun[] = useMemo(() => (runsQuery.data ?? []).map((r) => ({ ...r, createdAt: r.createdAt as unknown as string })), [runsQuery.data]);
@@ -36,7 +37,28 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
   const passedCount = [...stats.values()].filter((s) => s.qualifyingPassed).length;
   const title = (id: string) => getAdultAclsScenario(id as AdultAclsScenarioId).title;
 
-  return <div className="space-y-5" data-testid="acls-hub-home">
+  return <div className="space-y-4" data-testid="acls-hub-home">
+    <div role="tablist" aria-label="ACLS Hub sections" className="flex gap-1 overflow-x-auto rounded-xl border border-slate-700 bg-slate-900 p-1">
+      {([["today", "Today"], ["cases", `All cases (${stats.size})`], ["team", "Team"], ["progress", "My progress"]] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition ${tab === id ? "bg-cyan-500 text-slate-950" : "text-slate-300 hover:bg-slate-800"}`}>{label}</button>)}
+    </div>
+
+    {tab === "today" && <div className="space-y-4" role="tabpanel" aria-label="Today">
+    <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
+      <div className="rounded-2xl border border-cyan-400/40 bg-cyan-400/10 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">{next.qualifying ? "Next for Phase 2" : "Next best run"}</p>
+        <p className="mt-1 text-xl font-semibold text-white">{title(next.scenarioId)}</p>
+        <p className="text-sm text-slate-300">{next.reason}</p>
+        <Button size="lg" className="mt-3 min-h-12 w-full bg-cyan-500 text-slate-950 hover:bg-cyan-400 sm:w-auto" onClick={() => onPlay(next.scenarioId)}><Play className="mr-2 h-4 w-4" />Start now</Button>
+      </div>
+      <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Today's code</p>
+        <p className="mt-1 text-lg font-semibold text-white">{title(daily)}</p>
+        <p className="text-sm text-slate-300">{dailyDone ? "Done today. Come back tomorrow for a new one." : "Same case for every learner today. Beat your best."}</p>
+        <Button variant="outline" className="mt-3 border-amber-300/50 bg-transparent text-amber-100 hover:bg-amber-400/20" onClick={() => onPlay(daily)}><Zap className="mr-2 h-4 w-4" />{dailyDone ? "Play again" : "Play today's code"}</Button>
+      </div>
+    </div>
+    {due.size > 0 && <div className="rounded-2xl border border-violet-400/40 bg-violet-400/10 p-3 text-sm text-violet-100">Skills fade. {due.size} scenario{due.size === 1 ? " is" : "s are"} due for a quick refresh (tagged below). Two minutes now saves you in a real code.</div>}
+    {phase2Status && phase2Status.totalRequirements > 0 && <button type="button" onClick={() => setTab("progress")} className="flex w-full items-center justify-between rounded-2xl border border-slate-700 bg-slate-900 p-3 text-left text-sm text-slate-200 hover:border-cyan-300"><span>Phase 2: <strong className="text-white">{phase2Status.completedRequirements} of {phase2Status.totalRequirements}</strong> done</span><span className="text-cyan-300">See what is left</span></button>}
     <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-br from-rose-500/15 via-slate-900 to-slate-900 p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -52,29 +74,9 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
       </div>
       {streak.atRisk && <p className="mt-3 rounded-lg bg-orange-400/10 px-3 py-2 text-sm text-orange-200">Your {streak.days}-day streak ends tonight. One run keeps it alive.</p>}
     </div>
-
-    <div className="grid gap-4 md:grid-cols-2">
-      <div className="rounded-2xl border border-cyan-400/40 bg-cyan-400/10 p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">{next.qualifying ? "Next for Phase 2" : "Next best run"}</p>
-        <p className="mt-1 text-lg font-semibold text-white">{title(next.scenarioId)}</p>
-        <p className="text-sm text-slate-300">{next.reason}</p>
-        <Button className="mt-3 bg-cyan-500 text-slate-950 hover:bg-cyan-400" onClick={() => onPlay(next.scenarioId)}><Play className="mr-2 h-4 w-4" />Start now</Button>
-      </div>
-      <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Today's code</p>
-        <p className="mt-1 text-lg font-semibold text-white">{title(daily)}</p>
-        <p className="text-sm text-slate-300">{dailyDone ? "Done today. Come back tomorrow for a new one." : "Same case for every learner today. Beat your best."}</p>
-        <Button variant="outline" className="mt-3 border-amber-300/50 bg-transparent text-amber-100 hover:bg-amber-400/20" onClick={() => onPlay(daily)}><Zap className="mr-2 h-4 w-4" />{dailyDone ? "Play again" : "Play today's code"}</Button>
-      </div>
-    </div>
-
-    {due.size > 0 && <div className="rounded-2xl border border-violet-400/40 bg-violet-400/10 p-3 text-sm text-violet-100">Skills fade. {due.size} scenario{due.size === 1 ? " is" : "s are"} due for a quick refresh (tagged below). Two minutes now saves you in a real code.</div>}
-
-    {phase2Status && <div className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
-      <p className="text-sm font-semibold text-white">Phase 2 progress: {phase2Status.completedRequirements} of {phase2Status.totalRequirements} done</p>
-      <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">({Math.min(r.attempts, r.requiredAttempts)} of {r.requiredAttempts} cleared{r.bestScore ? `, best ${r.bestScore}` : ""})</span></li>)}</ul>
     </div>}
 
+    {tab === "cases" && <div className="space-y-5" role="tabpanel" aria-label="All cases">
     {ACLS_ZONES.map((zone) => <section key={zone.id} aria-label={zone.title}>
       <h3 className="text-base font-semibold text-white">{zone.title}</h3>
       <p className="mb-2 text-xs text-slate-400">{zone.tagline}</p>
@@ -87,11 +89,23 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
         </button>;
       })}</div>
     </section>)}
+    </div>}
 
+    {tab === "team" && <div className="space-y-4" role="tabpanel" aria-label="Team">
     <AclsTeamBoard />
     {teamOpen ? <AclsTeamRoom onClose={() => setTeamOpen(false)} /> : <button type="button" onClick={() => setTeamOpen(true)} className="flex w-full items-center justify-between rounded-2xl border border-cyan-400/40 bg-slate-900 p-4 text-left text-white hover:border-cyan-300" data-testid="acls-team-room-entry"><span><span className="block font-semibold">Run a code with your team</span><span className="block text-xs text-slate-400">Join one room, take a role each, and work the case together.</span></span><span className="text-sm text-cyan-300">Open</span></button>}
     <AclsRoleDrills />
+    </div>}
 
+    {tab === "progress" && <div className="space-y-4" role="tabpanel" aria-label="My progress">
+    {phase2Status && <div className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+      <p className="text-sm font-semibold text-white">Phase 2 progress: {phase2Status.completedRequirements} of {phase2Status.totalRequirements} done</p>
+      <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">({Math.min(r.attempts, r.requiredAttempts)} of {r.requiredAttempts} cleared{r.bestScore ? `, best ${r.bestScore}` : ""})</span></li>)}</ul>
+    </div>}
+    <section aria-label="Badges">
+      <h3 className="text-base font-semibold text-white">Badges <span className="text-xs font-normal text-slate-400">{earned.length} of {badges.length}</span></h3>
+      <div className="mt-2 flex flex-wrap gap-2">{badges.map((b) => <span key={b.id} title={b.description} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs ${b.earned ? "border-amber-300/60 bg-amber-300/15 text-amber-100" : "border-slate-700 text-slate-500"}`}>{!b.earned && <Lock className="h-3 w-3" />}{b.title}</span>)}</div>
+    </section>
     <details className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300" data-testid="acls-evidence">
       <summary className="cursor-pointer font-semibold text-white">What this training is based on</summary>
       <p className="mt-2">Based on the {ACLS_GUIDELINE_BASIS.source}. Clinical review: <strong>{reviewStatus.data ? `${reviewStatus.data.approved} of ${reviewStatus.data.total} items approved${reviewStatus.data.reviewers.length ? ` by ${reviewStatus.data.reviewers.join(", ")}` : ""}` : "in progress"}</strong>. Found something wrong? Flag it on any case or question. This is a training simulation, not a credential, and it does not replace your local protocol or an instructor-led assessment.</p>
@@ -99,10 +113,6 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
       <ul className="list-disc pl-5">{ACLS_GUIDELINE_BASIS.knownSimplifications.map((k) => <li key={k}>{k}</li>)}</ul>
       <div className="mt-2"><AclsFlagButton itemId="standard:guideline-basis" label="Flag an error in this guideline summary" /></div>
     </details>
-
-    <section aria-label="Badges">
-      <h3 className="text-base font-semibold text-white">Badges <span className="text-xs font-normal text-slate-400">{earned.length} of {badges.length}</span></h3>
-      <div className="mt-2 flex flex-wrap gap-2">{badges.map((b) => <span key={b.id} title={b.description} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs ${b.earned ? "border-amber-300/60 bg-amber-300/15 text-amber-100" : "border-slate-700 text-slate-500"}`}>{!b.earned && <Lock className="h-3 w-3" />}{b.title}</span>)}</div>
-    </section>
+    </div>}
   </div>;
 }

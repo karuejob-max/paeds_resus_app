@@ -382,6 +382,10 @@ export default function SimulationHub() {
     );
   }
 
+  // In the ACLS lane the hub home is the whole screen: one clear next step, everything else a tap away.
+  const [showPathways, setShowPathways] = useState(false);
+  const aclsFocus = effectiveProgram === "acls" && stage === "map" && !!selectedEnrollment && !showPathways;
+
   return (
     <PracticeLabGate>
       <div className={`min-h-screen bg-gradient-to-br ${selectedTheme.glow} px-3 py-4 text-slate-100 sm:px-4 sm:py-6 md:px-8 md:py-8`}>
@@ -391,14 +395,15 @@ export default function SimulationHub() {
               <Button variant="ghost" size="sm" className="mt-0 min-h-11 shrink-0 gap-1 px-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white sm:mt-1 sm:gap-2 sm:px-3 sm:text-sm" onClick={() => setLocation("/aha-courses")}><ArrowLeft className="h-4 w-4" />Life Support Hub</Button>
               <div>
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-cyan-300"><Gamepad2 className="h-4 w-4" />Simulation Hub</div>
-                <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight sm:text-4xl">Train for the moment before it happens.</h1>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">A consequence-based rehearsal room for emergency decisions. Your access follows the Life Support course enrollment you already hold — IERP, NERP, ILSP, self-pay, or administrator-granted access — not the way you paid or joined.</p>
+                <h1 className={`mt-2 font-bold leading-tight tracking-tight ${aclsFocus ? "text-2xl" : "text-2xl sm:text-4xl"}`}>{aclsFocus ? "ACLS simulations" : "Train for the moment before it happens."}</h1>
+                {!aclsFocus && <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">A consequence-based rehearsal room for emergency decisions. Your access follows the Life Support course enrollment you already hold — IERP, NERP, ILSP, self-pay, or administrator-granted access — not the way you paid or joined.</p>}
               </div>
             </div>
-            <div className="space-y-2">{selectedEnrollment && <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-xs text-emerald-100"><strong>Current pathway:</strong> {selectedEnrollment.programType.toUpperCase()} · progress below is for this enrollment</div>}</div>
+            <div className="space-y-2">{selectedEnrollment && !aclsFocus && <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-xs text-emerald-100"><strong>Current pathway:</strong> {selectedEnrollment.programType.toUpperCase()} · progress below is for this enrollment</div>}</div>
           </header>
 
-          <Card className="border-slate-800 bg-slate-900 text-white">
+          {aclsFocus && <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300" data-testid="acls-pathway-chip"><span>Pathway: <strong className="text-white">ACLS</strong></span><Button variant="ghost" size="sm" className="min-h-9 text-cyan-300 hover:bg-slate-800" onClick={() => setShowPathways(true)}>Switch pathway</Button></div>}
+          {!aclsFocus && <Card className="border-slate-800 bg-slate-900 text-white">
             <CardHeader className="pb-3"><CardTitle className="text-base">Choose your simulation pathway</CardTitle><CardDescription className="text-slate-400">Choose BLS, ACLS, PALS, NRP, or Heartsaver first. Your progress stays attached to the selected course enrollment.</CardDescription></CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {PATHWAY_OPTIONS.map((option) => {
@@ -407,7 +412,7 @@ export default function SimulationHub() {
                 return <button key={option.programType} type="button" onClick={() => enrollment ? changePathway(option.programType) : setLocation("/aha-courses")} disabled={stage === "playing"} className={`min-w-0 rounded-xl border p-4 text-left transition ${selected ? "border-cyan-300 ring-2 ring-cyan-300/30" : "border-slate-700 hover:border-slate-500"} ${option.accent} disabled:cursor-not-allowed disabled:opacity-60`}><div className="flex items-center justify-between gap-2"><span className="font-bold tracking-wide">{option.label}</span><Badge variant="outline" className={selected ? "border-cyan-200 text-cyan-100" : "border-slate-500 text-slate-300"}>{enrollment ? "Available" : "Not enrolled"}</Badge></div><p className="mt-2 text-xs leading-5 text-slate-200/80">{option.description}</p><p className="mt-3 text-xs font-semibold text-slate-200">{selected ? "Selected pathway" : enrollment ? "Open pathway →" : "View course options →"}</p></button>;
               })}
             </CardContent>
-          </Card>
+          </Card>}
 
           {activeHubView === "selector" && selectedProgram !== "acls" && <Card className="overflow-hidden border-slate-700 bg-slate-900/95 text-white shadow-2xl">
             <CardContent className="p-6 sm:p-8">
@@ -427,23 +432,23 @@ export default function SimulationHub() {
             <CardContent><Button className="bg-cyan-500 text-slate-950 hover:bg-cyan-400" onClick={() => setLocation("/aha-courses")}>View Life Support course options</Button></CardContent>
           </Card>}
 
-          <SimulationMissionHud
+          {!aclsFocus && <SimulationMissionHud
             pathway={effectiveProgram}
             missionTitle={selectedMission.title}
             objective={stage === "map" && recommendedMission ? `Recommended next: ${recommendedMission.title}. ${recommendedMission.objective}` : selectedMission.objective}
             stage={stage}
             practicePoints={practicePoints}
             onExit={stage === "playing" ? () => { setStage("map"); void refreshLearningState(); } : undefined}
-          />
+          />}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          {!aclsFocus && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 sm:p-4"><Target className="h-4 w-4 text-cyan-300" /><p className="mt-2 text-xl font-bold sm:mt-3 sm:text-2xl">{allCompleted}/{activeMissionCount}</p><p className="text-[11px] leading-4 text-slate-400 sm:text-xs">missions completed in this course</p></div>
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 sm:p-4"><Trophy className="h-4 w-4 text-amber-300" /><p className="mt-2 text-xl font-bold sm:mt-3 sm:text-2xl">{Math.max(0, ...Object.values(progress).map((item) => item.bestScore))}%</p><p className="text-[11px] leading-4 text-slate-400 sm:text-xs">best observed score in this course</p></div>
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 sm:p-4"><Brain className="h-4 w-4 text-violet-300" /><p className="mt-2 text-xl font-bold sm:mt-3 sm:text-2xl">{Object.values(progress).reduce((total, item) => total + item.attempts, 0)}</p><p className="text-[11px] leading-4 text-slate-400 sm:text-xs">course rehearsals completed</p></div>
 
-          </div>
+          </div>}
 
-          {phase2Status && phase2Status.totalRequirements > 0 && <Card className={`border ${phase2Status.phase3Eligible ? "border-emerald-400/50 bg-emerald-400/10" : "border-cyan-400/30 bg-cyan-400/10"} text-white`} aria-live="polite">
+          {!aclsFocus && phase2Status && phase2Status.totalRequirements > 0 && <Card className={`border ${phase2Status.phase3Eligible ? "border-emerald-400/50 bg-emerald-400/10" : "border-cyan-400/30 bg-cyan-400/10"} text-white`} aria-live="polite">
             <CardHeader className="pb-2"><CardTitle className="flex flex-wrap items-center justify-between gap-3 text-base"><span className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${phase2Status.phase3Eligible ? "bg-emerald-300" : "bg-cyan-300 animate-pulse"}`} aria-hidden="true" />Phase 2 automated mastery</span><Badge className={phase2Status.phase3Eligible ? "bg-emerald-400/20 text-emerald-100" : "bg-cyan-400/20 text-cyan-100"}>{phase2Status.completedRequirements}/{phase2Status.totalRequirements} requirements</Badge></CardTitle><CardDescription className="text-slate-300">The server evaluates your saved simulation rehearsals for this course. No instructor is needed to facilitate Phase 2.</CardDescription></CardHeader>
             <CardContent className="space-y-3"><div className="h-2 overflow-hidden rounded-lg bg-slate-950/70" role="progressbar" aria-label="Phase 2 automated mastery progress" aria-valuemin={0} aria-valuemax={phase2Status.totalRequirements} aria-valuenow={phase2Status.completedRequirements}><div className={`h-full rounded-lg transition-all ${phase2Status.phase3Eligible ? "bg-emerald-300" : "bg-cyan-300"}`} style={{ width: `${phase2Status.totalRequirements ? Math.round((phase2Status.completedRequirements / phase2Status.totalRequirements) * 100) : 0}%` }} /></div><p className="text-sm font-semibold text-slate-100">{phase2Status.nextAction}</p>{phase2Recommendation && <div className="rounded-lg border border-emerald-300/40 bg-emerald-300/10 p-3"><p className="text-xs font-bold uppercase tracking-wide text-emerald-200">Your next best step</p><p className="mt-1 font-semibold text-white">{phase2Recommendation.scenarioTitle}</p><p className="mt-1 text-xs leading-5 text-emerald-100/80">{phase2Recommendation.reason}</p><Button className="mt-3 min-h-11 bg-emerald-300 text-slate-950 hover:bg-emerald-200" onClick={openRecommendedPhase2Scenario}>Open recommended rehearsal <span className="ml-2">→</span></Button></div>}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{phase2Status.requirements.map((requirement) => <div key={requirement.id} className={`rounded-lg border p-3 text-xs ${requirement.complete ? "border-emerald-400/30 bg-emerald-400/10" : "border-slate-800 bg-slate-950/60"}`}><div className="flex items-start justify-between gap-2"><span className="font-semibold text-slate-100">{requirement.label}</span><span className={requirement.complete ? "text-emerald-300" : "text-amber-200"}>{requirement.complete ? "Complete" : `${requirement.attempts}/${requirement.requiredAttempts}`}</span></div><p className="mt-1 text-slate-400">Best qualifying score: {requirement.bestScore}% · target {requirement.minimumScore}%</p></div>)}</div><p className="text-[11px] leading-5 text-slate-400">Automated mastery may make you eligible for a governed next step only where the server has approved that course lane; it never issues an AHA credential or replaces Phase 3 practical assessment.</p></CardContent>
           </Card>}

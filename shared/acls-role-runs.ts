@@ -56,6 +56,10 @@ export const ROLE_CALLS: Record<AclsDrillRole, Record<string, RoleCall>> = {
     give_atropine: c("Leader: 'Atropine.' Bradycardia dose:", ["1 mg IV every 3 to 5 minutes, maximum 3 mg", "10 mg", "0.1 mg"], 0, "Atropine 1 mg every 3 to 5 minutes up to 3 mg."),
     give_adenosine: c("Leader: 'Adenosine 6 mg.'", ["Rapid IV push in a large proximal vein, immediately followed by a flush; 12 mg if the first dose fails", "Slow infusion over 5 minutes", "Give 50 mg"], 0, "Adenosine has a very short half-life: rapid push and flush."),
     treat_reversible_cause: c("Leader suspects hypovolaemia and orders fluid.", ["Confirm the order, start a rapid bolus, and tell the leader when it is running", "Wait for a pump", "Ignore"], 0, "Closed-loop confirmation and a timely bolus.", ["pea"]),
+    "treat_reversible_cause:hyperkalaemia": c("Leader suspects hyperkalaemia in a dialysis patient who missed sessions. You:", ["Confirm the order, give IV calcium (chloride or gluconate) slowly, tell the leader when it is in, and have insulin with glucose ready next", "Start a potassium infusion", "Wait for the laboratory potassium before giving anything"], 0, "Calcium protects the heart muscle within minutes. Insulin with glucose, sodium bicarbonate and nebulised salbutamol then move potassium into cells, and dialysis removes it (AHA 2025 special circumstances)."),
+    "treat_reversible_cause:pulmonary_embolism": c("Leader suspects massive pulmonary embolism as the cause. You:", ["Prepare the thrombolytic as ordered, read the drug and dose back to the leader, and note the time", "Give repeated fluid boluses and nothing else", "Give nothing, because pulmonary embolism cannot be treated in arrest"], 0, "For confirmed or highly suspected pulmonary embolism, thrombolysis or embolectomy is reasonable, with prolonged CPR (AHA 2025 special circumstances)."),
+    "treat_reversible_cause:hypothermia": c("The patient is very cold and the leader is rewarming while CPR continues. You:", ["Run warmed IV fluid and give drugs on the leader's order, following the standard algorithm", "Stop CPR until the patient is warm", "Give cold fluid to protect the brain"], 0, "In severe hypothermia CPR continues while the patient is rewarmed, and the AHA follows the standard ACLS algorithm alongside rewarming."),
+    "treat_reversible_cause:cardiac_tamponade": c("Leader orders emergency pericardial decompression after a chest stab wound. You:", ["Keep IV access working, ready the equipment and fluids, and tell the leader when you are set", "Give a diuretic", "Remove the IV so the team can focus"], 0, "Decompression is the definitive treatment and CPR continues around it. Your job is working access and equipment, with closed-loop confirmation."),
   },
   scribe: {
     start_cpr: c("CPR starts. You:", ["Record the start time and call the 2-minute mark", "Wait until later", "Only record drugs"], 0, "Time every event, starting with CPR."),
@@ -70,6 +74,15 @@ export const ROLE_CALLS: Record<AclsDrillRole, Record<string, RoleCall>> = {
 
 export const roleCallItemId = (role: string, key: string) => `role-call:${role}:${key}`;
 export function callKey(cmd: AdultAclsCommand): string { return cmd.type === "assess" ? `assess:${cmd.target}` : cmd.type; }
+
+/**
+ * The key a role's call is stored under for this command. A cause-specific call
+ * ("treat_reversible_cause:hyperkalaemia") wins over the general one for that command.
+ */
+export function resolveCallKey(role: AclsDrillRole, cmd: AdultAclsCommand): string {
+  if (cmd.type === "treat_reversible_cause") { const specific = `treat_reversible_cause:${cmd.cause}`; if (ROLE_CALLS[role][specific]) return specific; }
+  return callKey(cmd);
+}
 
 export type PathStep = { index: number; command: AdultAclsCommand; leaderLine: string };
 
@@ -107,10 +120,10 @@ function computeLeaderPath(scenarioId: AdultAclsScenarioId, maxSteps: number): P
   return steps;
 }
 
-export type RoleRunStep = PathStep & { call: RoleCall | null };
+export type RoleRunStep = PathStep & { call: RoleCall | null; key: string };
 
 export function buildRoleRun(role: AclsDrillRole, scenarioId: AdultAclsScenarioId): RoleRunStep[] {
-  return buildLeaderPath(scenarioId).map((step) => { const call = ROLE_CALLS[role][callKey(step.command)] ?? null; return { ...step, call: call && (!call.only || call.only.includes(scenarioId)) ? call : null }; });
+  return buildLeaderPath(scenarioId).map((step) => { const key = resolveCallKey(role, step.command); const call = ROLE_CALLS[role][key] ?? null; return { ...step, key, call: call && (!call.only || call.only.includes(scenarioId)) ? call : null }; });
 }
 export function roleRunScenarios(role: AclsDrillRole): AdultAclsScenarioId[] {
   return ADULT_ACLS_SCENARIOS.map((x) => x.id as AdultAclsScenarioId).filter((id) => buildRoleRun(role, id).filter((s) => s.call).length >= ACLS_ROLE_RUN_MIN_QUESTIONS);
@@ -123,7 +136,7 @@ export function roleRunQuestions(role: AclsDrillRole, scenarioId: AdultAclsScena
   return buildRoleRun(role, scenarioId).filter((s) => s.call).map((s) => {
     const call = s.call!; const order = call.options.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    return { step: s.index, itemId: roleCallItemId(role, callKey(s.command)), prompt: call.prompt, options: order.map((i) => call.options[i]), correct: order.indexOf(call.correct), why: call.why };
+    return { step: s.index, itemId: roleCallItemId(role, s.key), prompt: call.prompt, options: order.map((i) => call.options[i]), correct: order.indexOf(call.correct), why: call.why };
   });
 }
 export function scoreRoleRun(questions: ReturnType<typeof roleRunQuestions>, answers: Record<string, number>) {
