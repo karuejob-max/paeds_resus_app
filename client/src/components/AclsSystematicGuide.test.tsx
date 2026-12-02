@@ -43,4 +43,3 @@ describe("AclsSystematicGuide", () => {
     expect(screen.queryByText("Defibrillate")).toBeNull();
   });
 });
-});
