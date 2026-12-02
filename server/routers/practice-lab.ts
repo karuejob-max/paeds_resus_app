@@ -569,7 +569,11 @@ export const practiceLabRouter = router({
       .from(ahaPracticeLabAttempts)
       .where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.programType, "acls"), eq(ahaPracticeLabAttempts.trackId, "adult_acls_world")))
       .orderBy(desc(ahaPracticeLabAttempts.createdAt)).limit(500);
-    return rows.map((r) => ({ scenarioId: r.scenarioId, mode: "standard" as const, score: r.score, criticalFailures: r.criticalFailure ? 1 : 0, createdAt: r.createdAt }));
+    const standard = rows.map((r) => ({ scenarioId: r.scenarioId, mode: "standard" as const, score: r.score, criticalFailures: r.criticalFailure ? 1 : 0, createdAt: r.createdAt }));
+    // Guided practice is saved as formative evidence. It earns XP and streaks but never counts toward Phase 2.
+    const [guidedRows] = await db.execute(sql`SELECT scenarioId, createdAt, JSON_EXTRACT(assessmentJson, '$.score') AS score, JSON_EXTRACT(assessmentJson, '$.criticalFailures') AS crit FROM simulationWorldEvidence WHERE userId = ${ctx.user.id} AND evidenceStatus = 'formative_only' ORDER BY createdAt DESC LIMIT 500`);
+    const guided = ((guidedRows as unknown) as any[]).filter((r) => ADULT_ACLS_SCENARIOS.some((x) => x.id === r.scenarioId)).map((r) => ({ scenarioId: String(r.scenarioId), mode: "guided" as const, score: Number(r.score ?? 0), criticalFailures: Number(r.crit ?? 0), createdAt: new Date(r.createdAt) }));
+    return [...standard, ...guided];
   }),
 
   /** Server-computed Phase 2 mastery status. It never issues a credential or signs off Phase 3. */

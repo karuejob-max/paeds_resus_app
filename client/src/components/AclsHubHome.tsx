@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { AclsRoleDrills } from "@/components/AclsRoleDrills";
 import { trpc } from "@/lib/trpc";
 import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
-import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, type AclsRun } from "@shared/acls-hub-progress";
+import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, refreshDue, type AclsRun } from "@shared/acls-hub-progress";
 import type { Phase2AutomationStatus } from "@shared/phase2-automation";
 
 type Props = { phase2Status?: Phase2AutomationStatus | null; onPlay: (scenarioId: AdultAclsScenarioId) => void };
@@ -25,8 +25,9 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
   const next = useMemo(() => nextBestRun(stats, phase2Status ?? null), [stats, phase2Status]);
   const daily = dailyCode();
   const dailyDone = runs.some((r) => r.scenarioId === daily && new Date(r.createdAt).toDateString() === new Date().toDateString());
+  const due = useMemo(() => new Set(refreshDue(runs)), [runs]);
   const earned = badges.filter((b) => b.earned);
-  const passedCount = [...stats.values()].filter((s) => s.passed).length;
+  const passedCount = [...stats.values()].filter((s) => s.qualifyingPassed).length;
   const title = (id: string) => getAdultAclsScenario(id as AdultAclsScenarioId).title;
 
   return <div className="space-y-5" data-testid="acls-hub-home">
@@ -61,6 +62,8 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
       </div>
     </div>
 
+    {due.size > 0 && <div className="rounded-2xl border border-violet-400/40 bg-violet-400/10 p-3 text-sm text-violet-100">Skills fade. {due.size} scenario{due.size === 1 ? " is" : "s are"} due for a quick refresh (tagged below). Two minutes now saves you in a real code.</div>}
+
     {phase2Status && <div className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
       <p className="text-sm font-semibold text-white">Phase 2 progress: {phase2Status.completedRequirements} of {phase2Status.totalRequirements} done</p>
       <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">(best {r.bestScore}, need {r.minimumScore}+ in {r.requiredAttempts})</span></li>)}</ul>
@@ -71,10 +74,10 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
       <p className="mb-2 text-xs text-slate-400">{zone.tagline}</p>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{zone.scenarioIds.map((id) => {
         const s = stats.get(id)!;
-        return <button key={id} type="button" onClick={() => onPlay(id)} className={`rounded-xl border p-3 text-left transition hover:border-cyan-300 ${s.passed ? "border-emerald-400/40 bg-emerald-400/10" : "border-slate-700 bg-slate-900"}`}>
-          <div className="flex items-center justify-between"><Stars n={s.stars} />{s.attempts === 0 ? <span className="text-[11px] text-cyan-300">New</span> : <span className="text-[11px] text-slate-400">best {s.best}</span>}</div>
+        return <button key={id} type="button" onClick={() => onPlay(id)} className={`rounded-xl border p-3 text-left transition hover:border-cyan-300 ${s.qualifyingPassed ? "border-emerald-400/40 bg-emerald-400/10" : "border-slate-700 bg-slate-900"}`}>
+          <div className="flex items-center justify-between"><Stars n={s.stars} />{due.has(id) ? <span className="text-[11px] text-violet-300">Refresh due</span> : s.attempts === 0 ? <span className="text-[11px] text-cyan-300">New</span> : <span className="text-[11px] text-slate-400">best {s.best}</span>}</div>
           <p className="mt-1 text-sm font-semibold text-white">{title(id)}</p>
-          <p className="text-[11px] text-slate-400">{s.passed ? `Cleared (${PASS_SCORE}+)` : s.attempts ? `${s.attempts} tries, keep going` : "Not tried yet"}</p>
+          <p className="text-[11px] text-slate-400">{s.qualifyingPassed ? `Cleared for Phase 2 (${PASS_SCORE}+)` : s.passed ? "Practice passed. Now clear it in Standard mode" : s.attempts ? `${s.attempts} tries, keep going` : "Not tried yet"}</p>
         </button>;
       })}</div>
     </section>)}
