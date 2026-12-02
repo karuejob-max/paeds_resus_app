@@ -88,7 +88,7 @@ export async function runOwnerAlertSweep(db: any): Promise<{ enrolments: number;
     if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `cred:${c.id}`, baseline, title: `Credential to review: ${c.name || "a learner"}`, body: `${c.name || "A learner"} submitted a ${String(c.credentialType).replace(/_/g, " ")} for review.`, actionUrl: "/admin" })) out.reviews++;
   }
   try {
-    const [profiles] = await db.execute(sql`SELECT p.id, u.name FROM ierpInternProfiles p JOIN users u ON u.id = p.userId WHERE p.status = 'pending'`);
+    const [profiles] = await db.execute(sql`SELECT p.id, u.name FROM ierpInternProfiles p JOIN users u ON u.id = p.userId LEFT JOIN ierpProgramEnrollments e ON e.userId = p.userId AND e.programKey = 'ierp' WHERE p.status = 'pending' AND (e.id IS NULL OR e.lifecycleStatus <> 'withdrawn')`);
     for (const p of profiles as Row[]) {
       if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `internprofile:${p.id}`, baseline, title: `Intern posting letter to review: ${p.name || "an intern"}`, body: `${p.name || "An intern"} submitted their MoH/NCK posting letter for IERP verification.`, actionUrl: "/admin" })) out.reviews++;
     }
@@ -114,7 +114,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
   for (const x of d.newEnrolments.slice(0, 15)) lines.push(`• ${x}`);
   for (const x of d.newPayments.slice(0, 15)) lines.push(`• ${x}`);
   lines.push("", `WAITING FOR YOU: ${d.credentialsWaiting} credential(s), ${d.profilesWaiting} intern posting letter(s)`);
-  lines.push("", `NEED SIMULATIONS (cognitive done, hands-on/simulation outstanding): ${d.needSimulation.length}`);
+  lines.push("", `NEED ACLS SIMULATIONS (cognitive done, Phase 2 outstanding): ${d.needSimulation.length}`);
   for (const x of d.needSimulation.slice(0, 20)) lines.push(`• ${x}`);
   const text = lines.join("\n");
   const subject = `Paeds Resus daily summary: ${d.newEnrolments.length} new, ${d.newPayments.length} payments, ${d.credentialsWaiting + d.profilesWaiting} to review`;
@@ -136,9 +136,9 @@ export async function buildDigestData(db: any): Promise<DigestData> {
   const newPayments = (seen as Row[]).filter((s) => String(s.dedupe_key).startsWith("paid:")).map((s) => String(s.detail));
   const [[c]] = (await db.execute(sql`SELECT COUNT(*) AS n FROM professionalCredentials WHERE status = 'pending'`)) as any;
   let profilesWaiting = 0;
-  try { const [[p]] = (await db.execute(sql`SELECT COUNT(*) AS n FROM ierpInternProfiles WHERE status = 'pending'`)) as any; profilesWaiting = Number(p?.n ?? 0); } catch { /* table may not exist in a fresh environment */ }
-  const [sim] = await db.execute(sql`SELECT u.name, e.programType FROM enrollments e JOIN users u ON u.id = e.userId WHERE e.programType IN ('bls','acls') AND e.cognitiveModulesComplete = 1 AND e.practicalSkillsSignedOff = 0 AND e.paymentStatus = 'completed' ORDER BY e.updatedAt DESC LIMIT 50`);
-  return { programs: [...byProgram.values()], newEnrolments, newPayments, credentialsWaiting: Number(c?.n ?? 0), profilesWaiting, needSimulation: (sim as Row[]).map((s) => `${s.name || "A learner"} (${String(s.programType).toUpperCase()})`) };
+  try { const [[p]] = (await db.execute(sql`SELECT COUNT(*) AS n FROM ierpInternProfiles p LEFT JOIN ierpProgramEnrollments e ON e.userId = p.userId AND e.programKey = 'ierp' WHERE p.status = 'pending' AND (e.id IS NULL OR e.lifecycleStatus <> 'withdrawn')`)) as any; profilesWaiting = Number(p?.n ?? 0); } catch { /* table may not exist in a fresh environment */ }
+  const [sim] = await db.execute(sql`SELECT u.name, MAX(e.updatedAt) AS last FROM enrollments e JOIN users u ON u.id = e.userId WHERE e.programType = 'acls' AND e.cognitiveModulesComplete = 1 AND e.practicalSkillsSignedOff = 0 AND e.paymentStatus = 'completed' AND u.role <> 'admin' GROUP BY u.id, u.name ORDER BY last DESC LIMIT 50`);
+  return { programs: [...byProgram.values()], newEnrolments, newPayments, credentialsWaiting: Number(c?.n ?? 0), profilesWaiting, needSimulation: (sim as Row[]).map((s) => `${s.name || "A learner"}`) };
 }
 
 export async function sendOwnerDigest(db: any, opts: { force?: boolean } = {}): Promise<{ sent: number }> {
