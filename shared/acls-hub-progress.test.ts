@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACLS_ZONES, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, starsFor, streakFor, totalXp, xpForRun, type AclsRun } from "./acls-hub-progress";
+import { refreshDue, ACLS_ZONES, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, starsFor, streakFor, totalXp, xpForRun, type AclsRun } from "./acls-hub-progress";
 import { ADULT_ACLS_SCENARIOS } from "./adult-acls-simulation-world";
 
 const run = (o: Partial<AclsRun> & { scenarioId: string }): AclsRun => ({ mode: "standard", score: 80, criticalFailures: 0, createdAt: "2026-12-02T08:00:00Z", ...o });
@@ -64,5 +64,9 @@ describe("ACLS hub progress", () => {
   });
   it("picks the same daily code for everyone on a day", () => {
     expect(dailyCode(new Date("2026-12-02T09:00:00Z"))).toBe(dailyCode(new Date("2026-12-02T15:00:00Z")));
+  });
+  it("flags cleared scenarios untouched for 21 days", () => {
+    const runs = [run({ scenarioId: "pea", createdAt: "2026-11-01T08:00:00Z" }), run({ scenarioId: "asystole", createdAt: "2026-11-30T08:00:00Z" }), run({ scenarioId: "pea", score: 40, createdAt: "2026-10-01T08:00:00Z" })];
+    expect(refreshDue(runs, new Date("2026-12-02T08:00:00Z"))).toEqual(["pea"]);
   });
 });

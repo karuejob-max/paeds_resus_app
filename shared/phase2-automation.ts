@@ -1,4 +1,4 @@
-import { ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
+import { ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 export type Phase2Attempt = {
@@ -36,7 +36,14 @@ export type Phase2AutomationStatus = {
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v8-acls-roles-2026-12-02";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v10-acls-special-2026-12-02";
+/** True when stored evidence is on the current version, or on a compatible earlier version for a scenario that did not change since. */
+export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, scenarioVersion: string | undefined): boolean {
+  const current = PHASE2_SCENARIO_VERSIONS[trackId];
+  if (!current) return true;
+  if (scenarioVersion === current) return true;
+  return trackId === "adult_acls_world" && !!scenarioVersion && ADULT_ACLS_COMPATIBLE_VERSIONS.includes(scenarioVersion) && !ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0.includes(scenarioId);
+}
 export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
@@ -66,10 +73,12 @@ const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
     { id: "assessment", label: "Paediatric assessment and deterioration", trackIds: ["abcde"], minimumScore: 70, requiredAttempts: 1 },
     { id: "rhythm-action", label: "Rhythm and shock decision-making", trackIds: ["shock_no_shock", "rhythm_recognition"], minimumScore: 70, requiredAttempts: 1 },
   ],
+  // Competency, not a count: every adult ACLS scenario must be cleared (70+, no critical error) in Standard mode.
   acls: [
-    { id: "rhythm-action", label: "Adult rhythm and stability decisions", trackIds: ["adult_acls_world", "rhythm_recognition"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "arrest-sequence", label: "Adult arrest and reversible-cause management", trackIds: ["adult_acls_world"], scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "post-rosc", label: "ROSC and post-arrest reassessment", trackIds: ["adult_acls_world"], scenarioIds: ["rosc-post-arrest"], minimumScore: 70, requiredAttempts: 1 },
+    { id: "rhythm-action", label: "Rhythm and stability decisions (all 6 Rhythm Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"], minimumScore: 70, requiredAttempts: 6 },
+    { id: "arrest-sequence", label: "Cardiac arrest and reversible causes (all 4 Arrest Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"], minimumScore: 70, requiredAttempts: 4 },
+    { id: "post-rosc", label: "After the arrest (ROSC, ACS to VF, hypoxia to arrest)", trackIds: ["adult_acls_world"], scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest"], minimumScore: 70, requiredAttempts: 3 },
+    { id: "special-circumstances", label: "Special circumstances (tamponade, hyperkalaemia, hypothermia, pulmonary embolism)", trackIds: ["adult_acls_world"], scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"], minimumScore: 70, requiredAttempts: 4 },
     // One cleared drill in each of the six code-team roles. Synthetic attempts are built from acls_role_drills (scenarioId = role).
     { id: "team-roles", label: "Code-team roles (airway, two compressors, monitor/defibrillator, IV/IO meds, scribe)", trackIds: ["acls_role_drill"], minimumScore: 70, requiredAttempts: 6 },
   ],
@@ -89,7 +98,7 @@ export function calculatePhase2AutomationStatus(programType: PracticeLabProgramT
       attempt.evidenceStatus !== "rejected" &&
       attempt.evidenceStatus !== "formative_only" &&
       !attempt.criticalFailure &&
-      (!PHASE2_SCENARIO_VERSIONS[attempt.trackId] || attempt.scenarioVersion === PHASE2_SCENARIO_VERSIONS[attempt.trackId]) &&
+      isCurrentScenarioEvidence(attempt.trackId, attempt.scenarioId, attempt.scenarioVersion) &&
       (!requirement.trackIds || requirement.trackIds.includes(attempt.trackId)) &&
       (!requirement.scenarioIds || requirement.scenarioIds.includes(attempt.scenarioId)) &&
       attempt.passed && attempt.score >= requirement.minimumScore,

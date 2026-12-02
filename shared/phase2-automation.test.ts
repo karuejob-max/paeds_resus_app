@@ -16,9 +16,9 @@ describe("automated Phase 2 mastery", () => {
     const status = calculatePhase2AutomationStatus("acls", attempts);
     expect(status.phase2Ready).toBe(true);
     expect(status.phase3Eligible).toBe(true);
-    expect(status.completedRequirements).toBe(4);
+    expect(status.completedRequirements).toBe(5);
     expect(status.authority).toBe("automated_simulation_mastery");
-    expect(status.requirementSetVersion).toBe("phase2-v8-acls-roles-2026-12-02");
+    expect(status.requirementSetVersion).toBe("phase2-v10-acls-special-2026-12-02");
     expect(status.governanceBoundary).toBe("does_not_issue_credential");
   });
 
@@ -167,5 +167,22 @@ describe("automated Phase 2 mastery", () => {
     })));
     expect(calculatePhase2AutomationStatus("acls", build(ADULT_ACLS_SCENARIO_VERSION)).phase2Ready).toBe(true);
     expect(calculatePhase2AutomationStatus("acls", build("1.2.0")).phase2Ready).toBe(false);
+  });
+});
+
+describe("ACLS competency requirement", () => {
+  it("requires every one of the adult scenarios", async () => {
+    const { ADULT_ACLS_SCENARIOS } = await import("./adult-acls-simulation-world");
+    const ids = getPhase2Requirements("acls").flatMap((r) => r.scenarioIds ?? []);
+    expect([...ids].sort()).toEqual(ADULT_ACLS_SCENARIOS.map((s) => s.id).sort());
+    for (const r of getPhase2Requirements("acls").filter((x) => x.scenarioIds)) expect(r.requiredAttempts).toBe(r.scenarioIds!.length);
+  });
+
+  it("keeps counting earlier-version clears for unchanged scenarios, but not for scenarios added later", () => {
+    const old = (scenarioId: string) => ({ trackId: "adult_acls_world", scenarioId, score: 90, passed: true, scenarioVersion: "1.5.0" });
+    const r = calculatePhase2AutomationStatus("acls", [old("vf-pulseless-vt"), old("pea"), old("tamponade-arrest")]);
+    expect(r.requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(2);
+    expect(r.requirements.find((x) => x.id === "special-circumstances")!.attempts).toBe(0);
+    expect(calculatePhase2AutomationStatus("acls", [{ ...old("pea"), scenarioVersion: "0.9.0" }]).requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(0);
   });
 });

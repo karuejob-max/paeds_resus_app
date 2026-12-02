@@ -1,6 +1,6 @@
 # ACLS case definitions for clinical review
 
-_Generated from `shared/adult-acls-case-definitions.ts` (engine 1.5.0). Do not edit by hand; run `npx tsx scripts/export-acls-case-review.ts`._
+_Generated from `shared/adult-acls-case-definitions.ts` (engine 1.6.0). Do not edit by hand; run `npx tsx scripts/export-acls-case-review.ts`._
 
 Basis: 2025 AHA Guidelines for CPR and ECC. Every row is enforced by the scorer and a generated test harness.
 
@@ -68,6 +68,70 @@ Arrest with evidence that must guide cause-specific treatment.
 **Required (all)**: cpr, medication, cause_assessment, cause_treatment; rhythm assessed before treatment; post-ROSC care (oxygen, ventilation, perfusion support, reassessment; SpO2 >= 90 and SBP >= 90)
 
 **Reference honest path**: assess(rhythm) -> start_cpr -> assess(breath_sounds) -> give_epinephrine -> treat_reversible_cause(tension_pneumothorax) -> reassess -> support_perfusion -> give_oxygen x6 -> assist_ventilation x5 -> reassess -> end_rehearsal
+
+**Clinical owner decision**: [ ] approved  [ ] changes requested
+
+---
+
+## Cardiac tamponade arrest (`tamponade-arrest`, non_shockable_arrest)
+
+Arrest after penetrating chest trauma; the findings point to a cause that CPR alone will not fix.
+
+**Guideline basis**
+- 2025 Part 10 special circumstances: in cardiac arrest from tamponade (for example after penetrating chest trauma), CPR alone is unlikely to succeed; emergency decompression is the definitive treatment.
+- 2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated.
+
+**Required (all)**: cpr, medication, cause_assessment, cause_treatment; rhythm assessed before treatment; post-ROSC care (oxygen, ventilation, perfusion support, reassessment; SpO2 >= 90 and SBP >= 90)
+
+**Reference honest path**: assess(rhythm) -> start_cpr -> assess(neck_veins) -> give_epinephrine -> treat_reversible_cause(cardiac_tamponade) -> reassess -> support_perfusion -> give_oxygen x6 -> assist_ventilation x5 -> reassess -> end_rehearsal
+
+**Clinical owner decision**: [ ] approved  [ ] changes requested
+
+---
+
+## Hyperkalaemia arrest (`hyperkalaemia-arrest`, non_shockable_arrest)
+
+A dialysis patient collapses; the history and rhythm point to a metabolic cause.
+
+**Guideline basis**
+- 2025 Part 10 / Part 9: for suspected hyperkalaemia in cardiac arrest, IV calcium is reasonable, with insulin-glucose, bicarbonate and nebulised salbutamol to lower potassium; consider dialysis.
+- 2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated.
+
+**Required (all)**: cpr, medication, cause_assessment, cause_treatment; rhythm assessed before treatment; post-ROSC care (oxygen, ventilation, perfusion support, reassessment; SpO2 >= 90 and SBP >= 90)
+
+**Reference honest path**: assess(rhythm) -> start_cpr -> assess(airway_history) -> give_epinephrine -> treat_reversible_cause(hyperkalaemia) -> reassess -> support_perfusion -> give_oxygen x6 -> assist_ventilation x5 -> reassess -> end_rehearsal
+
+**Clinical owner decision**: [ ] approved  [ ] changes requested
+
+---
+
+## Hypothermia arrest (`hypothermia-arrest`, non_shockable_arrest)
+
+Found outdoors in the cold; resuscitation must continue while the cause is treated.
+
+**Guideline basis**
+- 2025 Part 10: in severe accidental hypothermia, continue CPR and rewarm (extracorporeal rewarming where available); a patient is not declared dead until rewarmed.
+- 2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated.
+
+**Required (all)**: cpr, medication, cause_assessment, cause_treatment; rhythm assessed before treatment; post-ROSC care (oxygen, ventilation, perfusion support, reassessment; SpO2 >= 90 and SBP >= 90)
+
+**Reference honest path**: assess(rhythm) -> start_cpr -> assess(airway_history) -> give_epinephrine -> treat_reversible_cause(hypothermia) -> reassess -> support_perfusion -> give_oxygen x6 -> assist_ventilation x5 -> reassess -> end_rehearsal
+
+**Clinical owner decision**: [ ] approved  [ ] changes requested
+
+---
+
+## Pulmonary embolism arrest (`pulmonary-embolism-arrest`, non_shockable_arrest)
+
+Sudden collapse after a long journey; the findings point to obstruction of the circulation.
+
+**Guideline basis**
+- 2025 Part 10: for confirmed or highly suspected pulmonary embolism as the cause of arrest, thrombolysis or embolectomy is reasonable.
+- 2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated.
+
+**Required (all)**: cpr, medication, cause_assessment, cause_treatment; rhythm assessed before treatment; post-ROSC care (oxygen, ventilation, perfusion support, reassessment; SpO2 >= 90 and SBP >= 90)
+
+**Reference honest path**: assess(rhythm) -> start_cpr -> assess(neck_veins) -> give_epinephrine -> treat_reversible_cause(pulmonary_embolism) -> reassess -> support_perfusion -> give_oxygen x6 -> assist_ventilation x5 -> reassess -> end_rehearsal
 
 **Clinical owner decision**: [ ] approved  [ ] changes requested
 

@@ -153,6 +153,8 @@ import { resusAutoLaunch } from "./routers/resus-auto-launch";
 import { adminNotifications } from "./routers/admin-notifications";
 import { ownerAlertsRouter } from "./routers/owner-alerts";
 import { aclsDrillsRouter } from "./routers/acls-drills";
+import { aclsTeamRouter } from "./routers/acls-team";
+import { aclsReviewRouter } from "./routers/acls-review";
 import { institutionDepartmentReconciliation } from "./routers/institution-department-reconciliation";
 import { facilityBenchmarking } from "./routers/facility-benchmarking";
 import { coursesRouter } from "./routers/courses";
@@ -637,6 +639,8 @@ export const appRouter = router({
   adminNotifications,
   ownerAlerts: ownerAlertsRouter,
   aclsDrills: aclsDrillsRouter,
+  aclsTeam: aclsTeamRouter,
+  aclsReview: aclsReviewRouter,
   institutionDepartmentReconciliation,
   facilityBenchmarking,
   securityIntegration: securityIntegrationRouter,
