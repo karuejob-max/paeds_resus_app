@@ -128,3 +128,28 @@ export function blsDecision(pulse: string | number | undefined, breathingChecked
   const text = String(pulse ?? "").toLowerCase();
   return /\b(absent|no pulse|pulseless)\b/.test(text) ? "arrest" : "pulse_present";
 }
+
+/** Cardiac arrest: the same rule, one thing at a time. */
+export const ARREST_STEPS = ["cpr", "rhythm", "treat", "causes"] as const;
+export type ArrestStep = (typeof ARREST_STEPS)[number];
+export const ARREST_LABEL: Record<ArrestStep, string> = { cpr: "CPR + oxygen", rhythm: "Rhythm", treat: "Shock / drugs", causes: "Causes (H's and T's)" };
+export const ARREST_ASSESSMENTS: Record<ArrestStep, readonly ApproachAssess[]> = {
+  cpr: [],
+  rhythm: [{ label: "Attach the monitor: check the rhythm", target: "rhythm" }],
+  treat: [],
+  causes: [{ label: "Breath sounds", target: "breath_sounds" }, { label: "Trachea position", target: "trachea" }, { label: "Neck veins", target: "neck_veins" }, { label: "Bleeding / volume status", target: "bleeding" }, { label: "Airway / hypoxia history", target: "airway_history" }],
+};
+export const ARREST_ACTIONS: Record<ArrestStep, readonly string[]> = {
+  cpr: ["Start CPR", "Give oxygen", "Assist ventilation"],
+  rhythm: [],
+  treat: ["Defibrillate", "Epinephrine", "Antiarrhythmic"],
+  causes: ["Treat hypovolaemia", "Treat prolonged hypoxia", "Treat tension pneumothorax", "Treat cardiac tamponade", "Treat hyperkalaemia", "Treat hypothermia", "Treat pulmonary embolism"],
+};
+/** Shock and drug choices stay hidden until the rhythm has been checked. */
+export function visibleArrestActions(step: ArrestStep, rhythmChecked: boolean): readonly string[] {
+  return step === "treat" && !rhythmChecked ? [] : ARREST_ACTIONS[step];
+}
+export function nextArrestStep(step: ArrestStep): ArrestStep | null {
+  const i = ARREST_STEPS.indexOf(step);
+  return i >= 0 && i < ARREST_STEPS.length - 1 ? ARREST_STEPS[i + 1] : null;
+}
