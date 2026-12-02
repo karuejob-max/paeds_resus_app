@@ -2,6 +2,7 @@ import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import { integritySignals, type AttemptRow } from "@shared/acls-integrity";
+import { buildTeamBoard, MIN_TEAM_SIZE } from "@shared/acls-team-board";
 import { analyseItems } from "@shared/acls-item-analysis";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
@@ -111,6 +112,20 @@ export const aclsDrillsRouter = router({
     // A passed live run clears the role for Phase 2, exactly like a passed drill.
     if (result.passed) await db.execute(sql`INSERT INTO acls_role_drills (user_id, role, seed, status, correct, total, passed, completed_at) VALUES (${ctx.user.id}, ${rows[0].role}, ${Number(rows[0].seed)}, 'done', ${result.correct}, ${result.total}, 1, NOW())`);
     return { correct: result.correct, total: result.total, passed: result.passed };
+  }),
+
+  /** Anonymous team progress for the learner's institution. Never exposes individual names or scores. */
+  myTeamBoard: protectedProcedure.query(async ({ ctx }) => {
+    assertTrainingWorkspaceOrAdmin(ctx.user);
+    const db = await requireDb();
+    const inst = rowsOf(await db.execute(sql`SELECT m.institutionalAccountId AS id, a.companyName AS name FROM institutionMemberships m JOIN institutionalAccounts a ON a.id = m.institutionalAccountId WHERE m.userId = ${ctx.user.id} AND m.membershipStatus = 'active' ORDER BY m.id LIMIT 1`));
+    if (!inst.length) return { status: "no_team" as const };
+    const instId = Number(inst[0].id);
+    const members = rowsOf(await db.execute(sql`SELECT DISTINCT userId FROM institutionMemberships WHERE institutionalAccountId = ${instId} AND membershipStatus = 'active' AND userId IS NOT NULL`)).map((r) => Number(r.userId));
+    if (members.length < MIN_TEAM_SIZE) return { status: "too_small" as const, name: String(inst[0].name), minimum: MIN_TEAM_SIZE };
+    const runs = rowsOf(await db.execute(sql`SELECT userId, scenarioId, score, criticalFailure, UNIX_TIMESTAMP(createdAt) AS t FROM ahaPracticeLabAttempts WHERE programType = 'acls' AND trackId = 'adult_acls_world' AND createdAt > (NOW() - INTERVAL 120 DAY) AND userId IN (${sql.join(members.map((m) => sql`${m}`), sql`, `)})`));
+    const board = buildTeamBoard(members, runs.map((r) => ({ userId: Number(r.userId), scenarioId: String(r.scenarioId), score: Number(r.score ?? 0), criticalFailures: Number(r.criticalFailure ?? 0), createdAtMs: Number(r.t) * 1000 })), Date.now());
+    return { status: "ok" as const, name: String(inst[0].name), board: board! };
   }),
 
   /** Leader runs (qualifying passes) and which of the six roles the learner has passed. */

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Flame, Lock, Play, Star, Trophy, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AclsRoleDrills } from "@/components/AclsRoleDrills";
+import { AclsTeamBoard } from "@/components/AclsTeamBoard";
 import { ACLS_GUIDELINE_BASIS } from "@shared/acls-guideline-basis";
 import { AclsFlagButton } from "@/components/AclsFlagButton";
 import { trpc } from "@/lib/trpc";
@@ -85,6 +86,7 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
       })}</div>
     </section>)}
 
+    <AclsTeamBoard />
     <AclsRoleDrills />
 
     <details className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300" data-testid="acls-evidence">
