@@ -13,15 +13,16 @@ import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_MIN_PLAYERS, nextWorkStep, requiredA
 const rowsOf = (r: unknown) => ((r as unknown) as any[][])[0] as any[];
 async function requireDb() { const db = await getDb(); if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" }); return db; }
 const affected = (r: unknown) => Number(((r as unknown) as any[])[0]?.affectedRows ?? 0);
+const ROOM_LIFETIME_HOURS = 12;
 const role = z.enum(ACLS_DRILL_ROLES);
 const code = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,8}$/);
 const newCode = () => Array.from({ length: 6 }, () => TEAM_ROOM_CODE_ALPHABET[randomInt(TEAM_ROOM_CODE_ALPHABET.length)]).join("");
 const firstName = (n: unknown) => String(n ?? "Teammate").trim().split(/\s+/)[0] || "Teammate";
 
 async function loadRoom(db: any, c: string) {
-  const r = rowsOf(await db.execute(sql`SELECT id, code, scenario_id, seed, host_id, status, step FROM acls_team_rooms WHERE code = ${c} LIMIT 1`));
+  const r = rowsOf(await db.execute(sql`SELECT id, code, scenario_id, seed, host_id, status, step, TIMESTAMPDIFF(HOUR, created_at, NOW()) AS age_hours FROM acls_team_rooms WHERE code = ${c} LIMIT 1`));
   if (!r.length) throw new TRPCError({ code: "NOT_FOUND", message: "No room with that code" });
-  return { id: Number(r[0].id), code: String(r[0].code), scenarioId: String(r[0].scenario_id) as AdultAclsScenarioId, seed: Number(r[0].seed), hostId: Number(r[0].host_id), status: String(r[0].status) as "lobby" | "running" | "done", step: Number(r[0].step) };
+  return { id: Number(r[0].id), code: String(r[0].code), scenarioId: String(r[0].scenario_id) as AdultAclsScenarioId, seed: Number(r[0].seed), hostId: Number(r[0].host_id), status: String(r[0].status) as "lobby" | "running" | "done", step: Number(r[0].step), ageHours: Number(r[0].age_hours ?? 0) };
 }
 async function loadMembers(db: any, roomId: number) {
   const m = rowsOf(await db.execute(sql`SELECT m.user_id, m.role, u.name FROM acls_team_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ${roomId} ORDER BY m.id`));
@@ -53,6 +54,8 @@ export const aclsTeamRouter = router({
     assertTrainingWorkspaceOrAdmin(ctx.user);
     if (!teamRoomScenarios().includes(input.scenarioId as AdultAclsScenarioId)) throw new TRPCError({ code: "BAD_REQUEST", message: "That case is not available for team play" });
     const db = await requireDb();
+    const recent = rowsOf(await db.execute(sql`SELECT COUNT(*) AS n FROM acls_team_rooms WHERE host_id = ${ctx.user.id} AND created_at > (NOW() - INTERVAL 1 HOUR)`));
+    if (Number(recent[0]?.n ?? 0) >= 10) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "You have opened many rooms this hour. Reuse one of them." });
     for (let attempt = 0; attempt < 5; attempt++) {
       const c = newCode();
       try {
@@ -69,8 +72,10 @@ export const aclsTeamRouter = router({
     const db = await requireDb(); const room = await loadRoom(db, input.code); const members = await loadMembers(db, room.id);
     if (members.some((m) => m.userId === ctx.user.id)) return { code: room.code, rejoined: true as const };
     if (room.status !== "lobby") throw new TRPCError({ code: "CONFLICT", message: "This code has already started. Ask the host for a new room." });
+    if (room.ageHours >= ROOM_LIFETIME_HOURS) throw new TRPCError({ code: "CONFLICT", message: "This room has expired. Ask the host for a new code." });
     if (members.some((m) => m.role === input.role)) throw new TRPCError({ code: "CONFLICT", message: "Someone already took that role. Pick another." });
-    await db.execute(sql`INSERT INTO acls_team_members (room_id, user_id, role) VALUES (${room.id}, ${ctx.user.id}, ${input.role})`);
+    try { await db.execute(sql`INSERT INTO acls_team_members (room_id, user_id, role) VALUES (${room.id}, ${ctx.user.id}, ${input.role})`); }
+    catch { throw new TRPCError({ code: "CONFLICT", message: "Someone just took that role. Pick another." }); }
     return { code: room.code, rejoined: false as const };
   }),
 
@@ -107,6 +112,7 @@ export const aclsTeamRouter = router({
     const db = await requireDb(); const room = await loadRoom(db, input.code); const members = await loadMembers(db, room.id);
     if (room.hostId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "Only the host can start" });
     if (room.status !== "lobby") throw new TRPCError({ code: "CONFLICT", message: "Already started" });
+    if (room.ageHours >= ROOM_LIFETIME_HOURS) throw new TRPCError({ code: "CONFLICT", message: "This room has expired. Create a new one." });
     if (members.length < TEAM_ROOM_MIN_PLAYERS) throw new TRPCError({ code: "BAD_REQUEST", message: `Wait for at least ${TEAM_ROOM_MIN_PLAYERS} people` });
     const plan = teamRoomPlan(room.scenarioId); const first = nextWorkStep(plan, 0, members.map((m) => m.role));
     if (first >= plan.length) throw new TRPCError({ code: "BAD_REQUEST", message: "None of the chosen roles has a part in this case. Pick other roles." });

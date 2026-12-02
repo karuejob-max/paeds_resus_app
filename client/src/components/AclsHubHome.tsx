@@ -8,7 +8,7 @@ import { ACLS_GUIDELINE_BASIS } from "@shared/acls-guideline-basis";
 import { AclsFlagButton } from "@/components/AclsFlagButton";
 import { trpc } from "@/lib/trpc";
 import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
-import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, refreshDue, type AclsRun } from "@shared/acls-hub-progress";
+import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, eatDayKey, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, refreshDue, type AclsRun } from "@shared/acls-hub-progress";
 import type { Phase2AutomationStatus } from "@shared/phase2-automation";
 
 type Props = { phase2Status?: Phase2AutomationStatus | null; onPlay: (scenarioId: AdultAclsScenarioId) => void };
@@ -30,7 +30,7 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
   const badges = useMemo(() => badgesFor(runs, stats, streak.days), [runs, stats, streak.days]);
   const next = useMemo(() => nextBestRun(stats, phase2Status ?? null), [stats, phase2Status]);
   const daily = dailyCode();
-  const dailyDone = runs.some((r) => r.scenarioId === daily && new Date(r.createdAt).toDateString() === new Date().toDateString());
+  const dailyDone = runs.some((r) => r.scenarioId === daily && eatDayKey(r.createdAt) === eatDayKey(new Date()));
   const due = useMemo(() => new Set(refreshDue(runs)), [runs]);
   const earned = badges.filter((b) => b.earned);
   const passedCount = [...stats.values()].filter((s) => s.qualifyingPassed).length;

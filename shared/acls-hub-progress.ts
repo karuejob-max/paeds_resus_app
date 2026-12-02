@@ -140,6 +140,9 @@ export function nextBestRun(stats: Map<string, ScenarioStat>, phase2: { requirem
 }
 
 /** A scenario of the day: the same for everyone, so people talk about it. */
+/** Nairobi calendar day, so "done today" agrees with the daily code and streaks wherever the browser is. */
+export const eatDayKey = (d: Date | string): string => new Date(new Date(d).getTime() + EAT_MS).toISOString().slice(0, 10);
+
 export function dailyCode(now: Date = new Date()): AdultAclsScenarioId {
   const ids = ACLS_ZONES.flatMap((z) => z.scenarioIds);
   const dayNumber = Math.floor((now.getTime() + EAT_MS) / 86_400_000);

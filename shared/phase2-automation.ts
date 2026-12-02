@@ -1,4 +1,4 @@
-import { ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
+import { ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 export type Phase2Attempt = {
@@ -37,6 +37,13 @@ export type Phase2AutomationStatus = {
 };
 
 export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v10-acls-special-2026-12-02";
+/** True when stored evidence is on the current version, or on a compatible earlier version for a scenario that did not change since. */
+export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, scenarioVersion: string | undefined): boolean {
+  const current = PHASE2_SCENARIO_VERSIONS[trackId];
+  if (!current) return true;
+  if (scenarioVersion === current) return true;
+  return trackId === "adult_acls_world" && !!scenarioVersion && ADULT_ACLS_COMPATIBLE_VERSIONS.includes(scenarioVersion) && !ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0.includes(scenarioId);
+}
 export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
@@ -91,7 +98,7 @@ export function calculatePhase2AutomationStatus(programType: PracticeLabProgramT
       attempt.evidenceStatus !== "rejected" &&
       attempt.evidenceStatus !== "formative_only" &&
       !attempt.criticalFailure &&
-      (!PHASE2_SCENARIO_VERSIONS[attempt.trackId] || attempt.scenarioVersion === PHASE2_SCENARIO_VERSIONS[attempt.trackId]) &&
+      isCurrentScenarioEvidence(attempt.trackId, attempt.scenarioId, attempt.scenarioVersion) &&
       (!requirement.trackIds || requirement.trackIds.includes(attempt.trackId)) &&
       (!requirement.scenarioIds || requirement.scenarioIds.includes(attempt.scenarioId)) &&
       attempt.passed && attempt.score >= requirement.minimumScore,
