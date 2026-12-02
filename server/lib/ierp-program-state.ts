@@ -182,6 +182,19 @@ export async function refreshIerpPhase2Status(db: IerpDb, userId: number) {
 }
 
 export const IERP_TOTAL_FEE_KES = 15_000;
+/** Lipa Mdogo Mdogo: the same plan as NERP (6 x KES 2,500). Any amount from one instalment up to the balance is accepted. */
+export const IERP_INSTALMENT_KES = 2_500;
+export const IERP_INSTALMENT_COUNT = 6;
+
+export function validateIerpPaymentAmount(input: { amountKes: number; balanceKes: number }) {
+  const amount = Number(input.amountKes);
+  const balance = Math.max(0, Number(input.balanceKes) || 0);
+  if (!Number.isFinite(amount) || amount <= 0) return { valid: false as const, reason: "Enter a payment amount greater than zero." };
+  if (amount > balance + 0.01) return { valid: false as const, reason: `Your remaining IERP balance is KES ${balance.toLocaleString()}. Enter that amount or less.` };
+  const minimum = Math.min(IERP_INSTALMENT_KES, balance);
+  if (amount + 0.01 < minimum) return { valid: false as const, reason: `The smallest IERP payment is KES ${minimum.toLocaleString()}.` };
+  return { valid: true as const, amountKes: amount };
+}
 
 const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 const IERP_DEFERRED_START_MONTH = 8;
@@ -239,7 +252,10 @@ export function getIerpPaymentAccess(
   const paymentDeadline = deferredStartWindow && startCalendar
     ? eastAfricaMidnight(startCalendar.year, 12, 1)
     : null;
-  const paymentLockoutActive = !isPaidInFull && (
+  // Paying in instalments: the first confirmed payment opens cognitive learning and Phase 2 booking, as it does for NERP.
+  // The full balance is still needed before Phase 3 (enforced where Phase 3 is gated, not here).
+  const instalmentStarted = paid > 0;
+  const paymentLockoutActive = !isPaidInFull && !instalmentStarted && (
     !deferredStartWindow || !paymentDeadline || now.getTime() >= paymentDeadline.getTime()
   );
 
