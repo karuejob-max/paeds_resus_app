@@ -1,3 +1,4 @@
+import { patientProfile } from "@shared/acls-patient-profile";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { ecgSample, alarmLevel } from "@shared/acls-ecg";
@@ -8,7 +9,8 @@ const W = 600, H = 120, SECONDS = 4;
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** A bedside monitor: moving ECG trace, vitals, QRS beep, alarms and the simulated team's callouts. */
-export function AclsLiveMonitor({ state }: { state: AdultAclsState }) {
+export function AclsLiveMonitor({ state, seed }: { state: AdultAclsState; seed?: string }) {
+  const who = seed ? patientProfile(seed, state.scenarioId) : null;
   const [sound, setSound] = useState(false);
   const pathRef = useRef<SVGPathElement>(null);
   const stateRef = useRef(state);
@@ -55,6 +57,7 @@ export function AclsLiveMonitor({ state }: { state: AdultAclsState }) {
 
   const arrest = p.phase === "cardiac_arrest";
   return <div className={`rounded-2xl border-2 bg-black p-3 text-white ${alarm === "red" ? "border-red-500" : alarm === "amber" ? "border-amber-400" : "border-emerald-500/50"}`} data-testid="acls-live-monitor">
+    {who && <p className="mb-1 text-xs text-slate-300" data-testid="acls-patient-line">Patient: <span className="font-semibold text-white">{who.name}</span>, {who.line}</p>}
     <div className="flex items-center justify-between text-xs">
       <span className="font-mono text-lg tabular-nums" aria-label="Simulation clock">{mmss(state.elapsedSeconds)}</span>
       <span className={`rounded px-2 py-0.5 font-semibold ${alarm === "red" ? "animate-pulse bg-red-600" : alarm === "amber" ? "bg-amber-500 text-black" : "bg-emerald-700"}`} role="status">{alarm === "red" ? (arrest ? "CARDIAC ARREST" : "LETHAL RHYTHM") : alarm === "amber" ? "ALARM" : "Monitoring"}</span>
