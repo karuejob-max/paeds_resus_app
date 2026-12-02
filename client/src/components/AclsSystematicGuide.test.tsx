@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { AclsSystematicGuide } from "./AclsSystematicGuide";
+import { createAdultAclsSimulation } from "@shared/adult-acls-simulation-world";
+
+const state = () => createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard");
+const setup = (s = state()) => {
+  const act = vi.fn(async () => undefined);
+  const utils = render(<AclsSystematicGuide state={s} mode="standard" busy={false} act={act} commands={new Map()} monitor={<div>MONITOR</div>} arrest={<div>ARREST PANEL</div>} lastResult={null} />);
+  return { act, ...utils };
+};
+
+afterEach(cleanup);
+describe("AclsSystematicGuide", () => {
+  it("starts at scene safety and shows no clinical findings, rhythm, or monitor", () => {
+    setup();
+    expect(screen.getByText(/What do you do first/)).toBeTruthy();
+    expect(screen.queryByText("MONITOR")).toBeNull();
+    expect(screen.queryByText(/Rhythm/i)).toBeNull();
+    expect(screen.queryByText(/SpO/i)).toBeNull();
+  });
+  it("blocks the careless choice and moves on after the safe one", () => {
+    setup();
+    fireEvent.click(screen.getByText(/Go straight to the patient/));
+    expect(screen.getByText(/Your safety comes first/)).toBeTruthy();
+    expect(screen.queryByText(/Approach the patient/)).toBeNull();
+    fireEvent.click(screen.getByText(/Check the scene is safe/));
+    fireEvent.click(screen.getByText(/Approach the patient/));
+    expect(screen.getByText(/Tap the shoulders/)).toBeTruthy();
+  });
+  it("shows the arrest panel when the patient is in cardiac arrest", () => {
+    const s = createAdultAclsSimulation("asystole", "team_leader", "standard");
+    setup(s);
+    expect(screen.getByText("ARREST PANEL")).toBeTruthy();
+    expect(screen.getByText("MONITOR")).toBeTruthy();
+  });
+});
