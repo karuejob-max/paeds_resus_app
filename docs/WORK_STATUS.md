@@ -1,3 +1,4 @@
+| 2026-12-02 | ACLS Phase 2 now requires a cleared drill in all six team roles (requirement set phase2-v8-acls-roles); drills feed reconcilePhase2Completion | acls-phase2-roles | Step 4 of ACLS Hub; 0 learners had started ACLS runs so no existing completion is affected |
 | 2026-12-02 | ACLS role drills (6 roles x 8 questions, server-scored, 5/6 to clear), Team roles panel in the hub, owner page /admin/acls-progress | acls-role-drills | Step 3 of ACLS Hub; content flagged clinical_review; Phase 2 gate NOT changed yet |
 | 2026-12-02 | ACLS scored debrief: verdict, 5-point checklist, timings, next-time coaching, replay timeline (shared/acls-debrief.ts) | acls-debrief | Step 2 of ACLS Hub; presentation only, engine scoring unchanged |
 | 2026-12-02 | ACLS Hub home: levels, XP, daily streak, badges, daily code, next-best-run, 13-scenario map in three rooms with stars, Phase 2 checklist | acls-hub-home | Step 1 of the self-run ACLS Hub; clinical engine unchanged |

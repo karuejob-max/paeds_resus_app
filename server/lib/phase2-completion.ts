@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { ahaPracticeLabAttempts, phase2MasteryCompletions } from "../../drizzle/schema";
 import {
   calculatePhase2AutomationStatus,
@@ -61,9 +61,15 @@ export async function reconcilePhase2Completion(
     .from(ahaPracticeLabAttempts)
     .where(and(eq(ahaPracticeLabAttempts.userId, userId), eq(ahaPracticeLabAttempts.enrollmentId, enrollmentId)));
 
+  // Cleared ACLS role drills count as one qualifying attempt per role (scenarioId = role).
+  let roleDrillAttempts: any[] = [];
+  if (programType === "acls") {
+    const [drillRows] = await db.execute(sql`SELECT DISTINCT role FROM acls_role_drills WHERE user_id = ${userId} AND status = 'done' AND passed = 1`);
+    roleDrillAttempts = ((drillRows as unknown) as any[]).map((d) => ({ trackId: "acls_role_drill", scenarioId: String(d.role), score: 100, passed: true, evidenceStatus: "accepted", criticalFailure: false, scenarioVersion: "drill" }));
+  }
   const status = calculatePhase2AutomationStatus(
     programType,
-    attempts.map((attempt: any) => ({
+    [...attempts.map((attempt: any) => ({
       trackId: attempt.trackId,
       scenarioId: attempt.scenarioId,
       score: Number(attempt.score ?? 0),
@@ -71,7 +77,7 @@ export async function reconcilePhase2Completion(
       evidenceStatus: attempt.evidenceStatus,
       criticalFailure: Boolean(attempt.criticalFailure),
       scenarioVersion: attempt.scenarioVersion,
-    })),
+    })), ...roleDrillAttempts],
   );
 
   const [row] = await db

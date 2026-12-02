@@ -16,10 +16,22 @@ describe("automated Phase 2 mastery", () => {
     const status = calculatePhase2AutomationStatus("acls", attempts);
     expect(status.phase2Ready).toBe(true);
     expect(status.phase3Eligible).toBe(true);
-    expect(status.completedRequirements).toBe(3);
+    expect(status.completedRequirements).toBe(4);
     expect(status.authority).toBe("automated_simulation_mastery");
-    expect(status.requirementSetVersion).toBe("phase2-v7-acls-wave1-2026-10-28");
+    expect(status.requirementSetVersion).toBe("phase2-v8-acls-roles-2026-12-02");
     expect(status.governanceBoundary).toBe("does_not_issue_credential");
+  });
+
+  it("does not clear Phase 2 without all six code-team roles", () => {
+    const requirements = getPhase2Requirements("acls");
+    const base = requirements.filter((r) => r.id !== "team-roles").flatMap((requirement) => Array.from({ length: requirement.requiredAttempts }, (_, index) => ({
+      trackId: requirement.trackIds?.[0] ?? "adult_acls_world", scenarioId: requirement.scenarioIds?.[index] ?? `${requirement.id}-${index}`, score: 80, passed: true,
+      scenarioVersion: requirement.trackIds?.includes("adult_acls_world") ? ADULT_ACLS_SCENARIO_VERSION : undefined,
+    })));
+    const roles = ["airway_ventilation", "compressor_1", "compressor_2", "monitor_defib_coach", "iv_io_meds", "scribe"].map((scenarioId) => ({ trackId: "acls_role_drill", scenarioId, score: 100, passed: true }));
+    expect(calculatePhase2AutomationStatus("acls", base).phase2Ready).toBe(false);
+    expect(calculatePhase2AutomationStatus("acls", [...base, ...roles.slice(0, 5)]).phase2Ready).toBe(false);
+    expect(calculatePhase2AutomationStatus("acls", [...base, ...roles]).phase2Ready).toBe(true);
   });
 
   it("requires distinct scenarios rather than repeated passes of one scenario", () => {
