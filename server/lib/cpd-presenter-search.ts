@@ -20,5 +20,29 @@ export function matchesScopedPresenterDepartment(
 ) {
   if (departmentIds === null) return true;
   if (row.facilityDepartmentId != null) return departmentIds.includes(row.facilityDepartmentId);
-  return departmentNames.some(name => departmentLabelsMatch(row.department ?? "", name));
+  return departmentNames.some(name => matchesLegacyDepartmentLabel(row.department, name));
+}
+
+/**
+ * A staff row can pre-date canonical facility department links and retain a
+ * local label such as "Male surgical ward" while the facility directory uses
+ * "Male Surgical". Match only after removing neutral organisational suffixes;
+ * directional terms remain significant so Male and Female wards cannot cross
+ * into one another's CPD scope.
+ */
+export function matchesLegacyDepartmentLabel(
+  rowDepartment: string | null | undefined,
+  canonicalDepartment: string,
+): boolean {
+  if (departmentLabelsMatch(rowDepartment, canonicalDepartment)) return true;
+  const normalize = (value: string | null | undefined) => value
+    ?.trim()
+    .toLowerCase()
+    .replace(/[,:/()]+/g, " ")
+    .split(/\s+/)
+    .filter((word) => word && !["ward", "unit", "department", "dept"].includes(word))
+    .join(" ") ?? "";
+  const rowLabel = normalize(rowDepartment);
+  const canonicalLabel = normalize(canonicalDepartment);
+  return Boolean(rowLabel && canonicalLabel && rowLabel === canonicalLabel);
 }
