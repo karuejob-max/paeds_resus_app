@@ -1,6 +1,6 @@
 import { ADULT_ACLS_SCENARIOS, type AdultAclsCommand, type AdultAclsScenarioId } from "./adult-acls-simulation-world";
 import { ACLS_DRILL_ROLES, type AclsDrillRole } from "./acls-role-drills";
-import { ROLE_CALLS, ACLS_ROLE_RUN_PASS_RATIO, ACLS_ROLE_RUN_MIN_QUESTIONS, buildLeaderPath, callKey, roleRunQuestions } from "./acls-role-runs";
+import { ROLE_CALLS, ACLS_ROLE_RUN_PASS_RATIO, ACLS_ROLE_RUN_MIN_QUESTIONS, buildLeaderPath, resolveCallKey, roleRunQuestions } from "./acls-role-runs";
 
 /**
  * Real-team simulation. People join one room, each takes a different role, and the case moves on only when
@@ -20,7 +20,7 @@ export function teamRoomPlan(scenarioId: AdultAclsScenarioId): TeamPlanStep[] {
 function buildPlan(scenarioId: AdultAclsScenarioId): TeamPlanStep[] {
   return buildLeaderPath(scenarioId).map((s) => ({
     index: s.index, command: s.command, leaderLine: s.leaderLine,
-    roles: ACLS_DRILL_ROLES.filter((r) => { const call = ROLE_CALLS[r][callKey(s.command)]; return !!call && (!call.only || call.only.includes(scenarioId)); }),
+    roles: ACLS_DRILL_ROLES.filter((r) => { const call = ROLE_CALLS[r][resolveCallKey(r, s.command)]; return !!call && (!call.only || call.only.includes(scenarioId)); }),
   }));
 }
 

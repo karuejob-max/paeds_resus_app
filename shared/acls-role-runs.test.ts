@@ -38,4 +38,15 @@ describe("ACLS live role runs", () => {
     const wrong = { ...answers, [String(qs[0].step)]: (qs[0].correct + 1) % qs[0].options.length };
     expect(scoreRoleRun(qs, wrong).passed).toBe(qs.length >= 5);
   });
+
+  it("gives the IV/IO role a cause-specific call, including IV calcium for hyperkalaemia", () => {
+    const run = buildRoleRun("iv_io_meds", "hyperkalaemia-arrest");
+    const step = run.find((x) => x.key === "treat_reversible_cause:hyperkalaemia");
+    expect(step?.call?.options[step.call.correct]).toMatch(/IV calcium/);
+    expect(roleRunQuestions("iv_io_meds", "hyperkalaemia-arrest", 3).some((q) => q.itemId.includes("hyperkalaemia"))).toBe(true);
+    for (const id of ["tamponade-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"] as const)
+      expect(buildRoleRun("iv_io_meds", id).some((x) => x.key.startsWith("treat_reversible_cause:") && x.call)).toBe(true);
+    // The general hypovolaemia call is untouched.
+    expect(buildRoleRun("iv_io_meds", "pea").some((x) => x.key === "treat_reversible_cause" && x.call)).toBe(true);
+  });
 });

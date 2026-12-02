@@ -20,16 +20,25 @@ import { ADULT_ACLS_SCENARIOS } from "@shared/adult-acls-simulation-world";
 afterEach(cleanup);
 
 describe("AclsHubHome", () => {
-  it("shows every scenario in its room, including the special circumstances", () => {
+  it("opens on one clear next step, with everything else behind tabs", () => {
     render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
-    expect(screen.getByRole("region", { name: "Special Circumstances" })).toBeTruthy();
+    expect(screen.getByRole("tabpanel", { name: "Today" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Start now/ })).toHaveLength(1);
+    expect(screen.queryByText("Cardiac tamponade arrest")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+  });
+  it("shows every scenario in its room, including the special circumstances", async () => {
+    render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
+    screen.getByRole("tab", { name: /All cases/ }).click();
+    expect(await screen.findByRole("region", { name: "Special Circumstances" })).toBeTruthy();
     expect(screen.getByText("Cardiac tamponade arrest")).toBeTruthy();
     expect(screen.getAllByText(/Not tried yet/).length).toBe(ADULT_ACLS_SCENARIOS.length);
-    expect(screen.getByText(`0/${ADULT_ACLS_SCENARIOS.length}`)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: `All cases (${ADULT_ACLS_SCENARIOS.length})` })).toBeTruthy();
   });
   it("opens the team room from the entry card", async () => {
     render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
-    screen.getByTestId("acls-team-room-entry").click();
+    screen.getByRole("tab", { name: "Team" }).click();
+    (await screen.findByTestId("acls-team-room-entry")).click();
     expect(await screen.findByTestId("team-room")).toBeTruthy();
   });
 });

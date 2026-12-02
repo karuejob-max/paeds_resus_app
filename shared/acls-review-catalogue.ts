@@ -1,7 +1,7 @@
 import { ADULT_ACLS_CASE_DEFINITIONS } from "./adult-acls-case-definitions";
 import { ADULT_ACLS_SCENARIOS, ADULT_ACLS_SCENARIO_VERSION, createAdultAclsSimulation, reduceAdultAclsSimulation, type AdultAclsScenarioId } from "./adult-acls-simulation-world";
 import { ACLS_DRILL_BANK, ACLS_DRILL_PASS_CORRECT, ACLS_DRILL_QUESTIONS_PER_RUN, ACLS_DRILL_ROLES, ACLS_ROLE_INFO } from "./acls-role-drills";
-import { ACLS_ROLE_RUN_PASS_RATIO, ROLE_CALLS, buildLeaderPath, roleCallItemId, callKey } from "./acls-role-runs";
+import { ACLS_ROLE_RUN_PASS_RATIO, ROLE_CALLS, buildLeaderPath, roleCallItemId, resolveCallKey } from "./acls-role-runs";
 import { ACLS_GUIDELINE_BASIS } from "./acls-guideline-basis";
 import { PASS_SCORE } from "./acls-hub-progress";
 
@@ -48,8 +48,8 @@ export function buildReviewCatalogue(): ReviewItem[] {
   for (const sc of ADULT_ACLS_SCENARIOS) {
     let st = createAdultAclsSimulation(sc.id as AdultAclsScenarioId, "team_leader", "guided");
     for (const step of buildLeaderPath(sc.id as AdultAclsScenarioId)) {
-      const key = callKey(step.command);
       for (const role of ACLS_DRILL_ROLES) {
+        const key = resolveCallKey(role, step.command);
         const call = ROLE_CALLS[role][key]; if (!call || (call.only && !call.only.includes(sc.id))) continue;
         const id = roleCallItemId(role, key);
         if (!scenariosFor.has(id)) scenariosFor.set(id, new Set()); scenariosFor.get(id)!.add(sc.title);
@@ -60,7 +60,7 @@ export function buildReviewCatalogue(): ReviewItem[] {
   }
   for (const role of ACLS_DRILL_ROLES) for (const [key, call] of Object.entries(ROLE_CALLS[role])) {
     const id = roleCallItemId(role, key); const seen = firstSeen.get(id);
-    items.push(mk({ id, kind: "role_call", group: `Live role runs: ${ACLS_ROLE_INFO[role].title}`, title: `${ACLS_ROLE_INFO[role].title}: ${key}`, source: CALL_SOURCES[key] ?? "AHA 2025 Part 9",
+    items.push(mk({ id, kind: "role_call", group: `Live role runs: ${ACLS_ROLE_INFO[role].title}`, title: `${ACLS_ROLE_INFO[role].title}: ${key}`, source: CALL_SOURCES[key] ?? (key.startsWith("treat_reversible_cause:") ? "AHA 2025 Part 10: special circumstances" : "AHA 2025 Part 9"),
       summary: call.prompt, lines: [seen ? `First shown in: ${seen.scenario}. ${seen.leader} Monitor then: ${seen.state}.` : "Not currently reachable in any case.", `Shown in: ${[...(scenariosFor.get(id) ?? [])].join("; ") || "none"}`, ...call.options.map((o, i) => `${i === call.correct ? "CORRECT" : "wrong  "}: ${o}`), `Why: ${call.why}`] }));
   }
 
