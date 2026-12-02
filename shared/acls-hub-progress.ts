@@ -143,3 +143,12 @@ export function dailyCode(now: Date = new Date()): AdultAclsScenarioId {
   const dayNumber = Math.floor((now.getTime() + EAT_MS) / 86_400_000);
   return ids[dayNumber % ids.length];
 }
+
+export const REFRESH_AFTER_DAYS = 21;
+
+/** Scenarios the learner has cleared but not touched for a while. Skills fade; a short refresh keeps them sharp. */
+export function refreshDue(runs: readonly AclsRun[], now: Date = new Date()): string[] {
+  const last = new Map<string, number>(); const cleared = new Set<string>();
+  for (const r of runs) { const t = +new Date(r.createdAt); if (t > (last.get(r.scenarioId) ?? 0)) last.set(r.scenarioId, t); if (r.score >= PASS_SCORE) cleared.add(r.scenarioId); }
+  return [...cleared].filter((id) => now.getTime() - (last.get(id) ?? 0) >= REFRESH_AFTER_DAYS * 86_400_000);
+}
