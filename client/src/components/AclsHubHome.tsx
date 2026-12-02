@@ -3,6 +3,7 @@ import { Flame, Lock, Play, Star, Trophy, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AclsRoleDrills } from "@/components/AclsRoleDrills";
 import { ACLS_GUIDELINE_BASIS } from "@shared/acls-guideline-basis";
+import { AclsFlagButton } from "@/components/AclsFlagButton";
 import { trpc } from "@/lib/trpc";
 import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
 import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, refreshDue, type AclsRun } from "@shared/acls-hub-progress";
@@ -16,6 +17,7 @@ function Stars({ n }: { n: number }) {
 
 /** The front door of the ACLS Hub: where you are, what is next, one tap to play. */
 export function AclsHubHome({ phase2Status, onPlay }: Props) {
+  const reviewStatus = trpc.aclsReview.publicStatus.useQuery(undefined, { staleTime: 60_000 });
   const runsQuery = trpc.practiceLab.getAclsHubRuns.useQuery(undefined, { staleTime: 10_000 });
   const runs: AclsRun[] = useMemo(() => (runsQuery.data ?? []).map((r) => ({ ...r, createdAt: r.createdAt as unknown as string })), [runsQuery.data]);
   const stats = useMemo(() => scenarioStats(runs), [runs]);
@@ -87,9 +89,10 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
 
     <details className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300" data-testid="acls-evidence">
       <summary className="cursor-pointer font-semibold text-white">What this training is based on</summary>
-      <p className="mt-2">Based on the {ACLS_GUIDELINE_BASIS.source}. Content status: <strong>awaiting named clinical review</strong>. This is a training simulation, not a credential, and it does not replace your local protocol or an instructor-led assessment.</p>
+      <p className="mt-2">Based on the {ACLS_GUIDELINE_BASIS.source}. Clinical review: <strong>{reviewStatus.data ? `${reviewStatus.data.approved} of ${reviewStatus.data.total} items approved${reviewStatus.data.reviewers.length ? ` by ${reviewStatus.data.reviewers.join(", ")}` : ""}` : "in progress"}</strong>. Found something wrong? Flag it on any case or question. This is a training simulation, not a credential, and it does not replace your local protocol or an instructor-led assessment.</p>
       <p className="mt-2 font-medium text-white">Where the simulation is simpler than the guideline:</p>
       <ul className="list-disc pl-5">{ACLS_GUIDELINE_BASIS.knownSimplifications.map((k) => <li key={k}>{k}</li>)}</ul>
+      <div className="mt-2"><AclsFlagButton itemId="standard:guideline-basis" label="Flag an error in this guideline summary" /></div>
     </details>
 
     <section aria-label="Badges">

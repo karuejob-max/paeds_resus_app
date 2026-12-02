@@ -99,6 +99,13 @@ export default function AdminHub() {
           action="Open verification"
         />
         <PriorityCard
+          title="ACLS clinical review"
+          description="Read, approve or send back every ACLS scenario, order and question, and see what learners flagged."
+          href="/admin/acls-review"
+          icon={<Shield className="h-5 w-5 text-indigo-600" />}
+          action="Open review"
+        />
+        <PriorityCard
           title="ACLS Phase 2 progress"
           description="Who is complete, active, stuck or not started in the ACLS simulation hub."
           href="/admin/acls-progress"

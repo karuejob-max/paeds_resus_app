@@ -69,7 +69,7 @@ export const aclsDrillsRouter = router({
       runId = Number(res.insertId);
     }
     const steps = buildRoleRun(input.role, input.scenarioId as AdultAclsScenarioId).map((s) => ({ index: s.index, command: s.command, leaderLine: s.leaderLine, hasQuestion: !!s.call }));
-    const questions = roleRunQuestions(input.role, input.scenarioId as AdultAclsScenarioId, seed).map(({ step, prompt, options }) => ({ step, prompt, options }));
+    const questions = roleRunQuestions(input.role, input.scenarioId as AdultAclsScenarioId, seed).map(({ step, itemId, prompt, options }) => ({ step, itemId, prompt, options }));
     return { runId, role: input.role, info: ACLS_ROLE_INFO[input.role], scenarioId: input.scenarioId, steps, questions, answeredSteps: Object.keys(answered).map(Number) };
   }),
 

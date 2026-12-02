@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, Circle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
+import { AclsFlagButton } from "@/components/AclsFlagButton";
 import { AclsRoleRun } from "@/components/AclsRoleRun";
 import type { AclsDrillRole } from "@shared/acls-role-drills";
 
@@ -43,7 +44,7 @@ export function AclsRoleDrills() {
 
   if (drill && result) return <div className="space-y-3 rounded-2xl border border-slate-700 bg-slate-900 p-4 text-white" data-testid="drill-result">
     <p className={`text-lg font-semibold ${result.passed ? "text-emerald-300" : "text-amber-300"}`}>{result.passed ? "Role cleared" : "Not cleared yet"}: {result.correct} of {result.total} correct (need 5)</p>
-    <ol className="space-y-2 text-sm">{result.questions.map((qn) => <li key={qn.id} className={`rounded-lg border p-3 ${qn.correct ? "border-emerald-400/40" : "border-rose-400/40"}`}><p className="font-medium">{qn.situation}</p><p className="mt-1">{qn.correct ? "✅" : "❌"} {qn.chosen !== null ? qn.options[qn.chosen] : "No answer"}</p>{!qn.correct && <p className="text-emerald-300">Correct: {qn.options[qn.answer]}</p>}<p className="text-slate-400">{qn.why}</p></li>)}</ol>
+    <ol className="space-y-2 text-sm">{result.questions.map((qn) => <li key={qn.id} className={`rounded-lg border p-3 ${qn.correct ? "border-emerald-400/40" : "border-rose-400/40"}`}><p className="font-medium">{qn.situation}</p><p className="mt-1">{qn.correct ? "✅" : "❌"} {qn.chosen !== null ? qn.options[qn.chosen] : "No answer"}</p>{!qn.correct && <p className="text-emerald-300">Correct: {qn.options[qn.answer]}</p>}<p className="text-slate-400">{qn.why}</p><AclsFlagButton itemId={`drill:${qn.id}`} label="Flag an error in this question" /></li>)}</ol>
     <Button onClick={() => { setDrill(null); setResult(null); }}>Back to team roles</Button>
   </div>;
 

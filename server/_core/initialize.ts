@@ -10,6 +10,7 @@ import { runSchemaDriftCheck } from "../lib/schema-drift";
 import { DUTY_ROTA_DDL } from "../lib/duty-rota-ddl";
 import { OWNER_ALERT_DDL } from "../lib/owner-alert-ddl";
 import { ACLS_DRILL_DDL } from "../lib/acls-drill-ddl";
+import { ACLS_REVIEW_DDL } from "../lib/acls-review-ddl";
 import { ensureMicroCoursesCatalog, MICRO_COURSE_CATALOG } from "../lib/micro-course-catalog";
 
 
@@ -70,6 +71,7 @@ export async function runMigrations() {
     // Owner alerts: mute settings + de-duplication ledger. Additive and idempotent.
     for (const statement of OWNER_ALERT_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_DRILL_DDL) await db.execute(sql.raw(statement));
+    for (const statement of ACLS_REVIEW_DDL) await db.execute(sql.raw(statement));
 
     // Generic guard: repair safe additive drift between the Drizzle schema and the live database.
     await runSchemaDriftCheck(db, { repair: process.env.SCHEMA_AUTO_REPAIR !== "false" });

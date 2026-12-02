@@ -7,7 +7,7 @@ export const ACLS_GUIDELINE_BASIS = {
   /** Known places where the engine is deliberately simpler than the guideline. Each needs a reviewer decision. */
   knownSimplifications: [
     "Safe end-state uses SpO2 of at least 90 and systolic BP of at least 90; the 2025 post-arrest targets are SpO2 94 to 98 and MAP of at least 65.",
-    "Epinephrine in shockable rhythms is scored as an optional step; 2025 says it is reasonable after initial defibrillation attempts have failed.",
+    "In shockable rhythms, epinephrine before the first shock is scored as a poor choice (2025: reasonable after initial defibrillation attempts fail). Epinephrine after failed shocks is not yet a required step in the reference path.",
     "Vector change and double sequential defibrillation are not taught (2025: usefulness not established).",
     "Special circumstances (pregnancy, hypothermia, drowning, anaphylaxis, poisoning, PE) are not yet cases.",
   ],

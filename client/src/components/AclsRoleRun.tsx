@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
+import { AclsFlagButton } from "@/components/AclsFlagButton";
 import { AclsLiveMonitor } from "@/components/AclsLiveMonitor";
 import { createAdultAclsSimulation, reduceAdultAclsSimulation, type AdultAclsCommand, type AdultAclsScenarioId, type AdultAclsState } from "@shared/adult-acls-simulation-world";
 import type { AclsDrillRole } from "@shared/acls-role-drills";
 
-type Run = { runId: number; role: AclsDrillRole; info: { title: string; job: string }; scenarioId: string; steps: Array<{ index: number; command: AdultAclsCommand; leaderLine: string; hasQuestion: boolean }>; questions: Array<{ step: number; prompt: string; options: string[] }>; answeredSteps: number[] };
+type Run = { runId: number; role: AclsDrillRole; info: { title: string; job: string }; scenarioId: string; steps: Array<{ index: number; command: AdultAclsCommand; leaderLine: string; hasQuestion: boolean }>; questions: Array<{ step: number; itemId: string; prompt: string; options: string[] }>; answeredSteps: number[] };
 type Feedback = { correct: boolean; answer: number; why: string; chosen: number };
 
 /** Play one team role inside a running case. The simulated leader calls orders; you answer for your role. */
@@ -68,6 +69,7 @@ export function AclsRoleRun({ role, scenarioId, onClose }: { role: AclsDrillRole
       {q ? <div className="mt-3 space-y-2"><p className="text-sm text-slate-200">{q.prompt}</p>
         {q.options.map((o, oi) => <button key={oi} type="button" disabled={!!fb || answer.isPending} onClick={() => void choose(oi)} className={`block min-h-11 w-full rounded-lg border px-3 py-2 text-left text-sm ${fb ? (oi === fb.answer ? "border-emerald-400 bg-emerald-400/10" : oi === fb.chosen ? "border-rose-400 bg-rose-400/10" : "border-slate-700 opacity-60") : "border-slate-600 hover:border-cyan-300"}`}>{o}</button>)}
         {fb && <p className={`text-sm ${fb.correct ? "text-emerald-300" : "text-amber-300"}`}>{fb.correct ? "Correct. " : "Not quite. "}{fb.why}</p>}
+        <AclsFlagButton itemId={q.itemId} label="Flag an error in this question" />
       </div> : <p className="mt-2 text-sm text-slate-400">This one is not yours. Stand by and keep watching the monitor.</p>}
       {error && <p role="alert" className="mt-2 text-sm text-rose-300">{error}</p>}
       <div className="mt-3 flex gap-2">{(!q || fb) && <Button onClick={() => void next()} disabled={finish.isPending}>{i === run.steps.length - 1 ? "Finish" : "Next order"}</Button>}<Button variant="ghost" onClick={onClose}>Leave</Button></div>
