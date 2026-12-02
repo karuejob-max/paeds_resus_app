@@ -5,6 +5,8 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
+import { ADULT_ACLS_SCENARIOS, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
+import { buildRoleRun, roleRunQuestions, roleRunScenarios, scoreRoleRun } from "@shared/acls-role-runs";
 import { ACLS_DRILL_ROLES, ACLS_ROLE_INFO, pickDrillQuestions, scoreDrill } from "@shared/acls-role-drills";
 
 const role = z.enum(ACLS_DRILL_ROLES);
@@ -45,6 +47,61 @@ export const aclsDrillsRouter = router({
     const result = scoreDrill(questions, input.answers);
     await db.execute(sql`UPDATE acls_role_drills SET status = 'done', correct = ${result.correct}, total = ${result.total}, passed = ${result.passed ? 1 : 0}, completed_at = NOW() WHERE id = ${input.drillId} AND status = 'open'`);
     return { ...result, questions: questions.map((qn, i) => ({ situation: qn.situation, options: [...qn.options], ...result.results[i] })) };
+  }),
+
+  /** Roles and the cases each can play live. */
+  roleRunCatalog: protectedProcedure.query(async ({ ctx }) => {
+    assertTrainingWorkspaceOrAdmin(ctx.user);
+    return ACLS_DRILL_ROLES.map((r) => ({ role: r, ...ACLS_ROLE_INFO[r], scenarios: roleRunScenarios(r).map((id) => ({ id, title: ADULT_ACLS_SCENARIOS.find((x) => x.id === id)!.title })) }));
+  }),
+
+  /** Start (or resume) a live role run. The leader script is public; the answer key is not. */
+  startRoleRun: protectedProcedure.input(z.object({ role, scenarioId: z.string() })).mutation(async ({ ctx, input }) => {
+    assertTrainingWorkspaceOrAdmin(ctx.user);
+    if (!roleRunScenarios(input.role).includes(input.scenarioId as AdultAclsScenarioId)) throw new TRPCError({ code: "BAD_REQUEST", message: "That role cannot play this case" });
+    const db = await requireDb();
+    const open = rowsOf(await db.execute(sql`SELECT id, seed, answers_json FROM acls_role_runs WHERE user_id = ${ctx.user.id} AND role = ${input.role} AND scenario_id = ${input.scenarioId} AND status = 'open' ORDER BY id DESC LIMIT 1`));
+    let runId: number, seed: number, answered: Record<string, number> = {};
+    if (open.length) { runId = Number(open[0].id); seed = Number(open[0].seed); try { answered = JSON.parse(open[0].answers_json ?? "{}"); } catch { answered = {}; } }
+    else {
+      seed = randomInt(1, 2_000_000_000);
+      const res = (await db.execute(sql`INSERT INTO acls_role_runs (user_id, role, scenario_id, seed) VALUES (${ctx.user.id}, ${input.role}, ${input.scenarioId}, ${seed})`) as unknown as any[])[0];
+      runId = Number(res.insertId);
+    }
+    const steps = buildRoleRun(input.role, input.scenarioId as AdultAclsScenarioId).map((s) => ({ index: s.index, command: s.command, leaderLine: s.leaderLine, hasQuestion: !!s.call }));
+    const questions = roleRunQuestions(input.role, input.scenarioId as AdultAclsScenarioId, seed).map(({ step, prompt, options }) => ({ step, prompt, options }));
+    return { runId, role: input.role, info: ACLS_ROLE_INFO[input.role], scenarioId: input.scenarioId, steps, questions, answeredSteps: Object.keys(answered).map(Number) };
+  }),
+
+  /** Answer one step and get instant feedback. A step can be answered once. */
+  answerRoleStep: protectedProcedure.input(z.object({ runId: z.number().int(), step: z.number().int().min(0).max(40), choice: z.number().int().min(0).max(10) })).mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const rows = rowsOf(await db.execute(sql`SELECT role, scenario_id, seed, status, answers_json FROM acls_role_runs WHERE id = ${input.runId} AND user_id = ${ctx.user.id} LIMIT 1`));
+    if (!rows.length) throw new TRPCError({ code: "NOT_FOUND", message: "Run not found" });
+    if (rows[0].status !== "open") throw new TRPCError({ code: "CONFLICT", message: "This run is finished" });
+    const qs = roleRunQuestions(rows[0].role, rows[0].scenario_id, Number(rows[0].seed));
+    const q = qs.find((x) => x.step === input.step);
+    if (!q) throw new TRPCError({ code: "BAD_REQUEST", message: "No question at this step" });
+    let answers: Record<string, number> = {}; try { answers = JSON.parse(rows[0].answers_json ?? "{}"); } catch { answers = {}; }
+    if (answers[String(input.step)] !== undefined) throw new TRPCError({ code: "CONFLICT", message: "Step already answered" });
+    answers[String(input.step)] = input.choice;
+    await db.execute(sql`UPDATE acls_role_runs SET answers_json = ${JSON.stringify(answers)} WHERE id = ${input.runId} AND status = 'open'`);
+    return { correct: input.choice === q.correct, answer: q.correct, why: q.why };
+  }),
+
+  finishRoleRun: protectedProcedure.input(z.object({ runId: z.number().int() })).mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const rows = rowsOf(await db.execute(sql`SELECT role, scenario_id, seed, status, answers_json FROM acls_role_runs WHERE id = ${input.runId} AND user_id = ${ctx.user.id} LIMIT 1`));
+    if (!rows.length) throw new TRPCError({ code: "NOT_FOUND", message: "Run not found" });
+    if (rows[0].status !== "open") throw new TRPCError({ code: "CONFLICT", message: "This run is finished" });
+    const qs = roleRunQuestions(rows[0].role, rows[0].scenario_id, Number(rows[0].seed));
+    let answers: Record<string, number> = {}; try { answers = JSON.parse(rows[0].answers_json ?? "{}"); } catch { answers = {}; }
+    if (qs.some((q) => answers[String(q.step)] === undefined)) throw new TRPCError({ code: "BAD_REQUEST", message: "Answer every call before finishing" });
+    const result = scoreRoleRun(qs, answers);
+    await db.execute(sql`UPDATE acls_role_runs SET status = 'done', correct = ${result.correct}, total = ${result.total}, passed = ${result.passed ? 1 : 0}, completed_at = NOW() WHERE id = ${input.runId} AND status = 'open'`);
+    // A passed live run clears the role for Phase 2, exactly like a passed drill.
+    if (result.passed) await db.execute(sql`INSERT INTO acls_role_drills (user_id, role, seed, status, correct, total, passed, completed_at) VALUES (${ctx.user.id}, ${rows[0].role}, ${Number(rows[0].seed)}, 'done', ${result.correct}, ${result.total}, 1, NOW())`);
+    return { correct: result.correct, total: result.total, passed: result.passed };
   }),
 
   /** Leader runs (qualifying passes) and which of the six roles the learner has passed. */
