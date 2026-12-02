@@ -78,6 +78,7 @@ export default function SimulationHub() {
       : "selector";
   const [playingScenarioId, setPlayingScenarioId] = useState<string | null>(null);
   const [programType, setProgramType] = useState<PracticeLabProgramType>("pals");
+  const [showPathways, setShowPathways] = useState(false);
   const [selectedProgram, setSelectedProgram] = useState<PracticeLabProgramType>(() => {
     if (typeof window === "undefined") return "pals";
     const requested = new URLSearchParams(window.location.search).get("pathway");
@@ -383,7 +384,6 @@ export default function SimulationHub() {
   }
 
   // In the ACLS lane the hub home is the whole screen: one clear next step, everything else a tap away.
-  const [showPathways, setShowPathways] = useState(false);
   const aclsFocus = effectiveProgram === "acls" && stage === "map" && !!selectedEnrollment && !showPathways;
 
   return (
