@@ -150,6 +150,8 @@ export async function getAdminPaymentLedger(
     const user = userMap.get(Number(program.userId));
     const totalDueKes = numberOrZero(program.effectiveFeeKes ?? IERP_TOTAL_FEE_KES);
     const totalPaidKes = programPayments.filter((payment) => payment.status === "completed").reduce((sum, payment) => sum + numberOrZero(payment.amountKsh), 0);
+    // A withdrawn intern who never paid is not money owed; keep them out of the ledger so it lists real balances only.
+    if (program.lifecycleStatus === "withdrawn" && totalPaidKes === 0) continue;
     rows.push({
       ledgerId: `ierp-${program.id}`,
       programKey: "ierp",
