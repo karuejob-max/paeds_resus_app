@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Flame, Lock, Play, Star, Trophy, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AclsRoleDrills } from "@/components/AclsRoleDrills";
+import { ACLS_GUIDELINE_BASIS } from "@shared/acls-guideline-basis";
 import { trpc } from "@/lib/trpc";
 import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
 import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, refreshDue, type AclsRun } from "@shared/acls-hub-progress";
@@ -83,6 +84,13 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
     </section>)}
 
     <AclsRoleDrills />
+
+    <details className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300" data-testid="acls-evidence">
+      <summary className="cursor-pointer font-semibold text-white">What this training is based on</summary>
+      <p className="mt-2">Based on the {ACLS_GUIDELINE_BASIS.source}. Content status: <strong>awaiting named clinical review</strong>. This is a training simulation, not a credential, and it does not replace your local protocol or an instructor-led assessment.</p>
+      <p className="mt-2 font-medium text-white">Where the simulation is simpler than the guideline:</p>
+      <ul className="list-disc pl-5">{ACLS_GUIDELINE_BASIS.knownSimplifications.map((k) => <li key={k}>{k}</li>)}</ul>
+    </details>
 
     <section aria-label="Badges">
       <h3 className="text-base font-semibold text-white">Badges <span className="text-xs font-normal text-slate-400">{earned.length} of {badges.length}</span></h3>
