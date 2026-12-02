@@ -212,6 +212,8 @@ export async function getAdminPaymentLedger(
       ? requiredKesForPayments(programType, priceRows, relatedPayments.filter((payment) => payment.status === "completed"))
       : null;
     const totalPaidKes = relatedPayments.filter((payment) => payment.status === "completed").reduce((sum, payment) => sum + (independent ? numberOrZero(payment.amount) : numberOrZero(payment.amount) / 100), 0);
+    // AHA Direct is pay-before-access. A checkout that never completed (abandoned, failed or still pending) is not money owed, so it must not appear as an outstanding balance.
+    if (independent && totalPaidKes <= 0) continue;
     const user = userMap.get(Number(enrollment.userId));
     rows.push({
       ledgerId: `${independent ? "independent" : "other"}-${enrollmentId}`,
