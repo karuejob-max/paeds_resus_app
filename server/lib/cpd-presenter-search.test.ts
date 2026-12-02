@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getCpdPresenterSearchScope, matchesScopedPresenterDepartment } from "./cpd-presenter-search";
+import { getCpdPresenterSearchScope, matchesLegacyDepartmentLabel, matchesScopedPresenterDepartment } from "./cpd-presenter-search";
 
 describe("CPD presenter search scope", () => {
   it("allows facility-wide roles to reach platform-wide search when the query is empty", () => {
@@ -28,6 +28,19 @@ describe("CPD presenter search scope", () => {
       [12],
       ["Emergency Department"],
     )).toBe(true);
+  });
+
+  it("accepts a legacy directional ward label for its canonical department", () => {
+    expect(matchesLegacyDepartmentLabel("Male surgical ward", "Male Surgical")).toBe(true);
+    expect(matchesScopedPresenterDepartment(
+      { facilityDepartmentId: null, department: "Male surgical ward" },
+      [12],
+      ["Male Surgical"],
+    )).toBe(true);
+  });
+
+  it("does not let a directional legacy label cross into another ward", () => {
+    expect(matchesLegacyDepartmentLabel("Male surgical ward", "Female Surgical")).toBe(false);
   });
 
   it("does not let a stale label override a different canonical department", () => {
