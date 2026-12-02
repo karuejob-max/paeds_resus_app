@@ -44,7 +44,7 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
         </div>
         <div className="flex gap-3 text-center">
           <div className="rounded-xl bg-slate-800/80 px-4 py-2"><Flame className={`mx-auto h-5 w-5 ${streak.days ? "text-orange-400" : "text-slate-500"}`} /><p className="text-lg font-bold text-white">{streak.days}</p><p className="text-[11px] text-slate-400">day streak</p></div>
-          <div className="rounded-xl bg-slate-800/80 px-4 py-2"><Trophy className="mx-auto h-5 w-5 text-amber-300" /><p className="text-lg font-bold text-white">{passedCount}/13</p><p className="text-[11px] text-slate-400">cleared</p></div>
+          <div className="rounded-xl bg-slate-800/80 px-4 py-2"><Trophy className="mx-auto h-5 w-5 text-amber-300" /><p className="text-lg font-bold text-white">{passedCount}/{stats.size}</p><p className="text-[11px] text-slate-400">cleared</p></div>
         </div>
       </div>
       {streak.atRisk && <p className="mt-3 rounded-lg bg-orange-400/10 px-3 py-2 text-sm text-orange-200">Your {streak.days}-day streak ends tonight. One run keeps it alive.</p>}

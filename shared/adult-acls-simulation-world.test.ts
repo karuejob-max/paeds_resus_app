@@ -16,7 +16,7 @@ import {
 
 describe("Adult ACLS Simulation World V1 safety contract", () => {
   it("contains the thirteen adult scenario families (Wave 1 added)", () => {
-    expect(ADULT_ACLS_SCENARIOS).toHaveLength(13);
+    expect(ADULT_ACLS_SCENARIOS).toHaveLength(17);
     expect(ADULT_ACLS_SCENARIOS.every((scenario) => scenario.initial.hidden)).toBe(true);
   });
 

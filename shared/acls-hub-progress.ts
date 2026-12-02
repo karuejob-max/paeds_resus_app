@@ -9,12 +9,13 @@ export type AclsRun = {
   createdAt: Date | string;
 };
 
-export type AclsZone = { id: "rhythm" | "arrest" | "beyond"; title: string; tagline: string; scenarioIds: readonly AdultAclsScenarioId[] };
+export type AclsZone = { id: "rhythm" | "arrest" | "beyond" | "special"; title: string; tagline: string; scenarioIds: readonly AdultAclsScenarioId[] };
 
 /** The journey, in the order a learner should meet it. Every scenario here exists in the engine. */
 export const ACLS_ZONES: readonly AclsZone[] = [
   { id: "rhythm", title: "Rhythm Room", tagline: "Read the monitor. Decide fast: shock, sync, pace or drug.", scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"] },
   { id: "arrest", title: "Arrest Room", tagline: "No pulse. Run the code: CPR, shocks, drugs, reversible causes.", scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"] },
+  { id: "special", title: "Special Circumstances", tagline: "The cause is the key. Find it, treat it, and keep the CPR going.", scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"] },
   { id: "beyond", title: "Beyond the Arrest", tagline: "Pulse is back. Now keep the patient alive.", scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest"] },
 ];
 
@@ -116,8 +117,9 @@ export function badgesFor(runs: readonly AclsRun[], stats: Map<string, ScenarioS
     { id: "streak-7", title: "Unstoppable", description: "Train 7 days in a row.", earned: streakDays >= 7 },
     { id: "rhythm-room", title: "Rhythm Room cleared", description: "Pass every Rhythm Room scenario.", earned: zoneDone("rhythm") },
     { id: "arrest-room", title: "Arrest Room cleared", description: "Pass every Arrest Room scenario.", earned: zoneDone("arrest") },
+    { id: "special-circumstances", title: "Cause finder", description: "Pass every Special Circumstances scenario.", earned: zoneDone("special") },
     { id: "perfect", title: "Perfect code", description: "Score 100 with no critical errors.", earned: runs.some((r) => r.score >= 100 && r.criticalFailures === 0) },
-    { id: "full-code", title: "Full code", description: "Pass all 13 scenarios.", earned: passedAll },
+    { id: "full-code", title: "Full code", description: "Pass every scenario.", earned: passedAll },
   ];
 }
 

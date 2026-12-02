@@ -2,8 +2,8 @@ import { getAdultAclsCaseDefinition, type AdultAclsEventRequirement } from "./ad
 import type { SimulationWorldRole } from "./simulation-world";
 import { getSimulationClinicalPackage } from "./simulation-clinical-packages";
 
-export const ADULT_ACLS_WORLD_VERSION = "1.5.0";
-export const ADULT_ACLS_SCENARIO_VERSION = "1.5.0";
+export const ADULT_ACLS_WORLD_VERSION = "1.6.0";
+export const ADULT_ACLS_SCENARIO_VERSION = "1.6.0";
 export const ADULT_ACLS_CLINICAL_STATUS = "clinical_review" as const;
 export const ADULT_ACLS_END_STATE_MIN_SPO2 = 90;
 /** Untreated ACS escalates to VF arrest after this many simulated seconds without reperfusion activation. Must stay below the physiological PEA-arrest time (~110 s). Clinical owner to confirm. */
@@ -11,10 +11,23 @@ export const ADULT_ACLS_ACS_ESCALATION_SECONDS = 90;
 /** An untreated stable wide-complex tachycardia becomes haemodynamically unstable after this many simulated seconds. Must stay below the physiological arrest time (about 130 s). Clinical owner to confirm. */
 export const ADULT_ACLS_WCT_DETERIORATION_SECONDS = 90;
 /** Cue assessments that are informative for each reversible cause. A cue unrelated to the chosen cause does not license treating it. */
-export const ADULT_ACLS_CAUSE_CUE_TARGETS: Record<"hypovolaemia" | "prolonged_hypoxia" | "tension_pneumothorax", readonly string[]> = {
+/** Reversible causes the learner can name. The first three predate 1.6.0; the rest are special circumstances. */
+export type AdultAclsCause = "hypovolaemia" | "prolonged_hypoxia" | "tension_pneumothorax" | "cardiac_tamponade" | "hyperkalaemia" | "hypothermia" | "pulmonary_embolism";
+/** Therapy named in the debrief when a special-circumstance cause is treated (AHA 2025 Part 10 and Part 9, for clinical review). */
+export const ADULT_ACLS_CAUSE_THERAPY: Partial<Record<AdultAclsCause, string>> = {
+  cardiac_tamponade: "emergency pericardial decompression (ultrasound-guided pericardiocentesis, or surgical decompression where available) while CPR continues",
+  hyperkalaemia: "IV calcium to stabilise the myocardium, then insulin with glucose, sodium bicarbonate and nebulised salbutamol to shift potassium; arrange dialysis",
+  hypothermia: "continue CPR and begin active internal rewarming (ECMO or bypass where available); do not stop resuscitation until rewarmed",
+  pulmonary_embolism: "systemic thrombolysis (or embolectomy where available) for confirmed or highly suspected pulmonary embolism, with prolonged CPR",
+};
+export const ADULT_ACLS_CAUSE_CUE_TARGETS: Record<AdultAclsCause, readonly string[]> = {
   hypovolaemia: ["bleeding", "airway_history", "neck_veins"],
   prolonged_hypoxia: ["airway_history", "breath_sounds"],
   tension_pneumothorax: ["breath_sounds", "trachea", "neck_veins"],
+  cardiac_tamponade: ["neck_veins", "airway_history", "bleeding"],
+  hyperkalaemia: ["airway_history"],
+  hypothermia: ["airway_history", "bleeding"],
+  pulmonary_embolism: ["airway_history", "neck_veins", "breath_sounds"],
 };
 export const ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP = 90;
 /** Browser/network delay is bounded so manual interaction is not itself a clinical error. */
@@ -34,6 +47,10 @@ export type AdultAclsScenarioId =
   | "acs-to-vf"
   | "hypoxia-to-arrest"
   | "reversible-cause-arrest"
+  | "tamponade-arrest"
+  | "hyperkalaemia-arrest"
+  | "hypothermia-arrest"
+  | "pulmonary-embolism-arrest"
   | "stable-wide-complex-tachycardia"
   | "refractory-svt";
 
@@ -104,7 +121,7 @@ export type AdultAclsCommand =
   | { type: "obtain_ecg" }
   | { type: "give_aspirin" }
   | { type: "activate_reperfusion" }
-  | { type: "treat_reversible_cause"; cause: "hypovolaemia" | "prolonged_hypoxia" | "tension_pneumothorax" }
+  | { type: "treat_reversible_cause"; cause: AdultAclsCause }
   | { type: "prepare_synchronized_cardioversion" }
   | { type: "end_rehearsal" };
 export type AdultAclsAssessmentTarget = Extract<AdultAclsCommand, { type: "assess" }>["target"];
@@ -166,6 +183,10 @@ const ADULT_ACLS_BASE_SCENARIOS: readonly { id: AdultAclsScenarioId; title: stri
   { id: "acs-to-vf", title: "ACS to VF arrest", subtitle: "Chest discomfort progresses through ischaemia to ventricular arrest.", cause: "coronary_thrombosis", initial: { rhythm: "sinus_tachycardia", pulse: "adequate", heartRate: 104, systolicBp: 138, diastolicBp: 84, spo2: 96, respiratoryRate: 20, breathing: "adequate", mentalStatus: "alert", phase: "stable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.85, coronaryPerfusion: 0.5, cerebralPerfusion: 0.84, oxygenation: 0.93, ventilation: 0.9, circulatingVolume: 0.95, vascularTone: 0.82, myocardialFunction: 0.74, oxygenDebt: 8, metabolicDebt: 10, probabilityOfRosc: 0.2, probabilityOfReArrest: 0.35, causeLoad: 0.78 } } },
   { id: "hypoxia-to-arrest", title: "Hypoxia to arrest", subtitle: "Respiratory failure progresses to bradycardia and arrest when untreated.", cause: "hypoxia", initial: { rhythm: "sinus_tachycardia", pulse: "reduced", heartRate: 126, systolicBp: 102, diastolicBp: 60, spo2: 78, respiratoryRate: 32, breathing: "hypoventilating", mentalStatus: "confused", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.58, coronaryPerfusion: 0.62, cerebralPerfusion: 0.52, oxygenation: 0.35, ventilation: 0.38, circulatingVolume: 0.88, vascularTone: 0.68, myocardialFunction: 0.62, oxygenDebt: 48, metabolicDebt: 42, probabilityOfRosc: 0.25, probabilityOfReArrest: 0.55, causeLoad: 0.8 } } },
   { id: "reversible-cause-arrest", title: "Reversible-cause arrest", subtitle: "Arrest with evidence that must guide cause-specific treatment.", cause: "tension_pneumothorax", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 96, systolicBp: 0, diastolicBp: 0, spo2: 64, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.24, ventilation: 0, circulatingVolume: 0.88, vascularTone: 0.4, myocardialFunction: 0.64, oxygenDebt: 64, metabolicDebt: 68, probabilityOfRosc: 0.12, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
+  { id: "tamponade-arrest", title: "Cardiac tamponade arrest", subtitle: "Arrest after penetrating chest trauma; the findings point to a cause that CPR alone will not fix.", cause: "cardiac_tamponade", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 104, systolicBp: 0, diastolicBp: 0, spo2: 62, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.3, ventilation: 0, circulatingVolume: 0.7, vascularTone: 0.4, myocardialFunction: 0.62, oxygenDebt: 60, metabolicDebt: 64, probabilityOfRosc: 0.14, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
+  { id: "hyperkalaemia-arrest", title: "Hyperkalaemia arrest", subtitle: "A dialysis patient collapses; the history and rhythm point to a metabolic cause.", cause: "hyperkalaemia", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 42, systolicBp: 0, diastolicBp: 0, spo2: 66, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.3, ventilation: 0, circulatingVolume: 0.9, vascularTone: 0.4, myocardialFunction: 0.62, oxygenDebt: 60, metabolicDebt: 64, probabilityOfRosc: 0.14, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
+  { id: "hypothermia-arrest", title: "Hypothermia arrest", subtitle: "Found outdoors in the cold; resuscitation must continue while the cause is treated.", cause: "hypothermia", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 30, systolicBp: 0, diastolicBp: 0, spo2: 70, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.3, ventilation: 0, circulatingVolume: 0.9, vascularTone: 0.4, myocardialFunction: 0.62, oxygenDebt: 60, metabolicDebt: 64, probabilityOfRosc: 0.14, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
+  { id: "pulmonary-embolism-arrest", title: "Pulmonary embolism arrest", subtitle: "Sudden collapse after a long journey; the findings point to obstruction of the circulation.", cause: "pulmonary_embolism", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 96, systolicBp: 0, diastolicBp: 0, spo2: 60, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.3, ventilation: 0, circulatingVolume: 0.85, vascularTone: 0.4, myocardialFunction: 0.62, oxygenDebt: 60, metabolicDebt: 64, probabilityOfRosc: 0.14, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
 ];
 
 type AdultAclsScenarioEntry = (typeof ADULT_ACLS_BASE_SCENARIOS)[number];
@@ -194,11 +215,11 @@ export function getAdultAclsAssessmentCue(scenarioId: AdultAclsScenarioId, targe
   if (target === "rhythm" && scenarioId === "stable-wide-complex-tachycardia") return "Regular monomorphic wide-complex tachycardia; QRS ≥0.12 s";
   if (target === "rhythm" && scenarioId === "refractory-svt") return "Regular narrow-complex supraventricular tachycardia; perfusion currently adequate";
   switch (target) {
-    case "breath_sounds": return scenarioId === "reversible-cause-arrest" ? "Absent on the right; trachea deviated" : scenarioId === "hypoxia-to-arrest" ? "Very poor air entry with shallow breaths" : "No focal abnormality heard";
+    case "breath_sounds": return scenarioId === "reversible-cause-arrest" ? "Absent on the right; trachea deviated" : scenarioId === "hypoxia-to-arrest" ? "Very poor air entry with shallow breaths" : scenarioId === "pulmonary-embolism-arrest" ? "Clear and equal air entry" : "No focal abnormality heard";
     case "trachea": return scenarioId === "reversible-cause-arrest" ? "Deviated away from the right chest" : "Midline";
-    case "neck_veins": return scenarioId === "reversible-cause-arrest" ? "Distended" : "Not distended";
-    case "bleeding": return scenarioId === "pea" ? "Cool extremities; no external bleeding seen" : "No external bleeding seen";
-    case "airway_history": return scenarioId === "asystole" ? "Witness reports prolonged hypoxia before collapse" : scenarioId === "pea" ? "History suggests fluid loss" : "No contributory history identified";
+    case "neck_veins": return scenarioId === "reversible-cause-arrest" || scenarioId === "tamponade-arrest" || scenarioId === "pulmonary-embolism-arrest" ? "Distended" : "Not distended";
+    case "bleeding": return scenarioId === "pea" ? "Cool extremities; no external bleeding seen" : scenarioId === "tamponade-arrest" ? "Stab wound over the left chest with little external blood loss" : scenarioId === "hypothermia-arrest" ? "Skin cold, pale and stiff; no external bleeding seen" : "No external bleeding seen";
+    case "airway_history": return scenarioId === "asystole" ? "Witness reports prolonged hypoxia before collapse" : scenarioId === "pea" ? "History suggests fluid loss" : scenarioId === "tamponade-arrest" ? "Stabbed in the chest minutes ago; collapsed on the way to hospital" : scenarioId === "hyperkalaemia-arrest" ? "Dialysis patient who missed the last two sessions; earlier ECG showed peaked T waves" : scenarioId === "hypothermia-arrest" ? "Found outdoors after a night in the cold; core temperature too low for a standard thermometer" : scenarioId === "pulmonary-embolism-arrest" ? "Long-haul flight yesterday; unilateral calf swelling; sudden collapse" : "No contributory history identified";
     default: return 1;
   }
 }
@@ -238,8 +259,8 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
       return { label: labels[target] ?? "Assess the cause", command: { type: "assess", target: target as AdultAclsAssessmentTarget }, reason: "Gather a cue that is relevant to the suspected reversible cause before treating it." };
     }
     if (!hasEvent(state, "cause_treatment")) {
-      const causeLabels: Record<string, string> = { hypovolaemia: "Treat hypovolaemia", prolonged_hypoxia: "Treat prolonged hypoxia", tension_pneumothorax: "Treat tension pneumothorax" };
-      return { label: causeLabels[cause] ?? "Treat the reversible cause", command: { type: "treat_reversible_cause", cause: cause as "hypovolaemia" | "prolonged_hypoxia" | "tension_pneumothorax" }, reason: "The relevant cause cue has been observed; treat the matching reversible cause." };
+      const causeLabels: Record<string, string> = { hypovolaemia: "Treat hypovolaemia", prolonged_hypoxia: "Treat prolonged hypoxia", tension_pneumothorax: "Treat tension pneumothorax", cardiac_tamponade: "Treat cardiac tamponade", hyperkalaemia: "Treat hyperkalaemia", hypothermia: "Treat hypothermia", pulmonary_embolism: "Treat pulmonary embolism" };
+      return { label: causeLabels[cause] ?? "Treat the reversible cause", command: { type: "treat_reversible_cause", cause: cause as AdultAclsCause }, reason: "The relevant cause cue has been observed; treat the matching reversible cause." };
     }
     return { label: "Reassess", command: { type: "reassess" }, reason: "Reassess rhythm and pulse to look for ROSC or continue the arrest cycle." };
   }
@@ -506,7 +527,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       if (command.cause !== getAdultAclsScenario(next.scenarioId).cause) return fail(next, "The selected reversible cause does not match the scenario findings");
       next.patient.hidden.causeLoad = clamp(next.patient.hidden.causeLoad - 0.35);
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.18);
-      return addEvent(next, "cause_treatment", "cause_treatment", "ok", `Cause-specific treatment delivered for ${command.cause}; observe for delayed physiological response`);
+      return addEvent(next, "cause_treatment", "cause_treatment", "ok", `Cause-specific treatment delivered for ${command.cause}${ADULT_ACLS_CAUSE_THERAPY[command.cause] ? ` (${ADULT_ACLS_CAUSE_THERAPY[command.cause]})` : ""}; observe for delayed physiological response`);
     case "prepare_synchronized_cardioversion":
       if (p.phase === "cardiac_arrest" || p.pulse === "absent") return fail(next, "Synchronization requires a perfusing patient and an appropriate rhythm");
       next.environment.synchronized = true;
