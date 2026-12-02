@@ -62,7 +62,7 @@ export function AclsRoleRun({ role, scenarioId, onClose }: { role: AclsDrillRole
   const step = run.steps[i]; const q = run.questions.find((x) => x.step === step.index);
   const state = states[i];
   return <div className="space-y-3" data-testid="role-run">
-    {state && <AclsLiveMonitor state={state} />}
+    {state && <AclsLiveMonitor state={state} seed={run ? String(run.runId) : undefined} />}
     <div className="rounded-2xl border border-cyan-400/40 bg-slate-900 p-4 text-white">
       <p className="text-xs text-slate-400">Step {i + 1} of {run.steps.length} · {run.info.title} · {score} right so far</p>
       <p className="mt-1 text-base font-semibold">{step.leaderLine}</p>
