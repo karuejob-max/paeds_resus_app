@@ -601,7 +601,7 @@ export function AdultACLS({ patientAge, patientWeight, onClose }: Props) {
                       <h3 className="font-semibold mb-2">1. Airway & Ventilation</h3>
                       <ul className="text-sm space-y-1 text-gray-300">
                         <li>• Secure advanced airway if not already done</li>
-                        <li>• Target SpO2 92-98% (avoid hyperoxia)</li>
+                        <li>• Target SpO2 94-98% once it can be measured reliably (avoid hypoxia and hyperoxia)</li>
                         <li>• Target EtCO2 35-40 mmHg (avoid hypocapnia)</li>
                         <li>• Obtain chest X-ray</li>
                       </ul>
