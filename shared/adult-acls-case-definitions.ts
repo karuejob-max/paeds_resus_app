@@ -10,7 +10,7 @@
  *
  * Type-only imports from the engine keep this file free of runtime cycles.
  */
-import type { AdultAclsCommand, AdultAclsScenarioId } from "./adult-acls-simulation-world";
+import type { AdultAclsCause, AdultAclsCommand, AdultAclsScenarioId } from "./adult-acls-simulation-world";
 
 export type AdultAclsCaseFamily =
   | "shockable_arrest"
@@ -70,7 +70,7 @@ const POST_ROSC_CARE: AdultAclsCommand[] = [
   ...repeat({ type: "assist_ventilation" }, 5),
   REASSESS,
 ];
-const nonShockableArrest = (cueTarget: Extract<AdultAclsCommand, { type: "assess" }>["target"], cause: "hypovolaemia" | "prolonged_hypoxia" | "tension_pneumothorax"): AdultAclsCommand[] => [
+const nonShockableArrest = (cueTarget: Extract<AdultAclsCommand, { type: "assess" }>["target"], cause: AdultAclsCause): AdultAclsCommand[] => [
   assess("rhythm"),
   { type: "start_cpr" },
   assess(cueTarget),
@@ -126,6 +126,42 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     requiresRhythmAssessment: true,
     requiresPostRoscCare: true,
     honestPath: nonShockableArrest("breath_sounds", "tension_pneumothorax"),
+  },
+  {
+    id: "tamponade-arrest",
+    family: "non_shockable_arrest",
+    guidelines: ["2025 Part 10 special circumstances: in cardiac arrest from tamponade (for example after penetrating chest trauma), CPR alone is unlikely to succeed; emergency decompression is the definitive treatment.", "2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated."],
+    requiredEvents: [{ type: "cpr" }, { type: "medication" }, { type: "cause_assessment" }, { type: "cause_treatment" }],
+    requiresRhythmAssessment: true,
+    requiresPostRoscCare: true,
+    honestPath: nonShockableArrest("neck_veins", "cardiac_tamponade"),
+  },
+  {
+    id: "hyperkalaemia-arrest",
+    family: "non_shockable_arrest",
+    guidelines: ["2025 Part 10 / Part 9: for suspected hyperkalaemia in cardiac arrest, IV calcium is reasonable, with insulin-glucose, bicarbonate and nebulised salbutamol to lower potassium; consider dialysis.", "2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated."],
+    requiredEvents: [{ type: "cpr" }, { type: "medication" }, { type: "cause_assessment" }, { type: "cause_treatment" }],
+    requiresRhythmAssessment: true,
+    requiresPostRoscCare: true,
+    honestPath: nonShockableArrest("airway_history", "hyperkalaemia"),
+  },
+  {
+    id: "hypothermia-arrest",
+    family: "non_shockable_arrest",
+    guidelines: ["2025 Part 10: in severe accidental hypothermia, continue CPR and rewarm (extracorporeal rewarming where available); a patient is not declared dead until rewarmed.", "2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated."],
+    requiredEvents: [{ type: "cpr" }, { type: "medication" }, { type: "cause_assessment" }, { type: "cause_treatment" }],
+    requiresRhythmAssessment: true,
+    requiresPostRoscCare: true,
+    honestPath: nonShockableArrest("airway_history", "hypothermia"),
+  },
+  {
+    id: "pulmonary-embolism-arrest",
+    family: "non_shockable_arrest",
+    guidelines: ["2025 Part 10: for confirmed or highly suspected pulmonary embolism as the cause of arrest, thrombolysis or embolectomy is reasonable.", "2025: epinephrine as soon as feasible in non-shockable rhythms; defibrillation is not indicated."],
+    requiredEvents: [{ type: "cpr" }, { type: "medication" }, { type: "cause_assessment" }, { type: "cause_treatment" }],
+    requiresRhythmAssessment: true,
+    requiresPostRoscCare: true,
+    honestPath: nonShockableArrest("neck_veins", "pulmonary_embolism"),
   },
   {
     id: "unstable-bradycardia",

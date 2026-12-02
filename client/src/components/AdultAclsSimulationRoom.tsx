@@ -71,13 +71,17 @@ const COMMANDS: readonly { label: string; command: AdultAclsCommand }[] = [
   { label: "Treat hypovolaemia", command: { type: "treat_reversible_cause", cause: "hypovolaemia" } },
   { label: "Treat prolonged hypoxia", command: { type: "treat_reversible_cause", cause: "prolonged_hypoxia" } },
   { label: "Treat tension pneumothorax", command: { type: "treat_reversible_cause", cause: "tension_pneumothorax" } },
+  { label: "Treat cardiac tamponade", command: { type: "treat_reversible_cause", cause: "cardiac_tamponade" } },
+  { label: "Treat hyperkalaemia", command: { type: "treat_reversible_cause", cause: "hyperkalaemia" } },
+  { label: "Treat hypothermia", command: { type: "treat_reversible_cause", cause: "hypothermia" } },
+  { label: "Treat pulmonary embolism", command: { type: "treat_reversible_cause", cause: "pulmonary_embolism" } },
 ];
 
 const COMMAND_GROUPS: readonly { title: string; hint: string; commands: readonly string[] }[] = [
   { title: "Recognise", hint: "Gather only the findings needed for the next safe decision.", commands: ["Assess rhythm", "Assess pulse", "Assess BP", "Assess breathing"] },
   { title: "Immediate support", hint: "Support oxygenation, ventilation, or circulation when indicated.", commands: ["Start CPR", "Give oxygen", "Assist ventilation", "Support perfusion"] },
   { title: "Rhythm intervention", hint: "Use the rhythm and perfusion state to choose the correct electrical pathway.", commands: ["Defibrillate", "Synchronized cardioversion", "Prepare synchronized cardioversion", "Pace"] },
-  { title: "Medication and cause", hint: "Medication and reversible-cause treatment must match the current state.", commands: ["Epinephrine", "Antiarrhythmic", "Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Treat hypovolaemia", "Treat prolonged hypoxia", "Treat tension pneumothorax"] },
+  { title: "Medication and cause", hint: "Medication and reversible-cause treatment must match the current state.", commands: ["Epinephrine", "Antiarrhythmic", "Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Treat hypovolaemia", "Treat prolonged hypoxia", "Treat tension pneumothorax", "Treat cardiac tamponade", "Treat hyperkalaemia", "Treat hypothermia", "Treat pulmonary embolism"] },
   { title: "ACS escalation", hint: "Confirm the ischemic pathway, treat when appropriate, and escalate early.", commands: ["Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"] },
   { title: "Cause assessment", hint: "Gather targeted findings before selecting a reversible cause.", commands: ["Assess breath sounds", "Assess trachea", "Assess neck veins", "Assess bleeding/volume", "Ask airway/hypoxia history"] },
 ];

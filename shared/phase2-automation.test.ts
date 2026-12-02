@@ -16,9 +16,9 @@ describe("automated Phase 2 mastery", () => {
     const status = calculatePhase2AutomationStatus("acls", attempts);
     expect(status.phase2Ready).toBe(true);
     expect(status.phase3Eligible).toBe(true);
-    expect(status.completedRequirements).toBe(4);
+    expect(status.completedRequirements).toBe(5);
     expect(status.authority).toBe("automated_simulation_mastery");
-    expect(status.requirementSetVersion).toBe("phase2-v9-acls-competency-2026-12-02");
+    expect(status.requirementSetVersion).toBe("phase2-v10-acls-special-2026-12-02");
     expect(status.governanceBoundary).toBe("does_not_issue_credential");
   });
 
@@ -171,7 +171,7 @@ describe("automated Phase 2 mastery", () => {
 });
 
 describe("ACLS competency requirement", () => {
-  it("requires every one of the 13 adult scenarios", async () => {
+  it("requires every one of the adult scenarios", async () => {
     const { ADULT_ACLS_SCENARIOS } = await import("./adult-acls-simulation-world");
     const ids = getPhase2Requirements("acls").flatMap((r) => r.scenarioIds ?? []);
     expect([...ids].sort()).toEqual(ADULT_ACLS_SCENARIOS.map((s) => s.id).sort());

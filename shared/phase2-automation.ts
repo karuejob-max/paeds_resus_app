@@ -36,7 +36,7 @@ export type Phase2AutomationStatus = {
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v9-acls-competency-2026-12-02";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v10-acls-special-2026-12-02";
 export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
@@ -71,6 +71,7 @@ const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
     { id: "rhythm-action", label: "Rhythm and stability decisions (all 6 Rhythm Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"], minimumScore: 70, requiredAttempts: 6 },
     { id: "arrest-sequence", label: "Cardiac arrest and reversible causes (all 4 Arrest Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"], minimumScore: 70, requiredAttempts: 4 },
     { id: "post-rosc", label: "After the arrest (ROSC, ACS to VF, hypoxia to arrest)", trackIds: ["adult_acls_world"], scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest"], minimumScore: 70, requiredAttempts: 3 },
+    { id: "special-circumstances", label: "Special circumstances (tamponade, hyperkalaemia, hypothermia, pulmonary embolism)", trackIds: ["adult_acls_world"], scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"], minimumScore: 70, requiredAttempts: 4 },
     // One cleared drill in each of the six code-team roles. Synthetic attempts are built from acls_role_drills (scenarioId = role).
     { id: "team-roles", label: "Code-team roles (airway, two compressors, monitor/defibrillator, IV/IO meds, scribe)", trackIds: ["acls_role_drill"], minimumScore: 70, requiredAttempts: 6 },
   ],

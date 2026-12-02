@@ -18,7 +18,7 @@ describe("ACLS live role runs", () => {
     }
   });
   it("compressors only run arrest cases", () => {
-    for (const id of roleRunScenarios("compressor_1")) expect(["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest", "high-grade-av-block", "unstable-bradycardia", "unstable-tachycardia"]).toContain(id);
+    for (const id of roleRunScenarios("compressor_1")) expect(["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest", "tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest", "high-grade-av-block", "unstable-bradycardia", "unstable-tachycardia"]).toContain(id);
     expect(roleRunScenarios("compressor_1")).toContain("vf-pulseless-vt");
   });
   it("shuffles options per seed but keeps the right answer text, and scores", () => {

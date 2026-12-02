@@ -12,7 +12,7 @@ export const ACLS_ROLE_RUN_PASS_RATIO = 0.8;
 
 export type RoleCall = { prompt: string; options: readonly string[]; correct: number; why: string; /** Only offered in these scenarios (for prompts that describe a specific rhythm or cause). */ only?: readonly string[] };
 const c = (prompt: string, options: string[], correct: number, why: string, only?: readonly string[]): RoleCall => ({ prompt, options, correct, why, only });
-const ARREST = ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"] as const;
+const ARREST = ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest", "tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"] as const;
 
 /** Responses by role, keyed by the leader's command. Roles without an entry stand by. */
 export const ROLE_CALLS: Record<AclsDrillRole, Record<string, RoleCall>> = {
