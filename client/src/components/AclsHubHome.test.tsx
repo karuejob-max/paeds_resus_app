@@ -1,0 +1,35 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+
+const data = vi.hoisted(() => ({ runs: [] as any[] }));
+vi.mock("@/lib/trpc", () => ({
+  trpc: {
+    aclsReview: { publicStatus: { useQuery: () => ({ data: { total: 105, approved: 0, reviewers: [] } }) } },
+    practiceLab: { getAclsHubRuns: { useQuery: () => ({ data: data.runs, isLoading: false }) } },
+  },
+}));
+vi.mock("@/components/AclsRoleDrills", () => ({ AclsRoleDrills: () => <div data-testid="role-drills" /> }));
+vi.mock("@/components/AclsTeamBoard", () => ({ AclsTeamBoard: () => <div data-testid="team-board" /> }));
+vi.mock("@/components/AclsTeamRoom", () => ({ AclsTeamRoom: () => <div data-testid="team-room" /> }));
+vi.mock("@/components/AclsFlagButton", () => ({ AclsFlagButton: () => <span /> }));
+
+import { AclsHubHome } from "./AclsHubHome";
+import { ADULT_ACLS_SCENARIOS } from "@shared/adult-acls-simulation-world";
+
+afterEach(cleanup);
+
+describe("AclsHubHome", () => {
+  it("shows every scenario in its room, including the special circumstances", () => {
+    render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
+    expect(screen.getByRole("region", { name: "Special Circumstances" })).toBeTruthy();
+    expect(screen.getByText("Cardiac tamponade arrest")).toBeTruthy();
+    expect(screen.getAllByText(/Not tried yet/).length).toBe(ADULT_ACLS_SCENARIOS.length);
+    expect(screen.getByText(`0/${ADULT_ACLS_SCENARIOS.length}`)).toBeTruthy();
+  });
+  it("opens the team room from the entry card", async () => {
+    render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
+    screen.getByTestId("acls-team-room-entry").click();
+    expect(await screen.findByTestId("team-room")).toBeTruthy();
+  });
+});
