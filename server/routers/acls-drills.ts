@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { randomInt } from "node:crypto";
+import { analyseItems } from "@shared/acls-item-analysis";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -17,6 +18,12 @@ async function requireDb() {
   return db;
 }
 const rowsOf = (r: unknown) => ((r as unknown) as any[][])[0] as any[];
+
+/** Best-effort response log for item analysis. Never blocks the learner. */
+async function logItems(db: Awaited<ReturnType<typeof requireDb>>, userId: number, items: Array<{ itemId: string; correct: boolean }>) {
+  if (!items.length) return;
+  try { for (const it of items) await db.execute(sql`INSERT INTO acls_item_responses (user_id, item_id, correct) VALUES (${userId}, ${it.itemId}, ${it.correct ? 1 : 0})`); } catch { /* analytics only */ }
+}
 
 export const aclsDrillsRouter = router({
   /** Start a role drill. Questions are returned without the answer key. */
@@ -45,6 +52,7 @@ export const aclsDrillsRouter = router({
     const questions = pickDrillQuestions(rows[0].role, Number(rows[0].seed));
     const result = scoreDrill(questions, input.answers);
     await db.execute(sql`UPDATE acls_role_drills SET status = 'done', correct = ${result.correct}, total = ${result.total}, passed = ${result.passed ? 1 : 0}, completed_at = NOW() WHERE id = ${input.drillId} AND status = 'open'`);
+    await logItems(db, ctx.user.id, result.results.map((r) => ({ itemId: `drill:${r.id}`, correct: r.correct })));
     return { ...result, questions: questions.map((qn, i) => ({ situation: qn.situation, options: [...qn.options], ...result.results[i] })) };
   }),
 
@@ -85,6 +93,7 @@ export const aclsDrillsRouter = router({
     if (answers[String(input.step)] !== undefined) throw new TRPCError({ code: "CONFLICT", message: "Step already answered" });
     answers[String(input.step)] = input.choice;
     await db.execute(sql`UPDATE acls_role_runs SET answers_json = ${JSON.stringify(answers)} WHERE id = ${input.runId} AND status = 'open'`);
+    await logItems(db, ctx.user.id, [{ itemId: q.itemId, correct: input.choice === q.correct }]);
     return { correct: input.choice === q.correct, answer: q.correct, why: q.why };
   }),
 
@@ -115,6 +124,17 @@ export const aclsDrillsRouter = router({
   }),
 
   /** Owner view: everyone on the ACLS path, how far they are, and who has gone quiet. */
+  /** Item analysis and scenario outcomes: validity evidence for the reviewer. Owner only. */
+  adminItemAnalysis: adminProcedure.query(async () => {
+    const db = await requireDb();
+    const items = rowsOf(await db.execute(sql`SELECT item_id, COUNT(*) AS attempts, SUM(correct) AS correct FROM acls_item_responses GROUP BY item_id`));
+    const scen = rowsOf(await db.execute(sql`SELECT scenarioId, COUNT(*) AS runs, COUNT(DISTINCT userId) AS learners, AVG(score) AS mean_score, SUM(CASE WHEN score >= 70 AND criticalFailure = 0 THEN 1 ELSE 0 END) AS passes, SUM(CASE WHEN criticalFailure = 1 THEN 1 ELSE 0 END) AS critical FROM ahaPracticeLabAttempts WHERE programType = 'acls' AND trackId = 'adult_acls_world' GROUP BY scenarioId`));
+    return {
+      items: analyseItems(items.map((r) => ({ itemId: String(r.item_id), attempts: Number(r.attempts), correct: Number(r.correct) }))),
+      scenarios: scen.map((r) => ({ scenarioId: String(r.scenarioId), runs: Number(r.runs), learners: Number(r.learners), meanScore: Math.round(Number(r.mean_score ?? 0)), passRate: Number(r.runs) ? Math.round((Number(r.passes) / Number(r.runs)) * 100) : 0, criticalRate: Number(r.runs) ? Math.round((Number(r.critical) / Number(r.runs)) * 100) : 0 })).sort((a, b) => a.passRate - b.passRate),
+    };
+  }),
+
   adminOverview: adminProcedure.query(async () => {
     const db = await requireDb();
     const rows = rowsOf(await db.execute(sql`

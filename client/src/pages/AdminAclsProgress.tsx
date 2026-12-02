@@ -1,6 +1,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { trpc } from "@/lib/trpc";
+import { FLAG_TEXT } from "@shared/acls-item-analysis";
 
 const label: Record<string, string> = { complete: "Complete", active: "Active", stuck: "Stuck (7+ days quiet)", not_started: "Not started" };
 const tone: Record<string, string> = { complete: "bg-emerald-100 text-emerald-900", active: "bg-sky-100 text-sky-900", stuck: "bg-amber-100 text-amber-900", not_started: "bg-slate-100 text-slate-700" };
@@ -8,6 +9,7 @@ const order = ["stuck", "not_started", "active", "complete"];
 
 export default function AdminAclsProgress() {
   const q = trpc.aclsDrills.adminOverview.useQuery();
+  const ia = trpc.aclsDrills.adminItemAnalysis.useQuery();
   const d = q.data;
   const sorted = d ? [...d.learners].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)) : [];
   return <div className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
@@ -23,5 +25,10 @@ export default function AdminAclsProgress() {
         <Badge className={tone[l.status]}>{label[l.status]}</Badge></CardContent></Card>)}</div>
       {sorted.length === 0 && <Card><CardContent className="p-5 text-sm text-slate-500">Nobody is on the ACLS path yet.</CardContent></Card>}
     </>}
+    {ia.data && <Card data-testid="acls-item-analysis"><CardContent className="space-y-4 p-4">
+      <div><h2 className="text-lg font-bold">Is the training measuring what it should?</h2><p className="text-sm text-slate-600">Evidence for the reviewer, built from real learner responses. Nothing here changes scoring by itself.</p></div>
+      <div><p className="text-sm font-semibold">Scenarios (hardest first)</p>{ia.data.scenarios.length === 0 ? <p className="text-sm text-slate-500">No runs yet.</p> : <div className="mt-1 divide-y text-sm">{ia.data.scenarios.map((s) => <div key={s.scenarioId} className="flex flex-wrap justify-between gap-2 py-1"><span className="font-medium">{s.scenarioId}</span><span className="text-xs text-slate-600">{s.runs} runs · {s.learners} learners · pass {s.passRate}% · mean {s.meanScore} · critical errors {s.criticalRate}%</span></div>)}</div>}</div>
+      <div><p className="text-sm font-semibold">Questions (hardest first)</p>{ia.data.items.length === 0 ? <p className="text-sm text-slate-500">No question responses recorded yet. They appear as learners use drills and live role runs.</p> : <div className="mt-1 divide-y text-sm">{ia.data.items.slice(0, 40).map((i) => <div key={i.itemId} className="py-1"><div className="flex flex-wrap justify-between gap-2"><span className="font-mono text-xs">{i.itemId}</span><span className="text-xs text-slate-600">{i.correct}/{i.attempts} correct ({Math.round(i.pCorrect * 100)}%)</span></div>{i.flag && i.flag !== "low_data" && <p className="text-xs text-amber-800">{FLAG_TEXT[i.flag]}</p>}</div>)}</div>}</div>
+    </CardContent></Card>}
   </div>;
 }
