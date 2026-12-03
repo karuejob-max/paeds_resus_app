@@ -21,3 +21,27 @@ describe("team skills", () => {
     expect(buildTeamSkills(st([ev("assessment", 1), ev("oxygen", 5)], "stable")).some((x) => x.id === "prioritising")).toBe(false);
   });
 });
+
+describe("listening to the team", () => {
+  const ev = (type: string, code: string) => ({ timestamp: 5, type, code, codes: [code], judgement: "ok", description: "", neutralText: "", correct: true });
+  const base = { events: [ev("assessment", "assessment.pulse")], patient: { phase: "stable" }, criticalFailures: [] } as never;
+  it("adds nothing when nobody spoke up", () => {
+    expect(buildTeamSkills(base, { voices: { heard: [], declined: [] } }).some((t) => t.id === "listening")).toBe(false);
+    expect(buildTeamSkills(base).some((t) => t.id === "listening")).toBe(false);
+  });
+  it("is strong when the leader acted on every worry", () => {
+    const l = buildTeamSkills(base, { voices: { heard: ["trachea"], declined: [] } }).find((t) => t.id === "listening")!;
+    expect(l.rating).toBe("strong");
+  });
+  it("names the real finding that was set aside and never checked", () => {
+    const l = buildTeamSkills(base, { voices: { heard: [], declined: ["trachea"] } }).find((t) => t.id === "listening")!;
+    expect(l.rating).toBe("needs_work");
+    expect(l.evidence).toContain("where the windpipe sits");
+  });
+  it("does not say a finding was missed when it was checked later", () => {
+    const withLater = { ...(base as object), events: [ev("cause_assessment", "cause_assessment.trachea")] } as never;
+    const l = buildTeamSkills(withLater, { voices: { heard: [], declined: ["trachea"] } }).find((t) => t.id === "listening")!;
+    expect(l.evidence).not.toContain("never checked");
+    expect(l.rating).toBe("needs_work");
+  });
+});
