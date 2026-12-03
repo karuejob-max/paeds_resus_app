@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { treatmentStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
+import { treatmentStory, reassessStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
 
 const f = whoFrom({ name: "Akinyi", sex: "female" });
 const m = whoFrom({ name: "Omar", sex: "male" });
@@ -37,9 +37,18 @@ describe("treatment and finding wording", () => {
     expect(st("neck_veins", "distended")).toContain("You look at her neck. Distended.");
   });
 
+<<<<<<< HEAD
   it("reads the ECG back to the learner by case", () => {
     expect(treatmentStory(f, "Obtain 12-lead ECG", "acs-to-vf")).toContain("ST elevation");
     expect(treatmentStory(f, "Obtain 12-lead ECG", "stable-wide-complex-tachycardia")).toContain("wide-complex");
     expect(treatmentStory(f, "Obtain 12-lead ECG")).toContain("handed to you");
+=======
+  it("tells the leader what a pause to reassess shows, without naming a rhythm or cause", () => {
+    const a = reassessStory(f, true);
+    expect(a).toContain("Akinyi");
+    expect(a).toContain("no pulse");
+    expect(a).not.toMatch(/asystole|fibrillation|arrest|tamponade|pneumothorax/i);
+    expect(reassessStory(f, false)).toContain("Akinyi");
+>>>>>>> origin/main
   });
 });

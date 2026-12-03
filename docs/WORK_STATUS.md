@@ -818,3 +818,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | 2026-12-03 | Claude | **ACLS run decluttered:** 'Treat tension pneumothorax' now appears only after the chest/trachea has been examined; 12-lead, aspirin and reperfusion only after the rhythm is checked. Test added. |
 | 2026-12-03 | Claude | **ACLS monitor badge neutral:** the live monitor no longer announces 'CARDIAC ARREST' / 'LETHAL RHYTHM'; it shows a red 'ALARM' so the learner must recognise the arrest themselves. |
 | 2026-12-03 | Claude | **ACLS 12-lead read back:** asking for a 12-lead now tells the learner what it shows (ST elevation in ACS; regular wide/narrow tachycardia), instead of 'handed to you' with nothing read. Found walking ACS to VF live. |
+| 2026-12-03 | Claude | **ACLS reassess feedback:** 'Look at the patient again' now answers in the story (pause, still no pulse, restart compressions) instead of doing nothing visible. Found walking hyperkalaemia live. |
