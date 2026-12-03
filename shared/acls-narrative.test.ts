@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { treatmentStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
+import { treatmentStory, reassessStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
 
 const f = whoFrom({ name: "Akinyi", sex: "female" });
 const m = whoFrom({ name: "Omar", sex: "male" });
@@ -35,5 +35,13 @@ describe("treatment and finding wording", () => {
     expect(st("trachea", "Deviated away from the right chest")).toBe("You feel where the windpipe sits. Deviated away from the right chest.");
     expect(st("airway_history", "Missed dialysis this week.")).toBe("The nurse tells you: “Missed dialysis this week.”");
     expect(st("neck_veins", "distended")).toContain("You look at her neck. Distended.");
+  });
+
+  it("tells the leader what a pause to reassess shows, without naming a rhythm or cause", () => {
+    const a = reassessStory(f, true);
+    expect(a).toContain("Akinyi");
+    expect(a).toContain("no pulse");
+    expect(a).not.toMatch(/asystole|fibrillation|arrest|tamponade|pneumothorax/i);
+    expect(reassessStory(f, false)).toContain("Akinyi");
   });
 });

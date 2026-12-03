@@ -172,3 +172,10 @@ export function failureStory(w: Who, message: string): string {
   if (/only after confirming cardiac arrest/i.test(message)) return `The nurse looks puzzled. “Is that what we should be doing right now?” You wait for the rhythm and pulse to make that clear.`;
   return `Your team pauses and looks at you. That did not seem to help, or it was not the moment for it. What do you want to do next?`;
 }
+
+/** What the leader sees when they pause to look at the patient again. */
+export function reassessStory(w: Who, arrest: boolean): string {
+  return arrest
+    ? `You pause compressions for a few seconds and check. ${w.name} still has no pulse and the rhythm has not changed. You restart compressions.`
+    : `You take a moment to look at ${w.name} again and let the team update you.`;
+}
