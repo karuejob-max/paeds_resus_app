@@ -181,9 +181,10 @@ export function failureStory(w: Who, message: string): string {
   return `Your team pauses and looks at you. That did not seem to help, or it was not the moment for it. What do you want to do next?`;
 }
 
-/** What the leader sees when they pause to look at the patient again. */
-export function reassessStory(w: Who, arrest: boolean): string {
-  return arrest
-    ? `You pause compressions for a few seconds and check. ${w.name} still has no pulse and the rhythm has not changed. You restart compressions.`
-    : `You take a moment to look at ${w.name} again and let the team update you.`;
+/** What the leader sees when they pause to look at the patient again. Vitals are read out only once the monitor is on. */
+export type VitalsSnapshot = { heartRate: number; systolicBp: number; diastolicBp: number; spo2: number };
+export function reassessStory(w: Who, arrest: boolean, vitals?: VitalsSnapshot | null): string {
+  if (arrest) return `You pause compressions for a few seconds and check. ${w.name} still has no pulse and the rhythm has not changed. You restart compressions.`;
+  if (vitals) return `You take a moment to look at ${w.name} again. The monitor now reads: heart rate ${Math.round(vitals.heartRate)}, blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}, saturation ${Math.round(vitals.spo2)} percent.`;
+  return `You take a moment to look at ${w.name} again. Without the monitor on, you can only judge by how ${w.he} looks and feels.`;
 }
