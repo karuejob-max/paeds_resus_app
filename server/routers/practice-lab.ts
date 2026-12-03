@@ -39,6 +39,9 @@ const AHA_PROGRAM_TYPES = ["bls", "acls", "pals", "heartsaver", "nrp"] as const;
 
 const BOOSTER_INTERVALS_DAYS = [1, 3, 7, 14, 30];
 
+/** An unfinished adult ACLS run untouched this long is closed rather than resumed. */
+const ADULT_ACLS_STALE_RUN_MS = 15 * 60 * 1000;
+
 async function requireAdultAclsReviewer(ctx: { user: { id: number } }) {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
@@ -190,6 +193,8 @@ export const practiceLabRouter = router({
         sessionNonce: simulationWorldSessions.sessionNonce,
         scenarioId: simulationWorldSessions.scenarioId,
         authoritativeStateJson: simulationWorldSessions.authoritativeStateJson,
+        startedAt: simulationWorldSessions.startedAt,
+        lastReceiptAt: simulationWorldSessions.lastReceiptAt,
       }).from(simulationWorldSessions).where(and(
         eq(simulationWorldSessions.userId, ctx.user.id),
         eq(simulationWorldSessions.enrollmentId, input.enrollmentId),
@@ -197,6 +202,13 @@ export const practiceLabRouter = router({
         eq(simulationWorldSessions.status, "active"),
       )).orderBy(desc(simulationWorldSessions.startedAt)).limit(1);
       if (!session) return null;
+      // A run left open for a while has already moved on without the learner (the patient deteriorates in real time),
+      // so resuming it only confuses. Close it quietly (nothing is saved) and let the learner start fresh.
+      const lastTouched = (session.lastReceiptAt ?? session.startedAt).getTime();
+      if (Date.now() - lastTouched > ADULT_ACLS_STALE_RUN_MS) {
+        await db.update(simulationWorldSessions).set({ status: "abandoned", authorityState: "invalidated" }).where(eq(simulationWorldSessions.id, session.id));
+        return null;
+      }
       const [lastReceipt] = await db.select({ sequence: simulationWorldCommandReceipts.sequence }).from(simulationWorldCommandReceipts).where(eq(simulationWorldCommandReceipts.sessionId, session.id)).orderBy(desc(simulationWorldCommandReceipts.sequence)).limit(1);
       return { sessionId: session.id, sessionNonce: session.sessionNonce, scenarioId: session.scenarioId, nextSequence: (lastReceipt?.sequence ?? -1) + 1, authoritativeState: session.authoritativeStateJson as AdultAclsState };
     }),
