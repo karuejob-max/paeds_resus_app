@@ -60,7 +60,7 @@ export function AclsLiveMonitor({ state, seed }: { state: AdultAclsState; seed?:
     {who && <p className="mb-1 text-xs text-slate-300" data-testid="acls-patient-line">Patient: <span className="font-semibold text-white">{who.name}</span>, {who.line}</p>}
     <div className="flex items-center justify-between text-xs">
       <span className="font-mono text-lg tabular-nums" aria-label="Simulation clock">{mmss(state.elapsedSeconds)}</span>
-      <span className={`rounded px-2 py-0.5 font-semibold ${alarm === "red" ? "animate-pulse bg-red-600" : alarm === "amber" ? "bg-amber-500 text-black" : "bg-emerald-700"}`} role="status">{alarm === "red" ? (arrest ? "CARDIAC ARREST" : "LETHAL RHYTHM") : alarm === "amber" ? "ALARM" : "Monitoring"}</span>
+      <span className={`rounded px-2 py-0.5 font-semibold ${alarm === "red" ? "animate-pulse bg-red-600" : alarm === "amber" ? "bg-amber-500 text-black" : "bg-emerald-700"}`} role="status">{alarm === "red" || alarm === "amber" ? "ALARM" : "Monitoring"}</span>
       <button type="button" onClick={toggleSound} className="flex items-center gap-1 rounded border border-slate-600 px-2 py-1" aria-pressed={sound}>{sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}{sound ? "Sound on" : "Sound off"}</button>
     </div>
     <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`ECG trace: ${p.rhythm.replace(/_/g, " ")}`}><path ref={pathRef} fill="none" stroke="#34d399" strokeWidth="2" /></svg>
