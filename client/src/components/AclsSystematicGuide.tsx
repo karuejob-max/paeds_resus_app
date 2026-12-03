@@ -97,7 +97,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     const next = await act({ type: "assess", target: a.target }) as AdultAclsState | undefined;
     if (next) say(assessStory(w, a.target, next) ?? "");
   };
-  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type !== "critical_failure") say(treatmentStory(w, label)); };
+  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type !== "critical_failure") say(treatmentStory(w, label, state.scenarioId)); };
 
   const onFirst = async (a: FirstAction) => {
     setCoach(null);
