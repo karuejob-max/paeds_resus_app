@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AdultAclsCommand, AdultAclsState } from "@shared/adult-acls-simulation-world";
@@ -30,7 +30,7 @@ type Props = {
   seed?: string;
 };
 
-const Story = ({ children }: { children: ReactNode }) => <p className="border-l-4 border-slate-300 bg-slate-50 px-3 py-2 text-sm italic leading-relaxed text-slate-800">{children}</p>;
+const Story = ({ children, innerRef }: { children: ReactNode; innerRef?: React.Ref<HTMLParagraphElement> }) => <p ref={innerRef} className="border-l-4 border-slate-300 bg-slate-50 px-3 py-2 text-sm italic leading-relaxed text-slate-800">{children}</p>;
 const Choice = ({ children, onClick, disabled, done }: { children: ReactNode; onClick: () => void; disabled?: boolean; done?: boolean }) =>
   <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick} className={`h-auto whitespace-normal py-2 text-left ${done ? "text-slate-500" : ""}`}>{done ? "✓ " : ""}{children}</Button>;
 
@@ -50,6 +50,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [helpDone, setHelpDone] = useState(resumed);
   const [heard, setHeard] = useState<string[]>([]);
 
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const lastLineRef = useRef<HTMLParagraphElement | null>(null);
+  // Open at the top of the page, and start each new step at the top of the card.
+  useEffect(() => { try { window.scrollTo({ top: 0 }); } catch { /* not available in tests */ } }, []);
+  useEffect(() => { cardRef.current?.scrollIntoView?.({ block: "start" }); }, [stage]);
+  // A new line of story lands above the buttons the learner just pressed, so bring it into view.
+  useEffect(() => { if (lines.length) lastLineRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [lines.length]);
   const say = (text: string) => setLines((l) => [...l, text]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
 
@@ -104,7 +111,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const body = (): ReactNode => {
     if (stage === "first") return <>
       <Story>{openingStory(w, profile?.age)}</Story>
-      {lines.map((t, i) => <Story key={i}>{t}</Story>)}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">What do you do?</p>
       <div className="flex flex-wrap gap-2">{FIRST_ACTIONS.map((a) => <Choice key={a} disabled={busy} done={firstDone(a)} onClick={() => void onFirst(a)}>{firstActionLabel(a, w)}</Choice>)}</div>
       {sceneDone && firstChecksDone && <><Story>{afterFirstChecks(w, state.patient.pulse)}</Story><Button type="button" variant="outline" onClick={() => goStage(state.patient.pulse === "absent" ? "cpr" : "airway")}>Continue</Button></>}
@@ -112,21 +119,21 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
     if (stage === "airway") return <>
       <Story>{airwayStory(w, state.patient.mentalStatus)}</Story>
-      {lines.map((t, i) => <Story key={i}>{t}</Story>)}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.airway(w)}</p>
       <div className="flex flex-wrap gap-2">{AIRWAY_ACTIONS.map((a) => <Choice key={a.id} onClick={() => { setLines((l) => [...l, `You ${a.id === "none" ? "leave the airway as it is" : a.label.toLowerCase()}.`]); setCoach(airwayFeedback(state.patient.mentalStatus, a.id as AirwayAction).text); }}>{a.label}</Choice>)}</div>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.airway ?? [])}</div>
     </>;
 
     if (stage === "breathing") return <>
-      {lines.map((t, i) => <Story key={i}>{t}</Story>)}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.breathing(w)}</p>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.breathing ?? [])}</div>
       <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("breathing", rhythmSeen))}</div>
     </>;
 
     if (stage === "circulation") return <>
-      {lines.map((t, i) => <Story key={i}>{t}</Story>)}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.circulation(w)}</p>
       <div className="flex flex-wrap gap-2">
         <Choice disabled={busy} onClick={() => { void act({ type: "assess", target: "pulse" }); say(perfusionStory(w, state.patient.pulse)); }}>Feel the hands and check the nail bed</Choice>
@@ -137,13 +144,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     </>;
 
     if (stage === "disability") return <>
-      {lines.map((t, i) => <Story key={i}>{t}</Story>)}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.disability(w)}</p>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.disability ?? [])}</div>
     </>;
 
     if (stage === "cause") return <>
-      {lines.map((t, i) => <Story key={i}>{t}</Story>)}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <Story>{STORY_STEP_PROMPT.cause(w)}</Story>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.cause ?? [])}</div>
       <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("cause", rhythmSeen))}</div>
@@ -152,7 +159,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     // cardiac arrest stages
     const s = stage as ArrestStep;
     return <>
-      {lines.map((t, i) => <Story key={i}>{t}</Story>)}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <Story>{s === "cpr" ? STORY_STEP_PROMPT.cpr(w) : s === "rhythm" ? STORY_STEP_PROMPT.rhythm() : s === "treat" ? STORY_STEP_PROMPT.treat() : STORY_STEP_PROMPT.causes(w)}</Story>
       <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS[s])}</div>
       {rhythmSeen && s !== "cpr" && monitor}
@@ -166,7 +173,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const upNextB = !isArrest && stage !== "first" ? nextStep(stage as ApproachStep) : null;
   const canBack = stage !== "first";
 
-  return <Card className="border-slate-300">
+  return <Card ref={cardRef} className="border-slate-300">
     <CardContent className="space-y-4 pt-5 text-sm">
       {guided && stage !== "first" && <nav aria-label="Systematic approach" className="flex flex-wrap gap-1">
         {(isArrest ? ARREST_STEPS : ABCDE).map((s, i) => <button key={s} type="button" onClick={() => goStage(s)} aria-current={s === stage ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === stage ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"}`} data-i={i}>{isArrest ? ARREST_LABEL[s as ArrestStep] : APPROACH_LABEL[s as ApproachStep]}</button>)}
