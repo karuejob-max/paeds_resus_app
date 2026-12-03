@@ -446,4 +446,21 @@ describe("Adult ACLS Wave 1 cases (2025 AHA tachyarrhythmia algorithm)", () => {
     expect(skipped.criticalFailures).toHaveLength(0);
     expect(skipped.events.some((event) => event.description.includes("poor choice"))).toBe(true);
   });
+
+  it("lets a patient who arrests from untreated bradycardia be resuscitated with CPR, epinephrine and reassessment", () => {
+    let state = createAdultAclsSimulation("unstable-bradycardia");
+    for (let i = 0; i < 200 && state.patient.phase !== "cardiac_arrest"; i++) state = advanceAdultAclsSimulation(state, 5);
+    expect(state.patient.phase).toBe("cardiac_arrest");
+    for (const c of [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "give_epinephrine" }, { type: "reassess" }] as const) state = reduceAdultAclsSimulation(state, c as never);
+    expect(["rosc", "post_rosc"]).toContain(state.patient.phase);
+  });
+
+  it("accepts treating prolonged hypoxia in the hypoxia-to-arrest case", () => {
+    let state = createAdultAclsSimulation("hypoxia-to-arrest");
+    for (let i = 0; i < 200 && state.patient.phase !== "cardiac_arrest"; i++) state = advanceAdultAclsSimulation(state, 5);
+    expect(state.patient.phase).toBe("cardiac_arrest");
+    for (const c of [{ type: "assess", target: "rhythm" }, { type: "assess", target: "airway_history" }] as const) state = reduceAdultAclsSimulation(state, c as never);
+    state = reduceAdultAclsSimulation(state, { type: "treat_reversible_cause", cause: "prolonged_hypoxia" } as never);
+    expect(state.events.some((e) => e.type === "cause_treatment")).toBe(true);
+  });
 });

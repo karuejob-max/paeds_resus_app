@@ -237,6 +237,11 @@ function hasCueForCause(state: AdultAclsState, cause: keyof typeof ADULT_ACLS_CA
   const targets = ADULT_ACLS_CAUSE_CUE_TARGETS[cause] ?? [];
   return state.events.some((event) => event.type === "cause_assessment" && targets.some((target) => event.code === `cause_assessment.${target}`));
 }
+/** Only the H's and T's have a cause-specific treatment. An arrest that follows an untreated bradycardia or tachycardia is managed with CPR, epinephrine and reassessment. */
+function causeNeedsTreatment(scenarioId: AdultAclsScenarioId) {
+  const cause = getAdultAclsScenario(scenarioId).cause;
+  return cause === "hypoxia" || cause in ADULT_ACLS_CAUSE_CUE_TARGETS;
+}
 function hasRhythmAssessment(state: AdultAclsState) {
   return state.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm");
 }
@@ -390,7 +395,10 @@ export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: numbe
   h.metabolicDebt = clamp(h.metabolicDebt + seconds * (arrested && next.environment.cprActive ? 0.12 : 0.35), 0, 100);
   if (!next.environment.cprActive && arrested) h.coronaryPerfusion = clamp(h.coronaryPerfusion - seconds * 0.01);
   if (h.causeLoad > 0.3 && !next.environment.cprActive) h.cardiacOutput = clamp(h.cardiacOutput - seconds * (next.patient.phase === "post_rosc" ? 0.001 : 0.006));
+  const wasArrested = next.patient.phase === "cardiac_arrest";
   if (next.patient.phase !== "cardiac_arrest" && h.cardiacOutput < 0.2) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: next.patient.rhythm === "ventricular_tachycardia" ? "ventricular_tachycardia" : "pulseless_electrical_activity", pulse: "absent", mentalStatus: "unresponsive" };
+  // A patient who arrests during the case (untreated bradycardia, hypoxia, ...) must be resuscitable by the same arrest care; the starting chance of recovery was set for a perfusing patient.
+  if (!wasArrested && next.patient.phase === "cardiac_arrest") h.probabilityOfRosc = Math.max(h.probabilityOfRosc, 0.3);
   if (next.patient.phase === "post_rosc" && h.cardiacOutput < 0.25) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: "ventricular_fibrillation", pulse: "absent", mentalStatus: "unresponsive" };
   if (next.patient.phase === "cardiac_arrest" && h.metabolicDebt >= 100) {
     next.patient = { ...next.patient, phase: "failed", pulse: "absent", mentalStatus: "unresponsive", trajectory: "deteriorating" };
@@ -430,7 +438,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       const isCauseAssessment = ["breath_sounds", "trachea", "neck_veins", "bleeding", "airway_history"].includes(command.target);
       return addEvent(next, isCauseAssessment ? "cause_assessment" : "assessment", `${isCauseAssessment ? "cause_assessment" : "assessment"}.${command.target}`, "ok", `Observed ${command.target}: ${String((next.observations as Record<string, string | number>)[command.target])}`);
     case "reassess":
-      if (p.phase === "cardiac_arrest" && next.environment.cprActive && next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") && next.events.some((event) => event.type === "medication") && next.events.some((event) => event.type === "cause_treatment")) {
+      if (p.phase === "cardiac_arrest" && next.environment.cprActive && next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") && next.events.some((event) => event.type === "medication") && (!causeNeedsTreatment(next.scenarioId) || next.events.some((event) => event.type === "cause_treatment"))) {
         const roscProbability = clamp(next.patient.hidden.probabilityOfRosc);
         const replaySeed = next.scenarioId === "pea" ? 0.12 : next.scenarioId === "asystole" ? 0.18 : 0.24;
         if (roscProbability < replaySeed) return addEvent(next, "reassessment", "reassessment", "ok", "Organised electrical activity remains without a pulse; continue CPR and reassess the cause", "No ROSC on this reassessment");
@@ -541,7 +549,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
     case "treat_reversible_cause":
       if (p.phase !== "cardiac_arrest") return fail(next, "Treat the reversible cause only after confirming cardiac arrest and its rhythm");
       if (!hasCueForCause(next, command.cause)) return fail(next, "Assess at least one cue relevant to the selected cause before treating it");
-      if (command.cause !== getAdultAclsScenario(next.scenarioId).cause) return fail(next, "The selected reversible cause does not match the scenario findings");
+      if (command.cause !== getAdultAclsScenario(next.scenarioId).cause && !(getAdultAclsScenario(next.scenarioId).cause === "hypoxia" && command.cause === "prolonged_hypoxia")) return fail(next, "The selected reversible cause does not match the scenario findings");
       next.patient.hidden.causeLoad = clamp(next.patient.hidden.causeLoad - 0.35);
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.18);
       return addEvent(next, "cause_treatment", "cause_treatment", "ok", `Cause-specific treatment delivered for ${command.cause}${ADULT_ACLS_CAUSE_THERAPY[command.cause] ? ` (${ADULT_ACLS_CAUSE_THERAPY[command.cause]})` : ""}; observe for delayed physiological response`);
