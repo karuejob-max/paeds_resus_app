@@ -56,6 +56,11 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // The patient can deteriorate into arrest while the learner is working through the assessment.
   const inArrestStages = (ARREST_STEPS as readonly string[]).includes(stage);
   if (arrestNow && !inArrestStages && stage !== "first") goStage("cpr");
+  // A pulse came back: the arrest steps no longer apply. Return to the ABCDE assessment for the post-ROSC patient.
+  if (!arrestNow && inArrestStages && state.patient.pulse !== "absent") {
+    goStage("airway");
+    setLines([`${w.name} gasps, and you feel a pulse return at ${w.his} neck. The room breathes out, but ${w.he} is far from safe. You go back to ${w.his} airway.`]);
+  }
 
   const rhythmSeen = obs.rhythm !== undefined;
   const firstChecksDone = obs.breathing !== undefined && obs.pulse !== undefined;

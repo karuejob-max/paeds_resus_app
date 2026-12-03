@@ -76,4 +76,14 @@ describe("AclsSystematicGuide (story)", () => {
     expect(screen.queryAllByText(/speaks up/).every((n) => n.textContent !== first)).toBe(true);
     expect(act).not.toHaveBeenCalled();
   });
+
+  it("returns to airway, breathing and circulation after a pulse comes back, so post-ROSC actions are reachable", () => {
+    const arrest = { ...createAdultAclsSimulation("asystole", "team_leader", "standard"), events: [event("assessment")] } as unknown as AdultAclsState;
+    const { rerender } = render(<AclsSystematicGuide {...base(arrest)} />);
+    expect(screen.getByText(/is not breathing and has no pulse/)).toBeTruthy();
+    const rosc = { ...arrest, patient: { ...arrest.patient, phase: "post_rosc", pulse: "reduced", rhythm: "sinus_rhythm" } } as unknown as AdultAclsState;
+    rerender(<AclsSystematicGuide {...base(rosc)} />);
+    expect(screen.getByText(/feel a pulse return/)).toBeTruthy();
+    expect(screen.getByText(/You look at Akinyi's airway/)).toBeTruthy();
+  });
 });
