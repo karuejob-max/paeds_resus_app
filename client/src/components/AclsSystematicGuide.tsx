@@ -72,6 +72,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   }
 
   const rhythmSeen = obs.rhythm !== undefined;
+  const chestExamined = obs.breath_sounds !== undefined || obs.trachea !== undefined;
   const firstChecksDone = obs.breathing !== undefined && obs.pulse !== undefined;
   const lastEvent = [...state.events].reverse().find((e) => e.type !== "time_advanced");
   const newEvents = state.events.length - stageStart;
@@ -131,7 +132,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.breathing(w)}</p>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.breathing ?? [])}</div>
-      <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("breathing", rhythmSeen))}</div>
+      <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("breathing", rhythmSeen, chestExamined))}</div>
     </>;
 
     if (stage === "circulation") return <>
