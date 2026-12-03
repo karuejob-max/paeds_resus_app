@@ -44,4 +44,12 @@ describe("listening to the team", () => {
     expect(l.evidence).not.toContain("never checked");
     expect(l.rating).toBe("needs_work");
   });
+
+  it("times CPR from the pulse check, not from the start of the case", () => {
+    const s = buildTeamSkills(st([ev("assessment", 10, { code: "assessment.pulse" }), ev("cpr", 18)]));
+    expect(by(s, "prioritising").rating).toBe("strong");
+    expect(by(s, "prioritising").evidence).toContain("8s after the pulse check");
+    const late = buildTeamSkills(st([ev("assessment", 10, { code: "assessment.pulse" }), ev("cpr", 40)]));
+    expect(by(late, "prioritising").rating).toBe("developing");
+  });
 });
