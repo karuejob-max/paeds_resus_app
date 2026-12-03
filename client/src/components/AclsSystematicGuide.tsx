@@ -10,7 +10,7 @@ import {
 } from "@shared/acls-systematic-approach";
 import {
   ASSESS_PHRASES, FIRST_ACTIONS, STORY_STEP_PROMPT, afterFirstChecks, airwayStory, assessStory, failureStory, firstActionLabel,
-  helpStory, openingStory, perfusionStory, reassessStory, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
+  helpStory, openingStory, perfusionStory, postShockStory, reassessStory, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
 import { pendingVoice } from "@shared/acls-team-voices";
 
@@ -100,7 +100,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     const next = await act({ type: "assess", target: a.target }) as AdultAclsState | undefined;
     if (next) say(assessStory(w, a.target, next) ?? "");
   };
-  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type !== "critical_failure") say(treatmentStory(w, label, state.scenarioId)); };
+  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type !== "critical_failure") { say(treatmentStory(w, label, state.scenarioId)); if (label === "Defibrillate" && next.patient.phase === "cardiac_arrest") say(postShockStory(w)); } };
 
   const onFirst = async (a: FirstAction) => {
     setCoach(null);

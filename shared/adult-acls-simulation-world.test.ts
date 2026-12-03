@@ -77,6 +77,20 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     }
   });
 
+  it("teaches the shockable cycle: no return of circulation before the third shock and epinephrine", () => {
+    let state = createAdultAclsSimulation("vf-pulseless-vt");
+    for (const c of [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "defibrillate" }] as const) state = reduceAdultAclsSimulation(state, c as never);
+    expect(state.patient.phase).toBe("cardiac_arrest");
+    expect(state.environment.cprActive).toBe(true);
+    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
+    expect(state.patient.phase).toBe("cardiac_arrest");
+    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
+    expect(state.patient.phase).toBe("cardiac_arrest"); // three shocks, but no epinephrine yet
+    state = reduceAdultAclsSimulation(state, { type: "give_epinephrine" });
+    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
+    expect(state.patient.phase).toBe("rosc");
+  });
+
   it("does not make defibrillation automatic ROSC", () => {
     let state = createAdultAclsSimulation("vf-pulseless-vt");
     state.patient.hidden.probabilityOfRosc = 0.05;
@@ -168,6 +182,9 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     expect(state.patient.hidden.coronaryPerfusion).toBeLessThanOrEqual(perfusionAfterFirstCpr);
     expect(state.events.at(-1)?.type).toBe("repeated_action");
     state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
+    state = reduceAdultAclsSimulation(state, { type: "give_epinephrine" });
+    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
+    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
     state = reduceAdultAclsSimulation(state, { type: "reassess" });
     for (let i = 0; i < 5; i++) state = reduceAdultAclsSimulation(state, { type: "give_oxygen" });
     for (let i = 0; i < 3; i++) state = reduceAdultAclsSimulation(state, { type: "assist_ventilation" });
@@ -255,7 +272,7 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     ["unstable-bradycardia", [{ type: "assess", target: "rhythm" }, { type: "give_atropine" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["stable-narrow-tachycardia", [{ type: "assess", target: "rhythm" }, { type: "give_adenosine" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["unstable-tachycardia", [{ type: "assess", target: "rhythm" }, { type: "prepare_synchronized_cardioversion" }, { type: "synchronized_cardioversion" }, { type: "support_perfusion" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "assist_ventilation" }, { type: "reassess" }, { type: "end_rehearsal" }]],
-    ["vf-pulseless-vt", [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "defibrillate" }, { type: "reassess" }, ...Array(6).fill({ type: "give_oxygen" }), ...Array(4).fill({ type: "assist_ventilation" }), { type: "support_perfusion" }, { type: "reassess" }, { type: "end_rehearsal" }]],
+    ["vf-pulseless-vt", [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "defibrillate" }, { type: "give_epinephrine" }, { type: "defibrillate" }, { type: "defibrillate" }, { type: "reassess" }, ...Array(6).fill({ type: "give_oxygen" }), ...Array(4).fill({ type: "assist_ventilation" }), { type: "support_perfusion" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["acs-to-vf", [{ type: "assess", target: "pulse" }, { type: "obtain_ecg" }, { type: "give_aspirin" }, { type: "activate_reperfusion" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["hypoxia-to-arrest", [{ type: "assess", target: "breathing" }, ...Array(8).fill({ type: "give_oxygen" }), ...Array(8).fill({ type: "assist_ventilation" }), { type: "reassess" }, { type: "end_rehearsal" }]],
     ["rosc-post-arrest", [{ type: "assess", target: "blood_pressure" }, { type: "support_perfusion" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "assist_ventilation" }, { type: "assist_ventilation" }, { type: "assist_ventilation" }, { type: "reassess" }, { type: "end_rehearsal" }]],

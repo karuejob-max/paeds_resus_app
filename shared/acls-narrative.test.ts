@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { treatmentStory, reassessStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
+import { postShockStory, treatmentStory, reassessStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
 
 const f = whoFrom({ name: "Akinyi", sex: "female" });
 const m = whoFrom({ name: "Omar", sex: "male" });
@@ -50,5 +50,11 @@ describe("treatment and finding wording", () => {
     expect(a).not.toMatch(/asystole|fibrillation|arrest|tamponade|pneumothorax/i);
     expect(reassessStory(f, false)).toContain("only judge by how she looks");
     expect(reassessStory(f, false, { heartRate: 112, systolicBp: 96, diastolicBp: 58, spo2: 93 })).toContain("heart rate 112, blood pressure 96/58, saturation 93 percent");
+  });
+
+  it("narrates the rhythm check after a shock without naming the rhythm", () => {
+    const x = postShockStory(f);
+    expect(x).toContain("Akinyi");
+    expect(x).not.toMatch(/fibrillation|asystole|tachycardia|arrest/i);
   });
 });
