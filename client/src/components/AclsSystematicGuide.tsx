@@ -91,6 +91,9 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const lastEvent = [...state.events].reverse().find((e) => e.type !== "time_advanced");
   const newEvents = state.events.length - stageStart;
   const failed = newEvents > 0 && lastEvent?.type === "critical_failure";
+  const failureRef = useRef<HTMLParagraphElement | null>(null);
+  // The team's reply to a rejected action sits below the buttons; bring it into view so the learner sees it.
+  useEffect(() => { if (failed) failureRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [failed, state.events.length]);
   const coachLine = guided && newEvents > 0 && lastEvent && lastEvent.type !== "assessment" && lastEvent.type !== "cause_assessment" ? lastEvent.description : null;
 
   const assess = async (a: ApproachAssess) => {
@@ -199,7 +202,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {voiceBlock}
       {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
       {busy && slow && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">This is taking longer than usual, probably your connection. Your case is saved. If nothing happens in a few seconds, refresh the page and you will return to the same patient.</p>}
-      {failed && lastEvent && <Story>{failureStory(w, lastEvent.description)}</Story>}
+      {failed && lastEvent && <Story innerRef={failureRef}>{failureStory(w, lastEvent.description)}</Story>}
       {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
       {coachLine && !failed && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
       {stage !== "first" && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
