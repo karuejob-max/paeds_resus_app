@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
+
+const f = whoFrom({ name: "Akinyi", sex: "female" });
+const m = whoFrom({ name: "Omar", sex: "male" });
+
+describe("story voice", () => {
+  it("is told with the patient's name and pronouns", () => {
+    expect(stimulateStory(f, "unresponsive")).toContain("Akinyi");
+    expect(pulseStory(m, "absent")).toContain("his neck");
+    expect(firstActionLabel("stimulate", f)).toContain("her shoulders");
+  });
+  it("never names a diagnosis, a rhythm or says it is an arrest or the right answer", () => {
+    const text = [openingStory(f, 34), ...FIRST_ACTIONS.map((a) => firstActionLabel(a, f)), afterFirstChecks(f, "absent"), afterFirstChecks(f, "adequate"), pulseStory(f, "absent"), failureStory(f, "Assess at least one cue relevant to the selected cause before treating it")].join(" ");
+    expect(text).not.toMatch(/cardiac arrest|brady|tachy|fibrillation|asystole|correct|wrong|well done|incorrect/i);
+  });
+  it("reports a rejected cause treatment as the team asking what was checked, without revealing the cause", () => {
+    const s = failureStory(f, "The selected reversible cause does not match the scenario findings");
+    expect(s).not.toMatch(/hypo|tension|tamponade|embol|kal/i);
+    expect(failureStory(f, "Assess at least one cue relevant to the selected cause before treating it")).toMatch(/looked|check/i);
+  });
+  it("has a plain-language phrase for every assessment", () => {
+    for (const k of ["breathing", "pulse", "spo2", "rhythm", "neck_veins", "bleeding", "trachea", "breath_sounds"]) expect(ASSESS_PHRASES[k]).toBeTruthy();
+  });
+});
