@@ -48,6 +48,7 @@ describe("treatment and finding wording", () => {
     expect(a).toContain("Akinyi");
     expect(a).toContain("no pulse");
     expect(a).not.toMatch(/asystole|fibrillation|arrest|tamponade|pneumothorax/i);
-    expect(reassessStory(f, false)).toContain("Akinyi");
+    expect(reassessStory(f, false)).toContain("only judge by how she looks");
+    expect(reassessStory(f, false, { heartRate: 112, systolicBp: 96, diastolicBp: 58, spo2: 93 })).toContain("heart rate 112, blood pressure 96/58, saturation 93 percent");
   });
 });
