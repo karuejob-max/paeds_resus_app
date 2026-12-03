@@ -12,6 +12,7 @@ import {
   ASSESS_PHRASES, FIRST_ACTIONS, STORY_STEP_PROMPT, afterFirstChecks, airwayStory, assessStory, failureStory, firstActionLabel,
   helpStory, openingStory, perfusionStory, rushedStory, sceneStory, stimulateStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
+import { pendingVoice } from "@shared/acls-team-voices";
 
 type Stage = "first" | ApproachStep | ArrestStep;
 const ABCDE: readonly ApproachStep[] = ["airway", "breathing", "circulation", "disability", "cause"];
@@ -25,13 +26,15 @@ type Props = {
   /** The bedside monitor; it shows the rhythm, so it appears only once the learner has put it on. */
   monitor: ReactNode;
   profile: AclsPatientProfile | null;
+  /** Stable per run; picks which team member speaks up. */
+  seed?: string;
 };
 
 const Story = ({ children }: { children: ReactNode }) => <p className="border-l-4 border-slate-300 bg-slate-50 px-3 py-2 text-sm italic leading-relaxed text-slate-800">{children}</p>;
 const Choice = ({ children, onClick, disabled, done }: { children: ReactNode; onClick: () => void; disabled?: boolean; done?: boolean }) =>
   <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick} className={`h-auto whitespace-normal py-2 text-left ${done ? "text-slate-500" : ""}`}>{done ? "✓ " : ""}{children}</Button>;
 
-export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor, profile }: Props) {
+export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor, profile, seed = "0" }: Props) {
   const w = whoFrom(profile);
   const guided = mode === "guided";
   const obs = state.observations as Record<string, unknown>;
@@ -45,6 +48,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [sceneDone, setSceneDone] = useState(resumed);
   const [stimDone, setStimDone] = useState(resumed);
   const [helpDone, setHelpDone] = useState(resumed);
+  const [heard, setHeard] = useState<string[]>([]);
 
   const say = (text: string) => setLines((l) => [...l, text]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
@@ -78,6 +82,19 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
   const assessChoices = (items: readonly ApproachAssess[]) => items.map((a) => <Choice key={a.target + a.label} disabled={busy} done={obs[a.target] !== undefined} onClick={() => void assess(a)}>{ASSESS_PHRASES[a.target] ?? a.label}</Choice>);
   const treatChoices = (labels: readonly string[]) => labels.filter((l) => commands.has(l)).map((l) => <Choice key={l} disabled={busy} onClick={() => void treat(l)}>{l}</Choice>);
+
+  const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced").length;
+  const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
+  const voice = voiceStages.includes(stage)
+    ? pendingVoice({ scenarioId: state.scenarioId, seed, observed: new Set(Object.keys(obs)), handled: new Set(heard), actionsInStage, who: w })
+    : null;
+  const voiceBlock = voice ? <div className="space-y-2 rounded-md border border-slate-300 bg-white p-3">
+    <p className="text-sm italic text-slate-800"><span className="font-semibold not-italic">{voice.speaker}</span> speaks up. {voice.text}</p>
+    <div className="flex flex-wrap gap-2">
+      <Choice disabled={busy} onClick={() => { setHeard((h) => [...h, voice.id]); say("You turn to them: “Good point. Let's check.”"); void assess({ label: "", target: voice.target as ApproachAssess["target"] }); if (guided) setCoach("Listening to the quietest voice in the room is part of leading a team."); }}>“Good point, let's check that.”</Choice>
+      <Choice disabled={busy} onClick={() => setHeard((h) => [...h, voice.id])}>“Not now, I'm busy.”</Choice>
+    </div>
+  </div> : null;
 
   const body = (): ReactNode => {
     if (stage === "first") return <>
@@ -150,6 +167,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
         {(isArrest ? ARREST_STEPS : ABCDE).map((s, i) => <button key={s} type="button" onClick={() => goStage(s)} aria-current={s === stage ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === stage ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"}`} data-i={i}>{isArrest ? ARREST_LABEL[s as ArrestStep] : APPROACH_LABEL[s as ApproachStep]}</button>)}
       </nav>}
       {body()}
+      {voiceBlock}
       {failed && lastEvent && <Story>{failureStory(w, lastEvent.description)}</Story>}
       {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
       {coachLine && !failed && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
