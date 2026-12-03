@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
+import { treatmentStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
 
 const f = whoFrom({ name: "Akinyi", sex: "female" });
 const m = whoFrom({ name: "Omar", sex: "male" });
@@ -21,5 +21,19 @@ describe("story voice", () => {
   });
   it("has a plain-language phrase for every assessment", () => {
     for (const k of ["breathing", "pulse", "spo2", "rhythm", "neck_veins", "bleeding", "trachea", "breath_sounds"]) expect(ASSESS_PHRASES[k]).toBeTruthy();
+  });
+});
+
+describe("treatment and finding wording", () => {
+  it("tells treatments as actions, without saying whether they worked", () => {
+    for (const l of ["Start CPR", "Give oxygen", "Defibrillate", "Epinephrine", "Treat hyperkalaemia", "Atropine"]) {
+      expect(treatmentStory(f, l)).not.toMatch(/works|worked|improv|recover|correct|wrong|ROSC|cardiac arrest/i);
+    }
+  });
+  it("turns terse cues into things seen, felt or heard", () => {
+    const st = (target: string, v: string) => assessStory(f, target, { observations: { [target]: v }, patient: {} } as never);
+    expect(st("trachea", "Deviated away from the right chest")).toBe("You feel where the windpipe sits. Deviated away from the right chest.");
+    expect(st("airway_history", "Missed dialysis this week.")).toBe("The nurse tells you: “Missed dialysis this week.”");
+    expect(st("neck_veins", "distended")).toContain("You look at her neck. Distended.");
   });
 });
