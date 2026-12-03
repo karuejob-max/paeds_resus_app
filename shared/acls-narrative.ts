@@ -109,8 +109,45 @@ export function assessStory(w: Who, target: string, state: AdultAclsState): stri
     case "blood_pressure": return `The nurse reads out the pressure: ${p.systolicBp} over ${p.diastolicBp}.`;
     case "rhythm": return typeof seen === "string" ? `On the screen: ${seen}.` : `On the screen you see ${p.rhythm.replaceAll("_", " ")}.`;
     case "mental_status": return `${w.name} is ${p.mentalStatus === "alert" ? "awake and talking" : p.mentalStatus === "confused" ? "awake but confused" : p.mentalStatus === "altered" ? "drowsy, responding only to voice or pain" : "completely unresponsive"}.`;
-    default: return `${seen}.`;
+    case "trachea": return `You feel where the windpipe sits. ${sentence(seen)}`;
+    case "neck_veins": return `You look at ${w.his} neck. ${sentence(seen)}`;
+    case "bleeding": return `You look over ${w.him} and the bed. ${sentence(seen)}`;
+    case "breath_sounds": return `You listen to both sides of the chest. ${sentence(seen)}`;
+    case "airway_history": return `The nurse tells you: “${sentence(seen)}”`;
+    default: return sentence(seen);
   }
+}
+
+/** One sentence from a terse cue: capitalised, one full stop. */
+function sentence(v: string | number): string {
+  const t = String(v).trim().replace(/[.\s]+$/, "");
+  return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : "";
+}
+
+/** What the leader's own treatment looks like in the room. The effect is never described, only the action. */
+export function treatmentStory(w: Who, label: string): string {
+  const known: Record<string, string> = {
+    "Start CPR": `You kneel and start compressions, counting out loud. A colleague takes the head and the bag.`,
+    "Give oxygen": `A nurse puts the mask on ${w.name} and turns the oxygen up.`,
+    "Assist ventilation": `The nurse squeezes the bag in time with your counting. ${w.His} chest rises.`,
+    "Support perfusion": `You ask for fluids to run through the line and for ${w.name}'s legs to be raised.`,
+    "Defibrillate": `“Charging. Everybody clear.” The shock is delivered and compressions restart at once.`,
+    "Epinephrine": `The nurse draws up the epinephrine and gives it through the line, then flushes.`,
+    "Antiarrhythmic": `The nurse draws up the antiarrhythmic and gives it through the line, then flushes.`,
+    "Vagal manoeuvre": `You coach ${w.name} through a vagal manoeuvre.`,
+    "Adenosine 6 mg": `The nurse gives 6 mg of adenosine as a fast push followed by a rapid flush.`,
+    "Adenosine 12 mg": `The nurse gives 12 mg of adenosine as a fast push followed by a rapid flush.`,
+    "Atropine": `The nurse gives the atropine through the line.`,
+    "Pace": `The pacing pads go on and the machine starts pacing.`,
+    "Obtain 12-lead ECG": `A 12-lead ECG is run and handed to you.`,
+    "Give aspirin": `${w.name} is given the aspirin to chew.`,
+    "Activate reperfusion": `You call the cath lab team and give them the story.`,
+    "Prepare synchronized cardioversion": `The defibrillator is switched to synchronised mode and the pads are checked.`,
+    "Synchronized cardioversion": `“Charging, everybody clear.” The synchronised shock is delivered.`,
+  };
+  if (known[label]) return known[label];
+  if (/^Treat /.test(label)) return `You tell the team: “${label.replace(/^Treat /, "Let's treat ")}.” They get on with it.`;
+  return `You ask for: ${label.toLowerCase()}.`;
 }
 
 export const ASSESS_PHRASES: Record<string, string> = {

@@ -10,7 +10,7 @@ import {
 } from "@shared/acls-systematic-approach";
 import {
   ASSESS_PHRASES, FIRST_ACTIONS, STORY_STEP_PROMPT, afterFirstChecks, airwayStory, assessStory, failureStory, firstActionLabel,
-  helpStory, openingStory, perfusionStory, rushedStory, sceneStory, stimulateStory, whoFrom, type FirstAction,
+  helpStory, openingStory, perfusionStory, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
 import { pendingVoice } from "@shared/acls-team-voices";
 
@@ -82,7 +82,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     const next = await act({ type: "assess", target: a.target }) as AdultAclsState | undefined;
     if (next) say(assessStory(w, a.target, next) ?? "");
   };
-  const treat = async (label: string) => { const c = commands.get(label); if (c) await act(c); };
+  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type !== "critical_failure") say(treatmentStory(w, label)); };
 
   const onFirst = async (a: FirstAction) => {
     setCoach(null);
@@ -182,12 +182,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       </nav>}
       {body()}
       {voiceBlock}
+      {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
       {failed && lastEvent && <Story>{failureStory(w, lastEvent.description)}</Story>}
       {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
       {coachLine && !failed && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
       {stage !== "first" && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {(upNextB || upNextA) && <Button type="button" variant="outline" onClick={() => goStage((upNextB ?? upNextA) as Stage)}>{guided ? `Next: ${upNextB ? APPROACH_LABEL[upNextB] : ARREST_LABEL[upNextA as ArrestStep]}` : "Move on"}</Button>}
-        {canBack && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
+        {canBack && stage !== "airway" && stage !== "cpr" && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void act({ type: "reassess" })}>Look at {w.name} again</Button>
       </div>}
     </CardContent>
