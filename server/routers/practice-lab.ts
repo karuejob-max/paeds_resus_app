@@ -230,14 +230,24 @@ export const practiceLabRouter = router({
       return { success: true, invalidated: session.status === "active" };
     }),
 
+  /** Admin-only: the admin's own recent ACLS runs, so old test runs can be found and deleted. */
+  listOwnAdultAclsTestRuns: adminProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+    return db.select({ id: simulationWorldSessions.id, scenarioId: simulationWorldSessions.scenarioId, status: simulationWorldSessions.status, startedAt: simulationWorldSessions.startedAt, completedAt: simulationWorldSessions.completedAt })
+      .from(simulationWorldSessions)
+      .where(and(eq(simulationWorldSessions.userId, ctx.user.id), eq(simulationWorldSessions.programType, "acls")))
+      .orderBy(desc(simulationWorldSessions.startedAt)).limit(30);
+  }),
+
   /** Admin-only: remove one of the admin's own saved ACLS test runs (session, receipts, evidence and Phase 2 ledger row). Accepted evidence is never deleted. */
   deleteOwnAdultAclsTestRun: adminProcedure
-    .input(z.object({ sessionId: z.number(), sessionNonce: z.string().length(64) }))
+    .input(z.object({ sessionId: z.number(), sessionNonce: z.string().length(64).optional() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [session] = await db.select().from(simulationWorldSessions)
-        .where(and(eq(simulationWorldSessions.id, input.sessionId), eq(simulationWorldSessions.userId, ctx.user.id), eq(simulationWorldSessions.sessionNonce, input.sessionNonce), eq(simulationWorldSessions.programType, "acls")))
+        .where(and(eq(simulationWorldSessions.id, input.sessionId), eq(simulationWorldSessions.userId, ctx.user.id), eq(simulationWorldSessions.programType, "acls")))
         .limit(1);
       if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Test run not found on your account" });
       const [evidence] = await db.select({ id: simulationWorldEvidence.id, evidenceStatus: simulationWorldEvidence.evidenceStatus }).from(simulationWorldEvidence).where(eq(simulationWorldEvidence.sessionId, session.id)).limit(1);
