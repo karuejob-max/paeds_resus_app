@@ -53,7 +53,8 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const obs = state.observations as Record<string, unknown>;
   const rhythmSeen = obs.rhythm !== undefined;
 
-  if (arrestConfirmed || state.patient.phase === "cardiac_arrest") {
+  // Arrest scenarios also begin at scene safety; the pulse check is what reveals the arrest.
+  if (arrestConfirmed || (state.patient.phase === "cardiac_arrest" && (resumed || furthest > APPROACH_STEPS.indexOf("bls")))) {
     const rhythmChecked = obs.rhythm !== undefined;
     const arrestAssess = ARREST_ASSESSMENTS[arrestStep].map((a) => {
       const done = findingText(state, a.target);
@@ -142,6 +143,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {step === "bls" && <>
         <p className="font-medium">Look for breathing and feel for a central pulse together, for no more than 10 seconds.</p>
         <div className="flex flex-wrap gap-3">{assessButtons}</div>
+        <p className="text-xs font-semibold text-slate-600">{obs.breathing !== undefined ? "✓" : "○"} Breathing checked · {obs.pulse !== undefined ? "✓" : "○"} Pulse checked{bls === "wait" ? " · do both to continue" : ""}</p>
         {bls === "arrest" && <Button className="bg-rose-600 text-white hover:bg-rose-700" onClick={() => setArrestConfirmed(true)}>No pulse: this is cardiac arrest → start the arrest algorithm</Button>}
         {bls === "pulse_present" && <div className="space-y-2"><p className="font-semibold text-emerald-900">Pulse present: not a cardiac arrest. Work through A, B, C, D, E.</p><Button onClick={() => go("airway")}>Next: Airway →</Button></div>}
       </>}
