@@ -10,7 +10,7 @@ import {
 } from "@shared/acls-systematic-approach";
 import {
   ASSESS_PHRASES, FIRST_ACTIONS, STORY_STEP_PROMPT, afterFirstChecks, airwayStory, assessStory, failureStory, firstActionLabel,
-  helpStory, openingStory, perfusionStory, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
+  helpStory, openingStory, perfusionStory, reassessStory, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
 import { pendingVoice } from "@shared/acls-team-voices";
 
@@ -60,6 +60,14 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // A new line of story lands above the buttons the learner just pressed, so bring it into view.
   useEffect(() => { if (lines.length) lastLineRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [lines.length]);
   const say = (text: string) => setLines((l) => [...l, text]);
+  const pendingReassess = useRef(false);
+  useEffect(() => {
+    if (!pendingReassess.current) return;
+    const last = [...state.events].reverse().find((e) => e.type !== "time_advanced");
+    if (last?.type !== "reassessment") return;
+    pendingReassess.current = false;
+    setLines((l) => [...l, reassessStory(w, state.patient.phase === "cardiac_arrest")]);
+  }, [state.events.length]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
 
   // The patient can deteriorate into arrest while the learner is working through the assessment.
@@ -190,7 +198,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {stage !== "first" && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {(upNextB || upNextA) && <Button type="button" variant="outline" onClick={() => goStage((upNextB ?? upNextA) as Stage)}>{guided ? `Next: ${upNextB ? APPROACH_LABEL[upNextB] : ARREST_LABEL[upNextA as ArrestStep]}` : "Move on"}</Button>}
         {canBack && stage !== "airway" && stage !== "cpr" && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void act({ type: "reassess" })}>Look at {w.name} again</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { pendingReassess.current = true; void act({ type: "reassess" }); }}>Look at {w.name} again</Button>
       </div>}
     </CardContent>
   </Card>;
