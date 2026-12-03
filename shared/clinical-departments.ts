@@ -385,7 +385,7 @@ export function normalizeDepartmentString(deptStr: string | null | undefined): s
   return trimmed;
 }
 
-export interface PresetDepartmentResolution {
+const LEGACY_PRESET_LABEL_ALIASES: Record<string, string> = {  "male surgical ward": "male surgical",  "female surgical ward": "female surgical",};export interface PresetDepartmentResolution {
   key: string;
   label: string;
   parent: string;
@@ -399,7 +399,7 @@ export interface PresetDepartmentResolution {
 export function resolvePresetDepartment(value: string | null | undefined): PresetDepartmentResolution | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
-  const normalized = trimmed.toLowerCase();
+  const normalized = LEGACY_PRESET_LABEL_ALIASES[trimmed.toLowerCase()] ?? trimmed.toLowerCase();
 
   for (const parent of GLOBAL_DEPARTMENTS) {
     if (parent.name.toLowerCase() === normalized) {
