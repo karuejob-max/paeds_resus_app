@@ -34,6 +34,21 @@ describe("AclsSystematicGuide", () => {
     expect(screen.getByText(/What do you do first/)).toBeTruthy();
     expect(screen.queryByText(/No pulse: cardiac arrest/)).toBeNull();
   });
+  it("a fresh arrest case stays on the breathing + pulse step after the first check, and only then reveals the arrest", () => {
+    const fresh = createAdultAclsSimulation("asystole", "team_leader", "standard");
+    const act = vi.fn(async () => undefined);
+    const props = { mode: "standard" as const, busy: false, act, commands: new Map(), monitor: <div>MONITOR</div>, lastResult: null };
+    const { rerender } = render(<AclsSystematicGuide state={fresh} {...props} />);
+    for (const label of [/Check the scene is safe/, /Approach the patient/, /Stimulate the patient/, /^Next →$/, /^Shout for help/, /Next: breathing and pulse/]) fireEvent.click(screen.getByText(label));
+    const afterBreathing = { ...fresh, observations: { breathing: 1 }, events: [{ timestamp: 2, type: "assessment", code: "assessment.breathing", codes: [], judgement: "ok", description: "", neutralText: "", correct: true }] } as never;
+    rerender(<AclsSystematicGuide state={afterBreathing} {...props} />);
+    expect(screen.queryByText(/No pulse: cardiac arrest/)).toBeNull();
+    expect(screen.getByText(/Check pulse/)).toBeTruthy();
+    const afterPulse = { ...(afterBreathing as object), observations: { breathing: 1, pulse: 1 } } as never;
+    rerender(<AclsSystematicGuide state={afterPulse} {...props} />);
+    fireEvent.click(screen.getByText(/No pulse: this is cardiac arrest/));
+    expect(screen.getByText(/No pulse: cardiac arrest/)).toBeTruthy();
+  });
   it("in a resumed cardiac arrest shows CPR first, and keeps the monitor and shock choices hidden until the rhythm is checked", () => {
     const s = { ...createAdultAclsSimulation("asystole", "team_leader", "standard"), events: [{ timestamp: 5, type: "assessment", code: "assessment.pulse", codes: [], judgement: "ok", description: "", neutralText: "", correct: true }] } as never;
     const act = vi.fn(async () => undefined);
