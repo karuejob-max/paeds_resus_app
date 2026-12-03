@@ -188,3 +188,8 @@ export function reassessStory(w: Who, arrest: boolean, vitals?: VitalsSnapshot |
   if (vitals) return `You take a moment to look at ${w.name} again. The monitor now reads: heart rate ${Math.round(vitals.heartRate)}, blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}, saturation ${Math.round(vitals.spo2)} percent.`;
   return `You take a moment to look at ${w.name} again. Without the monitor on, you can only judge by how ${w.he} looks and feels.`;
 }
+
+/** After a shock that did not bring the pulse back: the next rhythm check comes after two minutes of CPR. */
+export function postShockStory(w: Who): string {
+  return `Two minutes of compressions go by. You pause for the rhythm check: ${w.name} still has no pulse, and the monitor shows the same rhythm.`;
+}

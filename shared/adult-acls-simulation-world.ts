@@ -256,7 +256,12 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
   if (state.patient.phase === "cardiac_arrest") {
     if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm shockable versus non-shockable rhythm before choosing the arrest pathway." };
     if (!state.environment.cprActive) return { label: "Start CPR", command: { type: "start_cpr" }, reason: "Provide high-quality CPR before the next rhythm-directed intervention." };
-    if (["ventricular_fibrillation", "ventricular_tachycardia"].includes(state.patient.rhythm) && !hasEvent(state, "defibrillation")) return { label: "Defibrillate", command: { type: "defibrillate" }, reason: "The observed rhythm is shockable and CPR is active." };
+    if (["ventricular_fibrillation", "ventricular_tachycardia"].includes(state.patient.rhythm) && state.events.filter((event) => event.type === "defibrillation").length < (state.scenarioId === "vf-pulseless-vt" ? 3 : 1)) {
+      const shocks = state.events.filter((event) => event.type === "defibrillation").length;
+      if (shocks === 1 && !hasEvent(state, "medication")) return { label: "Epinephrine", command: { type: "give_epinephrine" }, reason: "After the first shock, resume CPR and give epinephrine." };
+      if (shocks === 2 && !state.events.some((event) => event.code === "medication.antiarrhythmic_effect")) return { label: "Antiarrhythmic", command: { type: "give_antiarrhythmic" }, reason: "Shock-refractory VF or pulseless VT: give an antiarrhythmic, then shock again." };
+      return { label: "Defibrillate", command: { type: "defibrillate" }, reason: shocks === 0 ? "The observed rhythm is shockable and CPR is active." : "Rhythm check: still shockable. Shock again and resume CPR at once." };
+    }
     if (!["ventricular_fibrillation", "ventricular_tachycardia"].includes(state.patient.rhythm) && !hasEvent(state, "medication")) return { label: "Epinephrine", command: { type: "give_epinephrine" }, reason: "The observed rhythm is non-shockable; give arrest medication while CPR continues." };
     const cause = getAdultAclsScenario(state.scenarioId).cause;
     const causeTargets = (ADULT_ACLS_CAUSE_CUE_TARGETS[cause as keyof typeof ADULT_ACLS_CAUSE_CUE_TARGETS] ?? []);
@@ -461,9 +466,14 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
     case "defibrillate":
       if (p.phase !== "cardiac_arrest" || !["ventricular_fibrillation", "ventricular_tachycardia"].includes(p.rhythm)) return fail(next, "Defibrillation is not therapeutically indicated for this state");
       if (!next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") || !next.environment.cprActive) return fail(next, "Confirm the shockable rhythm and start CPR before defibrillation");
+      // Shockable algorithm (AHA): shock, resume CPR at once, epinephrine, shock again, antiarrhythmic, shock. The first VF case teaches the repeated cycle, so circulation cannot return on the first or second shock, and not before epinephrine has been given.
+      const priorShocks = next.events.filter((event) => event.type === "defibrillation").length;
+      const epinephrineGiven = next.events.some((event) => event.code === "medication.epinephrine");
+      const sequenceMet = next.scenarioId !== "vf-pulseless-vt" || (priorShocks >= 2 && epinephrineGiven);
       next.environment.cprActive = false;
-      if (next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
+      if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.08);
+      next.environment.cprActive = true; // compressions resume immediately after the shock
       return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; rhythm remains shockable pending reassessment");
     case "synchronized_cardioversion":
       if (p.phase === "cardiac_arrest" || p.pulse === "absent" || !next.environment.synchronized) return fail(next, "Synchronized cardioversion requires a pulse, appropriate rhythm, and synchronization");
