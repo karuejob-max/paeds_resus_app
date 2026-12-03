@@ -42,7 +42,9 @@ type Props = {
 };
 
 export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor, lastResult }: Props) {
-  const resumed = state.events.some((e) => e.type !== "time_advanced");
+  // Decided once, when the room opens: a run that already has clinical events was resumed. It must not flip to true
+  // after the learner's first check in a fresh run.
+  const [resumed] = useState(() => state.events.some((e) => e.type !== "time_advanced"));
   const [step, setStep] = useState<ApproachStep>(resumed ? "airway" : "scene");
   const [furthest, setFurthest] = useState<number>(resumed ? APPROACH_STEPS.indexOf("airway") : 0);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
