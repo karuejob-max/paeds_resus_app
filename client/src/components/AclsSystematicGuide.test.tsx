@@ -29,8 +29,13 @@ describe("AclsSystematicGuide", () => {
     fireEvent.click(screen.getByText(/Approach the patient/));
     expect(screen.getByText(/Tap the shoulders/)).toBeTruthy();
   });
-  it("in cardiac arrest shows CPR first, and keeps the monitor and shock choices hidden until the rhythm is checked", () => {
-    const s = createAdultAclsSimulation("asystole", "team_leader", "standard");
+  it("an arrest scenario still starts at scene safety, not at CPR", () => {
+    setup(createAdultAclsSimulation("asystole", "team_leader", "standard"));
+    expect(screen.getByText(/What do you do first/)).toBeTruthy();
+    expect(screen.queryByText(/No pulse: cardiac arrest/)).toBeNull();
+  });
+  it("in a resumed cardiac arrest shows CPR first, and keeps the monitor and shock choices hidden until the rhythm is checked", () => {
+    const s = { ...createAdultAclsSimulation("asystole", "team_leader", "standard"), events: [{ timestamp: 5, type: "assessment", code: "assessment.pulse", codes: [], judgement: "ok", description: "", neutralText: "", correct: true }] } as never;
     const act = vi.fn(async () => undefined);
     const commands = new Map<string, never>([["Start CPR", { type: "start_cpr" } as never], ["Defibrillate", { type: "defibrillate" } as never]]);
     render(<AclsSystematicGuide state={s} mode="standard" busy={false} act={act} commands={commands} monitor={<div>MONITOR</div>} lastResult={null} />);
