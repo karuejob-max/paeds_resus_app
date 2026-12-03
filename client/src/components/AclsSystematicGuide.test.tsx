@@ -61,4 +61,19 @@ describe("AclsSystematicGuide (story)", () => {
     expect(screen.getByText(/Do we know why this happened to Akinyi/)).toBeTruthy();
     expect(screen.queryByText(/Assess at least one cue/)).toBeNull();
   });
+
+  it("lets the quietest person on the team speak up in the causes step, and the learner can listen or decline", async () => {
+    const resumed = { ...createAdultAclsSimulation("reversible-cause-arrest", "team_leader", "standard"), events: [event("assessment")] } as unknown as AdultAclsState;
+    const act = vi.fn(async () => ({ ...resumed, observations: { trachea: "x" } }) as unknown);
+    const { rerender } = render(<AclsSystematicGuide {...base(resumed, act)} seed="5" />);
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByText("Move on"));
+    expect(screen.queryByText(/speaks up/)).toBeNull();
+    const busyLater = { ...resumed, events: [...resumed.events, event("assessment"), event("cause_assessment"), event("assessment")] } as unknown as AdultAclsState;
+    rerender(<AclsSystematicGuide {...base(busyLater, act)} seed="5" />);
+    const first = screen.getByText(/speaks up/).textContent;
+    fireEvent.click(screen.getByText(/Not now, I'm busy/));
+    // The same voice is never repeated once heard; nothing is sent to the server for a declined suggestion.
+    expect(screen.queryAllByText(/speaks up/).every((n) => n.textContent !== first)).toBe(true);
+    expect(act).not.toHaveBeenCalled();
+  });
 });
