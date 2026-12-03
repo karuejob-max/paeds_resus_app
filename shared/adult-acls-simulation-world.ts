@@ -397,9 +397,9 @@ export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: numbe
   if (h.causeLoad > 0.3 && !next.environment.cprActive) h.cardiacOutput = clamp(h.cardiacOutput - seconds * (next.patient.phase === "post_rosc" ? 0.001 : 0.006));
   const wasArrested = next.patient.phase === "cardiac_arrest";
   if (next.patient.phase !== "cardiac_arrest" && h.cardiacOutput < 0.2) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: next.patient.rhythm === "ventricular_tachycardia" ? "ventricular_tachycardia" : "pulseless_electrical_activity", pulse: "absent", mentalStatus: "unresponsive" };
+  if (next.patient.phase === "post_rosc" && h.cardiacOutput < 0.25) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: "ventricular_fibrillation", pulse: "absent", mentalStatus: "unresponsive" };
   // A patient who arrests during the case (untreated bradycardia, hypoxia, ...) must be resuscitable by the same arrest care; the starting chance of recovery was set for a perfusing patient.
   if (!wasArrested && next.patient.phase === "cardiac_arrest") h.probabilityOfRosc = Math.max(h.probabilityOfRosc, 0.3);
-  if (next.patient.phase === "post_rosc" && h.cardiacOutput < 0.25) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: "ventricular_fibrillation", pulse: "absent", mentalStatus: "unresponsive" };
   if (next.patient.phase === "cardiac_arrest" && h.metabolicDebt >= 100) {
     next.patient = { ...next.patient, phase: "failed", pulse: "absent", mentalStatus: "unresponsive", trajectory: "deteriorating" };
   }
