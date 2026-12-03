@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AclsSystematicGuide } from "./AclsSystematicGuide";
 import { createAdultAclsSimulation, type AdultAclsState } from "@shared/adult-acls-simulation-world";
 
@@ -96,5 +96,16 @@ describe("AclsSystematicGuide (story)", () => {
     scrollIntoView.mockClear();
     fireEvent.click(screen.getByText(/Look around the area/));
     expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "center" }));
+  });
+
+  it("tells the learner when an action is taking too long, instead of hanging silently", () => {
+    vi.useFakeTimers();
+    try {
+      const state = createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard");
+      render(<AclsSystematicGuide {...base(state)} busy />);
+      expect(screen.queryByText(/taking longer than usual/)).toBeNull();
+      act(() => { vi.advanceTimersByTime(16000); });
+      expect(screen.getByText(/taking longer than usual/)).toBeTruthy();
+    } finally { vi.useRealTimers(); }
   });
 });

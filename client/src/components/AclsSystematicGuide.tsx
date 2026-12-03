@@ -60,6 +60,12 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // A new line of story lands above the buttons the learner just pressed, so bring it into view.
   useEffect(() => { if (lines.length) lastLineRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [lines.length]);
   const say = (text: string) => setLines((l) => [...l, text]);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) { setSlow(false); return; }
+    const t = setTimeout(() => setSlow(true), 15000);
+    return () => clearTimeout(t);
+  }, [busy]);
   const pendingReassess = useRef(false);
   useEffect(() => {
     if (!pendingReassess.current) return;
@@ -192,6 +198,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {body()}
       {voiceBlock}
       {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
+      {busy && slow && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">This is taking longer than usual, probably your connection. Your case is saved. If nothing happens in a few seconds, refresh the page and you will return to the same patient.</p>}
       {failed && lastEvent && <Story>{failureStory(w, lastEvent.description)}</Story>}
       {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
       {coachLine && !failed && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
