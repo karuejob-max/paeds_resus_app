@@ -125,7 +125,15 @@ function sentence(v: string | number): string {
 }
 
 /** What the leader's own treatment looks like in the room. The effect is never described, only the action. */
-export function treatmentStory(w: Who, label: string): string {
+/** What a 12-lead ECG shows, once the learner has asked for it. */
+export function ecgFinding(scenarioId: string): string {
+  if (scenarioId === "acs-to-vf") return "It shows ST elevation across the anterior leads, with ST depression in the inferior leads.";
+  if (scenarioId.includes("wide-complex")) return "It shows a regular, fast, wide-complex rhythm.";
+  if (scenarioId.includes("narrow")) return "It shows a regular, fast, narrow-complex rhythm.";
+  return "You read it for ST changes, rate and rhythm.";
+}
+
+export function treatmentStory(w: Who, label: string, scenarioId = ""): string {
   const known: Record<string, string> = {
     "Start CPR": `You kneel and start compressions, counting out loud. A colleague takes the head and the bag.`,
     "Give oxygen": `A nurse puts the mask on ${w.name} and turns the oxygen up.`,
@@ -139,7 +147,7 @@ export function treatmentStory(w: Who, label: string): string {
     "Adenosine 12 mg": `The nurse gives 12 mg of adenosine as a fast push followed by a rapid flush.`,
     "Atropine": `The nurse gives the atropine through the line.`,
     "Pace": `The pacing pads go on and the machine starts pacing.`,
-    "Obtain 12-lead ECG": `A 12-lead ECG is run and handed to you.`,
+    "Obtain 12-lead ECG": `A 12-lead ECG is run and handed to you. ${ecgFinding(scenarioId)}`,
     "Give aspirin": `${w.name} is given the aspirin to chew.`,
     "Activate reperfusion": `You call the cath lab team and give them the story.`,
     "Prepare synchronized cardioversion": `The defibrillator is switched to synchronised mode and the pads are checked.`,
