@@ -230,6 +230,30 @@ export const practiceLabRouter = router({
       return { success: true, invalidated: session.status === "active" };
     }),
 
+  /** Admin-only: remove one of the admin's own saved ACLS test runs (session, receipts, evidence and Phase 2 ledger row). Accepted evidence is never deleted. */
+  deleteOwnAdultAclsTestRun: adminProcedure
+    .input(z.object({ sessionId: z.number(), sessionNonce: z.string().length(64) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const [session] = await db.select().from(simulationWorldSessions)
+        .where(and(eq(simulationWorldSessions.id, input.sessionId), eq(simulationWorldSessions.userId, ctx.user.id), eq(simulationWorldSessions.sessionNonce, input.sessionNonce), eq(simulationWorldSessions.programType, "acls")))
+        .limit(1);
+      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Test run not found on your account" });
+      const [evidence] = await db.select({ id: simulationWorldEvidence.id, evidenceStatus: simulationWorldEvidence.evidenceStatus }).from(simulationWorldEvidence).where(eq(simulationWorldEvidence.sessionId, session.id)).limit(1);
+      if (evidence?.evidenceStatus === "accepted") throw new TRPCError({ code: "BAD_REQUEST", message: "Accepted evidence cannot be deleted" });
+      const [attempt] = await db.select({ id: ahaPracticeLabAttempts.id, evidenceStatus: ahaPracticeLabAttempts.evidenceStatus }).from(ahaPracticeLabAttempts)
+        .where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.enrollmentId, session.enrollmentId), eq(ahaPracticeLabAttempts.trackId, "adult_acls_world"), eq(ahaPracticeLabAttempts.scenarioId, session.scenarioId), eq(ahaPracticeLabAttempts.evidenceStatus, "review_required"), gte(ahaPracticeLabAttempts.createdAt, session.startedAt)))
+        .orderBy(desc(ahaPracticeLabAttempts.createdAt)).limit(1);
+      if (attempt) await db.delete(ahaPracticeLabAttempts).where(eq(ahaPracticeLabAttempts.id, attempt.id));
+      await db.delete(simulationWorldEvidence).where(eq(simulationWorldEvidence.sessionId, session.id));
+      await db.delete(simulationWorldCommandReceipts).where(eq(simulationWorldCommandReceipts.sessionId, session.id));
+      await db.delete(simulationWorldSessions).where(eq(simulationWorldSessions.id, session.id));
+      await reconcilePhase2Completion(db, { userId: ctx.user.id, enrollmentId: session.enrollmentId, programType: "acls", source: "deleteOwnAdultAclsTestRun" });
+      await createAuditLog({ userId: ctx.user.id, action: "acls_test_run_deleted", details: { sessionId: session.id, scenarioId: session.scenarioId, ledgerRowRemoved: Boolean(attempt) } });
+      return { success: true, ledgerRowRemoved: Boolean(attempt) };
+    }),
+
   receiveAdultAclsCommand: protectedProcedure
     .input(z.object({ sessionId: z.number(), sessionNonce: z.string().length(64), sequence: z.number().int().nonnegative(), commandJson: z.record(z.string(), z.unknown()) }))
     .mutation(async ({ ctx, input }) => {
