@@ -290,7 +290,12 @@ export const practiceLabRouter = router({
       const elapsedMs = Math.round(nextState.elapsedSeconds * 1000);
       const canonicalEvents = nextState.events.slice(stored.events.length);
       const receiptHash = createHash("sha256").update(`${session.sessionNonce}|${input.sequence}|adult_acls|${JSON.stringify(input.commandJson)}|${elapsedMs}|${JSON.stringify(canonicalEvents)}`).digest("hex").slice(0, 32);
-      await db.insert(simulationWorldCommandReceipts).values({ sessionId: session.id, sequence: input.sequence, commandType: String(command.type ?? "unknown"), commandJson: input.commandJson, serverElapsedMs: elapsedMs, receiptHash, canonicalEventsJson: canonicalEvents, authoritativeStateJson: nextState });
+      try {
+        await db.insert(simulationWorldCommandReceipts).values({ sessionId: session.id, sequence: input.sequence, commandType: String(command.type ?? "unknown"), commandJson: input.commandJson, serverElapsedMs: elapsedMs, receiptHash, canonicalEventsJson: canonicalEvents, authoritativeStateJson: nextState });
+      } catch (error) {
+        if (/duplicate|ER_DUP_ENTRY|unique/i.test(String((error as { cause?: { message?: string } })?.cause?.message ?? (error as Error)?.message ?? ""))) throw new TRPCError({ code: "CONFLICT", message: `Expected command sequence ${input.sequence + 1}` });
+        throw error;
+      }
       await db.update(simulationWorldSessions).set({ lastReceiptAt: new Date(), authoritativeStateJson: nextState, authorityState: "connected" }).where(eq(simulationWorldSessions.id, session.id));
       return { accepted: true, sequence: input.sequence, serverElapsedMs: elapsedMs, receiptHash, authorityState: "connected" as const, authoritativeState: nextState, syntheticTrainingOnly: true };
     }),

@@ -231,7 +231,7 @@ export function AdultAclsSimulationRoom({ enrollmentId, onComplete, onExit, init
       } else if (/not active|expired/i.test(message)) {
         setActionError("This run has ended or timed out. Choose Exit without saving, then start a fresh run.");
       } else {
-        setActionError(message || "The server could not record that action. Check your connection and retry.");
+        setActionError(message && message.length < 140 && !/query|insert|params|select |update `|sql/i.test(message) ? message : "The server could not record that action. Check your connection and tap it once more.");
       }
       return undefined;
     }
