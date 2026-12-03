@@ -37,6 +37,12 @@ describe("treatment and finding wording", () => {
     expect(st("neck_veins", "distended")).toContain("You look at her neck. Distended.");
   });
 
+  it("reads the ECG back to the learner by case", () => {
+    expect(treatmentStory(f, "Obtain 12-lead ECG", "acs-to-vf")).toContain("ST elevation");
+    expect(treatmentStory(f, "Obtain 12-lead ECG", "stable-wide-complex-tachycardia")).toContain("wide-complex");
+    expect(treatmentStory(f, "Obtain 12-lead ECG")).toContain("handed to you");
+  });
+
   it("tells the leader what a pause to reassess shows, without naming a rhythm or cause", () => {
     const a = reassessStory(f, true);
     expect(a).toContain("Akinyi");
