@@ -5,6 +5,7 @@ import { AclsSystematicGuide } from "./AclsSystematicGuide";
 import { createAdultAclsSimulation, type AdultAclsState } from "@shared/adult-acls-simulation-world";
 
 afterEach(cleanup);
+window.scrollTo = vi.fn() as never;
 const profile = { name: "Akinyi", age: 34, sex: "female" as const, weightKg: 60, line: "34-year-old woman, about 60 kg" };
 const event = (type: string, description = "") => ({ timestamp: 5, type, code: type, codes: [], judgement: "ok", description, neutralText: "", correct: true });
 const commands = new Map<string, never>([["Start CPR", { type: "start_cpr" } as never], ["Defibrillate", { type: "defibrillate" } as never], ["Treat hypovolaemia", { type: "treat_reversible_cause", cause: "hypovolaemia" } as never]]);
@@ -85,5 +86,15 @@ describe("AclsSystematicGuide (story)", () => {
     rerender(<AclsSystematicGuide {...base(rosc)} />);
     expect(screen.getByText(/feel a pulse return/)).toBeTruthy();
     expect(screen.getByText(/You look at Akinyi's airway/)).toBeTruthy();
+  });
+
+  it("opens at the top of the page and brings each new line of story into view", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView as never;
+    render(<AclsSystematicGuide {...base(createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard"))} />);
+    expect(window.scrollTo).toHaveBeenCalled();
+    scrollIntoView.mockClear();
+    fireEvent.click(screen.getByText(/Look around the area/));
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "center" }));
   });
 });
