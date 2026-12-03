@@ -72,7 +72,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     const last = [...state.events].reverse().find((e) => e.type !== "time_advanced");
     if (last?.type !== "reassessment") return;
     pendingReassess.current = false;
-    setLines((l) => [...l, reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? state.patient : null)]);
+    setLines((l) => [...l, reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? state.patient : null, state.events.some((e) => e.code === "medication.epinephrine"))]);
   }, [state.events.length]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
 
