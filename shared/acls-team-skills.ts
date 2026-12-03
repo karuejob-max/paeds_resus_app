@@ -1,13 +1,17 @@
 import type { AdultAclsEvent, AdultAclsState } from "./adult-acls-simulation-world";
 
 /** Formative team-skill indicators derived from what the learner actually did. They are not part of the score. */
-export type TeamSkill = { id: "awareness" | "prioritising" | "decisiveness" | "safety"; label: string; rating: "strong" | "developing" | "needs_work"; evidence: string; tip: string };
+export type TeamSkill = { id: "awareness" | "prioritising" | "decisiveness" | "safety" | "listening"; label: string; rating: "strong" | "developing" | "needs_work"; evidence: string; tip: string };
 
 const NOISE = new Set(["time_advanced", "rehearsal_ended", "end_rehearsal"]);
 const isAssess = (e: AdultAclsEvent) => e.type === "assessment" || e.type === "cause_assessment" || e.type === "reassessment";
 const CPR_WINDOW_SECONDS = 15;
 
-export function buildTeamSkills(state: Pick<AdultAclsState, "events" | "patient" | "criticalFailures">): TeamSkill[] {
+/** Team members who spoke up during the run, and what the leader did with each worry. */
+export type VoiceRecord = { heard: readonly string[]; declined: readonly string[] };
+const VOICE_FINDING: Record<string, string> = { trachea: "where the windpipe sits", breath_sounds: "the air entry on both sides", neck_veins: "the neck veins", bleeding: "bleeding or fluid loss", airway_history: "what the family or nurse knew" };
+
+export function buildTeamSkills(state: Pick<AdultAclsState, "events" | "patient" | "criticalFailures">, extras?: { voices?: VoiceRecord }): TeamSkill[] {
   const events = state.events.filter((e) => !NOISE.has(e.type));
   const arrested = events.some((e) => e.type === "cpr" || e.type === "defibrillation") || state.patient.phase === "cardiac_arrest";
   const firstAssess = events.findIndex(isAssess);
@@ -53,5 +57,16 @@ export function buildTeamSkills(state: Pick<AdultAclsState, "events" | "patient"
     evidence: crit > 0 ? `${crit} critical error(s).` : poor > 0 ? `${poor} poor choice(s) noted.` : "No unsafe or poor choices.",
     tip: "Pause for one second before every high-risk action: right patient state, right drug, right dose.",
   });
+  const v = extras?.voices;
+  const offered = v ? v.heard.length + v.declined.length : 0;
+  if (v && offered > 0) {
+    const missed = v.declined.filter((t) => !events.some((e) => e.code.endsWith(`.${t}`) && isAssess(e)));
+    out.push({
+      id: "listening", label: "Listening to the team",
+      rating: v.declined.length === 0 ? "strong" : v.heard.length > 0 ? "developing" : "needs_work",
+      evidence: `A team member spoke up ${offered === 1 ? "once" : `${offered} times`}. You acted on ${v.heard.length} and set ${v.declined.length === 0 ? "none" : v.declined.length} aside.${missed.length ? ` What was set aside pointed at a real finding you never checked: ${missed.map((t) => VOICE_FINDING[t] ?? t).join(", ")}.` : ""}`,
+      tip: "The quietest person in the room often sees the clue you are too busy to catch. Say “thank you, checking that” and look. If you must wait, say when you will come back to it.",
+    });
+  }
   return out;
 }

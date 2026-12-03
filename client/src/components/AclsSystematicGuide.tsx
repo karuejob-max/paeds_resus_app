@@ -28,13 +28,15 @@ type Props = {
   profile: AclsPatientProfile | null;
   /** Stable per run; picks which team member speaks up. */
   seed?: string;
+  /** Tells the debrief how the leader treated each team member who spoke up. */
+  onVoice?: (id: string, outcome: "heard" | "declined") => void;
 };
 
 const Story = ({ children, innerRef }: { children: ReactNode; innerRef?: React.Ref<HTMLParagraphElement> }) => <p ref={innerRef} className="border-l-4 border-slate-300 bg-slate-50 px-3 py-2 text-sm italic leading-relaxed text-slate-800">{children}</p>;
 const Choice = ({ children, onClick, disabled, done }: { children: ReactNode; onClick: () => void; disabled?: boolean; done?: boolean }) =>
   <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick} className={`h-auto whitespace-normal py-2 text-left ${done ? "text-slate-500" : ""}`}>{done ? "✓ " : ""}{children}</Button>;
 
-export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor, profile, seed = "0" }: Props) {
+export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor, profile, seed = "0", onVoice }: Props) {
   const w = whoFrom(profile);
   const guided = mode === "guided";
   const obs = state.observations as Record<string, unknown>;
@@ -103,8 +105,8 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const voiceBlock = voice ? <div className="space-y-2 rounded-md border border-slate-300 bg-white p-3">
     <p className="text-sm italic text-slate-800"><span className="font-semibold not-italic">{voice.speaker}</span> speaks up. {voice.text}</p>
     <div className="flex flex-wrap gap-2">
-      <Choice disabled={busy} onClick={() => { setHeard((h) => [...h, voice.id]); say("You turn to them: “Good point. Let's check.”"); void assess({ label: "", target: voice.target as ApproachAssess["target"] }); if (guided) setCoach("Listening to the quietest voice in the room is part of leading a team."); }}>“Good point, let's check that.”</Choice>
-      <Choice disabled={busy} onClick={() => setHeard((h) => [...h, voice.id])}>“Not now, I'm busy.”</Choice>
+      <Choice disabled={busy} onClick={() => { setHeard((h) => [...h, voice.id]); onVoice?.(voice.id, "heard"); say("You turn to them: “Good point. Let's check.”"); void assess({ label: "", target: voice.target as ApproachAssess["target"] }); if (guided) setCoach("Listening to the quietest voice in the room is part of leading a team."); }}>“Good point, let's check that.”</Choice>
+      <Choice disabled={busy} onClick={() => { setHeard((h) => [...h, voice.id]); onVoice?.(voice.id, "declined"); }}>“Not now, I'm busy.”</Choice>
     </div>
   </div> : null;
 
