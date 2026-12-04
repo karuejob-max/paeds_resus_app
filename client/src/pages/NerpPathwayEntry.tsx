@@ -85,11 +85,9 @@ export default function NerpPathwayEntry() {
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              {credentialReviewRequired ? (
-                <Button asChild variant="cta">
-                  <Link href="/provider-profile">Review Professional Credentials</Link>
-                </Button>
-              ) : null}
+              <Button asChild variant="cta">
+                <Link href="/provider-profile#licence">{credentialReviewRequired ? "Review Professional Credentials" : "Add your nursing licence"}</Link>
+              </Button>
               <Button asChild variant="outline">
                 <Link href="/programs/nerp-acls">Back to the NERP offer</Link>
               </Button>
@@ -133,12 +131,8 @@ export default function NerpPathwayEntry() {
         <Alert className="border-blue-200 bg-blue-50 dark:bg-blue-950/30">
           <LockKeyhole className="h-4 w-4 text-blue-700" />
           <AlertDescription className="text-blue-950 dark:text-blue-100">
-            Submitted NCK evidence allows you to begin the NERP payment and
-            coursework flow while review is pending. If the submission is later
-            rejected, revoked, expired, or found incomplete, access is paused and
-            the correction reason is shown in Professional Credentials. Payment
-            and certification remain subject to the programme rules and instructor
-            requirements.
+            You can pay and start learning while your licence is being reviewed. If it
+            is later rejected or found incomplete, access pauses and the reason is shown in Professional Credentials.
           </AlertDescription>
         </Alert>
 
