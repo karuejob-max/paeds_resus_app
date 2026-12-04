@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Canonical Clinical Department Directory & Helpers.
  * Used across CPD registration, institutional dashboards, and staff management.
  */
