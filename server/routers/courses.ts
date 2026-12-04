@@ -1011,7 +1011,7 @@ export const coursesRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "This session has already passed" });
       }
 
-      const automatedProgramType = session.programType === "acls" || session.programType === "pals" || session.programType === "nrp" || session.programType === "heartsaver"
+      const automatedProgramType = session.programType === "bls" || session.programType === "acls" || session.programType === "pals" || session.programType === "nrp" || session.programType === "heartsaver"
         ? session.programType
         : null;
       const automatedPhase2Complete = automatedProgramType !== null

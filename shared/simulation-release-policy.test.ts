@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { calculatePhase2AutomationStatus, getPhase2Requirements } from "./phase2-automation";
 import { getLifeSupportRequiredPhases } from "./life-support-pathways";
 import { getSimulationScenarioCatalog } from "./simulation-scenario-catalog";
+import { BLS_SCENARIOS } from "./bls-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
-const QUALIFYING_PROGRAMS: readonly PracticeLabProgramType[] = ["acls", "pals", "nrp", "heartsaver"];
-const ALL_SIMULATION_PROGRAMS: readonly PracticeLabProgramType[] = ["bls", ...QUALIFYING_PROGRAMS];
+const QUALIFYING_PROGRAMS: readonly PracticeLabProgramType[] = ["bls", "acls", "pals", "nrp", "heartsaver"];
+const ALL_SIMULATION_PROGRAMS: readonly PracticeLabProgramType[] = QUALIFYING_PROGRAMS;
 
 describe("Simulation Hub public-release policy", () => {
   it("keeps the Phase 2 course matrix explicit and complete", () => {
     expect(QUALIFYING_PROGRAMS.every((course) => getLifeSupportRequiredPhases(course).includes("phase2"))).toBe(true);
-    expect(getLifeSupportRequiredPhases("bls")).not.toContain("phase2");
 
     for (const course of QUALIFYING_PROGRAMS) {
       const requirements = getPhase2Requirements(course);
@@ -23,7 +23,6 @@ describe("Simulation Hub public-release policy", () => {
         expect(requirement.trackIds?.length ?? 0, `${course}/${requirement.id} track scope`).toBeGreaterThan(0);
       }
     }
-    expect(getPhase2Requirements("bls")).toEqual([]);
   });
 
   it("ensures every qualifying requirement is reachable from the learner scenario catalog", () => {
@@ -33,6 +32,12 @@ describe("Simulation Hub public-release policy", () => {
       for (const requirement of requirements) {
         // Role drills are delivered by the ACLS role-drill panel, not the scenario catalog.
         if (requirement.trackIds?.includes("acls_role_drill")) continue;
+        // BLS situations are delivered by the dedicated /bls-practice page; each must exist in its engine.
+        if (requirement.trackIds?.includes("bls_world")) {
+          const ids = BLS_SCENARIOS.map((s) => s.id as string);
+          expect(requirement.scenarioIds?.every((id) => ids.includes(id)), `${course}/${requirement.id} scenarios must exist in the BLS engine`).toBe(true);
+          continue;
+        }
         const matching = scenarios.filter((scenario) =>
           (!requirement.trackIds || requirement.trackIds.includes(scenario.trackId)) &&
           (!requirement.scenarioIds || requirement.scenarioIds.includes(scenario.id)),
@@ -42,7 +47,7 @@ describe("Simulation Hub public-release policy", () => {
     }
   });
 
-  it("keeps all five course lanes discoverable without making BLS a false Phase 2 lane", () => {
+  it("keeps all five course lanes discoverable", () => {
     for (const course of ALL_SIMULATION_PROGRAMS) {
       expect(getSimulationScenarioCatalog(course).length, `${course} scenario catalog`).toBeGreaterThan(0);
     }

@@ -5,6 +5,8 @@ import { router, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
 import { ahaPracticeLabAttempts, enrollments } from "../../drizzle/schema";
+import { calculatePhase2AutomationStatus } from "../../shared/phase2-automation";
+import { reconcilePhase2Completion } from "../lib/phase2-completion";
 import { BLS_ACTION_LABELS, BLS_SCENARIOS, BLS_WORLD_VERSION, replayBlsRun, scoreBlsSimulation, type BlsAction, type BlsScenarioId } from "../../shared/bls-simulation-world";
 
 const TRACK_ID = "bls_world";
@@ -12,26 +14,32 @@ const SCENARIO_IDS = BLS_SCENARIOS.map((s) => s.id) as [BlsScenarioId, ...BlsSce
 const ACTIONS = [...(Object.keys(BLS_ACTION_LABELS) as BlsAction[]), "wait"] as unknown as [BlsAction | "wait", ...(BlsAction | "wait")[]];
 
 /**
- * BLS practice situations. Practice only: nothing here gates Phase 2 or Phase 3 or issues a credential until the
- * owner signs the BLS Phase 2 design off. The client plays the deterministic engine for instant feedback; the server
+ * BLS Phase 2 situations (live gate, owner decision 2026-12-04). Passing situations counts towards Phase 2 mastery;
+ * it never issues a credential by itself. The client plays the deterministic engine for instant feedback; the server
  * replays the recorded actions through the same engine, so a score can only be earned, never claimed.
  */
 export const blsPracticeRouter = router({
+  /** Phase 2 requirements and how far the learner has got, for display on the practice page. */
   myProgress: protectedProcedure.query(async ({ ctx }) => {
     assertTrainingWorkspaceOrAdmin(ctx.user);
     const db = await getDb();
-    if (!db) return { enrollmentId: null as number | null, best: {} as Record<string, { attempts: number; bestScore: number }> };
+    const empty = { enrollmentId: null as number | null, best: {} as Record<string, { attempts: number; bestScore: number }>, phase2: null as null | ReturnType<typeof calculatePhase2AutomationStatus> };
+    if (!db) return empty;
     const [enrollment] = await db.select({ id: enrollments.id }).from(enrollments)
       .where(and(eq(enrollments.userId, ctx.user.id), eq(enrollments.programType, "bls"))).orderBy(desc(enrollments.id)).limit(1);
-    if (!enrollment) return { enrollmentId: null as number | null, best: {} as Record<string, { attempts: number; bestScore: number }> };
-    const rows = await db.select({ scenarioId: ahaPracticeLabAttempts.scenarioId, score: ahaPracticeLabAttempts.score })
-      .from(ahaPracticeLabAttempts).where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.trackId, TRACK_ID)));
+    if (!enrollment) return empty;
+    const rows = await db.select({
+      trackId: ahaPracticeLabAttempts.trackId, scenarioId: ahaPracticeLabAttempts.scenarioId, score: ahaPracticeLabAttempts.score, passed: ahaPracticeLabAttempts.passed,
+      evidenceStatus: ahaPracticeLabAttempts.evidenceStatus, criticalFailure: ahaPracticeLabAttempts.criticalFailure, scenarioVersion: ahaPracticeLabAttempts.scenarioVersion,
+    }).from(ahaPracticeLabAttempts).where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.enrollmentId, enrollment.id)));
     const best: Record<string, { attempts: number; bestScore: number }> = {};
     for (const r of rows) {
+      if (r.trackId !== TRACK_ID) continue;
       const cur = best[r.scenarioId] ?? { attempts: 0, bestScore: 0 };
       best[r.scenarioId] = { attempts: cur.attempts + 1, bestScore: Math.max(cur.bestScore, r.score) };
     }
-    return { enrollmentId: enrollment.id, best };
+    const phase2 = calculatePhase2AutomationStatus("bls", rows.map((r) => ({ ...r, score: Number(r.score ?? 0), passed: Boolean(r.passed), criticalFailure: Boolean(r.criticalFailure) })));
+    return { enrollmentId: enrollment.id, best, phase2 };
   }),
 
   submitRun: protectedProcedure
@@ -51,6 +59,7 @@ export const blsPracticeRouter = router({
         score: result.score, passed: result.passed, eventLog: state.events, evidenceStatus: "review_required",
         scenarioVersion: BLS_WORLD_VERSION, criticalFailure: state.harm.length > 0, durationSeconds: null,
       });
-      return { ...result, harm: state.harm, practiceOnly: true as const };
+      const { status } = await reconcilePhase2Completion(db, { userId: ctx.user.id, enrollmentId: input.enrollmentId, programType: "bls", source: "blsPractice" });
+      return { ...result, harm: state.harm, phase2: { ready: status.phase2Ready, done: status.completedRequirements, total: status.totalRequirements } };
     }),
 });

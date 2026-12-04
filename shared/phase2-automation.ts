@@ -1,4 +1,5 @@
 import { ADULT_ACLS_CHANGED_SINCE, ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
+import { BLS_WORLD_VERSION } from "./bls-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 export type Phase2Attempt = {
@@ -47,6 +48,7 @@ export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, s
 export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
+  bls_world: BLS_WORLD_VERSION,
 };
 
 /**
@@ -54,7 +56,7 @@ export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
  * that can display a mastery card. Until NRP/PALS replay authority is signed
  * off, their saved practice evidence must not unlock a hands-on booking.
  */
-export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls"] as const;
+export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls", "bls"] as const;
 
 export type AutomatedPhase3ProgramType = (typeof AUTOMATED_PHASE3_PROGRAM_TYPES)[number];
 
@@ -63,9 +65,13 @@ export function supportsAutomatedPhase3Gate(programType: string): programType is
 }
 
 const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
-  // BLS simulations remain available as formative practice, but BLS has no
-  // Phase 2 gate in the canonical Life Support pathway.
-  bls: [],
+  // BLS Phase 2 is live (owner decision 2026-12-04): all four groups must be cleared before hands-on booking.
+  bls: [
+    { id: "adult-arrest-aed", label: "Adult cardiac arrest with an AED", trackIds: ["bls_world"], scenarioIds: ["adult-witnessed-collapse"], minimumScore: 70, requiredAttempts: 1 },
+    { id: "child-infant-arrest", label: "Child and infant cardiac arrest", trackIds: ["bls_world"], scenarioIds: ["child-two-rescuer-arrest", "infant-lone-rescuer-arrest"], minimumScore: 70, requiredAttempts: 2 },
+    { id: "choking", label: "Choking in an adult and an infant", trackIds: ["bls_world"], scenarioIds: ["adult-choking", "infant-choking"], minimumScore: 70, requiredAttempts: 2 },
+    { id: "special-situations", label: "Special situations (any two: pregnancy, opioid overdose, drowning)", trackIds: ["bls_world"], scenarioIds: ["pregnant-woman-arrest", "opioid-overdose", "drowning-child"], minimumScore: 70, requiredAttempts: 2 },
+  ],
   // CPR-GPS currently submits a client event log without server receipts. Keep
   // Heartsaver closed rather than allow that log to satisfy an automated gate.
   heartsaver: [],

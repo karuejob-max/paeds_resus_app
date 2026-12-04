@@ -36,11 +36,11 @@ const TITLES: Record<JourneyCourse, string> = { bls: "BLS", acls: "ACLS", pals: 
 
 /**
  * Weights: Phase 1 30%, Phase 2 40%, Phase 3 30%. The final exam is not in the percentage because a learner can
- * be certified on the instructor's megacode score alone. BLS has no Phase 2 yet, so its weight moves to Phase 1 (60%) and Phase 3 (40%).
+ * be certified on the instructor's megacode score alone. A course with no Phase 2 requirements moves that weight to Phase 1 (60%) and Phase 3 (40%).
  */
 export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
   const { course } = input;
-  const hasPhase2 = course !== "bls" && input.phase2Total > 0;
+  const hasPhase2 = input.phase2Total > 0;
   const needsProof = course !== "bls";
   const phase1Done = input.cognitiveComplete && (!needsProof || input.proofVerified);
   const phase1Share = needsProof ? (input.cognitiveComplete ? 0.5 : 0) + (input.proofVerified ? 0.5 : 0) : input.cognitiveComplete ? 1 : 0;
@@ -83,7 +83,7 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
   if (!input.cognitiveComplete) next = { label: `Continue ${TITLES[course]} coursework`, destination: "/aha-courses" };
   else if (needsProof && !input.proofVerified && !input.proofSubmitted) next = { label: "Upload AHA eLearning certificates", destination: `/aha-courses#aha-prework-${lower}` };
   else if (needsProof && !input.proofVerified) next = null; // waiting on an admin; nothing for the learner to do
-  else if (hasPhase2 && !input.phase2Complete) next = { label: `Start ${TITLES[course]} simulations`, destination: `/simulation-hub?pathway=${lower}` };
+  else if (hasPhase2 && !input.phase2Complete) next = { label: `Start ${TITLES[course]} simulations`, destination: course === "bls" ? "/bls-practice" : `/simulation-hub?pathway=${lower}` };
   else if (!input.phase3Complete) next = { label: "Book hands-on session", destination: "/aha-book-session" };
   else if (needsProof && !input.finalExamVerified) next = { label: "Record final exam score", destination: `/aha-courses#final-exam-${lower}` };
 

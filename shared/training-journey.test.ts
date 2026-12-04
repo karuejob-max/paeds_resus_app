@@ -32,9 +32,11 @@ describe("buildCourseJourney", () => {
     const j = buildCourseJourney({ ...base, cognitiveComplete: true, proofVerified: true, phase2Done: 5, phase2Complete: true, phase3Complete: true });
     expect(j.percentComplete).toBe(100);
   });
-  it("BLS has no Phase 2 and no AHA certificates", () => {
-    const j = buildCourseJourney({ ...base, course: "bls", phase2Total: 0, cognitiveComplete: true });
-    expect(j.steps.map(s => s.key)).toEqual(["phase_1", "phase_3"]);
-    expect(j.next?.destination).toBe("/aha-book-session");
+  it("BLS has no AHA certificates but now has Phase 2, which points to the BLS simulations", () => {
+    const j = buildCourseJourney({ ...base, course: "bls", phase2Total: 4, cognitiveComplete: true });
+    expect(j.steps.map(s => s.key)).toEqual(["phase_1", "phase_2", "phase_3"]);
+    expect(j.next?.destination).toBe("/bls-practice");
+    const done = buildCourseJourney({ ...base, course: "bls", phase2Total: 4, phase2Done: 4, phase2Complete: true, cognitiveComplete: true });
+    expect(done.next?.destination).toBe("/aha-book-session");
   });
 });

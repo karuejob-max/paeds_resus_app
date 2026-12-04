@@ -44,7 +44,7 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
       <div>
         <h1 className="text-xl font-semibold">{def.title}</h1>
         <p className="text-sm text-slate-600">{def.subtitle}</p>
-        <Badge variant="outline" className="mt-2">Practice only. Nothing here is a certificate or a Phase 2 sign-off.</Badge>
+        <Badge variant="outline" className="mt-2">BLS Phase 2. Pass at 70% or more with no harmful action for it to count.</Badge>
       </div>
       {!state.finished && (
         <div className="rounded-md border bg-white p-3 text-sm">
@@ -103,8 +103,19 @@ export default function BlsPractice() {
     <div className="mx-auto max-w-3xl space-y-4 p-4">
       <Link href="/simulation-hub" className="text-sm text-indigo-700">Back to Simulation Hub</Link>
       <h1 className="text-2xl font-semibold">BLS practice situations</h1>
-      <p className="text-sm text-slate-600">Rehearse the order of BLS in adults, children and infants, choking, pregnancy, overdose and drowning. Practice only: it does not count towards Phase 2 or a certificate yet.</p>
+      <p className="text-sm text-slate-600">BLS Phase 2 simulations: adults, children and infants, choking, pregnancy, overdose and drowning. Clear every group below to unlock hands-on booking. You can retry as often as you like.</p>
       {progress.data && !progress.data.enrollmentId && <p className="text-sm text-amber-800">Enrol in BLS to save your attempts. You can still practise.</p>}
+      {progress.data?.phase2 && (
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Phase 2 progress: {progress.data.phase2.completedRequirements} of {progress.data.phase2.totalRequirements} groups cleared</CardTitle></CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            {progress.data.phase2.requirements.map((r) => (
+              <div key={r.id} className="flex justify-between gap-3"><span>{r.label}</span><span className={r.complete ? "text-emerald-700" : "text-slate-500"}>{r.complete ? "Cleared" : `${r.attempts} of ${r.requiredAttempts}`}</span></div>
+            ))}
+            {progress.data.phase2.phase2Ready && <p className="pt-1 font-medium text-emerald-700">Phase 2 complete. You can book your hands-on session.</p>}
+          </CardContent>
+        </Card>
+      )}
       <div className="grid gap-3">
         {BLS_SCENARIOS.map((s) => {
           const b = progress.data?.best[s.id];

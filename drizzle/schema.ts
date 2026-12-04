@@ -827,7 +827,7 @@ export const phase2MasteryCompletions = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     userId: int("userId").notNull(),
     enrollmentId: int("enrollmentId").notNull(),
-    programType: mysqlEnum("programType", ["acls", "pals", "nrp", "heartsaver"]).notNull(),
+    programType: mysqlEnum("programType", ["bls", "acls", "pals", "nrp", "heartsaver"]).notNull(),
     requirementSetVersion: varchar("requirementSetVersion", { length: 64 }).notNull(),
     completedAt: timestamp("completedAt").defaultNow().notNull(),
     evidenceSnapshotJson: json("evidenceSnapshotJson").notNull(),
