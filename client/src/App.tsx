@@ -1,3 +1,4 @@
+import { LifeSupportTabs } from "@/components/LifeSupportTabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch, useLocation } from "wouter";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
@@ -425,6 +426,7 @@ function Router() {
           )}</Route>
           <Route path="/admin/nerp-verification">{() => (
             <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminNerpVerification />
             </AdminGate>
           )}</Route>
@@ -436,21 +438,25 @@ function Router() {
           <Route path="/institution/credential-review"><AdminCredentialVerification /></Route>
           <Route path="/admin/aha-proof-review">{() => (
             <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAhaProofReview />
             </AdminGate>
           )}</Route>
           <Route path="/admin/completion-records">{() => (
             <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminCompletionRecords />
             </AdminGate>
           )}</Route>
           <Route path="/admin/acls-review">{() => (
             <AdultAclsReviewerGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAclsReview />
             </AdultAclsReviewerGate>
           )}</Route>
           <Route path="/admin/acls-progress">{() => (
             <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAclsProgress />
             </AdminGate>
           )}</Route>
@@ -471,6 +477,7 @@ function Router() {
           )}</Route>
           <Route path="/admin/ierp-campaigns">{() => (
             <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <IerpCampaignDashboard />
             </AdminGate>
           )}</Route>
