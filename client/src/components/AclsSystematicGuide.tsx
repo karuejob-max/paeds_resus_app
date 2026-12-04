@@ -40,7 +40,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const w = whoFrom(profile);
   const guided = mode === "guided";
   const obs = state.observations as Record<string, unknown>;
-  const [resumed] = useState(() => state.events.some((e) => e.type !== "time_advanced"));
+  const [resumed] = useState(() => state.events.some((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert"));
   const arrestNow = state.patient.phase === "cardiac_arrest";
   const [stage, setStage] = useState<Stage>(resumed ? (arrestNow ? "cpr" : "airway") : "first");
   const [furthest, setFurthest] = useState(0);
@@ -60,6 +60,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // A new line of story lands above the buttons the learner just pressed, so bring it into view.
   useEffect(() => { if (lines.length) lastLineRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [lines.length]);
   const say = (text: string) => setLines((l) => [...l, text]);
+  // The team calls out every meaningful change in the patient (sats, pressure, responsiveness) in the same stream as every other reply.
+  const callouts = useRef(state.events.length);
+  useEffect(() => {
+    const fresh = state.events.slice(callouts.current).filter((e) => e.type === "deterioration_alert").map((e) => e.description);
+    callouts.current = state.events.length;
+    if (fresh.length) setLines((l) => [...l, ...fresh]);
+  }, [state.events.length]);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!busy) { setSlow(false); return; }
@@ -69,7 +76,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const pendingReassess = useRef(false);
   useEffect(() => {
     if (!pendingReassess.current) return;
-    const last = [...state.events].reverse().find((e) => e.type !== "time_advanced");
+    const last = [...state.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert");
     if (last?.type !== "reassessment") return;
     pendingReassess.current = false;
     setLines((l) => [...l, reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? state.patient : null, state.events.some((e) => e.code === "medication.epinephrine"))]);
@@ -88,7 +95,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const rhythmSeen = obs.rhythm !== undefined;
   const chestExamined = obs.breath_sounds !== undefined || obs.trachea !== undefined;
   const firstChecksDone = obs.breathing !== undefined && obs.pulse !== undefined;
-  const lastEvent = [...state.events].reverse().find((e) => e.type !== "time_advanced");
+  const lastEvent = [...state.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert");
   const newEvents = state.events.length - stageStart;
   const lastWasRefused = lastEvent?.type === "critical_failure" || lastEvent?.type === "not_done";
   const refusal = newEvents > 0 && lastWasRefused && lastEvent ? failureStory(w, lastEvent.description) : null;
@@ -115,7 +122,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const assessChoices = (items: readonly ApproachAssess[]) => items.map((a) => <Choice key={a.target + a.label} disabled={busy} done={obs[a.target] !== undefined} onClick={() => void assess(a)}>{ASSESS_PHRASES[a.target] ?? a.label}</Choice>);
   const treatChoices = (labels: readonly string[]) => labels.filter((l) => commands.has(l)).map((l) => <Choice key={l} disabled={busy} onClick={() => void treat(l)}>{l}</Choice>);
 
-  const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced").length;
+  const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert").length;
   const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
   const voice = voiceStages.includes(stage)
     ? pendingVoice({ scenarioId: state.scenarioId, seed, observed: new Set(Object.keys(obs)), handled: new Set(heard), actionsInStage, who: w })

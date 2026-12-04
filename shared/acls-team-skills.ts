@@ -3,7 +3,7 @@ import type { AdultAclsEvent, AdultAclsState } from "./adult-acls-simulation-wor
 /** Formative team-skill indicators derived from what the learner actually did. They are not part of the score. */
 export type TeamSkill = { id: "awareness" | "prioritising" | "decisiveness" | "safety" | "listening"; label: string; rating: "strong" | "developing" | "needs_work"; evidence: string; tip: string };
 
-const NOISE = new Set(["time_advanced", "rehearsal_ended", "end_rehearsal"]);
+const NOISE = new Set(["time_advanced", "rehearsal_ended", "end_rehearsal", "deterioration_alert"]);
 const isAssess = (e: AdultAclsEvent) => e.type === "assessment" || e.type === "cause_assessment" || e.type === "reassessment";
 const CPR_WINDOW_SECONDS = 15;
 
