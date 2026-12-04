@@ -66,6 +66,12 @@ export default function AdminUser360() {
   }, [selectedId, users]);
 
   const detail = detailQuery.data;
+  // Opened from an email or alert link: bring the file into view (on phones the list used to push it off screen).
+  useEffect(() => {
+    if (detail && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("userId")) {
+      document.getElementById("user-file")?.scrollIntoView({ block: "start" });
+    }
+  }, [detail?.user.id]);
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6">
@@ -77,7 +83,7 @@ export default function AdminUser360() {
         </header>
 
         <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
-          <Card className="border-slate-200 bg-white xl:sticky xl:top-4 xl:h-[calc(100vh-8rem)] xl:overflow-hidden">
+          <Card className="order-2 border-slate-200 bg-white xl:order-1 xl:sticky xl:top-4 xl:h-[calc(100vh-8rem)] xl:overflow-hidden">
             <CardHeader className="border-b border-slate-100">
               <CardTitle className="flex items-center gap-2 text-base"><UsersRound className="h-5 w-5 text-teal-700" />User directory</CardTitle>
               <CardDescription>Search by name or email. Select a person to open their institutional file.</CardDescription>
@@ -88,11 +94,24 @@ export default function AdminUser360() {
             </CardContent>
           </Card>
 
-          <main className="space-y-5">
+          <main className="order-1 space-y-5 xl:order-2">
             {!selectedId ? <Card className="border-dashed border-slate-300 bg-white"><CardContent className="flex min-h-80 flex-col items-center justify-center text-center"><UserRound className="h-10 w-10 text-slate-300" /><h2 className="mt-3 text-lg font-semibold text-slate-900">Select a user</h2><p className="mt-1 max-w-md text-sm text-slate-500">The selected person’s institutional file will appear here. Restricted clinical narratives and credentials are deliberately excluded from this V1 view.</p></CardContent></Card> : detailQuery.isLoading ? <Card><CardContent className="flex min-h-80 items-center justify-center text-sm text-slate-500"><Loader2 className="mr-2 h-5 w-5 animate-spin" />Loading institutional file…</CardContent></Card> : detailQuery.error || !detail ? <Card className="border-red-200 bg-red-50"><CardContent className="p-5 text-sm text-red-800">This user file could not be loaded. The directory record remains unchanged.</CardContent></Card> : <>
-              <Card className="overflow-hidden border-teal-200 bg-white">
+              <Card id="user-file" className="scroll-mt-4 overflow-hidden border-teal-200 bg-white">
                 <div className="border-b border-teal-100 bg-gradient-to-r from-teal-50 via-white to-orange-50 p-5 sm:p-6"><div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start"><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-bold text-slate-950">{detail.user.name || "Unnamed user"}</h2><Badge variant={detail.user.role === "admin" ? "default" : "secondary"}>{detail.user.role}</Badge><Badge variant={detail.user.userType === "institutional" ? "default" : "outline"}>{detail.user.userType}</Badge></div><p className="mt-1 text-sm text-slate-600">User ID {detail.user.id} · Last signed in {formatDate(detail.user.lastSignedIn)}</p><div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-700"><span className="inline-flex items-center gap-1"><Mail className="h-4 w-4 text-teal-700" />{detail.user.email || "No email"}</span><span className="inline-flex items-center gap-1"><Phone className="h-4 w-4 text-teal-700" />{detail.user.phone || "No phone"}</span></div></div><div className="rounded-xl border border-orange-200 bg-white/80 p-3 text-xs text-slate-600"><p className="font-semibold text-orange-800">Evidence boundary</p><p className="mt-1 max-w-xs">{detail.sourceBoundary}</p></div></div></div>
                 <CardContent className="grid gap-3 p-4 sm:grid-cols-4"><Metric label="Active institutions" value={detail.summary.activeInstitutionCount} /><Metric label="Active enrolments" value={detail.summary.activeEnrolmentCount} /><Metric label="Current certificates" value={detail.summary.currentCertificateCount} /><Metric label="Attention items" value={detail.summary.attentionCount} tone={detail.summary.attentionCount ? "orange" : "teal"} /></CardContent>
+              </Card>
+              <Card className="border-emerald-200 bg-white">
+                <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><CreditCard className="h-5 w-5 text-emerald-700" />Payment ledger</CardTitle><CardDescription>What each programme costs, what has been paid and what is still owed.</CardDescription></CardHeader>
+                <CardContent className="space-y-2">
+                  {detail.ledger.length === 0 ? <p className="text-sm text-slate-500">No programme ledger for this person.</p> : detail.ledger.map(row => (
+                    <div key={row.ledgerId} className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1.4fr_repeat(3,1fr)] sm:items-center">
+                      <div><p className="font-semibold text-slate-900">{row.programLabel}</p><p className="text-xs text-slate-500">{row.paymentCount} payment{row.paymentCount === 1 ? "" : "s"}{row.lastPaymentAt ? ` · last ${formatDate(row.lastPaymentAt)}` : ""} · {row.status.replace(/_/g, " ")}</p></div>
+                      <div><p className="text-xs text-slate-500">Total due</p><p className="font-semibold">{row.totalDueKes === null ? "n/a" : `KES ${row.totalDueKes.toLocaleString()}`}</p></div>
+                      <div><p className="text-xs text-slate-500">Paid</p><p className="font-semibold text-emerald-700">KES {row.totalPaidKes.toLocaleString()}</p></div>
+                      <div><p className="text-xs text-slate-500">Balance</p><p className="font-semibold text-orange-700">{row.balanceKes === null ? "n/a" : `KES ${row.balanceKes.toLocaleString()}`}</p></div>
+                    </div>
+                  ))}
+                </CardContent>
               </Card>
               {Object.entries(detail.sourceStatus).some(([, value]) => value === "unavailable") ? <Card className="border-orange-200 bg-orange-50/60"><CardContent className="p-4 text-sm text-orange-950"><p className="font-semibold">Some User 360 sections could not be read</p><p className="mt-1">The available sections below are still usable. Retry later for the unavailable domains.</p></CardContent></Card> : null}
 
