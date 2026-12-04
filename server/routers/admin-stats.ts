@@ -57,6 +57,7 @@ import {
   evaluateFellowshipLaunchChecklist,
 } from "../../shared/fellowship-launch-checklist";
 import { FELLOWSHIP_LAUNCH_READINESS } from "../../shared/fellowship-launch-gate";
+import { getAdminPaymentLedger } from "../lib/unified-payment-admin-ledger";
 import { buildTrainingEnrollmentLedgerView } from "../../shared/training-product-taxonomy";
 import { resolveSettledRead } from "../lib/section-read";
 
@@ -715,8 +716,13 @@ export const adminStatsRouter = router({
         attention.push({ key: "membership_acceptance", severity: "medium", label: "Membership acceptance missing", detail: "An active institution membership has no recorded acceptance timestamp." });
       }
 
+      // Programme payment ledger (NERP, IERP, ILS and course payments): what is due, paid and still owed, as in the owner alerts.
+      let ledger: Awaited<ReturnType<typeof getAdminPaymentLedger>>["rows"] = [];
+      try { ledger = (await getAdminPaymentLedger(db, { userId: input.userId, limit: 50, offset: 0 })).rows; } catch (error) { console.error("[User360] ledger read failed", error); }
+
       return {
         generatedAt: new Date(),
+        ledger,
         sourceBoundary: "Read-only aggregation of authoritative platform records; not a competence or licensure judgement.",
         sourceStatus: {
           enrolments: enrollmentRead.available ? "available" : "unavailable",
