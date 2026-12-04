@@ -30,3 +30,9 @@ test("homepage canonical remains unchanged", async () => {
 
   assert.equal(canonicalHref(html), "https://www.paedsresus.com/");
 });
+
+test("the app shell used by other routes does not contain the home page", async () => {
+  const html = await readBuiltPage("app-shell.html");
+
+  assert.doesNotMatch(html, /No patient should die from a preventable emergency/);
+});
