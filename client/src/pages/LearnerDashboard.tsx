@@ -29,6 +29,7 @@ import { CertificateDownloadFeedbackDialog } from "@/components/CertificateDownl
 import { useProviderConversionAnalytics } from "@/hooks/useProviderConversionAnalytics";
 import { getIerpNextAction, getProviderCourseDestination } from "@/lib/providerCourseRoutes";
 import { IerpJourneyCard } from "@/components/IerpJourneyCard";
+import { MyTrainingJourney } from "@/components/MyTrainingJourney";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { calculateProgramJourney } from "@shared/program-journey";
 
@@ -390,6 +391,7 @@ export default function LearnerDashboard() {
         ) : selectedRole === "provider" ? (
           <div className="grid md:grid-cols-3 gap-6">
             <ActiveAhaPathwayCard />
+            {!nerpJourney ? <MyTrainingJourney /> : null}
             {nerpJourney ? (
               <div className="md:col-span-3">
                 <ProgramJourneyCard
