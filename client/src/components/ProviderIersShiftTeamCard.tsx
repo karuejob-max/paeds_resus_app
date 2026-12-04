@@ -1,3 +1,4 @@
+import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { useMemo, useState } from "react";
 import CrashCartGaps from "@/components/CrashCartGaps";
 import { ERT_ROLES } from "@shared/duty-rota-ert";
@@ -54,7 +55,8 @@ function statusVariant(status: string): "default" | "secondary" | "destructive" 
 }
 
 export default function ProviderIersShiftTeamCard() {
-  const [showMoreFutureTeams, setShowMoreFutureTeams] = useState(false);
+  // A link from a reminder may point at a shift further out than the default two days.
+  const [showMoreFutureTeams, setShowMoreFutureTeams] = useState(() => typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("focus"));
   const teamsQuery = trpc.iersShiftTeam.listMyShiftTeams.useQuery({ horizonDays: showMoreFutureTeams ? 14 : 2 }, {
     staleTime: 60_000,
     refetchOnWindowFocus: false,
@@ -86,6 +88,7 @@ export default function ProviderIersShiftTeamCard() {
     onSuccess: async (r) => { toast.success(r.assigned.length ? `Roles sent to ${r.assigned.length} nurse(s) to accept or decline.` : "Nobody left to assign a role."); await utils.iersShiftTeam.listMyShiftTeams.invalidate(); },
     onError: (error) => toast.error(error.message),
   });
+  const focusRole = useDeepLinkFocus(!!teamsQuery.data);
   const respondMutation = trpc.iersShiftTeam.respondToRole.useMutation({
     onSuccess: async () => {
       toast.success("Shift-role response saved.");
@@ -276,7 +279,7 @@ export default function ProviderIersShiftTeamCard() {
                       </div>
                       <div className="mt-2 space-y-2">
                         {providerAssignments.map((assignment) => (
-                          <div key={assignment.id} className="rounded-md border bg-white/80 p-2">
+                          <div key={assignment.id} id={`focus-role-${assignment.id}`} className={`rounded-md border bg-white/80 p-2 ${focusRole === `role-${assignment.id}` ? FOCUS_RING : ""}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="text-xs font-medium">{assignmentLabel(assignment)}</p>
                               <Badge variant={statusVariant(assignment.assignmentStatus)}>{assignment.assignmentStatus.replaceAll("_", " ")}</Badge>

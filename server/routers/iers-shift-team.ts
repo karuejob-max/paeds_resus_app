@@ -30,6 +30,9 @@ import { classifyShiftInterval, currentShiftSortWeight, shiftSortKey, type Shift
 import { assertShiftRoleTransition, normalizeShiftRoleKey, type ShiftRoleAssignmentStatus } from "../lib/iers-shift-role-state";
 import { ERT_ROLES, suggestMemberRoles } from "../../shared/duty-rota-ert";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS, declineCategory } from "../../shared/ert-role-decline";
+import { sendRoleOutreach } from "../lib/role-outreach";
+import { roleLabel, roleLink, roleMessage, whatsappNudgeLink } from "../../shared/role-outreach";
+import { sql } from "drizzle-orm";
 import { getRotaAccess } from "../lib/duty-rota-service";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { ensurePublishedTeamForLegacyUtlRoster, projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
@@ -304,6 +307,7 @@ export const iersShiftTeamRouter = router({
         const assignmentId = Number((inserted as unknown as { insertId: number }).insertId);
         await recordRoleEvent(db, { assignmentId, teamId, institutionId: input.institutionId, actorUserId: ctx.user.id, eventType: "role_published", fromStatus: "proposed", toStatus: "pending_acceptance", toRoleKey: assignment.roleKey });
         await notifyUser(db, assignment.providerUserId, "New IERS shift role requires acceptance", `You were nominated as ${assignment.roleKey.replaceAll("_", " ")} for the ${input.shiftType} shift on ${input.shiftDate.toISOString().slice(0, 10)}. Review and accept or decline.`, assignmentId, "/home");
+        void sendRoleOutreach(db, assignmentId, "initial");
       }
       return { success: true, teamId, teamVersion };
     }),
@@ -527,6 +531,7 @@ export const iersShiftTeamRouter = router({
         if (!created) continue;
         await recordRoleEvent(db, { assignmentId: created.id, teamId: team.id, institutionId: team.institutionId, actorUserId: ctx.user.id, eventType: "role_assigned_by_ertl", fromStatus: "proposed", toStatus: "pending_acceptance", fromRoleKey: null, toRoleKey: item.roleKey, reason: "Assigned by fair rotation: the role this nurse has performed least." });
         await notifyUser(db, item.userId, "ERT role assigned — acceptance required", `Your ERT role for this shift is ${item.roleKey.replaceAll("_", " ")}. Accept it, or decline with a reason.`, created.id, "/home");
+        void sendRoleOutreach(db, created.id, "initial");
       }
       return { success: true, assigned: plan };
     }),
@@ -546,6 +551,59 @@ export const iersShiftTeamRouter = router({
         eq(iersRoleSkillFollowups.roleKey, roleKey), eq(iersRoleSkillFollowups.status, "open"),
       ));
       return { success: true };
+    }),
+
+  /** Nurses who have not answered a role yet, with a one-tap WhatsApp nudge, so the unit in-charge can follow up in person. */
+  unansweredRoles: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      const access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Only a department head, a department or institution ERCo (or their deputies), or an administrator can see who has not answered." });
+      const scope = access.departmentIds;
+      try {
+        const [rows] = (await db.execute(sql`
+          SELECT a.id, a.role_key AS roleKey, a.department_id AS departmentId, u.name, u.phone, u.email, t.shift_date AS shiftDate, t.shift_type AS shiftType,
+                 TIMESTAMPDIFF(HOUR, a.created_at, NOW()) AS hoursWaiting,
+                 (SELECT COUNT(*) FROM role_outreach_log l WHERE l.assignment_id = a.id) AS messagesSent,
+                 EXISTS(SELECT 1 FROM professionalCredentials c WHERE c.userId = a.provider_user_id AND c.credentialType = 'regulatory_license') AS hasLicence
+          FROM iers_shift_role_assignments a
+          JOIN users u ON u.id = a.provider_user_id
+          JOIN iers_shift_teams t ON t.id = a.team_id
+          WHERE a.institution_id = ${input.institutionId} AND a.assignment_status = 'pending_acceptance'
+          ORDER BY t.shift_date ASC LIMIT 200`)) as any;
+        const base = process.env.APP_BASE_URL || "https://www.paedsresus.com";
+        return (rows as any[])
+          .filter(r => !scope || (r.departmentId != null && scope.includes(Number(r.departmentId))))
+          .map(r => {
+            const shiftDate = r.shiftDate instanceof Date ? r.shiftDate.toISOString().slice(0, 10) : String(r.shiftDate).slice(0, 10);
+            const msg = roleMessage("reminder_1", { name: r.name, roleKey: r.roleKey, shiftDate, shiftType: r.shiftType, link: roleLink(base, Number(r.id)) });
+            return {
+              assignmentId: Number(r.id), name: r.name as string | null, role: roleLabel(r.roleKey), shiftDate, shiftType: r.shiftType as string,
+              daysWaiting: Math.floor(Number(r.hoursWaiting) / 24), messagesSent: Number(r.messagesSent), hasLicence: Boolean(Number(r.hasLicence)),
+              whatsappUrl: whatsappNudgeLink(r.phone, msg.text),
+            };
+          });
+      } catch (error) {
+        if (isMissingTableError(error)) return [];
+        throw error;
+      }
+    }),
+
+  /** Send the reminder again now (email and SMS) for one unanswered role. */
+  remindRole: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), assignmentId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      const access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Not allowed to remind for this institution." });
+      const [mine] = (await db.execute(sql`SELECT id FROM iers_shift_role_assignments WHERE id = ${input.assignmentId} AND institution_id = ${input.institutionId} LIMIT 1`)) as any;
+      if (!(mine as any[])[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Role not found." });
+      await db.execute(sql`DELETE FROM role_outreach_log WHERE assignment_id = ${input.assignmentId} AND kind = 'reminder_manual'`);
+      const result = await sendRoleOutreach(db, input.assignmentId, "reminder_manual");
+      return { sent: result.sent, channels: result.channels };
     }),
 
   /** Where nurses decline and which skills are open: for the ERCo to see the major challenges. */
