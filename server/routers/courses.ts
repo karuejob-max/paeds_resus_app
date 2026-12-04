@@ -50,6 +50,8 @@ import { getCanonicalAhaEnrollment } from "../lib/aha-learning-records";
 import { selectBestCurrentEnrollments } from "../lib/professional-progress-calculation";
 import { supportsAutomatedPhase3Gate } from "../../shared/phase2-automation";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
+import { handsOnPhase2Block } from "../lib/hands-on-phase2-gate";
+import { isPhase2CompleteForCourse } from "../lib/external-training-completion";
 import { activeStaffCondition } from "../lib/institution-active-member";
 
 const AHA_PROGRAM_TYPES = ['bls', 'acls', 'pals', 'heartsaver', 'nrp', 'instructor'] as const;
@@ -1016,6 +1018,21 @@ export const coursesRouter = router({
         : null;
       const automatedPhase2Complete = automatedProgramType !== null
         && await hasCurrentAutomatedPhase2Mastery(db, ctx.user.id, automatedProgramType);
+
+      // Phase 2 before Phase 3 for every learner (owner policy), not only cohort and IERP staff.
+      {
+        const handsOn = session.trainingType === "hands_on" || session.trainingType === "hybrid";
+        const phase2Block = handsOnPhase2Block({
+          isHandsOn: handsOn,
+          programType: String(session.programType),
+          isAdmin: ctx.user.role === "admin",
+          automatedMastery: automatedPhase2Complete,
+          recordedPhase2: handsOn && automatedProgramType !== null && supportsAutomatedPhase3Gate(automatedProgramType)
+            ? await isPhase2CompleteForCourse(db, ctx.user.id, automatedProgramType as any)
+            : false,
+        });
+        if (phase2Block) throw new TRPCError({ code: "FORBIDDEN", message: phase2Block });
+      }
 
       // ── Phase Gate: enforce cohort program rules ──────────────────────────
       // IERP training participation is independent of an institutional roster
