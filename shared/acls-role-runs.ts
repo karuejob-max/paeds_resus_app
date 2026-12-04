@@ -92,7 +92,7 @@ const LEADER_LINES: Record<string, string> = {
   support_perfusion: "Leader: 'Support the blood pressure.'", pace: "Leader: 'Start pacing.'", prepare_synchronized_cardioversion: "Leader: 'Prepare to cardiovert.'", synchronized_cardioversion: "Leader: 'Shock now, synchronised.'",
   give_adenosine: "Leader: 'Adenosine, rapid push.'", vagal_manoeuvre: "Leader: 'Try a vagal manoeuvre.'", give_atropine: "Leader: 'Atropine.'", obtain_ecg: "Leader: 'Get a 12-lead.'", give_aspirin: "Leader: 'Aspirin.'", activate_reperfusion: "Leader: 'Activate the cath lab.'",
 };
-const leaderLine = (cmd: AdultAclsCommand) => LEADER_LINES[callKey(cmd)] ?? (cmd.type === "assess" ? `Leader: 'Check ${cmd.target.replace(/_/g, " ")}.'` : "Leader: 'Continue.'");
+export const leaderLine = (cmd: AdultAclsCommand) => LEADER_LINES[callKey(cmd)] ?? (cmd.type === "assess" ? `Leader: 'Check ${cmd.target.replace(/_/g, " ")}.'` : "Leader: 'Continue.'");
 
 /** The simulated leader's script: the engine's guided path, condensed (repeats collapsed, reassessment only after a treatment). */
 const PATH_CACHE = new Map<string, PathStep[]>();
