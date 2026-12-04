@@ -1,3 +1,4 @@
+import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { useEvidenceOpener } from "@/lib/open-evidence";
 import { ahaProofMissing, isGrandfatheredAhaProof } from "@shared/aha-proof";
 import { useState } from "react";
@@ -50,12 +51,13 @@ export function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void 
     { enabled: false, retry: false }
   );
 
+  const focus = useDeepLinkFocus(true);
   const evidence = useEvidenceOpener();
   const openEvidence = (query: typeof video) =>
     evidence.open(async () => (await query.refetch()).data?.url);
 
   return (
-    <Card className="border-slate-200">
+    <Card id={`focus-enrollment-${row.enrollmentId}`} className={`border-slate-200 ${focus === `enrollment-${row.enrollmentId}` ? FOCUS_RING : ""}`}>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -185,6 +187,7 @@ function IerpReviewRow({
       onRefresh();
     },
   });
+  const focus = useDeepLinkFocus(true);
   const evidence = useEvidenceOpener();
   const openEvidence = (evidenceId: number) =>
     evidence.open(async () => (await utils.ierp.getPhase1EvidenceDownloadUrl.fetch({ evidenceId })).url);
@@ -193,7 +196,7 @@ function IerpReviewRow({
   const verified = rows.length > 0 && rows.every(row => row.status === "verified");
   const rejected = rows.some(row => row.status === "rejected");
   return (
-    <Card className="border-slate-200">
+    <Card id={`focus-ierp-${program.programEnrollmentId}`} className={`border-slate-200 ${focus === `ierp-${program.programEnrollmentId}` ? FOCUS_RING : ""}`}>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
