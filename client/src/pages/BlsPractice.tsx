@@ -74,7 +74,7 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
         </div>
       ) : (
         <Card>
-          <CardHeader><CardTitle>Debrief: {score.score}%{score.passed ? " (practice pass)" : ""}</CardTitle>
+          <CardHeader><CardTitle>Debrief: {score.score}%{score.passed ? " (passed)" : ""}</CardTitle>
             <CardDescription>{score.checkpointsDone} of {score.checkpointsTotal} required steps done.</CardDescription></CardHeader>
           <CardContent className="space-y-3">
             <ul className="list-disc space-y-1 pl-5 text-sm">
