@@ -6,15 +6,14 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
 import { ADULT_ACLS_SCENARIOS, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
-import { ACLS_DRILL_ROLES, ACLS_ROLE_INFO, type AclsDrillRole } from "@shared/acls-role-drills";
-import { roleRunQuestions } from "@shared/acls-role-runs";
-import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_MIN_PLAYERS, nextWorkStep, requiredAt, teamMemberScores, teamRoomPlan, teamRoomScenarios } from "@shared/acls-team-room";
+import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_MIN_PLAYERS, TEAM_ROOM_ROLES, nextWorkStep, requiredAt, teamMemberScores, teamQuestionsFor, teamRoleInfo, teamRoomPlan, teamRoomScenarios, type TeamRoomRole } from "@shared/acls-team-room";
+import { TEAM_LEADER_ROLE } from "@shared/acls-team-leader";
 
 const rowsOf = (r: unknown) => ((r as unknown) as any[][])[0] as any[];
 async function requireDb() { const db = await getDb(); if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" }); return db; }
 const affected = (r: unknown) => Number(((r as unknown) as any[])[0]?.affectedRows ?? 0);
 const ROOM_LIFETIME_HOURS = 12;
-const role = z.enum(ACLS_DRILL_ROLES);
+const role = z.enum(TEAM_ROOM_ROLES);
 const code = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,8}$/);
 const newCode = () => Array.from({ length: 6 }, () => TEAM_ROOM_CODE_ALPHABET[randomInt(TEAM_ROOM_CODE_ALPHABET.length)]).join("");
 const firstName = (n: unknown) => String(n ?? "Teammate").trim().split(/\s+/)[0] || "Teammate";
@@ -26,7 +25,7 @@ async function loadRoom(db: any, c: string) {
 }
 async function loadMembers(db: any, roomId: number) {
   const m = rowsOf(await db.execute(sql`SELECT m.user_id, m.role, u.name FROM acls_team_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ${roomId} ORDER BY m.id`));
-  return m.map((x) => ({ userId: Number(x.user_id), role: String(x.role) as AclsDrillRole, name: firstName(x.name) }));
+  return m.map((x) => ({ userId: Number(x.user_id), role: String(x.role) as TeamRoomRole, name: firstName(x.name) }));
 }
 
 /** Moves a running room to the next step that needs a human, or finishes it and records role clearances. */
@@ -38,7 +37,7 @@ async function advance(db: any, room: Awaited<ReturnType<typeof loadRoom>>, memb
   if (done !== 1) return;
   const answers = rowsOf(await db.execute(sql`SELECT user_id, step, correct FROM acls_team_answers WHERE room_id = ${room.id}`)).map((a) => ({ userId: Number(a.user_id), step: Number(a.step), correct: !!Number(a.correct) }));
   for (const s of teamMemberScores(room.scenarioId, room.seed, members, answers)) {
-    if (!s.passed) continue;
+    if (!s.passed || s.role === TEAM_LEADER_ROLE) continue; // the leader role has no solo role drill to clear
     // A passed team run clears the role for Phase 2, exactly like a passed solo live run.
     try { await db.execute(sql`INSERT INTO acls_role_drills (user_id, role, seed, status, correct, total, passed, completed_at) VALUES (${s.userId}, ${s.role}, ${room.seed}, 'done', ${s.correct}, ${s.total}, 1, NOW())`); } catch { /* best effort */ }
   }
@@ -47,7 +46,7 @@ async function advance(db: any, room: Awaited<ReturnType<typeof loadRoom>>, memb
 export const aclsTeamRouter = router({
   catalog: protectedProcedure.query(async ({ ctx }) => {
     assertTrainingWorkspaceOrAdmin(ctx.user);
-    return { minPlayers: TEAM_ROOM_MIN_PLAYERS, roles: ACLS_DRILL_ROLES.map((r) => ({ role: r, ...ACLS_ROLE_INFO[r] })), scenarios: teamRoomScenarios().map((id) => ({ id, title: ADULT_ACLS_SCENARIOS.find((x) => x.id === id)!.title })) };
+    return { minPlayers: TEAM_ROOM_MIN_PLAYERS, roles: TEAM_ROOM_ROLES.map((r) => ({ role: r, ...teamRoleInfo(r) })), scenarios: teamRoomScenarios().map((id) => ({ id, title: ADULT_ACLS_SCENARIOS.find((x) => x.id === id)!.title })) };
   }),
 
   create: protectedProcedure.input(z.object({ scenarioId: z.string(), role })).mutation(async ({ ctx, input }) => {
@@ -91,19 +90,22 @@ export const aclsTeamRouter = router({
     const running = room.status === "running";
     const required = running ? requiredAt(plan, room.step, held) : [];
     const answeredNow = new Set(answers.filter((a) => a.step === room.step).map((a) => a.userId));
-    const myQuestion = running && required.includes(me.role) && !answeredNow.has(me.userId)
-      ? (() => { const q = roleRunQuestions(me.role, room.scenarioId, room.seed).find((x) => x.step === room.step); return q ? { itemId: q.itemId, prompt: q.prompt, options: q.options } : null; })() : null;
+    // With a human leader, the order is hidden until the leader has chosen it, so nobody can read the answer off the screen.
+    const leaderMember = members.find((m) => m.role === TEAM_LEADER_ROLE);
+    const orderPending = running && required.includes(TEAM_LEADER_ROLE) && !!leaderMember && !answeredNow.has(leaderMember.userId);
+    const myQuestion = running && required.includes(me.role) && !answeredNow.has(me.userId) && (me.role === TEAM_LEADER_ROLE || !orderPending)
+      ? (() => { const q = teamQuestionsFor(me.role, room.scenarioId, room.seed).find((x) => x.step === room.step); return q ? { itemId: q.itemId, prompt: q.prompt, options: q.options } : null; })() : null;
     const done = room.status === "done";
     return {
       code: room.code, status: room.status, scenarioId: room.scenarioId, scenarioTitle: ADULT_ACLS_SCENARIOS.find((x) => x.id === room.scenarioId)!.title,
       isHost: room.hostId === ctx.user.id, myRole: me.role, minPlayers: TEAM_ROOM_MIN_PLAYERS,
-      step: room.step, totalSteps: plan.length, leaderLine: running ? plan[room.step]?.leaderLine ?? null : null,
+      step: room.step, totalSteps: plan.length, leaderLine: running && !orderPending ? plan[room.step]?.leaderLine ?? null : null, orderPending,
       appliedCommands: plan.slice(0, Math.min(room.step, plan.length)).map((s) => s.command),
-      members: members.map((m) => ({ role: m.role, roleTitle: ACLS_ROLE_INFO[m.role].title, name: m.name, you: m.userId === ctx.user.id, needed: required.includes(m.role), answered: answeredNow.has(m.userId) })),
-      standIn: ACLS_DRILL_ROLES.filter((r) => !held.includes(r)).map((r) => ACLS_ROLE_INFO[r].title),
+      members: members.map((m) => ({ role: m.role, roleTitle: teamRoleInfo(m.role).title, name: m.name, you: m.userId === ctx.user.id, needed: required.includes(m.role), answered: answeredNow.has(m.userId) })),
+      standIn: TEAM_ROOM_ROLES.filter((r) => !held.includes(r)).map((r) => teamRoleInfo(r).title),
       myQuestion, myAnswered: answeredNow.has(me.userId),
-      previous: (() => { const before = answers.filter((a) => a.step < room.step); if (!before.length) return []; const last = Math.max(...before.map((a) => a.step)); return before.filter((a) => a.step === last).map((a) => ({ roleTitle: ACLS_ROLE_INFO[members.find((m) => m.userId === a.userId)!.role].title, correct: a.correct })); })(),
-      results: done ? teamMemberScores(room.scenarioId, room.seed, members, answers).map((s) => ({ ...s, name: members.find((m) => m.userId === s.userId)!.name, roleTitle: ACLS_ROLE_INFO[s.role].title })) : null,
+      previous: (() => { const before = answers.filter((a) => a.step < room.step); if (!before.length) return []; const last = Math.max(...before.map((a) => a.step)); return before.filter((a) => a.step === last).map((a) => ({ roleTitle: teamRoleInfo(members.find((m) => m.userId === a.userId)!.role).title, correct: a.correct })); })(),
+      results: done ? teamMemberScores(room.scenarioId, room.seed, members, answers).map((s) => ({ ...s, name: members.find((m) => m.userId === s.userId)!.name, roleTitle: teamRoleInfo(s.role).title })) : null,
     };
   }),
 
@@ -128,7 +130,7 @@ export const aclsTeamRouter = router({
     if (room.status !== "running" || input.step !== room.step) throw new TRPCError({ code: "CONFLICT", message: "The team has moved on" });
     const plan = teamRoomPlan(room.scenarioId);
     if (!requiredAt(plan, room.step, members.map((m) => m.role)).includes(me.role)) throw new TRPCError({ code: "BAD_REQUEST", message: "This order is not yours" });
-    const q = roleRunQuestions(me.role, room.scenarioId, room.seed).find((x) => x.step === room.step);
+    const q = teamQuestionsFor(me.role, room.scenarioId, room.seed).find((x) => x.step === room.step);
     if (!q) throw new TRPCError({ code: "BAD_REQUEST", message: "No question here" });
     const correct = input.choice === q.correct;
     try { await db.execute(sql`INSERT INTO acls_team_answers (room_id, step, user_id, choice, correct) VALUES (${room.id}, ${room.step}, ${ctx.user.id}, ${input.choice}, ${correct ? 1 : 0})`); }
