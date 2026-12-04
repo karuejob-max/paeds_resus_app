@@ -1,4 +1,5 @@
 import { InstitutionBanner } from "@/components/InstitutionBrand";
+import { InviteColleagues } from "@/components/InviteColleagues";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -376,6 +377,7 @@ export default function InstitutionWorkspace() {
               onOpenAdministration={() => setSection("administration")}
               onOpenAccountability={() => setSection("accountability")}
             />
+            {isInstitutionAdmin && <InviteColleagues title="Invite your team" />}
             {(!iersEnabled || !cpdEnabled) && (
               <Alert>
                 <LockKeyhole className="h-4 w-4" />

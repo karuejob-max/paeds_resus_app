@@ -159,6 +159,7 @@
     "db:apply-0217": "node scripts/apply-0217-user-name-confirmations.mjs",
     "db:apply-0218": "node scripts/apply-0218-credential-check.mjs",
     "db:apply-0219": "node scripts/apply-0219-nursing-division.mjs",
+    "db:verify-referrals": "node scripts/verify-referrals-table.mjs",
     "db:apply-0220": "node scripts/apply-0220-phase2-mastery-bls.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
