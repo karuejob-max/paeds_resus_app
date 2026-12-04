@@ -161,6 +161,7 @@ const NerpPathwayEntry = lazy(() => import("./pages/NerpPathwayEntry"));
 const NerpCheckout = lazy(() => import("./pages/NerpCheckout"));
 const AdminNerpVerification = lazy(() => import("./pages/AdminNerpVerification"));
 const AdminCredentialVerification = lazy(() => import("./pages/AdminCredentialVerification"));
+const AdminFinalExam = lazy(() => import("./pages/AdminFinalExam"));
 const AdminAhaProofReview = lazy(() => import("./pages/AdminAhaProofReview"));
 const AdminCompletionRecords = lazy(() => import("./pages/AdminCompletionRecords"));
 const AdminAclsReview = lazy(() => import("./pages/AdminAclsReview"));
@@ -440,6 +441,12 @@ function Router() {
             <AdminGate>
               <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAhaProofReview />
+            </AdminGate>
+          )}</Route>
+          <Route path="/admin/final-exam">{() => (
+            <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
+              <AdminFinalExam />
             </AdminGate>
           )}</Route>
           <Route path="/admin/completion-records">{() => (

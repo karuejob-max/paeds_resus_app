@@ -110,7 +110,7 @@ export const adminStatsRouter = router({
   /** What is waiting for an admin, per area. Drives the badges in the admin sidebar and overview. */
   getPendingCounts: adminProcedure.query(async () => {
     const db = await getDb();
-    const out = { credentials: 0, elearningProof: 0, ierpEvidence: 0 };
+    const out = { credentials: 0, elearningProof: 0, ierpEvidence: 0, finalExam: 0 };
     if (!db) return out;
     const count = async (query: ReturnType<typeof sql>) => {
       try {
@@ -124,6 +124,7 @@ export const adminStatsRouter = router({
     out.credentials = await count(sql`SELECT COUNT(*) AS n FROM professionalCredentials WHERE status = 'pending'`);
     out.elearningProof = await count(sql`SELECT COUNT(*) AS n FROM enrollments WHERE elearningProofSubmittedAt IS NOT NULL AND elearningProofVerifiedAt IS NULL AND elearningProofRejectedAt IS NULL AND programType IN ('acls','pals','nrp')`);
     out.ierpEvidence = await count(sql`SELECT COUNT(DISTINCT programEnrollmentId) AS n FROM ierpPhase1Evidence WHERE status = 'submitted'`);
+    out.finalExam = await count(sql`SELECT COUNT(*) AS n FROM final_exam_records WHERE status = 'submitted'`);
     return out;
   }),
 

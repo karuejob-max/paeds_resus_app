@@ -9,6 +9,7 @@ import { getAhaContinueRoute, getAhaPathwayPortalRoute, type AhaProgramType } fr
 import { AHA_COURSE_ORDER } from "@/const/aha-course-metadata";
 import { AHA_HUB_STALE_MS } from "@/const/aha-hub-query";
 import { AhaHubProviderCourseCard } from "@/components/AhaHubProviderCourseCard";
+import { FinalExamCard } from "@/components/FinalExamCard";
 import { AclsElearningProofCard } from "@/components/AclsElearningProofCard";
 import { AssessmentPolicyBanner } from "@/components/AssessmentPolicyBanner";
 import { buildAhaHubEnrollmentMap } from "@/lib/pick-aha-hub-enrollment";
@@ -255,7 +256,7 @@ export default function AHACourses() {
           </Card>
         )}
 
-        {!ierpSummary && (["acls", "pals", "nrp"] as const).map(programType => { const enrollment = enrollmentByProgram.get(programType); return enrollment?.cognitiveModulesComplete ? <AclsElearningProofCard key={programType} programType={programType} /> : null; })}
+        {!ierpSummary && (["acls", "pals", "nrp"] as const).map(programType => { const enrollment = enrollmentByProgram.get(programType); return enrollment?.cognitiveModulesComplete ? <div key={programType} className="space-y-4"><AclsElearningProofCard programType={programType} /><FinalExamCard programType={programType} /></div> : null; })}
 
         {anyCognitiveComplete && (
           <Card className="border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-800">

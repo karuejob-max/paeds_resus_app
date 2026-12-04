@@ -8,6 +8,7 @@ import { eq, like, sql } from "drizzle-orm";
 import { microCourses, moduleSections, quizQuestions } from "../../drizzle/schema";
 import { runSchemaDriftCheck } from "../lib/schema-drift";
 import { DUTY_ROTA_DDL } from "../lib/duty-rota-ddl";
+import { FINAL_EXAM_DDL } from "../lib/final-exam-ddl";
 import { OWNER_ALERT_DDL } from "../lib/owner-alert-ddl";
 import { ACLS_DRILL_DDL } from "../lib/acls-drill-ddl";
 import { ACLS_TEAM_DDL } from "../lib/acls-team-ddl";
@@ -70,6 +71,7 @@ export async function runMigrations() {
     // 0207: duty rota tables. Additive and idempotent.
     for (const statement of DUTY_ROTA_DDL) await db.execute(sql.raw(statement));
     // Owner alerts: mute settings + de-duplication ledger. Additive and idempotent.
+    for (const statement of FINAL_EXAM_DDL) await db.execute(sql.raw(statement));
     for (const statement of OWNER_ALERT_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_DRILL_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_TEAM_DDL) await db.execute(sql.raw(statement));
