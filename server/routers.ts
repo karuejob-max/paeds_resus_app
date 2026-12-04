@@ -74,6 +74,7 @@ import { adminTeamRouter } from "./routers/admin-team";
 import { facilitiesRouter } from "./routers/facilities";
 import { facilityLinkingRouter } from "./routers/facility-linking";
 import { referralsRouter } from "./routers/referrals";
+import { myYearRouter } from "./routers/my-year";
 import { referralProgramRouter, recordReferral } from "./routers/referral-program";
 import { institutionRouter } from "./routers/institution";
 import { institutionStaff360Router } from "./routers/institution-staff-360";
@@ -572,6 +573,7 @@ export const appRouter = router({
   fpkb: fpkbRouter,
   referrals: referralsRouter,
   referralProgram: referralProgramRouter,
+  myYear: myYearRouter,
   institution: institutionRouter,
   institutionStaff360: institutionStaff360Router,
   institutionProducts: institutionProductsRouter,
