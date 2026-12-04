@@ -16,6 +16,7 @@ import {
   retrospectiveRoleClaims,
 } from "../../drizzle/schema";
 import { signOffPracticalSkills } from "../certificates";
+import { BLS_SKILLS_CHECKLIST_VERSION, evaluateBlsSkills } from "@shared/bls-skills-checklist";
 import { notifyMentorshipTierPromoted } from "../lib/cohort-program-notifications";
 
 /** Helper to compute how many unique learner milestones this instructor has facilitated/assessed. */
@@ -342,7 +343,7 @@ export const instructorRouter = router({
       const userRows = await db
         .select({ id: users.id, name: users.name, email: users.email })
         .from(users)
-        .where(eq(users.id, staffIds[0])); // Drizzle inArray workaround — fetch individually if small
+        .where(inArray(users.id, staffIds));
 
       // Get enrollment records for these users for the course
       const enrollmentRows = await db
@@ -371,6 +372,7 @@ export const instructorRouter = router({
         return {
           attendanceId: att.id,
           enrollmentId: enrollment?.id ?? null,
+          enrollmentProgramType: enrollment?.programType ?? null,
           userId: att.staffMemberId,
           name: user?.name ?? "Unknown",
           email: user?.email ?? null,
@@ -391,6 +393,22 @@ export const instructorRouter = router({
     }),
 
   // ─────────────────────────────────────────────────────────────────────────
+  // BLS: the instructor records the practical skills checklist. A passing record is required before sign-off.
+  recordBlsSkillsAssessment: protectedProcedure
+    .input(z.object({ enrollmentId: z.number().int().positive(), marks: z.record(z.string(), z.boolean()), notes: z.string().max(1000).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const [u] = await db.select({ instructorApprovedAt: users.instructorApprovedAt, role: users.role }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      if (!u || (!u.instructorApprovedAt && u.role !== "admin")) throw new TRPCError({ code: "FORBIDDEN", message: "Only approved instructors or admins can record a skills assessment." });
+      const [e] = await db.select({ programType: enrollments.programType }).from(enrollments).where(eq(enrollments.id, input.enrollmentId)).limit(1);
+      if (!e || e.programType !== "bls") throw new TRPCError({ code: "BAD_REQUEST", message: "This checklist is for BLS enrolments only." });
+      const result = evaluateBlsSkills(input.marks);
+      if (result.unknown.length) throw new TRPCError({ code: "BAD_REQUEST", message: "The checklist is out of date. Reload the page and try again." });
+      await db.execute(sql`INSERT INTO bls_skills_assessments (enrollment_id, assessor_id, checklist_version, marks, passed, notes) VALUES (${input.enrollmentId}, ${ctx.user.id}, ${BLS_SKILLS_CHECKLIST_VERSION}, ${JSON.stringify(input.marks)}, ${result.passed ? 1 : 0}, ${input.notes ?? null})`);
+      return { passed: result.passed, missing: result.missing };
+    }),
+
   // AHA-CERT-1: Instructor signs off practical skills for a learner.
   // This is the trigger that allows certificate issuance for BLS/ACLS/PALS.
   // ─────────────────────────────────────────────────────────────────────────

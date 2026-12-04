@@ -30,6 +30,42 @@ import {
 } from "lucide-react";
 import { CertificateDownloadFeedbackDialog } from "@/components/CertificateDownloadFeedbackDialog";
 import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BLS_SKILLS_STATIONS } from "@shared/bls-skills-checklist";
+
+/** BLS practical skills checklist: every skill must be marked done before sign-off. */
+function BlsSkillsDialog({ enrollmentId, name, onClose, onSaved }: { enrollmentId: number; name: string; onClose: () => void; onSaved: () => void }) {
+  const [marks, setMarks] = useState<Record<string, boolean>>({});
+  const rec = trpc.instructor.recordBlsSkillsAssessment.useMutation({
+    onSuccess: (r) => { if (r.passed) toast.success("All skills done. You can now sign off."); else toast.message(`${r.missing.length} skill(s) not yet done. Saved. The learner needs to practise and be re-assessed.`); onSaved(); onClose(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const total = BLS_SKILLS_STATIONS.reduce((n, s) => n + s.items.length, 0);
+  const done = Object.values(marks).filter(Boolean).length;
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader><DialogTitle>BLS skills checklist: {name}</DialogTitle></DialogHeader>
+        <p className="text-xs text-muted-foreground">Tick a skill only if you saw it done correctly. Every skill must be ticked to sign off.</p>
+        {BLS_SKILLS_STATIONS.map((s) => (
+          <div key={s.id} className="space-y-1.5">
+            <p className="text-sm font-semibold">{s.title}</p>
+            {s.items.map((i) => (
+              <label key={i.id} className="flex min-h-9 items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1 h-4 w-4" checked={!!marks[i.id]} onChange={(e) => setMarks((m) => ({ ...m, [i.id]: e.target.checked }))} />
+                <span>{i.text}</span>
+              </label>
+            ))}
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <span className="text-xs text-muted-foreground">{done} of {total} done</span>
+          <Button size="sm" disabled={rec.isPending} onClick={() => rec.mutate({ enrollmentId, marks })}>Save assessment</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function startOfTodayLocal(): Date {
   const d = new Date();
@@ -44,6 +80,7 @@ function SessionRoster({ scheduleId }: { scheduleId: number }) {
   const rosterQuery = trpc.instructor.getSessionRoster.useQuery({ scheduleId });
   const myStatusQuery = trpc.instructor.getStatus.useQuery();
   const isLeadInstructor = myStatusQuery.data?.instructorTier === "lead_instructor";
+  const [blsFor, setBlsFor] = useState<{ enrollmentId: number; name: string } | null>(null);
   const signOffMutation = trpc.instructor.signOffPracticalSkills.useMutation({
     onSuccess: (data) => {
       toast.success(data.message);
@@ -113,6 +150,7 @@ function SessionRoster({ scheduleId }: { scheduleId: number }) {
           Sign off all eligible ({eligibleCount})
         </Button>
       )}
+      {blsFor && <BlsSkillsDialog enrollmentId={blsFor.enrollmentId} name={blsFor.name} onClose={() => setBlsFor(null)} onSaved={() => rosterQuery.refetch()} />}
       {roster.map((learner) => (
         <div
           key={learner.userId}
@@ -200,6 +238,11 @@ function SessionRoster({ scheduleId }: { scheduleId: number }) {
                 )}
                 Sign off practical skills
               </Button>
+              {learner.enrollmentProgramType === "bls" && (
+                <Button size="sm" variant="outline" className="ml-2 h-7 text-xs" onClick={() => setBlsFor({ enrollmentId: learner.enrollmentId!, name: learner.name })}>
+                  BLS skills checklist
+                </Button>
+              )}
               {!learner.cognitiveModulesComplete && (
                 <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
                   Note: cognitive modules not yet complete. Sign-off will be recorded but certificate will only issue once both are done.
