@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, copyFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
@@ -52,6 +52,10 @@ async function waitForServer() {
 
 try {
   await waitForServer();
+  // The "/" prerender overwrites dist/public/index.html with the home page. Keep the untouched app shell so every other
+  // route can start from a neutral page instead of flashing the home page until the app has loaded.
+  const shellPath = resolve(root, "dist/public/app-shell.html");
+  await copyFile(resolve(root, "dist/public/index.html"), shellPath);
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({
     viewport: { width: 1280, height: 900 },
