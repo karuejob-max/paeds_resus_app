@@ -125,8 +125,8 @@ export default function IersNotificationSetup({
       )}
       <AlertTitle className="flex items-center gap-2">
         {ready
-          ? "Urgent alerts ready on this device"
-          : "Enable urgent ERT alerts"}
+          ? "Alerts are on for this device"
+          : "Turn on alerts on this phone"}
         {audioEnabled && (
           <Volume2 className="h-4 w-4" aria-label="Foreground sound enabled" />
         )}
