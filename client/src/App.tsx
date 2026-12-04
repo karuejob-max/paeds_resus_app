@@ -151,6 +151,7 @@ const CapstoneGradingPanel = lazy(() => import('./pages/CapstoneGradingPanel'));
 const AHABookSession = lazy(() => import("./pages/AHABookSession"));
 const AHAPracticeLab = lazy(() => import("./pages/AHAPracticeLab"));
 const SimulationHub = lazy(() => import("./pages/SimulationHub"));
+const BlsPractice = lazy(() => import("./pages/BlsPractice"));
 const KaizenDashboard = lazy(() => import("./pages/KaizenDashboard"));
 const ResusGated = lazy(() => import("./pages/ResusGated"));
 const JoinSession = lazy(() => import("./pages/JoinSession"));
@@ -804,6 +805,11 @@ function Router() {
           <Route path="/simulation-hub">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <SimulationHub />
+            </RoleGate>
+          )}</Route>
+          <Route path="/bls-practice">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <BlsPractice />
             </RoleGate>
           )}</Route>
           <Route path="/aha-book-session">{() => (
