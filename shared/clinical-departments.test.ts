@@ -18,7 +18,7 @@ describe("shared clinical department catalog", () => {
     expect(departmentLabelsMatch("critical care: icu", "ICU")).toBe(true);
   });
 
-  it("matches legacy surgical ward labels to canonical departments", () => {
+  it("matches the legacy surgical ward label to the canonical surgical department", () => {
     expect(departmentLabelsMatch("Male Surgical Ward", "Male Surgical")).toBe(true);
     expect(departmentLabelsMatch("Female Surgical Ward", "Female Surgical")).toBe(true);
   });
