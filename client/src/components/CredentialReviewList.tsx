@@ -1,3 +1,4 @@
+import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ export type CredentialReviewItemData = {
 /** The review cards for licences and external certificates, with the check-and-verify and reject dialogs. Used by the review queues and the User 360 file. */
 export function CredentialReviewList({ items, onChanged }: { items: CredentialReviewItemData[]; onChanged: () => void }) {
   const { toast } = useToast();
+  const focus = useDeepLinkFocus(items.length > 0);
   const [evidenceTarget, setEvidenceTarget] = useState<{
     institutionId?: number;
     credentialId: number;
@@ -89,7 +91,8 @@ export function CredentialReviewList({ items, onChanged }: { items: CredentialRe
             {items.map(item => (
               <div
                 key={`${item.id}-${item.institutionId ?? "unlinked"}`}
-                className="rounded-xl border p-4"
+                id={`focus-credential-${item.id}`}
+                className={`rounded-xl border p-4 ${focus === `credential-${item.id}` ? FOCUS_RING : ""}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
