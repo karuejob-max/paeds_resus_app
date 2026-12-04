@@ -20,14 +20,15 @@ export function roleLink(baseUrl: string, assignmentId: number): string {
   return `${baseUrl.replace(/\/$/, "")}/my-shift?tab=team&focus=role-${assignmentId}`;
 }
 
-export function roleMessage(kind: RoleOutreachKind, input: { name: string | null; roleKey: string; shiftDate: string; shiftType: string; link: string }): { subject: string; text: string; sms: string } {
+export function roleMessage(kind: RoleOutreachKind, input: { name: string | null; roleKey: string; shiftDate: string; shiftType: string; link: string; licenceLink?: string }): { subject: string; text: string; sms: string } {
   const first = (input.name ?? "").trim().split(/\s+/)[0] || "Hello";
   const role = roleLabel(input.roleKey);
   const when = `${input.shiftType} shift on ${input.shiftDate}`;
   const lead = kind === "initial" ? `You have been nominated as ${role} for the ${when}.` : `Reminder: you have not yet answered your ${role} role for the ${when}.`;
+  const licence = input.licenceLink ? ` One more thing: your nursing licence is not on your profile yet. Upload it here: ${input.licenceLink}` : "";
   return {
     subject: kind === "initial" ? `Your ${role} role for ${input.shiftDate}: please accept or decline` : `Reminder: ${role} role for ${input.shiftDate} is waiting for your answer`,
-    text: `${first}, ${lead} It takes one tap to accept, or choose a reason if you cannot: ${input.link}`,
+    text: `${first}, ${lead} It takes one tap to accept, or choose a reason if you cannot: ${input.link}${licence}`,
     sms: `Paeds Resus: ${lead} Accept or decline here: ${input.link}`,
   };
 }

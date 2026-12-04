@@ -114,6 +114,7 @@ self.addEventListener('push', (event) => {
       tag: data.tag || 'paeds-resus',
       requireInteraction: data.requireInteraction === true,
       renotify: data.renotify !== false,
+      vibrate: Array.isArray(data.vibrate) ? data.vibrate : undefined,
       data: {
         type: data.type || 'notification',
         activationEventId: data.activationEventId,
