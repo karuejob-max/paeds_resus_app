@@ -73,7 +73,7 @@ const ACCOUNTABILITY_REVIEWER_ROLES = [
   "iers_governance",
 ] as const;
 
-const LICENSED_PROVIDER_TYPES = new Set([
+export function mergeEducationCoordinatorRoleKeys(roleKeys: string[], hasEducationCoordinatorAssignment: boolean): string[] { const next = [...roleKeys]; if (hasEducationCoordinatorAssignment && !next.includes("cpd_education_coordinator")) next.push("cpd_education_coordinator"); return next; }  const LICENSED_PROVIDER_TYPES = new Set([
   "nurse",
   "doctor",
   "pharmacist",
