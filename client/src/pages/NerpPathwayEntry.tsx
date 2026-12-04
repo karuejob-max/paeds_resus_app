@@ -137,11 +137,11 @@ export default function NerpPathwayEntry() {
           </AlertDescription>
         </Alert>
 
-        {eligibility.data?.state === "missing" ? (
+        {eligibility.data?.state === "expired" ? (
           <Alert className="border-amber-200 bg-amber-50">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-amber-950">
-              <span>You can pay and learn now. Please add a photo of your nursing licence when you can; it is reviewed separately.</span>
-              <Button asChild size="sm" variant="outline"><Link href="/provider-profile#licence">Add licence photo</Link></Button>
+              <span>Your nursing licence has expired. You can keep going; please renew it and upload the new one.</span>
+              <Button asChild size="sm" variant="outline"><Link href="/provider-profile#licence">Renew licence</Link></Button>
             </AlertDescription>
           </Alert>
         ) : null}
