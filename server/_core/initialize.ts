@@ -8,6 +8,7 @@ import { eq, like, sql } from "drizzle-orm";
 import { microCourses, moduleSections, quizQuestions } from "../../drizzle/schema";
 import { runSchemaDriftCheck } from "../lib/schema-drift";
 import { DUTY_ROTA_DDL } from "../lib/duty-rota-ddl";
+import { VAPID_DDL, ensureVapidKeys } from "../lib/vapid";
 import { NOTICE_DDL } from "../lib/notice";
 import { ROLE_OUTREACH_DDL } from "../lib/role-outreach";
 import { FINAL_EXAM_DDL } from "../lib/final-exam-ddl";
@@ -73,6 +74,8 @@ export async function runMigrations() {
     // 0207: duty rota tables. Additive and idempotent.
     for (const statement of DUTY_ROTA_DDL) await db.execute(sql.raw(statement));
     // Owner alerts: mute settings + de-duplication ledger. Additive and idempotent.
+    for (const statement of VAPID_DDL) await db.execute(sql.raw(statement));
+    console.log(`[Push] signing keys: ${await ensureVapidKeys(db)}`);
     for (const statement of NOTICE_DDL) await db.execute(sql.raw(statement));
     for (const statement of ROLE_OUTREACH_DDL) await db.execute(sql.raw(statement));
     for (const statement of FINAL_EXAM_DDL) await db.execute(sql.raw(statement));

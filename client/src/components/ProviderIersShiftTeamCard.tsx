@@ -1,3 +1,4 @@
+import { supportWhatsAppUrl } from "@shared/support-contact";
 import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { useMemo, useState } from "react";
 import CrashCartGaps from "@/components/CrashCartGaps";
@@ -286,6 +287,7 @@ export default function ProviderIersShiftTeamCard() {
                             </div>
                             {assignment.isCurrentUser && ["approved", "pending_acceptance"].includes(assignment.assignmentStatus) && (
                               <div className="mt-2 flex flex-wrap gap-2">
+                                <a className="text-xs underline self-center" href={supportWhatsAppUrl(`Hello Paeds Resus, I have a question about my ${assignment.roleKey.replace(/_/g, " ")} role.`)} target="_blank" rel="noreferrer">Questions? WhatsApp us</a>
                                 <Button type="button" size="sm" onClick={() => respondMutation.mutate({ assignmentId: assignment.id, decision: "accepted" })} disabled={respondMutation.isPending}><CheckCircle2 className="mr-1 h-4 w-4" /> Accept role</Button>
                                 <Button type="button" size="sm" variant="outline" onClick={() => setDeclineReason((previous) => ({ ...previous, [assignment.id]: previous[assignment.id] ?? "" }))}>Decline</Button>
                               </div>

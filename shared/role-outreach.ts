@@ -20,6 +20,8 @@ export function roleLink(baseUrl: string, assignmentId: number): string {
   return `${baseUrl.replace(/\/$/, "")}/my-shift?tab=team&focus=role-${assignmentId}`;
 }
 
+import { supportWhatsAppUrl } from "./support-contact";
+
 export function roleMessage(kind: RoleOutreachKind, input: { name: string | null; roleKey: string; shiftDate: string; shiftType: string; link: string; licenceLink?: string }): { subject: string; text: string; sms: string } {
   const first = (input.name ?? "").trim().split(/\s+/)[0] || "Hello";
   const role = roleLabel(input.roleKey);
@@ -28,7 +30,7 @@ export function roleMessage(kind: RoleOutreachKind, input: { name: string | null
   const licence = input.licenceLink ? ` One more thing: your nursing licence is not on your profile yet. Upload it here: ${input.licenceLink}` : "";
   return {
     subject: kind === "initial" ? `Your ${role} role for ${input.shiftDate}: please accept or decline` : `Reminder: ${role} role for ${input.shiftDate} is waiting for your answer`,
-    text: `${first}, ${lead} It takes one tap to accept, or choose a reason if you cannot: ${input.link}${licence}`,
+    text: `${first}, ${lead} It takes one tap to accept, or choose a reason if you cannot: ${input.link}${licence} Questions? Message us on WhatsApp: ${supportWhatsAppUrl(`Hello Paeds Resus, I have a question about my ${role} role on ${input.shiftDate}.`)}`,
     sms: `Paeds Resus: ${lead} Accept or decline here: ${input.link}`,
   };
 }

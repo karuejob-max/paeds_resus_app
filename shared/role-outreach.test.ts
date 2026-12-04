@@ -26,3 +26,10 @@ describe("role outreach", () => {
     expect(whatsappNudgeLink(null, "x")).toBeNull();
   });
 });
+
+import { supportWhatsAppUrl } from "./support-contact";
+describe("support contact", () => {
+  it("opens a WhatsApp chat with Paeds Resus with the question prefilled", () => {
+    expect(supportWhatsAppUrl("I have a question")).toBe("https://wa.me/254706781260?text=I%20have%20a%20question");
+  });
+});
