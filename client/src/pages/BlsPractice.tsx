@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { InviteColleagues } from "@/components/InviteColleagues";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -88,6 +89,12 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
               {submit.error && <span className="text-sm text-red-700">{submit.error.message}</span>}
               <Button variant="outline" onClick={reset}>Try again</Button>
             </div>
+            {score.passed && (
+              <InviteColleagues
+                title="Share this result"
+                achievement={{ eyebrow: "BLS simulation cleared", headline: `I cleared "${def.title}" at ${score.score}%`, lines: ["Step-by-step BLS practice with an exact debrief.", `${score.checkpointsDone} of ${score.checkpointsTotal} required steps, no harmful actions.`], footer: "paedsresus.com" }}
+              />
+            )}
           </CardContent>
         </Card>
       )}
@@ -130,6 +137,7 @@ export default function BlsPractice() {
           );
         })}
       </div>
+      <InviteColleagues />
     </div>
   );
 }

@@ -43,10 +43,18 @@ export default function Register() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [acceptPrivacy, setAcceptPrivacy] = useState(false);
   const [acceptResusGpsIntendedUse, setAcceptResusGpsIntendedUse] = useState(false);
+  const referralCode = useMemo(() => {
+    const fromUrl = new URLSearchParams(search).get("ref");
+    try {
+      if (fromUrl) sessionStorage.setItem("pr_ref", fromUrl);
+      return fromUrl || sessionStorage.getItem("pr_ref") || undefined;
+    } catch { return fromUrl || undefined; }
+  }, [search]);
   const nextPath = useMemo(() => readSafeNextPathFromSearch(search, "/home"), [search]);
 
   const registerMutation = trpc.auth.register.useMutation({
     onSuccess: () => {
+      try { sessionStorage.removeItem("pr_ref"); } catch { /* ignore */ }
       localStorage.removeItem("userRole");
       window.dispatchEvent(new CustomEvent("userRoleChanged", { detail: null }));
       setLocation(buildLoginUrl(nextPath));
@@ -99,6 +107,7 @@ export default function Register() {
       userType,
       phoneMode,
       phoneValue: phoneValue.trim() === "" ? undefined : phoneValue,
+      referralCode,
       acceptTerms: true,
       acceptPrivacy: true,
       acceptResusGpsIntendedUse: true,
