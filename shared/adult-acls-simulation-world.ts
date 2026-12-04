@@ -1,16 +1,22 @@
-import { getAdultAclsCaseDefinition, type AdultAclsEventRequirement } from "./adult-acls-case-definitions";
+import { describeRequirement, getAdultAclsCaseDefinition, type AdultAclsEventRequirement } from "./adult-acls-case-definitions";
 import type { SimulationWorldRole } from "./simulation-world";
 import { getSimulationClinicalPackage } from "./simulation-clinical-packages";
 
-export const ADULT_ACLS_WORLD_VERSION = "1.6.0";
-export const ADULT_ACLS_SCENARIO_VERSION = "1.6.0";
+export const ADULT_ACLS_WORLD_VERSION = "1.7.0";
+export const ADULT_ACLS_SCENARIO_VERSION = "1.7.0";
 /**
  * Earlier scenario versions whose evidence still counts for scenarios that did not change.
  * 1.6.0 only ADDED four special-circumstance scenarios; the original 13 behave exactly as in 1.5.0,
  * so a learner's earlier clears must not silently stop counting.
  */
-export const ADULT_ACLS_COMPATIBLE_VERSIONS: readonly string[] = ["1.5.0"];
+export const ADULT_ACLS_COMPATIBLE_VERSIONS: readonly string[] = ["1.5.0", "1.6.0"];
 export const ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0: readonly string[] = ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"];
+/** 1.7.0: VF/pVT now runs to the second antiarrhythmic dose; a third bradycardia scenario (chronotrope when atropine fails and no pacer) was added. Older clears of these do not count. */
+export const ADULT_ACLS_SCENARIOS_CHANGED_IN_1_7_0: readonly string[] = ["vf-pulseless-vt", "bradycardia-no-pacer"];
+export const ADULT_ACLS_CHANGED_SINCE: Readonly<Record<string, readonly string[]>> = {
+  "1.5.0": [...ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0, ...ADULT_ACLS_SCENARIOS_CHANGED_IN_1_7_0],
+  "1.6.0": ADULT_ACLS_SCENARIOS_CHANGED_IN_1_7_0,
+};
 export const ADULT_ACLS_CLINICAL_STATUS = "clinical_review" as const;
 export const ADULT_ACLS_END_STATE_MIN_SPO2 = 90;
 /** Untreated ACS escalates to VF arrest after this many simulated seconds without reperfusion activation. Must stay below the physiological PEA-arrest time (~110 s). Clinical owner to confirm. */
@@ -45,6 +51,7 @@ export type AdultAclsMode = "guided" | "standard";
 export type AdultAclsScenarioId =
   | "unstable-bradycardia"
   | "high-grade-av-block"
+  | "bradycardia-no-pacer"
   | "stable-narrow-tachycardia"
   | "unstable-tachycardia"
   | "vf-pulseless-vt"
@@ -125,6 +132,7 @@ export type AdultAclsCommand =
   | { type: "give_adenosine"; dose?: 6 | 12 }
   | { type: "vagal_manoeuvre" }
   | { type: "give_atropine" }
+  | { type: "give_chronotrope"; agent: "epinephrine" | "dopamine" }
   | { type: "obtain_ecg" }
   | { type: "give_aspirin" }
   | { type: "activate_reperfusion" }
@@ -170,6 +178,12 @@ export type AdultAclsScoreBreakdown = {
   criticalFailures: boolean;
   poorChoices: string[];
   reasons: string[];
+  /** Required actions that were not performed, in plain language. */
+  missing: string[];
+  /** True when the score was held at 60 by a failed gate rather than by the points themselves. */
+  capped: boolean;
+  /** Points earned from the four components before any cap. */
+  rawScore: number;
 };
 
 export type AdultAclsNextAction = {
@@ -181,6 +195,7 @@ export type AdultAclsNextAction = {
 const ADULT_ACLS_BASE_SCENARIOS: readonly { id: AdultAclsScenarioId; title: string; subtitle: string; initial: AdultAclsPatient; cause: string }[] = [
   { id: "unstable-bradycardia", title: "Unstable sinus bradycardia", subtitle: "A slow sinus rhythm with hypotension and altered mental status; atropine is first-line before pacing escalation.", cause: "conduction_failure", initial: { rhythm: "sinus_bradycardia", pulse: "severely_reduced", heartRate: 38, systolicBp: 78, diastolicBp: 46, spo2: 94, respiratoryRate: 18, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.35, coronaryPerfusion: 0.42, cerebralPerfusion: 0.4, oxygenation: 0.86, ventilation: 0.8, circulatingVolume: 0.9, vascularTone: 0.62, myocardialFunction: 0.52, oxygenDebt: 18, metabolicDebt: 20, probabilityOfRosc: 0, probabilityOfReArrest: 0.2, causeLoad: 0.7 } } },
   { id: "high-grade-av-block", title: "High-grade AV block", subtitle: "Mobitz II / complete heart block with instability; pacing or an infusion is the escalation. Atropine is ineffective but not a critical failure.", cause: "conduction_failure", initial: { rhythm: "complete_heart_block", pulse: "severely_reduced", heartRate: 30, systolicBp: 72, diastolicBp: 40, spo2: 94, respiratoryRate: 18, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.3, coronaryPerfusion: 0.38, cerebralPerfusion: 0.34, oxygenation: 0.86, ventilation: 0.8, circulatingVolume: 0.9, vascularTone: 0.58, myocardialFunction: 0.45, oxygenDebt: 20, metabolicDebt: 23, probabilityOfRosc: 0, probabilityOfReArrest: 0.25, causeLoad: 0.75 } } },
+  { id: "bradycardia-no-pacer", title: "Bradycardia not responding to atropine, no pacer", subtitle: "Beta-blocker overdose: a slow rhythm with hypotension and confusion. The pacer is not available; atropine is the first step, and a chronotropic infusion is the way to raise the rate.", cause: "conduction_failure", initial: { rhythm: "sinus_bradycardia", pulse: "severely_reduced", heartRate: 34, systolicBp: 76, diastolicBp: 44, spo2: 95, respiratoryRate: 16, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.34, coronaryPerfusion: 0.4, cerebralPerfusion: 0.38, oxygenation: 0.88, ventilation: 0.82, circulatingVolume: 0.9, vascularTone: 0.6, myocardialFunction: 0.5, oxygenDebt: 18, metabolicDebt: 20, probabilityOfRosc: 0, probabilityOfReArrest: 0.2, causeLoad: 0.7 } } },
   { id: "stable-narrow-tachycardia", title: "Stable narrow-complex tachycardia", subtitle: "A regular narrow-complex tachycardia with currently adequate perfusion.", cause: "reentry_tachycardia", initial: { rhythm: "supraventricular_tachycardia", pulse: "adequate", heartRate: 176, systolicBp: 118, diastolicBp: 72, spo2: 97, respiratoryRate: 20, breathing: "adequate", mentalStatus: "alert", phase: "stable", trajectory: "stable", hidden: { cardiacOutput: 0.78, coronaryPerfusion: 0.8, cerebralPerfusion: 0.82, oxygenation: 0.94, ventilation: 0.9, circulatingVolume: 0.95, vascularTone: 0.8, myocardialFunction: 0.86, oxygenDebt: 4, metabolicDebt: 5, probabilityOfRosc: 0, probabilityOfReArrest: 0.05, causeLoad: 0.5 } } },
   { id: "unstable-tachycardia", title: "Unstable tachycardia", subtitle: "A rapid rhythm with falling pressure and altered consciousness.", cause: "rapid_tachyarrhythmia", initial: { rhythm: "ventricular_tachycardia", pulse: "severely_reduced", heartRate: 188, systolicBp: 68, diastolicBp: 38, spo2: 91, respiratoryRate: 24, breathing: "hypoventilating", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.3, coronaryPerfusion: 0.28, cerebralPerfusion: 0.3, oxygenation: 0.7, ventilation: 0.55, circulatingVolume: 0.88, vascularTone: 0.54, myocardialFunction: 0.42, oxygenDebt: 28, metabolicDebt: 30, probabilityOfRosc: 0, probabilityOfReArrest: 0.3, causeLoad: 0.65 } } },
   { id: "vf-pulseless-vt", title: "VF / pulseless VT", subtitle: "A pulseless, unresponsive shockable arrest.", cause: "ventricular_instability", initial: { rhythm: "ventricular_fibrillation", pulse: "absent", heartRate: 0, systolicBp: 0, diastolicBp: 0, spo2: 72, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0, coronaryPerfusion: 0.08, cerebralPerfusion: 0.04, oxygenation: 0.35, ventilation: 0, circulatingVolume: 0.92, vascularTone: 0.45, myocardialFunction: 0.3, oxygenDebt: 55, metabolicDebt: 58, probabilityOfRosc: 0.35, probabilityOfReArrest: 0.45, causeLoad: 0.6 } } },
@@ -261,10 +276,11 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
   if (state.patient.phase === "cardiac_arrest") {
     if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm shockable versus non-shockable rhythm before choosing the arrest pathway." };
     if (!state.environment.cprActive) return { label: "Start CPR", command: { type: "start_cpr" }, reason: "Provide high-quality CPR before the next rhythm-directed intervention." };
-    if (["ventricular_fibrillation", "ventricular_tachycardia"].includes(state.patient.rhythm) && state.events.filter((event) => event.type === "defibrillation").length < (state.scenarioId === "vf-pulseless-vt" ? 3 : 1)) {
+    if (["ventricular_fibrillation", "ventricular_tachycardia"].includes(state.patient.rhythm) && state.events.filter((event) => event.type === "defibrillation").length < (state.scenarioId === "vf-pulseless-vt" ? 4 : 1)) {
       const shocks = state.events.filter((event) => event.type === "defibrillation").length;
       if (shocks === 1 && !hasEvent(state, "medication")) return { label: "Epinephrine", command: { type: "give_epinephrine" }, reason: "After the first shock, resume CPR and give epinephrine." };
-      if (shocks === 2 && !state.events.some((event) => event.code === "medication.antiarrhythmic_effect")) return { label: "Antiarrhythmic", command: { type: "give_antiarrhythmic" }, reason: "Shock-refractory VF or pulseless VT: give an antiarrhythmic, then shock again." };
+      const doses = state.events.filter((event) => event.code === "medication.antiarrhythmic_effect" || event.code === "medication.antiarrhythmic_second_dose").length;
+      if (state.scenarioId === "vf-pulseless-vt" && shocks >= 2 && doses < shocks - 1 && doses < 2) return { label: "Antiarrhythmic", command: { type: "give_antiarrhythmic" }, reason: doses === 0 ? "Shock-refractory VF or pulseless VT: give an antiarrhythmic, then shock again." : "Still shockable: give the second antiarrhythmic dose, then shock again." };
       return { label: "Defibrillate", command: { type: "defibrillate" }, reason: shocks === 0 ? "The observed rhythm is shockable and CPR is active." : "Rhythm check: still shockable. Shock again and resume CPR at once." };
     }
     if (!["ventricular_fibrillation", "ventricular_tachycardia"].includes(state.patient.rhythm) && !hasEvent(state, "medication")) return { label: "Epinephrine", command: { type: "give_epinephrine" }, reason: "The observed rhythm is non-shockable; give arrest medication while CPR continues." };
@@ -290,6 +306,11 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
   if (state.scenarioId === "unstable-bradycardia") {
     if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm the rhythm before atropine or pacing." };
     if (!hasEvent(state, "medication") && !hasEvent(state, "pacing")) return { label: "Atropine", command: { type: "give_atropine" }, reason: "The patient is unstable with sinus bradycardia; give the indicated first-line treatment, then reassess." };
+  }
+  if (state.scenarioId === "bradycardia-no-pacer") {
+    if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm the rhythm before treatment." };
+    if (!state.events.some((event) => event.code === "medication.atropine_ineffective")) return { label: "Atropine", command: { type: "give_atropine" }, reason: "First-line treatment for symptomatic bradycardia; then watch the response." };
+    if (!state.events.some((event) => event.type === "chronotrope")) return { label: "Epinephrine infusion", command: { type: "give_chronotrope", agent: "epinephrine" }, reason: "Atropine has not worked and no pacer is available: start a chronotropic infusion." };
   }
   if (state.scenarioId === "high-grade-av-block") {
     if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm high-grade AV block before selecting pacing or infusion support." };
@@ -347,7 +368,7 @@ function derivePatient(patient: AdultAclsPatient): AdultAclsPatient {
 
 export function createAdultAclsSimulation(scenarioId: AdultAclsScenarioId, role: SimulationWorldRole = "team_leader", mode: AdultAclsMode = "guided"): AdultAclsState {
   const scenario = getAdultAclsScenario(scenarioId);
-  return { scenarioId, role, mode, elapsedSeconds: 0, patient: structuredClone(scenario.initial), observations: {}, events: [], environment: { oxygenAvailable: true, ventilationAvailable: true, defibrillatorReady: true, pacingAvailable: true, synchronized: false, cprActive: false }, criticalFailures: [], competencies: { recognition: 0, interventionSelection: 0, sequencing: 0, execution: 0, reassessment: 0, teamPerformance: 0 } };
+  return { scenarioId, role, mode, elapsedSeconds: 0, patient: structuredClone(scenario.initial), observations: {}, events: [], environment: { oxygenAvailable: true, ventilationAvailable: true, defibrillatorReady: true, pacingAvailable: scenarioId !== "bradycardia-no-pacer", synchronized: false, cprActive: false }, criticalFailures: [], competencies: { recognition: 0, interventionSelection: 0, sequencing: 0, execution: 0, reassessment: 0, teamPerformance: 0 } };
 }
 
 type AdultAclsEventJudgement = "ok" | "poor_choice" | "critical";
@@ -376,6 +397,8 @@ const STANDARD_NEUTRAL_TEXT: Record<string, string> = {
   repeated_action: "The requested action was repeated while the prior action remained active.",
   acs_escalation: "The patient's condition progressed to ventricular fibrillation arrest.",
   wct_destabilised: "The patient's wide-complex rhythm became haemodynamically unstable.",
+  chronotrope: "A chronotropic infusion was started; the patient response was observed.",
+  not_done: "That action could not be carried out in the current state; the reason was recorded.",
   vagal: "A vagal manoeuvre was attempted; the rhythm response was observed.",
 }
 function neutralTextFor(code: string, type: string): string {
@@ -383,6 +406,14 @@ function neutralTextFor(code: string, type: string): string {
 }
 function addEvent(state: AdultAclsState, type: string, code: string, judgement: AdultAclsEventJudgement, description?: string, consequence?: string, aliases: readonly string[] = []): AdultAclsState {
   return { ...state, events: [...state.events, { timestamp: state.elapsedSeconds, type, code, codes: [code, ...aliases], judgement, description: description ?? neutralTextFor(code, type), neutralText: neutralTextFor(code, type), correct: judgement === "ok", consequence }] };
+}
+/**
+ * An action that could not be performed yet (wrong order, not applicable any more, already done).
+ * It is recorded and explained, but it is NOT a critical failure: only genuinely harmful actions cap a score.
+ * Learners are never penalised for a button the patient's current state could not accept.
+ */
+function notDone(state: AdultAclsState, message: string): AdultAclsState {
+  return { ...state, events: [...state.events, { timestamp: state.elapsedSeconds, type: "not_done", code: "not_done", codes: ["not_done"], judgement: "ok", description: message, neutralText: message, correct: false, consequence: message }] };
 }
 function fail(state: AdultAclsState, message: string) { return addEvent({ ...state, criticalFailures: [...state.criticalFailures, message], competencies: { ...state.competencies, execution: Math.max(0, state.competencies.execution - 20) } }, "critical_failure", "critical_failure", "critical", message, message); }
 export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: number): AdultAclsState {
@@ -458,7 +489,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       next.patient = derivePatient(next.patient);
       return addEvent(next, "ventilation", "ventilation", "ok", "Assisted ventilation delivered; reassess chest movement and CO₂ clearance");
     case "support_perfusion":
-      if (p.phase !== "post_rosc" && p.phase !== "unstable") return fail(next, "Perfusion support is not indicated in the current state");
+      if (p.phase !== "post_rosc" && p.phase !== "unstable") return notDone(next, "Perfusion support is not indicated in the current state");
       next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.18);
       next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.12);
       next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.18);
@@ -473,23 +504,28 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       return addEvent(next, "cpr", "cpr", "ok", "CPR started; perfusion is supported but not normal");
     case "defibrillate":
       if (p.phase !== "cardiac_arrest" || !["ventricular_fibrillation", "ventricular_tachycardia"].includes(p.rhythm)) return fail(next, "Defibrillation is not therapeutically indicated for this state");
-      if (!next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") || !next.environment.cprActive) return fail(next, "Confirm the shockable rhythm and start CPR before defibrillation");
+      if (!next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") || !next.environment.cprActive) return notDone(next, "Confirm the shockable rhythm and start CPR before defibrillation");
       // Shockable algorithm (AHA): shock, resume CPR at once, epinephrine, shock again, antiarrhythmic, shock. The first VF case teaches the repeated cycle, so circulation cannot return on the first or second shock, and not before epinephrine has been given.
       const priorShocks = next.events.filter((event) => event.type === "defibrillation").length;
       const epinephrineGiven = next.events.some((event) => event.code === "medication.epinephrine");
-      const sequenceMet = next.scenarioId !== "vf-pulseless-vt" || (priorShocks >= 2 && epinephrineGiven);
+      const antiarrhythmicDoses = next.events.filter((event) => event.code === "medication.antiarrhythmic_effect" || event.code === "medication.antiarrhythmic_second_dose").length;
+      // Full shockable algorithm: shock, epinephrine, shock, antiarrhythmic, shock, second antiarrhythmic dose, shock. Circulation can return only after the whole sequence.
+      const sequenceMet = next.scenarioId !== "vf-pulseless-vt" || (priorShocks >= 3 && epinephrineGiven && antiarrhythmicDoses >= 2);
       next.environment.cprActive = false;
       if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.08);
       next.environment.cprActive = true; // compressions resume immediately after the shock
       return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; rhythm remains shockable pending reassessment");
     case "synchronized_cardioversion":
-      if (p.phase === "cardiac_arrest" || p.pulse === "absent" || !next.environment.synchronized) return fail(next, "Synchronized cardioversion requires a pulse, appropriate rhythm, and synchronization");
+      if (p.phase === "cardiac_arrest" || p.pulse === "absent") return fail(next, "Synchronized cardioversion requires a pulse, appropriate rhythm, and synchronization");
+      if (!next.environment.synchronized) return notDone(next, "The defibrillator is not in synchronized mode yet. Prepare synchronized cardioversion first.");
       if (["supraventricular_tachycardia", "atrial_fibrillation", "atrial_flutter", "ventricular_tachycardia"].includes(p.rhythm)) { next.patient = { ...next.patient, rhythm: "sinus_rhythm", heartRate: 92 }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.22); next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.28); const stableWideCardioversion = next.scenarioId === "stable-wide-complex-tachycardia" && p.phase === "stable"; return addEvent(next, "cardioversion", stableWideCardioversion ? "cardioversion.poor_choice" : "cardioversion.delivered", stableWideCardioversion ? "poor_choice" : "ok", stableWideCardioversion ? "Synchronized cardioversion delivered to a stable patient; this is a poor choice because an antiarrhythmic infusion is preferred and cardioversion needs sedation. Reassess rhythm and perfusion" : "Synchronized cardioversion delivered; reassess rhythm and perfusion"); }
       return fail(next, "Rhythm is not an appropriate synchronized-cardioversion target");
     case "pace":
-      if (!hasRhythmAssessment(next)) return fail(next, "Assess the rhythm before pacing");
-      if (p.phase === "cardiac_arrest" || !["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm) || !next.environment.pacingAvailable) return fail(next, "Pacing is not valid for the current state");
+      if (!hasRhythmAssessment(next)) return notDone(next, "Assess the rhythm before pacing");
+      if (p.phase === "cardiac_arrest") return fail(next, "Pacing is not valid for the current state");
+      if (!next.environment.pacingAvailable) return notDone(next, "No pacing pads or pacer are available in this scenario. Choose another way to raise the heart rate.");
+      if (!["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm)) return notDone(next, p.rhythm === "sinus_rhythm" ? "The heart rate has already recovered, so pacing is not needed now. Reassess the patient." : "Pacing is for bradycardia and heart block; it does not apply to this rhythm.");
       next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.18);
       next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.2);
       return addEvent(next, "pacing", "pacing", "ok", "Electrical pacing attempted; mechanical capture and pulse still require confirmation");
@@ -501,13 +537,22 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
     case "give_antiarrhythmic":
       if (!["ventricular_fibrillation", "ventricular_tachycardia"].includes(p.rhythm)) return fail(next, "Antiarrhythmic is not validated for this rhythm state");
       if (next.scenarioId === "stable-wide-complex-tachycardia" && p.phase !== "cardiac_arrest") {
-        if (!hasRhythmAssessment(next)) return fail(next, "Assess the rhythm before giving an antiarrhythmic");
+        if (!hasRhythmAssessment(next)) return notDone(next, "Assess the rhythm before giving an antiarrhythmic");
         if (p.phase === "unstable") return addEvent(next, "medication", "medication.antiarrhythmic_infusion", "poor_choice", "Antiarrhythmic infusion started in an unstable patient; this is a poor choice because instability needs synchronized cardioversion without delay.");
         next.patient = { ...next.patient, rhythm: "sinus_rhythm", heartRate: 86 };
         return addEvent(next, "medication", "medication.antiarrhythmic_infusion", "ok", "Antiarrhythmic infusion given for stable wide-complex tachycardia; rhythm response observed, reassess stability");
       }
-      next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.1);
-      return addEvent(next, "medication", "medication.antiarrhythmic_effect", "ok", "Ventricular antiarrhythmic effect applied; rhythm reassessment required");
+      {
+        const shocksGiven = next.events.filter((event) => event.type === "defibrillation").length;
+        const dosesGiven = next.events.filter((event) => event.code === "medication.antiarrhythmic_effect" || event.code === "medication.antiarrhythmic_second_dose").length;
+        if (p.phase !== "cardiac_arrest") return fail(next, "Antiarrhythmic is not validated for this rhythm state");
+        if (dosesGiven >= 2) return notDone(next, "Both antiarrhythmic doses have been given (amiodarone 300 mg then 150 mg). Do not give a third; continue shocks, CPR and reassessment.");
+        if (shocksGiven < dosesGiven + 2) return notDone(next, dosesGiven === 0 ? "An antiarrhythmic is for VF/pVT that persists after shocks. Deliver the shocks and epinephrine first." : "The second antiarrhythmic dose follows another shock. Shock again, resume CPR, then give it.");
+        next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.1);
+        return dosesGiven === 0
+          ? addEvent(next, "medication", "medication.antiarrhythmic_effect", "ok", "First antiarrhythmic dose given (amiodarone 300 mg, or lidocaine 1 to 1.5 mg/kg); rhythm reassessment required")
+          : addEvent(next, "medication", "medication.antiarrhythmic_second_dose", "ok", "Second antiarrhythmic dose given (amiodarone 150 mg, or lidocaine 0.5 to 0.75 mg/kg); rhythm reassessment required");
+      }
     case "give_adenosine": {
       if (next.scenarioId === "stable-wide-complex-tachycardia" && p.rhythm === "ventricular_tachycardia") {
         return addEvent(next, "medication", "medication.adenosine_poor", "poor_choice", "Adenosine given for a wide-complex tachycardia; it does not treat ventricular tachycardia and this is a poor choice. Use an antiarrhythmic infusion and expert consultation.", undefined, ["medication.adenosine"]);
@@ -526,39 +571,63 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       return addEvent(next, "medication", "medication.adenosine_response", "ok", "Rhythm-dependent adenosine response observed; reassess stability", undefined, ["medication.adenosine"]);
     }
     case "vagal_manoeuvre":
-      if (p.rhythm !== "supraventricular_tachycardia" || p.phase !== "stable") return fail(next, "Vagal manoeuvres are for a stable regular narrow-complex tachycardia");
+      if (p.rhythm !== "supraventricular_tachycardia" || p.phase !== "stable") return notDone(next, "Vagal manoeuvres are for a stable regular narrow-complex tachycardia");
       return addEvent(next, "vagal", "vagal", "ok", "Vagal manoeuvre attempted; no conversion. Continue the stepwise treatment if the rhythm persists.");
     case "give_atropine":
-      if (!hasRhythmAssessment(next)) return fail(next, "Assess the rhythm before giving atropine");
+      if (!hasRhythmAssessment(next)) return notDone(next, "Assess the rhythm before giving atropine");
       if (p.rhythm === "complete_heart_block" && p.phase === "unstable") return addEvent(next, "medication", "medication.atropine_high_grade_poor", "poor_choice", "Atropine given first for high-grade AV block; this is a poor choice because it is unlikely to work, but it is not a critical failure. Escalate to pacing or an infusion.");
+      if (p.rhythm === "sinus_rhythm" || (p.rhythm === "sinus_bradycardia" && p.phase !== "unstable")) return notDone(next, "The heart rate and pressure have already responded, so more atropine is not needed now. Reassess the patient.");
       if (p.rhythm !== "sinus_bradycardia" || p.phase !== "unstable") return fail(next, "Atropine is not appropriate for the current rhythm/stability state");
+      if (next.scenarioId === "bradycardia-no-pacer") {
+        const atropineDoses = next.events.filter((event) => event.code === "medication.atropine_ineffective").length;
+        if (atropineDoses >= 3) return notDone(next, "The maximum atropine dose (3 mg) has been given. It is not working; choose the next treatment.");
+        next.patient = { ...next.patient, heartRate: 36 + atropineDoses };
+        return addEvent(next, "medication", "medication.atropine_ineffective", "ok", `Atropine 1 mg given (total ${atropineDoses + 1} mg). The heart rate has barely changed and the patient is still hypotensive and confused.`);
+      }
       next.patient = { ...next.patient, heartRate: 64, rhythm: "sinus_rhythm" };
       next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.18);
       next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.2);
       return addEvent(next, "medication", "medication.bradycardia_response", "ok", "Bradycardia response observed; reassess pressure and mental status");
+    case "give_chronotrope":
+      if (!hasRhythmAssessment(next)) return notDone(next, "Assess the rhythm before starting an infusion");
+      if (p.rhythm === "sinus_rhythm") return notDone(next, "The heart rate has already recovered, so an infusion is not needed now. Reassess the patient.");
+      if (p.phase === "cardiac_arrest" || !["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm)) return fail(next, "A chronotropic infusion is for bradycardia with a pulse");
+      if (next.scenarioId === "bradycardia-no-pacer") {
+        next.patient = { ...next.patient, heartRate: 72, rhythm: "sinus_rhythm" };
+        next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.28);
+        next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.3);
+        next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.1);
+        return addEvent(next, "chronotrope", "chronotrope.infusion", "ok", `${command.agent === "epinephrine" ? "Epinephrine infusion (2 to 10 mcg/min)" : "Dopamine infusion (5 to 20 mcg/kg/min)"} started; the heart rate and pressure are rising. Reassess.`);
+      }
+      if (next.scenarioId === "high-grade-av-block") {
+        next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.2);
+        next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.2);
+        return addEvent(next, "chronotrope", "chronotrope.infusion", "ok", `${command.agent === "epinephrine" ? "Epinephrine infusion" : "Dopamine infusion"} started as a bridge; the rate is improving. Reassess.`);
+      }
+      return addEvent(next, "chronotrope", "chronotrope.poor_choice", "poor_choice", "An infusion was started before the first-line treatment for this rhythm. It is not the guideline order; reassess and use the first-line option.");
     case "obtain_ecg":
-      if (p.phase === "cardiac_arrest") return fail(next, "Obtain the ECG when it will not delay immediate arrest care");
+      if (p.phase === "cardiac_arrest") return notDone(next, "Obtain the ECG when it will not delay immediate arrest care");
       return addEvent(next, "ecg", next.scenarioId === "stable-wide-complex-tachycardia" ? "ecg.wct" : "ecg.acs", "ok", next.scenarioId === "stable-wide-complex-tachycardia" ? "12-lead ECG obtained; regular monomorphic wide-complex tachycardia (QRS 0.12 s or longer)" : "12-lead ECG obtained; ischemic changes require escalation");
     case "give_aspirin":
-      if (next.scenarioId !== "acs-to-vf") return fail(next, "Aspirin is not indicated for this scenario");
+      if (next.scenarioId !== "acs-to-vf") return notDone(next, "Aspirin is not indicated for this scenario");
       return addEvent(next, "acs_medication", "acs_medication", "ok", "Aspirin given after confirming no contraindication");
     case "activate_reperfusion":
-      if (!next.events.some((event) => event.type === "ecg")) return fail(next, "Obtain and review the 12-lead ECG before activating reperfusion");
-      if (next.scenarioId !== "acs-to-vf") return fail(next, "Reperfusion activation is not indicated for this scenario");
+      if (!next.events.some((event) => event.type === "ecg")) return notDone(next, "Obtain and review the 12-lead ECG before activating reperfusion");
+      if (next.scenarioId !== "acs-to-vf") return notDone(next, "Reperfusion activation is not indicated for this scenario");
       return addEvent(next, "reperfusion", "reperfusion", "ok", "Senior/cath-lab escalation activated for suspected acute coronary syndrome");
     case "treat_reversible_cause":
-      if (p.phase !== "cardiac_arrest") return fail(next, "Treat the reversible cause only after confirming cardiac arrest and its rhythm");
-      if (!hasCueForCause(next, command.cause)) return fail(next, "Assess at least one cue relevant to the selected cause before treating it");
+      if (p.phase !== "cardiac_arrest") return notDone(next, "Treat the reversible cause only after confirming cardiac arrest and its rhythm");
+      if (!hasCueForCause(next, command.cause)) return notDone(next, "Assess at least one cue relevant to the selected cause before treating it");
       if (command.cause !== getAdultAclsScenario(next.scenarioId).cause && !(getAdultAclsScenario(next.scenarioId).cause === "hypoxia" && command.cause === "prolonged_hypoxia")) return fail(next, "The selected reversible cause does not match the scenario findings");
       next.patient.hidden.causeLoad = clamp(next.patient.hidden.causeLoad - 0.35);
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.18);
       return addEvent(next, "cause_treatment", "cause_treatment", "ok", `Cause-specific treatment delivered for ${command.cause}${ADULT_ACLS_CAUSE_THERAPY[command.cause] ? ` (${ADULT_ACLS_CAUSE_THERAPY[command.cause]})` : ""}; observe for delayed physiological response`);
     case "prepare_synchronized_cardioversion":
-      if (p.phase === "cardiac_arrest" || p.pulse === "absent") return fail(next, "Synchronization requires a perfusing patient and an appropriate rhythm");
+      if (p.phase === "cardiac_arrest" || p.pulse === "absent") return notDone(next, "Synchronization requires a perfusing patient and an appropriate rhythm");
       next.environment.synchronized = true;
       return addEvent(next, "synchronization", "synchronization", "ok", "Defibrillator synchronized; confirm rhythm, pulse, and instability before shock");
     case "end_rehearsal":
-      if (!canEndAdultAclsSimulation(next)) return fail(next, "Rehearsal cannot end until the patient is stable or post-ROSC and reassessed");
+      if (!canEndAdultAclsSimulation(next)) return notDone(next, "Rehearsal cannot end until the patient is stable or post-ROSC and reassessed");
       return addEvent({ ...next, patient: { ...next.patient, phase: next.patient.phase === "failed" ? "failed" : "ended" } }, "terminal_state", next.patient.phase === "failed" ? "terminal_state.failed" : "terminal_state.success", next.patient.phase === "failed" ? "critical" : "ok", next.patient.phase === "failed" ? "Failed rehearsal closed; formative debrief is ready" : "Rehearsal ended after a stable or post-ROSC reassessment");
   }
 }
@@ -611,10 +680,18 @@ export function getAdultAclsScoreBreakdown(state: AdultAclsState): AdultAclsScor
   const terminalOutcome = state.patient.phase === "ended" && !eventTypes.has("patient_death");
   const criticalFailures = state.criticalFailures.length === 0 && !eventTypes.has("patient_death");
   const reasons: string[] = [];
-  if (!terminalOutcome) reasons.push("The rehearsal did not reach a successful ended endpoint.");
-  if (!indicatedAction) reasons.push("The required scenario-specific clinical actions were not all completed, or were not done in order (assess before treating, reassess after treating).");
+  const missing = definition.requiredEvents.filter((requirement) => !matches(requirement)).map(describeRequirement);
+  if (state.patient.phase === "failed" || eventTypes.has("patient_death")) reasons.push("The patient died during this run.");
+  else if (!terminalOutcome) reasons.push("The rehearsal was not finished: the patient must be stable or post-ROSC and reassessed before you end it.");
+  for (const item of missing) reasons.push(`Not done: ${item}.`);
+  if (definition.requiredEvents.every(matches)) {
+    if (firstTreatment >= 0 && !(firstAssessment >= 0 && firstAssessment < firstTreatment)) reasons.push(definition.requiresRhythmAssessment ? "Order: a treatment was recorded before you assessed the rhythm." : "Order: a treatment was recorded before you assessed the patient.");
+    else if (firstTreatment >= 0 && !(lastReassessment > firstTreatment)) reasons.push("Order: you did not reassess the patient after treating.");
+    if (definition.requiresPostRoscCare && !postRoscCare) reasons.push(`After ROSC the patient needed oxygen, ventilation, perfusion support and a reassessment, with SpO₂ at least ${ADULT_ACLS_END_STATE_MIN_SPO2} and systolic BP at least ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}.`);
+    if (!conditionalMet) reasons.push("The patient deteriorated during the run and the follow-up treatment for that deterioration was not completed.");
+  }
   if (!safeEndState) reasons.push(`Unsafe endpoint: SpO₂ ${state.patient.spo2} (needs ≥ ${ADULT_ACLS_END_STATE_MIN_SPO2}), SBP ${state.patient.systolicBp} (needs ≥ ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}), mental status ${state.patient.mentalStatus}.`);
-  if (!criticalFailures) reasons.push("A critical failure or patient-death event occurred.");
+  for (const message of state.criticalFailures) reasons.push(`Critical error: ${message}.`);
   for (const reason of poorChoices) reasons.push(`Poor choice: ${reason}`);
   const components = [
     terminalSuccess ? 30 : 0,
@@ -623,7 +700,9 @@ export function getAdultAclsScoreBreakdown(state: AdultAclsState): AdultAclsScor
     hasReassessment ? 20 : 0,
   ];
   const raw = components.reduce((sum, value) => sum + value, 0);
-  return { score: !indicatedAction || !safeEndState || !terminalOutcome || !criticalFailures || poorChoices.length > 0 ? Math.min(60, raw) : raw, terminalOutcome, assessment: hasAssessment, indicatedAction, reassessment: hasReassessment, safeEndState, criticalFailures, poorChoices, reasons };
+  const capped = (!indicatedAction || !safeEndState || !terminalOutcome || !criticalFailures || poorChoices.length > 0) && raw > 60;
+  if (capped) reasons.unshift(`Your score is held at 60 until every item below is put right (the steps you did earn ${raw} points).`);
+  return { score: !indicatedAction || !safeEndState || !terminalOutcome || !criticalFailures || poorChoices.length > 0 ? Math.min(60, raw) : raw, missing, capped, rawScore: raw, terminalOutcome, assessment: hasAssessment, indicatedAction, reassessment: hasReassessment, safeEndState, criticalFailures, poorChoices, reasons };
 }
 export function scoreAdultAclsTraining(state: AdultAclsState): number {
   return getAdultAclsScoreBreakdown(state).score;

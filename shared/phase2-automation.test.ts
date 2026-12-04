@@ -18,7 +18,7 @@ describe("automated Phase 2 mastery", () => {
     expect(status.phase3Eligible).toBe(true);
     expect(status.completedRequirements).toBe(5);
     expect(status.authority).toBe("automated_simulation_mastery");
-    expect(status.requirementSetVersion).toBe("phase2-v10-acls-special-2026-12-02");
+    expect(status.requirementSetVersion).toBe("phase2-v11-acls-brady-vf-2026-12-04");
     expect(status.governanceBoundary).toBe("does_not_issue_credential");
   });
 
@@ -180,7 +180,8 @@ describe("ACLS competency requirement", () => {
 
   it("keeps counting earlier-version clears for unchanged scenarios, but not for scenarios added later", () => {
     const old = (scenarioId: string) => ({ trackId: "adult_acls_world", scenarioId, score: 90, passed: true, scenarioVersion: "1.5.0" });
-    const r = calculatePhase2AutomationStatus("acls", [old("vf-pulseless-vt"), old("pea"), old("tamponade-arrest")]);
+    const r = calculatePhase2AutomationStatus("acls", [old("vf-pulseless-vt"), old("pea"), old("asystole"), old("tamponade-arrest")]);
+    // VF changed in 1.7.0 (runs to the second antiarrhythmic dose), so its old clear no longer counts; unchanged PEA and asystole still do.
     expect(r.requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(2);
     expect(r.requirements.find((x) => x.id === "special-circumstances")!.attempts).toBe(0);
     expect(calculatePhase2AutomationStatus("acls", [{ ...old("pea"), scenarioVersion: "0.9.0" }]).requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(0);

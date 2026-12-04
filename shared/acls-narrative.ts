@@ -178,7 +178,17 @@ export function failureStory(w: Who, message: string): string {
   if (/Assess at least one cue/i.test(message)) return `The nurse hesitates. “Do we know why this happened to ${w.name}? We haven't looked for anything yet.” No one moves until you decide what to check.`;
   if (/does not match/i.test(message)) return `You give the treatment. Nothing about ${w.name} changes, and your team looks at you for what comes next.`;
   if (/only after confirming cardiac arrest/i.test(message)) return `The nurse looks puzzled. “Is that what we should be doing right now?” You wait for the rhythm and pulse to make that clear.`;
-  return `Your team pauses and looks at you. That did not seem to help, or it was not the moment for it. What do you want to do next?`;
+  // Refused actions: say plainly what stopped it, so the learner is never left guessing.
+  if (/already (responded|recovered)/i.test(message)) return `The monitor already shows ${w.name}'s heart rate has come up, so nobody gives or starts anything more. ${message}`;
+  if (/No pacing pads/i.test(message)) return `The nurse checks the trolley. “There is no pacer on this unit; it is being fetched and will be a while.” ${message}`;
+  if (/Assess the rhythm before/i.test(message)) return `Nobody has looked at the rhythm yet, so the team waits for you. ${message}`;
+  if (/12-lead ECG|ECG before/i.test(message)) return `The nurse shakes her head. “We have not got a 12-lead yet.” ${message}`;
+  if (/synchronized mode/i.test(message)) return `The defibrillator is still in its normal, unsynchronised mode, so the shock is not delivered. ${message}`;
+  if (/Both antiarrhythmic doses/i.test(message)) return `The IV nurse shows you the empty ampoules. ${message}`;
+  if (/antiarrhythmic/i.test(message)) return `The IV nurse holds the syringe ready and waits. ${message}`;
+  if (/Rehearsal cannot end/i.test(message)) return `${w.name} is not safe to hand over yet. ${message}`;
+  if (/already active|repeated/i.test(message)) return `That is already being done. ${message}`;
+  return `Your team pauses; that could not be done at this moment. ${message}`;
 }
 
 /** What the leader sees when they pause to look at the patient again. Vitals are read out only once the monitor is on. */

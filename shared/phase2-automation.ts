@@ -1,4 +1,4 @@
-import { ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
+import { ADULT_ACLS_CHANGED_SINCE, ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 export type Phase2Attempt = {
@@ -36,13 +36,13 @@ export type Phase2AutomationStatus = {
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v10-acls-special-2026-12-02";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v11-acls-brady-vf-2026-12-04";
 /** True when stored evidence is on the current version, or on a compatible earlier version for a scenario that did not change since. */
 export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, scenarioVersion: string | undefined): boolean {
   const current = PHASE2_SCENARIO_VERSIONS[trackId];
   if (!current) return true;
   if (scenarioVersion === current) return true;
-  return trackId === "adult_acls_world" && !!scenarioVersion && ADULT_ACLS_COMPATIBLE_VERSIONS.includes(scenarioVersion) && !ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0.includes(scenarioId);
+  return trackId === "adult_acls_world" && !!scenarioVersion && ADULT_ACLS_COMPATIBLE_VERSIONS.includes(scenarioVersion) && !(ADULT_ACLS_CHANGED_SINCE[scenarioVersion] ?? []).includes(scenarioId);
 }
 export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
@@ -75,7 +75,7 @@ const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
   ],
   // Competency, not a count: every adult ACLS scenario must be cleared (70+, no critical error) in Standard mode.
   acls: [
-    { id: "rhythm-action", label: "Rhythm and stability decisions (all 6 Rhythm Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"], minimumScore: 70, requiredAttempts: 6 },
+    { id: "rhythm-action", label: "Rhythm and stability decisions (all 7 Rhythm Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "bradycardia-no-pacer", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"], minimumScore: 70, requiredAttempts: 7 },
     { id: "arrest-sequence", label: "Cardiac arrest and reversible causes (all 4 Arrest Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"], minimumScore: 70, requiredAttempts: 4 },
     { id: "post-rosc", label: "After the arrest (ROSC, ACS to VF, hypoxia to arrest)", trackIds: ["adult_acls_world"], scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest"], minimumScore: 70, requiredAttempts: 3 },
     { id: "special-circumstances", label: "Special circumstances (tamponade, hyperkalaemia, hypothermia, pulmonary embolism)", trackIds: ["adult_acls_world"], scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"], minimumScore: 70, requiredAttempts: 4 },
