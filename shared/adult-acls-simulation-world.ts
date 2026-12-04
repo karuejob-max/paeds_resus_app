@@ -17,6 +17,8 @@ export const ADULT_ACLS_CHANGED_SINCE: Readonly<Record<string, readonly string[]
   "1.5.0": [...ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0, ...ADULT_ACLS_SCENARIOS_CHANGED_IN_1_7_0],
   "1.6.0": ADULT_ACLS_SCENARIOS_CHANGED_IN_1_7_0,
 };
+export const ADULT_ACLS_DETERIORATION_PER_SECOND = 0.002;
+export const ADULT_ACLS_DESATURATION_PER_SECOND = 0.003;
 export const ADULT_ACLS_CLINICAL_STATUS = "clinical_review" as const;
 export const ADULT_ACLS_END_STATE_MIN_SPO2 = 90;
 /** Untreated ACS escalates to VF arrest after this many simulated seconds without reperfusion activation. Must stay below the physiological PEA-arrest time (~110 s). Clinical owner to confirm. */
@@ -394,6 +396,7 @@ const STANDARD_NEUTRAL_TEXT: Record<string, string> = {
   patient_death: "The patient did not survive the cardiac arrest.",
   critical_failure: "A clinically significant response was recorded for the final debrief.",
   time_advanced: "The patient response was observed over time.",
+  deterioration_alert: "The team reported a change in the patient.",
   repeated_action: "The requested action was repeated while the prior action remained active.",
   acs_escalation: "The patient's condition progressed to ventricular fibrillation arrest.",
   wct_destabilised: "The patient's wide-complex rhythm became haemodynamically unstable.",
@@ -425,12 +428,15 @@ export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: numbe
   h.oxygenDebt = clamp(h.oxygenDebt + seconds * (next.environment.ventilationAvailable && next.patient.breathing !== "apnoeic" ? 0.08 : 0.42), 0, 100);
   h.metabolicDebt = clamp(h.metabolicDebt + seconds * (arrested && next.environment.cprActive ? 0.12 : 0.35), 0, 100);
   if (!next.environment.cprActive && arrested) h.coronaryPerfusion = clamp(h.coronaryPerfusion - seconds * 0.01);
-  if (h.causeLoad > 0.3 && !next.environment.cprActive) h.cardiacOutput = clamp(h.cardiacOutput - seconds * (next.patient.phase === "post_rosc" ? 0.001 : 0.006));
+  // Delay costs, but slowly enough for a learner still finding their way around: about three times gentler than the original rate.
+  if (h.causeLoad > 0.3 && !next.environment.cprActive) h.cardiacOutput = clamp(h.cardiacOutput - seconds * (next.patient.phase === "post_rosc" ? 0.001 : ADULT_ACLS_DETERIORATION_PER_SECOND));
+  // Poor ventilation lets oxygen saturation slide a little with every action, so a hypoxic patient is seen to worsen before arresting.
+  if (!arrested && h.ventilation < 0.55 && h.oxygenation > 0.15) h.oxygenation = clamp(h.oxygenation - seconds * ADULT_ACLS_DESATURATION_PER_SECOND);
   const wasArrested = next.patient.phase === "cardiac_arrest";
   if (next.patient.phase !== "cardiac_arrest" && h.cardiacOutput < 0.2) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: next.patient.rhythm === "ventricular_tachycardia" ? "ventricular_tachycardia" : "pulseless_electrical_activity", pulse: "absent", mentalStatus: "unresponsive" };
   if (next.patient.phase === "post_rosc" && h.cardiacOutput < 0.25) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: "ventricular_fibrillation", pulse: "absent", mentalStatus: "unresponsive" };
   // A patient who arrests during the case (untreated bradycardia, hypoxia, ...) must be resuscitable by the same arrest care; the starting chance of recovery was set for a perfusing patient.
-  if (!wasArrested && next.patient.phase === "cardiac_arrest") h.probabilityOfRosc = Math.max(h.probabilityOfRosc, 0.3);
+  if (!wasArrested && next.patient.phase === "cardiac_arrest") { h.probabilityOfRosc = Math.max(h.probabilityOfRosc, 0.3); h.metabolicDebt = Math.min(h.metabolicDebt, 55); /* a learner who has just seen the patient arrest always gets time to run the code */ }
   if (next.patient.phase === "cardiac_arrest" && h.metabolicDebt >= 100) {
     next.patient = { ...next.patient, phase: "failed", pulse: "absent", mentalStatus: "unresponsive", trajectory: "deteriorating" };
   }
@@ -451,8 +457,38 @@ export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: numbe
     next.events = [...next.events, { timestamp: next.elapsedSeconds, type: "wct_destabilised", code: "wct_destabilised", codes: ["wct_destabilised"], judgement: "critical", description: "Untreated wide-complex tachycardia became haemodynamically unstable (hypotension, altered mental status)", neutralText: neutralTextFor("wct_destabilised", "wct_destabilised"), correct: false, consequence: "Synchronized cardioversion is now indicated" }];
   }
   next.patient = derivePatient(next.patient);
-  if (next.patient.phase === "failed") return addEvent(next, "patient_death", "patient_death", "critical", "Patient died after untreated cardiac arrest; debrief remains available", "Scenario failed");
-  return addEvent(next, "time_advanced", "time_advanced", "ok", `${seconds} seconds elapsed`);
+  const alerted = announceVitalChanges(next);
+  if (next.patient.phase === "failed") return addEvent(alerted, "patient_death", "patient_death", "critical", "Patient died after untreated cardiac arrest; debrief remains available", "Scenario failed");
+  return addEvent(alerted, "time_advanced", "time_advanced", "ok", `${seconds} seconds elapsed`);
+}
+
+/**
+ * The team calls out each meaningful change in saturation, blood pressure and responsiveness, with the number it came from,
+ * so a collapse is never sudden: the learner is told what is happening while there is still time to act.
+ * Alerts are recorded as events (server-authoritative) but are not actions and never score.
+ */
+function announceVitalChanges(state: AdultAclsState): AdultAclsState {
+  const p = state.patient;
+  if (p.phase === "cardiac_arrest" || p.phase === "failed" || p.phase === "ended") return state;
+  // Baseline is what the monitor really shows at the start (derived from physiology), not the scenario blurb.
+  const initial = derivePatient(structuredClone(getAdultAclsScenario(state.scenarioId).initial));
+  const last = (kind: string, fallback: number) => {
+    for (let i = state.events.length - 1; i >= 0; i--) { const e = state.events[i]; if (e.type === "deterioration_alert" && e.code.startsWith(`alert.${kind}.`)) return Number(e.code.split(".")[2]); }
+    return fallback;
+  };
+  const say: { code: string; text: string }[] = [];
+  const spo2Was = last("spo2", initial.spo2);
+  if (p.spo2 <= spo2Was - 3 && p.spo2 < 93) say.push({ code: `alert.spo2.${p.spo2}`, text: p.spo2 < 80 ? `Nurse: “Sats are down to ${p.spo2}%, from ${spo2Was}%. This is dangerous. If it keeps falling the patient will arrest.”` : `Nurse: “Sats are now ${p.spo2}%, down from ${spo2Was}%.”` });
+  else if (p.spo2 >= spo2Was + 4) say.push({ code: `alert.spo2.${p.spo2}`, text: `Nurse: “Sats are coming up: ${p.spo2}%, from ${spo2Was}%.”` });
+  const bpWas = last("bp", initial.systolicBp);
+  if (p.systolicBp <= bpWas - 6 && p.systolicBp < 100) say.push({ code: `alert.bp.${p.systolicBp}`, text: p.systolicBp < 65 ? `Nurse: “Pressure has dropped to ${p.systolicBp}/${p.diastolicBp}, from ${bpWas} systolic. The patient is greying out and may arrest at any moment.”` : `Nurse: “Pressure is now ${p.systolicBp}/${p.diastolicBp}, down from ${bpWas} systolic.”` });
+  else if (p.systolicBp >= bpWas + 8) say.push({ code: `alert.bp.${p.systolicBp}`, text: `Nurse: “Pressure is improving: ${p.systolicBp}/${p.diastolicBp}, from ${bpWas} systolic.”` });
+  const order = ["alert", "confused", "altered", "unresponsive"];
+  const mentalWas = state.events.filter((e) => e.type === "deterioration_alert" && e.code.startsWith("alert.mental.")).map((e) => e.code.split(".")[2]).at(-1) ?? initial.mentalStatus;
+  if (order.indexOf(p.mentalStatus) > order.indexOf(mentalWas) && order.indexOf(p.mentalStatus) >= 0 && order.indexOf(mentalWas) >= 0) say.push({ code: `alert.mental.${p.mentalStatus}`, text: p.mentalStatus === "unresponsive" ? "Nurse: “The patient has stopped responding to me.”" : "Nurse: “The patient is getting drowsier and less responsive.”" });
+  if (p.hidden.cardiacOutput < 0.3 && !state.events.some((e) => e.code === "alert.prearrest.1")) say.push({ code: "alert.prearrest.1", text: "Nurse: “I can barely feel a pulse and the patient is grey and clammy. I think they are about to arrest. We need to act now.”" });
+  if (!say.length) return state;
+  return { ...state, events: [...state.events, ...say.map((a) => ({ timestamp: state.elapsedSeconds, type: "deterioration_alert", code: a.code, codes: [a.code], judgement: "ok" as const, description: a.text, neutralText: a.text, correct: false, consequence: undefined }))] };
 }
 
 export function canEndAdultAclsSimulation(state: AdultAclsState): boolean {

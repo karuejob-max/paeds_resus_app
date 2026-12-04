@@ -16,6 +16,7 @@ export type Debrief = {
 
 const ASSESS = new Set(["assessment", "reassessment", "cause_assessment"]);
 const NOISE = new Set(["time_advanced"]);
+const CALLOUT = "deterioration_alert";
 
 export type DebriefInput = {
   state: Pick<AdultAclsState, "events" | "patient" | "criticalFailures" | "elapsedSeconds">;
@@ -29,7 +30,7 @@ const tone = (e: AdultAclsEvent): DebriefMoment["tone"] => (e.judgement === "cri
 export function buildDebrief({ state, breakdown, score }: DebriefInput): Debrief {
   const events = state.events.filter((e) => !NOISE.has(e.type));
   const firstAssess = events.find((e) => e.type === "assessment");
-  const firstTreat = events.find((e) => !ASSESS.has(e.type) && e.type !== "rehearsal_ended" && e.type !== "end_rehearsal" && e.judgement !== "critical" && e.correct);
+  const firstTreat = events.find((e) => e.type !== CALLOUT && !ASSESS.has(e.type) && e.type !== "rehearsal_ended" && e.type !== "end_rehearsal" && e.judgement !== "critical" && e.correct);
   const b = breakdown ?? {};
   const died = state.events.some((e) => e.type === "patient_death");
   const checks: DebriefCheck[] = [

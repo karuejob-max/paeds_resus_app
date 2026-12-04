@@ -141,7 +141,7 @@ export function AdultAclsSimulationRoom({ enrollmentId, onComplete, onExit, init
   const modeMismatch = Boolean(session && state && !isAdultAclsModeCompatible(mode, state.mode));
   const effectiveMode = modeMismatch ? null : state?.mode ?? null;
   const nextAction = effectiveMode === "guided" ? getAdultAclsNextAction(state!) : null;
-  const latestClinicalEvent = state ? [...state.events].reverse().find((event) => event.type !== "time_advanced") : null;
+  const latestClinicalEvent = state ? [...state.events].reverse().find((event) => event.type !== "time_advanced" && event.type !== "deterioration_alert") : null;
   const commandByLabel = useMemo(() => new Map(COMMANDS.map((item) => [item.label, item])), []);
   const commandByCommandLabel = useMemo(() => new Map(COMMANDS.map((item) => [item.label, item.command] as const)), []);
 
