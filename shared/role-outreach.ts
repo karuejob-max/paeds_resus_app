@@ -27,10 +27,11 @@ export function roleMessage(kind: RoleOutreachKind, input: { name: string | null
   const role = roleLabel(input.roleKey);
   const when = `${input.shiftType} shift on ${input.shiftDate}`;
   const lead = kind === "initial" ? `You have been nominated as ${role} for the ${when}.` : `Reminder: you have not yet answered your ${role} role for the ${when}.`;
+  const tip = kind === "initial" ? " Tip: on that page, tap \"Turn on alerts\" so we can reach you even when the app is closed." : "";
   const licence = input.licenceLink ? ` One more thing: your nursing licence is not on your profile yet. Upload it here: ${input.licenceLink}` : "";
   return {
     subject: kind === "initial" ? `Your ${role} role for ${input.shiftDate}: please accept or decline` : `Reminder: ${role} role for ${input.shiftDate} is waiting for your answer`,
-    text: `${first}, ${lead} It takes one tap to accept, or choose a reason if you cannot: ${input.link}${licence} Questions? Message us on WhatsApp: ${supportWhatsAppUrl(`Hello Paeds Resus, I have a question about my ${role} role on ${input.shiftDate}.`)}`,
+    text: `${first}, ${lead} It takes one tap to accept, or choose a reason if you cannot: ${input.link}${tip}${licence} Questions? Message us on WhatsApp: ${supportWhatsAppUrl(`Hello Paeds Resus, I have a question about my ${role} role on ${input.shiftDate}.`)}`,
     sms: `Paeds Resus: ${lead} Accept or decline here: ${input.link}`,
   };
 }
