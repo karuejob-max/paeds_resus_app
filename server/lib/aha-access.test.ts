@@ -22,17 +22,17 @@ describe("AHA access primitives", () => {
     expect(canStartNerpWithCredential(state)).toBe(true);
   });
 
-  it("lets a nurse pay and start before any licence is submitted", () => {
-    const state = getNerpCredentialState(null, now);
-    expect(state).toBe("missing");
-    expect(canStartNerpWithCredential(state)).toBe(true);
+  it("needs a licence on file to start, and an expired one still counts as a nurse", () => {
+    expect(canStartNerpWithCredential(getNerpCredentialState(null, now))).toBe(false);
+    const expired = getNerpCredentialState({ issuer: "Nursing Council of Kenya", credentialNumber: "NCK-1", evidenceKey: "l.pdf", status: "verified", expiresAt: new Date("2026-08-27T00:00:00.000Z") }, now);
+    expect(expired).toBe("expired");
+    expect(canStartNerpWithCredential(expired)).toBe(true);
   });
 
   it("blocks NERP after rejection, revocation, expiry, or incomplete evidence", () => {
     const cases = [
       { status: "rejected", evidenceKey: "licence.pdf" },
       { status: "revoked", evidenceKey: "licence.pdf" },
-      { status: "verified", evidenceKey: "licence.pdf", expiresAt: new Date("2026-08-27T00:00:00.000Z") },
       { status: "pending", evidenceKey: null },
     ];
     for (const credential of cases) {

@@ -120,18 +120,17 @@ export default function NerpOfferPage() {
         <section className="rounded-3xl border border-brand-orange/20 bg-gradient-to-br from-brand-surface via-background to-orange-50/40 p-6 shadow-sm md:p-10">
           <div className="max-w-3xl space-y-5">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-orange">
-              Paeds Resus learning pathway
+              For Kenyan nurses
             </p>
             <h1 className="text-3xl font-bold tracking-tight md:text-5xl">
-              A guided path from BLS to ACLS readiness
+              Your path from BLS to ACLS readiness
             </h1>
             <p className="text-lg leading-8 text-muted-foreground">
-              Pay by M-Pesa, starting at KES 2,500, and clear the KES 15,000
-              total at your own pace. BLS first, then ACLS.
+              The Nursing Emergency Readiness Program is made for nurses. Show your licence, then pay by M-Pesa from KES 2,500 and clear the KES 15,000 total at your own pace. BLS first, then ACLS.
             </p>
             {!user && (
               <ol className="grid gap-2 text-sm sm:grid-cols-3" aria-label="How it works">
-                {["Create a free account or sign in", "Pay KES 2,500 by M-Pesa on your phone", "Add a photo of your nursing licence when you can"].map((t, i) => (
+                {["Create a free account or sign in", "Add a photo of your nursing licence (an expired one is fine)", "Pay KES 2,500 by M-Pesa on your phone"].map((t, i) => (
                   <li key={t} className="flex items-start gap-2 rounded-xl border bg-background/70 p-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-orange text-xs font-bold text-white">{i + 1}</span><span>{t}</span></li>
                 ))}
               </ol>
