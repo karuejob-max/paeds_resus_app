@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
-import { FINAL_EXAM_PASS_MARK, finalExamPassed, type FinalExamCourse } from "@shared/final-exam";
+import { AHA_FINAL_EXAM_URL, FINAL_EXAM_PASS_MARK, finalExamPassed, type FinalExamCourse } from "@shared/final-exam";
 
 type Draft = { fileName: string; contentType: "application/pdf" | "image/jpeg" | "image/png"; dataBase64: string };
 
@@ -18,6 +18,7 @@ export function FinalExamCard({ programType }: { programType: FinalExamCourse })
     onSuccess: async () => { toast.success("Final exam result sent for verification."); setScore(""); setFile(null); await utils.finalExam.myRecords.invalidate(); },
     onError: error => toast.error(error.message || "Could not record the final exam."),
   });
+  const eligibility = trpc.finalExam.myEligibility.useQuery(undefined, { retry: false });
   const mine = records.data?.find(r => r.programType === programType);
   const value = Number(score);
   const canSend = score !== "" && Number.isFinite(value) && finalExamPassed(value) && !!file && !submit.isPending;
@@ -29,11 +30,21 @@ export function FinalExamCard({ programType }: { programType: FinalExamCourse })
     reader.onload = () => typeof reader.result === "string" && setFile({ fileName: f.name, contentType: f.type as Draft["contentType"], dataBase64: reader.result });
     reader.readAsDataURL(f);
   };
+  if (eligibility.isLoading) return null;
+  if (!eligibility.data?.[programType]) {
+    return (
+      <Card id={`final-exam-${programType}`}>
+        <CardHeader><CardTitle className="text-base">{programType.toUpperCase()} final online exam</CardTitle></CardHeader>
+        <CardContent className="text-sm text-slate-600">Locked. It opens when you finish Phase 2 (online simulations) for this course. Your instructor can also record your hands-on megacode score, which is enough for your Paeds Resus certificate.</CardContent>
+      </Card>
+    );
+  }
   return (
     <Card id={`final-exam-${programType}`}>
       <CardHeader><CardTitle className="text-base">{programType.toUpperCase()} final online exam</CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p className="text-slate-600">After your hands-on training, take the final exam on the AHA eLearning site, then record your score and certificate here. Pass mark: {FINAL_EXAM_PASS_MARK}%.</p>
+        <a className="inline-flex items-center rounded-md bg-indigo-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-800" href={AHA_FINAL_EXAM_URL} target="_blank" rel="noreferrer">Take the AHA final exam</a>
         {mine?.status === "verified" ? <p className="font-medium text-emerald-700">Verified: {mine.score}%.</p> : null}
         {mine?.status === "submitted" ? <p className="font-medium text-amber-700">Sent: {mine.score}%. Waiting for verification.</p> : null}
         {mine?.status === "rejected" ? <p role="alert" className="text-red-700">Not accepted{mine.rejectionReason ? `: ${mine.rejectionReason}` : "."} Please send it again.</p> : null}

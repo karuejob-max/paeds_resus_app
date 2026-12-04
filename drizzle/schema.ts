@@ -793,6 +793,8 @@ export const externalTrainingCompletions = mysqlTable(
     phase2CompletedAt: timestamp("phase2CompletedAt"),
     phase3Completed: boolean("phase3Completed").default(false).notNull(),
     phase3CompletedAt: timestamp("phase3CompletedAt"),
+    /** Instructor's hands-on megacode rubric score (0-100). Required to record Phase 3 for ACLS/PALS/NRP. */
+    megacodeScore: int("megacodeScore"),
     evidenceReference: text("evidenceReference"),
     notes: text("notes"),
     recordedByUserId: int("recordedByUserId").notNull(),
