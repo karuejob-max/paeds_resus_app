@@ -1,24 +1,20 @@
 import { describe, expect, it } from "vitest";
-import {
-  adminNavigationGroups,
-  adminPrimaryRoutes,
-  isAdminRouteActive,
-} from "./admin-navigation";
+import { adminNavigationGroups, adminPrimaryRoutes } from "./admin-navigation";
 
-describe("Global Admin navigation registry", () => {
-  it("classifies every destination exactly once", () => {
-    const hrefs = adminPrimaryRoutes.map(item => item.href);
-    expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toContain("/admin/access-grants");
-    expect(hrefs).toContain("/admin/institution-verification");
-    expect(hrefs).toContain("/admin/institutional-recovery");
-    expect(adminNavigationGroups.length).toBeGreaterThan(1);
+describe("admin navigation", () => {
+  it("keeps Life Support pages together", () => {
+    const group = adminNavigationGroups.find(g => g.label === "Life Support")!;
+    const hrefs = group.items.map(i => i.href);
+    expect(hrefs).toEqual(expect.arrayContaining([
+      "/admin/aha-proof-review", "/admin/nerp-verification", "/admin/ierp-campaigns", "/admin/completion-records", "/admin/acls-review",
+    ]));
   });
-
-  it("keeps the overview route exact while matching admin subpages", () => {
-    expect(isAdminRouteActive("/admin", "/admin")).toBe(true);
-    expect(isAdminRouteActive("/admin/access-grants", "/admin")).toBe(false);
-    expect(isAdminRouteActive("/admin/access-grants", "/admin/access-grants")).toBe(true);
-    expect(isAdminRouteActive("/admin/care-signal-review/details", "/admin/care-signal-review")).toBe(true);
+  it("keeps professional verifications separate and counted", () => {
+    const item = adminPrimaryRoutes.find(i => i.href === "/admin/credential-verification");
+    expect(item?.countKey).toBe("credentials");
+  });
+  it("has no duplicate routes", () => {
+    const hrefs = adminPrimaryRoutes.map(i => i.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 });

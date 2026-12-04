@@ -24,6 +24,8 @@ export type AdminRouteItem = {
   icon: LucideIcon;
   risk?: AdminRouteRisk;
   badge?: string;
+  /** Key into adminStats.getPendingCounts; shows how many items are waiting. */
+  countKey?: "credentials" | "elearningProof" | "ierpEvidence";
 };
 
 export type AdminNavigationGroup = {
@@ -57,6 +59,14 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         icon: ShieldCheck,
         risk: "operational",
         badge: "New",
+      },
+      {
+        label: "Professional verifications",
+        href: "/admin/credential-verification",
+        description: "Verify professional licences and external clinical evidence. Covers every credential, not only Life Support.",
+        icon: ShieldCheck,
+        risk: "review",
+        countKey: "credentials",
       },
       {
         label: "Institution verification",
@@ -137,12 +147,54 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         icon: Stethoscope,
         risk: "operational",
       },
+    ],
+  },
+  {
+    label: "Life Support",
+    icon: Stethoscope,
+    items: [
+      {
+        label: "eLearning & IERP evidence",
+        href: "/admin/aha-proof-review",
+        description: "Verify Video Prework and Self-Assessment certificates and IERP Phase 1 evidence, filterable by course.",
+        icon: ClipboardCheck,
+        risk: "review",
+        countKey: "elearningProof",
+      },
+      {
+        label: "NERP verification",
+        href: "/admin/nerp-verification",
+        description: "Verify external NERP phases and campaign previews.",
+        icon: ClipboardCheck,
+        risk: "review",
+      },
+      {
+        label: "IERP campaigns",
+        href: "/admin/ierp-campaigns",
+        description: "Manage governed IERP campaign operations.",
+        icon: Megaphone,
+        risk: "operational",
+      },
       {
         label: "Life Support completion ledger",
         href: "/admin/completion-records",
         description: "Review course progress, record authorized off-platform phases, and issue supporting or final completion records.",
         icon: ClipboardCheck,
         risk: "review",
+      },
+      {
+        label: "ACLS clinical review",
+        href: "/admin/acls-review",
+        description: "Read, approve or send back every ACLS scenario, order and question.",
+        icon: ClipboardCheck,
+        risk: "review",
+      },
+      {
+        label: "ACLS Phase 2 progress",
+        href: "/admin/acls-progress",
+        description: "Who is complete, active, stuck or not started in the ACLS simulation hub.",
+        icon: Activity,
+        risk: "read",
       },
     ],
   },
@@ -211,27 +263,6 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         description: "Inspect payment callback events and signature outcomes.",
         icon: WalletCards,
         risk: "read",
-      },
-      {
-        label: "NERP verification",
-        href: "/admin/nerp-verification",
-        description: "Verify external NERP phases and campaign previews.",
-        icon: ClipboardCheck,
-        risk: "review",
-      },
-      {
-        label: "Life Support proof review",
-        href: "/admin/aha-proof-review",
-        description: "Review private Life Support Video Prework and Self-Assessment certificates.",
-        icon: ClipboardCheck,
-        risk: "review",
-      },
-      {
-        label: "IERP campaigns",
-        href: "/admin/ierp-campaigns",
-        description: "Manage governed IERP campaign operations.",
-        icon: Megaphone,
-        risk: "operational",
       },
       {
         label: "Promotional messaging",
