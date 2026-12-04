@@ -131,7 +131,7 @@ export default function NerpOfferPage() {
             </p>
             {!user && (
               <ol className="grid gap-2 text-sm sm:grid-cols-3" aria-label="How it works">
-                {["Create a free account or sign in", "Add a photo of your nursing licence", "Pay KES 2,500 by M-Pesa on your phone"].map((t, i) => (
+                {["Create a free account or sign in", "Pay KES 2,500 by M-Pesa on your phone", "Add a photo of your nursing licence when you can"].map((t, i) => (
                   <li key={t} className="flex items-start gap-2 rounded-xl border bg-background/70 p-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-orange text-xs font-bold text-white">{i + 1}</span><span>{t}</span></li>
                 ))}
               </ol>

@@ -25,6 +25,7 @@ export default function NerpPathwayEntry() {
     enabled: Boolean(user),
     retry: false,
   });
+  const eligibility = trpc.nerp.getEligibility.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const { data: journey, isError: journeyError } = trpc.nerp.getJourneyStatus.useQuery(undefined, {
     enabled: Boolean(user),
     retry: false,
@@ -135,6 +136,15 @@ export default function NerpPathwayEntry() {
             is later rejected or found incomplete, access pauses and the reason is shown in Professional Credentials.
           </AlertDescription>
         </Alert>
+
+        {eligibility.data?.state === "missing" ? (
+          <Alert className="border-amber-200 bg-amber-50">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-amber-950">
+              <span>You can pay and learn now. Please add a photo of your nursing licence when you can; it is reviewed separately.</span>
+              <Button asChild size="sm" variant="outline"><Link href="/provider-profile#licence">Add licence photo</Link></Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         {journey ? (
           <ProgramJourneyCard

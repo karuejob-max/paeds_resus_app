@@ -22,6 +22,12 @@ describe("AHA access primitives", () => {
     expect(canStartNerpWithCredential(state)).toBe(true);
   });
 
+  it("lets a nurse pay and start before any licence is submitted", () => {
+    const state = getNerpCredentialState(null, now);
+    expect(state).toBe("missing");
+    expect(canStartNerpWithCredential(state)).toBe(true);
+  });
+
   it("blocks NERP after rejection, revocation, expiry, or incomplete evidence", () => {
     const cases = [
       { status: "rejected", evidenceKey: "licence.pdf" },
