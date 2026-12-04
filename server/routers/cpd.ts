@@ -550,7 +550,25 @@ export const cpdRouter = router({
           ? "legacy_label_match" as const
           : "canonical" as const,
       }));
-      if (getCpdPresenterSearchScope(access.departmentIds) === "department") return memberResults;
+      if (getCpdPresenterSearchScope(access.departmentIds) === "department") {
+        // A department coordinator can always present: they hold the role for this department even when they have no staff-list row.
+        const me = ctx.user as { id: number; name?: string | null; email?: string | null; cadre?: string | null; cadreOther?: string | null };
+        const mine = `${me.name ?? ""} ${me.email ?? ""}`.toLowerCase();
+        if (!memberResults.some(m => m.id === me.id) && (!normalizedQuery || mine.includes(normalizedQuery))) {
+          memberResults.unshift({
+            id: me.id,
+            fullName: me.name || me.email || "You",
+            email: me.email || "",
+            cadre: me.cadre || null,
+            cadreOther: me.cadreOther || null,
+            department: scopedDepartmentNames[0] ?? null,
+            facilityDepartmentId: access.departmentIds && access.departmentIds.length === 1 ? access.departmentIds[0] : null,
+            isInstitutionMember: true as const,
+            departmentLinkStatus: "canonical" as const,
+          });
+        }
+        return memberResults;
+      }
 
       const memberIds = new Set(memberResults.map(member => member.id));
 
