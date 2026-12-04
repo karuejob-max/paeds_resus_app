@@ -134,7 +134,7 @@ function planPole(pole: PoleInput, input: RolePlanInput): PolePlan {
   const tallies = new Map<number, PersonTally>();
   const tally = (c: UtlCandidate): PersonTally => {
     let t = tallies.get(c.userId);
-    if (!t) { t = { userId: c.userId, name: c.name, utlDays: 0, ertlDays: 0, roleCounts: {}, eligible: c.licenceVerified !== false }; tallies.set(c.userId, t); }
+    if (!t) { t = { userId: c.userId, name: c.name, utlDays: 0, ertlDays: 0, roleCounts: {}, eligible: true }; tallies.set(c.userId, t); }
     return t;
   };
   for (const c of people.values()) tally(c);

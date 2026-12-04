@@ -41,10 +41,10 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Fair turns for everyone. Every licensed nurse gets a turn as her ward's UTL, whatever BLS/ACLS she holds; the nurse listed first on the rota goes last in each cycle. The ERT of the day is every ward's UTL in the pole; the week's leading ward provides the ERT leader (ERTL). Everyone else rotates through the response roles so nobody is stuck in one. This is a proposal: your ERCo approves and each nurse accepts.
+        Fair turns for everyone. Every nurse gets a turn as her ward's UTL, whatever BLS/ACLS she holds; the nurse listed first on the rota goes last in each cycle. The ERT of the day is every ward's UTL in the pole; the week's leading ward provides the ERT leader (ERTL). Everyone else rotates through the response roles so nobody is stuck in one. This is a proposal: your ERCo approves and each nurse accepts.
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 p-3 text-xs">
-        <span className="min-w-0 flex-1">Step 1: every nurse proves her nursing licence. Step 2 (optional): she adds an AHA eCard or Paeds Resus Provider certificate, which carries the same weight, so we can measure outcomes.</span>
+        <span className="min-w-0 flex-1">Step 1: every nurse is asked to add her nursing licence. A missing licence never stops her taking a turn. Step 2 (optional): she adds an AHA eCard or Paeds Resus Provider certificate, which carries the same weight, so we can measure outcomes.</span>
         <Button type="button" size="sm" variant="outline" disabled={prompts.isPending} onClick={() => prompts.mutate({ institutionId })}>{prompts.isPending ? "Sending…" : "Remind nurses"}</Button>
       </div>
       <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Updates by itself: when a ward publishes or re-publishes its rota, and again every night, the platform gives the coming two weeks' UTL duties to whoever the fair rotation names (they accept or decline as usual) and releases duties of nurses the rota no longer has working. <Button type="button" size="sm" variant="outline" className="ml-2 h-7" disabled={syncNow.isPending} onClick={() => syncNow.mutate({ institutionId })}>{syncNow.isPending ? "Updating…" : "Update now"}</Button></p>
