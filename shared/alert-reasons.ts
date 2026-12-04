@@ -28,7 +28,7 @@ export function buildAlertReasons(input: { roles: AlertRole[]; nextShift: AlertN
   }
   if (input.nextShift) {
     const times = input.nextShift.startTime && input.nextShift.endTime ? ` (${input.nextShift.startTime}–${input.nextShift.endTime})` : "";
-    reasons.push(`Your next shift: ${niceDate(input.nextShift.date)}, ${input.nextShift.label}${times}.`);
+    reasons.push(`Your next shift: ${niceDate(input.nextShift.date)}, ${input.nextShift.label}${times}. We will remind you the evening before.`);
   }
   if (!reasons.length) reasons.push("Emergency calls and role requests from your ward reach you even when the app is closed.");
   return reasons;

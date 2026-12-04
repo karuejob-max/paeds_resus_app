@@ -106,6 +106,7 @@ export function initializeScheduler() {
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
+  scheduleShiftReminders();
 
   // Platform ops: email alerts for stale payments, critical errors, backlogs
   scheduleAdminOpsAlerts();
@@ -159,6 +160,32 @@ function scheduleStaleMpesaReconciliation() {
       console.error("[Scheduler] stale M-Pesa reconcile failed:", error);
     }
   });
+}
+
+/** 17:00 Nairobi: tomorrow's shift for everyone on the rota. Every 15 minutes: the short-notice reminder for emergency-team members. */
+function scheduleShiftReminders() {
+  cron.schedule("0 17 * * *", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { runEveningBeforeSweep } = await import("./lib/shift-reminders");
+      const r = await runEveningBeforeSweep(db);
+      if (r.sent > 0) console.log(`[Scheduler] evening shift reminders sent=${r.sent}`);
+    } catch (error) {
+      console.error("[Scheduler] evening shift reminders failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
+  cron.schedule("*/15 * * * *", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { runBeforeStartSweep } = await import("./lib/shift-reminders");
+      const r = await runBeforeStartSweep(db);
+      if (r.sent > 0) console.log(`[Scheduler] before-start shift reminders sent=${r.sent}`);
+    } catch (error) {
+      console.error("[Scheduler] before-start shift reminders failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
 }
 
 /** Daily reminders to nurses with an unanswered UTL / ERTL / ERT role. */
