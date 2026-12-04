@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Canonical Clinical Department Directory & Helpers.
  * Used across CPD registration, institutional dashboards, and staff management.
  */
@@ -385,12 +385,17 @@ export function normalizeDepartmentString(deptStr: string | null | undefined): s
   return trimmed;
 }
 
-const LEGACY_PRESET_LABEL_ALIASES: Record<string, string> = {  "male surgical ward": "male surgical",  "female surgical ward": "female surgical",};export interface PresetDepartmentResolution {
+export interface PresetDepartmentResolution {
   key: string;
   label: string;
   parent: string;
   sub: string;
 }
+
+const LEGACY_PRESET_LABEL_ALIASES: Record<string, string> = {
+  "male surgical ward": "male surgical",
+  "female surgical ward": "female surgical",
+};
 
 /**
  * Resolve either a stored parent/sub label or a legacy single department name
