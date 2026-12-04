@@ -8,7 +8,7 @@ describe("buildAlertReasons", () => {
       nextShift: { date: "2026-12-07", label: "Night", startTime: "17:30", endTime: "07:30" },
     });
     expect(r[0]).toContain("AIRWAY on the night shift on Mon 7 Dec");
-    expect(r[1]).toBe("Your next shift: Mon 7 Dec, Night (17:30–07:30).");
+    expect(r[1]).toBe("Your next shift: Mon 7 Dec, Night (17:30–07:30). We will remind you the evening before.");
   });
   it("falls back to a plain reason when nothing is scheduled", () => {
     expect(buildAlertReasons({ roles: [], nextShift: null })).toHaveLength(1);
