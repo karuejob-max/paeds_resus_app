@@ -28,6 +28,8 @@ export const DEFAULT_SHIFT_CODES: ShiftCodeDef[] = [
   { code: "M", label: "Morning", kind: "work", startTime: "07:30", endTime: "16:30" },
   { code: "M*", label: "Morning (unit team leader)", kind: "work", startTime: "07:30", endTime: "16:30" },
   { code: "HCO", label: "Hospital cover 07:30-17:00 (off the ward)", kind: "off" },
+  { code: "A", label: "Day (with break)", kind: "work", startTime: "07:30", endTime: "18:30" },
+  { code: "A2", label: "Late day", kind: "work", startTime: "09:30", endTime: "18:30" },
   { code: "E", label: "Evening", kind: "work", startTime: "14:00", endTime: "21:00" },
   { code: "N", label: "Night", kind: "work", startTime: "17:30", endTime: "07:30", endDayOffset: 1 },
   { code: "D", label: "Day (long)", kind: "work", startTime: "07:00", endTime: "19:00" },
@@ -161,6 +163,31 @@ export function splitShiftCell(cell: string): string[] {
     .split(/[\s/,+&]+/)
     .map(part => part.trim())
     .filter(Boolean);
+}
+
+const LEAVE_PHRASES: Array<[RegExp, string]> = [
+  [/\bmaternity\s+leave\b/i, "ML"],
+  [/\bannual\s+leave\b/i, "AL"],
+  [/\bsick\s+leave\b/i, "SL"],
+  [/\bstudy\s+leave\b/i, "ST"],
+  [/\bcompassionate\s+leave\b/i, "CL"],
+];
+
+/**
+ * Hospitals often write a leave in words across a merged block ("MATERNITY LEAVE"), so only the first cell holds text.
+ * Turn the words into the leave code and carry it over the empty cells that follow, until the next shift.
+ */
+export function expandLeaveBlocks(texts: string[]): string[] {
+  const out = [...texts];
+  let carry: string | null = null;
+  for (let i = 0; i < out.length; i++) {
+    const text = (out[i] ?? "").trim();
+    const phrase = LEAVE_PHRASES.find(([re]) => re.test(text));
+    if (phrase) { carry = phrase[1]; out[i] = phrase[1]; }
+    else if (!text && carry) out[i] = carry;
+    else if (text) carry = null;
+  }
+  return out;
 }
 
 const WEEKDAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -312,13 +339,13 @@ export function parseRotaGrid(grid: string[][], month: string): ParsedRota {
   body.forEach((row, offset) => {
     const rawName = (row[nameCol] ?? "").trim();
     if (!rawName || /^[\d.\s]+$/.test(rawName) || HEADER_NAME_WORDS.has(rawName.toLowerCase())) return;
-    const dayCells = dayColumns.map(({ col }) => row[col] ?? "");
+    const dayCells = expandLeaveBlocks(dayColumns.map(({ col }) => row[col] ?? ""));
     if (/^locum\b/i.test(rawName)) {
       dayColumns.forEach(({ col, date }) => { if ((row[col] ?? "").trim()) locumDates.push(date); });
       return;
     }
     if (isNonStaffRow(rawName, dayCells)) return;
-    const cells = dayColumns.map(({ col, date }) => ({ date, codes: splitShiftCell(row[col] ?? "") }));
+    const cells = dayColumns.map(({ date }, index) => ({ date, codes: splitShiftCell(dayCells[index] ?? "") }));
     // A line with a name but no shift anywhere is usually a sub-heading ("PAEDIATRIC WARD") or a footer.
     if (cells.every(cell => cell.codes.length === 0)) return;
     rows.push({ rowNumber: headerIndex + 2 + offset, rawName, cells });

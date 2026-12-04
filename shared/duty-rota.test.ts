@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHIFT_CODES,
+  expandLeaveBlocks,
   checkReassignment,
   defaultLifeSupportRequirement,
   lifeSupportGapsFor,
@@ -308,5 +309,17 @@ describe("footnotes and leaving people off", () => {
     expect(ok.counts.leftOff).toBe(1);
     expect(ok.issues.find(i => i.code === "people_left_off")?.message).toMatch(/UNKNOWN PERSON/);
     expect(ok.entries.every(e => e.rawName === "JANE WANJIRU")).toBe(true);
+  });
+});
+
+describe("OPD rota (Consolata, December 2026)", () => {
+  it("turns a merged 'MATERNITY LEAVE' block into the ML code across the empty days", () => {
+    expect(expandLeaveBlocks(["", "", "MATERNITY LEAVE", "", "", "M", "A"])).toEqual(["", "", "ML", "ML", "ML", "M", "A"]);
+    expect(expandLeaveBlocks(["M", "", "A"])).toEqual(["M", "", "A"]);
+  });
+  it("knows the A and A2 day shifts", () => {
+    const codes = DEFAULT_SHIFT_CODES.map(c => c.code);
+    expect(codes).toContain("A");
+    expect(codes).toContain("A2");
   });
 });

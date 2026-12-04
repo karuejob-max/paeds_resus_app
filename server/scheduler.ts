@@ -104,6 +104,9 @@ export function initializeScheduler() {
   // Professional credentials: 3/2/1-month and weekly-overdue reminders.
   scheduleProfessionalCredentialReminders();
 
+  // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
+  scheduleRoleAcceptanceReminders();
+
   // Platform ops: email alerts for stale payments, critical errors, backlogs
   scheduleAdminOpsAlerts();
 
@@ -156,6 +159,25 @@ function scheduleStaleMpesaReconciliation() {
       console.error("[Scheduler] stale M-Pesa reconcile failed:", error);
     }
   });
+}
+
+/** Daily reminders to nurses with an unanswered UTL / ERTL / ERT role. */
+function scheduleRoleAcceptanceReminders() {
+  cron.schedule(
+    "10 9 * * *",
+    async () => {
+      try {
+        const db = await getDb();
+        if (!db) return;
+        const { runRoleAcceptanceSweep } = await import("./lib/role-outreach");
+        const result = await runRoleAcceptanceSweep(db);
+        if (result.reminded > 0) console.log(`[Scheduler] role acceptance reminders sent=${result.reminded}`);
+      } catch (error) {
+        console.error("[Scheduler] role acceptance reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
 }
 
 /** Daily professional licence and Life Support credential reminders. */

@@ -12,6 +12,7 @@ import {
 } from "@/lib/iers-notification-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { buildAlertReasons } from "@shared/alert-reasons";
 
 export default function IersNotificationSetup({
   enabled: enabledProp = true,
@@ -28,6 +29,7 @@ export default function IersNotificationSetup({
     staleTime: 60_000,
     retry: 1,
   });
+  const whyQuery = trpc.iersNotifications.whyAlerts.useQuery(undefined, { enabled, staleTime: 5 * 60_000, retry: 0 });
   const subscribeMutation = trpc.iersNotifications.subscribe.useMutation({
     onSuccess: () => void statusQuery.refetch(),
   });
@@ -125,8 +127,8 @@ export default function IersNotificationSetup({
       )}
       <AlertTitle className="flex items-center gap-2">
         {ready
-          ? "Urgent alerts ready on this device"
-          : "Enable urgent ERT alerts"}
+          ? "Alerts are on for this device"
+          : "Turn on alerts on this phone"}
         {audioEnabled && (
           <Volume2 className="h-4 w-4" aria-label="Foreground sound enabled" />
         )}
@@ -138,8 +140,13 @@ export default function IersNotificationSetup({
         <p>
           {ready
             ? "The app will use a visual alert and foreground sound when an activation reaches this account. Background browser push is best-effort, not a hospital alarm."
-            : "Enable sound and browser notifications before taking a dated ERT duty. This does not replace the in-app alert or local escalation policy."}
+            : "Turn this on so we can reach you, even when the app is closed. It does not replace the in-app alert or local escalation policy."}
         </p>
+        {!ready && whyQuery.data && (
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            {buildAlertReasons(whyQuery.data).map(reason => <li key={reason}>{reason}</li>)}
+          </ul>
+        )}
         {!migrationReady && (
           <p className="text-xs font-medium">
             Server notification storage is awaiting migration; foreground alerts
@@ -165,7 +172,7 @@ export default function IersNotificationSetup({
             disabled={isEnabling || subscribeMutation.isPending}
             onClick={() => void enableUrgentAlerts()}
           >
-            {isEnabling ? "Enabling…" : "Enable on this device"}
+            {isEnabling ? "Enabling…" : "Turn on alerts"}
           </Button>
         )}
       </AlertDescription>

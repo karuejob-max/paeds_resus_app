@@ -15,6 +15,7 @@ import {
   ScanLine,
   WifiOff,
 } from "lucide-react";
+import IersNotificationSetup from "@/components/IersNotificationSetup";
 import ProviderInstitutionReadinessCard from "@/components/ProviderInstitutionReadinessCard";
 import ProviderIersActivationCard from "@/components/ProviderIersActivationCard";
 import ProviderIersActionCard from "@/components/ProviderIersActionCard";
@@ -106,6 +107,7 @@ export default function ProviderMyShift() {
           </CardHeader>
         </Card>
 
+        <IersNotificationSetup />
         <Tabs value={activeTab} onValueChange={changeTab} className="space-y-4">
           <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-white p-1 sm:grid-cols-4">
             <TabsTrigger value="team" className="min-h-10 gap-1.5 px-2 text-xs sm:text-sm"><Users className="h-4 w-4" />Team & duties</TabsTrigger>
