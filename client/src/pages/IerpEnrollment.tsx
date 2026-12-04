@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Link } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
@@ -89,33 +89,23 @@ export default function IerpEnrollment() {
             Intern Emergency Readiness Program
           </h1>
           <p className="mt-2 max-w-2xl text-muted-foreground">
-            Register your intern profile first. Then complete the three-phase
-            KES 15,000 pathway for AHA ACLS plus Paeds Resus BLS.
-          </p>
-          <p className="mt-2 max-w-2xl text-sm text-amber-800">
-            IERP uses the intern profile and MoH deployment/posting letter. An
-            RN/NCK licence submission belongs to NERP and does not replace the
-            IERP intern evidence. If you have submitted both, choose IERP here
-            only for your internship pathway; use the NERP page for nursing
-            readiness.
+            Three steps: register your intern profile, pay from KES 2,500 (M-Pesa, Lipa Mdogo Mdogo), then learn.
           </p>
         </div>
-        <div className="flex items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-indigo-700" />
-          <div>
-              <p className="font-semibold">Verification → Payment → Learning</p>
-            <p className="mt-1">
-              Submit your MoH deployment/posting letter, official internship
-              letter reference number, and effective commencement date. After your
-              profile is registered, open the BLS cognitive refresh; ACLS opens
-              after BLS cognitive completion. August–November starters do not pay
-              before 1 December EAT. From 1 December, pay your first instalment (from
-              KES 2,500; Lipa Mdogo Mdogo) to continue. The full KES 15,000 is needed before Phase 3. The BLS refresh standardizes every learner to the current AHA guidance before ACLS; even a recent external certificate may not reflect the latest protocol updates. If evidence is
-              rejected or revoked, access pauses and the reviewer’s correction
-              reason is shown before you can continue.
-            </p>
+        <ol className="grid gap-2 text-sm sm:grid-cols-3" aria-label="How it works">
+          {["Upload your MoH posting letter and enter its reference number and start date", "Pay your first instalment from KES 2,500 by M-Pesa", "Start with the BLS refresh; ACLS opens after BLS"].map((t, i) => (
+            <li key={t} className="flex items-start gap-2 rounded-xl border bg-background p-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-700 text-xs font-bold text-white">{i + 1}</span><span>{t}</span></li>
+          ))}
+        </ol>
+        <details className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
+          <summary className="cursor-pointer font-semibold">Payment timing and other details</summary>
+          <div className="mt-2 space-y-2">
+            <p>August–November starters do not pay before 1 December EAT. From 1 December, pay your first instalment to continue. The full KES 15,000 is needed before Phase 3.</p>
+            <p>The BLS refresh standardizes every learner to the current AHA guidance before ACLS, even if you hold a recent external certificate.</p>
+            <p>IERP uses the intern profile and posting letter. An RN/NCK licence belongs to NERP and does not replace it; use the NERP page for nursing readiness.</p>
+            <p>If evidence is rejected or revoked, access pauses and the reviewer's reason is shown before you can continue.</p>
           </div>
-        </div>
+        </details>
         <IerpInternProfileCard />
         <IerpProgramCard enrollmentPage />
       </div>
