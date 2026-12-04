@@ -74,6 +74,7 @@ import { adminTeamRouter } from "./routers/admin-team";
 import { facilitiesRouter } from "./routers/facilities";
 import { facilityLinkingRouter } from "./routers/facility-linking";
 import { referralsRouter } from "./routers/referrals";
+import { referralProgramRouter, recordReferral } from "./routers/referral-program";
 import { institutionRouter } from "./routers/institution";
 import { institutionStaff360Router } from "./routers/institution-staff-360";
 import { institutionAdminsRouter } from "./routers/institution-admins";
@@ -213,6 +214,7 @@ export const appRouter = router({
         userType: z.enum(["individual", "institutional"]),
         phoneMode: z.enum(["ke", "intl"]).optional(),
         phoneValue: z.string().max(64).optional(),
+        referralCode: z.string().max(16).optional(),
         acceptTerms: z.literal(true, { message: "You must accept the Terms of Use" }),
         acceptPrivacy: z.literal(true, { message: "You must accept the Privacy Policy" }),
         acceptResusGpsIntendedUse: z.literal(true, {
@@ -270,6 +272,7 @@ export const appRouter = router({
         if (input.acceptResusGpsIntendedUse) {
           await recordResusGpsAck(userId, LEGAL_DOCUMENT_VERSIONS.resusGpsDisclaimer, consentMeta);
         }
+        await recordReferral(userId, input.referralCode);
         return { success: true };
       }),
     loginWithPassword: publicProcedure
@@ -568,6 +571,7 @@ export const appRouter = router({
   facilityLinking: facilityLinkingRouter,
   fpkb: fpkbRouter,
   referrals: referralsRouter,
+  referralProgram: referralProgramRouter,
   institution: institutionRouter,
   institutionStaff360: institutionStaff360Router,
   institutionProducts: institutionProductsRouter,
