@@ -387,10 +387,35 @@ export const cpdRouter = router({
     }),
 
   /** Admin: search platform users / staff for presenter autocomplete. */
+  /** Department staff the coordinator can see on the staff list but cannot pick as presenter because they have no Paeds Resus account yet. */
+  presentersWithoutAccount: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive() }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
+      const access: { departmentIds: number[] | null } = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
+      const names = await loadFacilityDepartmentNames(db, input.institutionId);
+      const scoped = access.departmentIds ? access.departmentIds.map(id => names.get(id)).filter((n): n is string => Boolean(n)) : [];
+      const rows = await db
+        .select({ name: institutionalStaffMembers.staffName, email: institutionalStaffMembers.staffEmail, department: institutionalStaffMembers.department, facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId, userId: institutionalStaffMembers.userId })
+        .from(institutionalStaffMembers)
+        .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), sql`${institutionalStaffMembers.removedAt} IS NULL`, sql`${institutionalStaffMembers.userId} IS NULL`))
+        .limit(500);
+      const emails = rows.map(r => (r.email ?? "").toLowerCase()).filter(Boolean);
+      const registered = emails.length ? await db.select({ email: users.email }).from(users).where(inArray(sql`LOWER(${users.email})`, emails)) : [];
+      const registeredSet = new Set(registered.map(r => (r.email ?? "").toLowerCase()));
+      return rows
+        .filter(r => !(r.email && registeredSet.has(r.email.toLowerCase())))
+        .filter(r => matchesScopedPresenterDepartment(r, access.departmentIds, scoped))
+        .map(r => ({ name: r.name || r.email || "Unnamed staff member", email: r.email ?? null, department: r.department ?? null }))
+        .slice(0, 50);
+    }),
+
   searchPresenters: protectedProcedure
     .input(
       z.object({
-        query: z.string().trim().min(2, "Enter at least 2 characters to search presenters.").max(100),
+        // Empty is allowed so a department coordinator can browse their own department; anyone else still needs 2+ letters.
+        query: z.string().trim().max(100),
         institutionId: z.number().int().positive().optional(),
       })
     )
@@ -404,6 +429,7 @@ export const cpdRouter = router({
         access = await assertCpdInstitutionAccess(db, ctx.user, institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
       }
       const normalizedQuery = input.query.trim().toLowerCase();
+      if (getCpdPresenterSearchScope(access.departmentIds) !== "department" && normalizedQuery.length < 2) return [];
       const escapedQuery = escapeSearchLike(normalizedQuery);
       const q = `%${escapedQuery}%`;
       const prefix = `${escapedQuery}%`;
