@@ -47,7 +47,7 @@ export function InviteColleagues({ achievement, title = "Bring a colleague" }: P
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">{title}</CardTitle>
-        <CardDescription>Share your link. A colleague who joins through it starts with the same free practice you did.</CardDescription>
+        <CardDescription>Share your link with colleagues you train or work with. When they register through it, you will see the count here.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="break-all rounded-md border bg-slate-50 p-2 text-sm" data-testid="invite-link">{link}</div>
