@@ -15,8 +15,18 @@ describe("external training completion safeguards", () => {
     expect(validateExternalCompletionInput({ courseProgramType: "acls", phase2Completed: false, phase3Completed: true })).toBe(
       "Phase 2 must be recorded before Phase 3 for this course.",
     );
-    expect(validateExternalCompletionInput({ courseProgramType: "acls", phase2Completed: true, phase3Completed: true })).toBeNull();
+    expect(validateExternalCompletionInput({ courseProgramType: "acls", phase2Completed: true, phase3Completed: true, megacodeScore: 90 })).toBeNull();
     expect(validateExternalCompletionInput({ courseProgramType: "pals", phase2Completed: true, phase3Completed: false })).toBeNull();
+  });
+
+  it("needs the instructor's megacode score to record Phase 3 for ACLS, PALS and NRP", () => {
+    const base = { phase2Completed: true, phase3Completed: true } as const;
+    for (const courseProgramType of ["acls", "pals", "nrp"] as const) {
+      expect(validateExternalCompletionInput({ courseProgramType, ...base })).toMatch(/megacode rubric score/);
+      expect(validateExternalCompletionInput({ courseProgramType, ...base, megacodeScore: 101 })).toMatch(/megacode rubric score/);
+      expect(validateExternalCompletionInput({ courseProgramType, ...base, megacodeScore: 0 })).toBeNull();
+    }
+    expect(validateExternalCompletionInput({ courseProgramType: "bls", phase2Completed: false, phase3Completed: true })).toBeNull();
   });
 
   it("does not invent Phase 2 for BLS but requires it for Heartsaver", () => {

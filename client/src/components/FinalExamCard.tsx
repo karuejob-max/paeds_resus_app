@@ -18,6 +18,7 @@ export function FinalExamCard({ programType }: { programType: FinalExamCourse })
     onSuccess: async () => { toast.success("Final exam result sent for verification."); setScore(""); setFile(null); await utils.finalExam.myRecords.invalidate(); },
     onError: error => toast.error(error.message || "Could not record the final exam."),
   });
+  const eligibility = trpc.finalExam.myEligibility.useQuery(undefined, { retry: false });
   const mine = records.data?.find(r => r.programType === programType);
   const value = Number(score);
   const canSend = score !== "" && Number.isFinite(value) && finalExamPassed(value) && !!file && !submit.isPending;
@@ -29,6 +30,15 @@ export function FinalExamCard({ programType }: { programType: FinalExamCourse })
     reader.onload = () => typeof reader.result === "string" && setFile({ fileName: f.name, contentType: f.type as Draft["contentType"], dataBase64: reader.result });
     reader.readAsDataURL(f);
   };
+  if (eligibility.isLoading) return null;
+  if (!eligibility.data?.[programType]) {
+    return (
+      <Card id={`final-exam-${programType}`}>
+        <CardHeader><CardTitle className="text-base">{programType.toUpperCase()} final online exam</CardTitle></CardHeader>
+        <CardContent className="text-sm text-slate-600">Locked. It opens when you finish Phase 2 (online simulations) for this course. Your instructor can also record your hands-on megacode score, which is enough for your Paeds Resus certificate.</CardContent>
+      </Card>
+    );
+  }
   return (
     <Card id={`final-exam-${programType}`}>
       <CardHeader><CardTitle className="text-base">{programType.toUpperCase()} final online exam</CardTitle></CardHeader>

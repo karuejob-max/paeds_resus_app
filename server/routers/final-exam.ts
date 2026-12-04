@@ -5,7 +5,8 @@ import { z } from "zod";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { storageGet, storagePut } from "../storage";
-import { FINAL_EXAM_COURSES, finalExamPassed } from "../../shared/final-exam";
+import { isPhase2CompleteForCourse } from "../lib/external-training-completion";
+import { FINAL_EXAM_COURSES, finalExamPassed, type FinalExamCourse } from "../../shared/final-exam";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const course = z.enum(FINAL_EXAM_COURSES);
@@ -31,6 +32,9 @@ export const finalExamRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
+      if (!(await isPhase2CompleteForCourse(db, ctx.user.id, input.programType))) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The final exam opens after you finish Phase 2 (online simulations) for this course." });
+      }
       if (!finalExamPassed(input.score)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "The final exam needs a passing score. Retake it on the AHA eLearning site, then record the new result." });
       }
@@ -45,6 +49,14 @@ export const finalExamRouter = router({
           status = 'submitted', rejection_reason = NULL, reviewed_at = NULL, reviewed_by_user_id = NULL, entered_by_user_id = NULL`);
       return { success: true as const };
     }),
+
+  /** Which courses have the final exam open for the signed-in learner (Phase 2 complete). */
+  myEligibility: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    const out: Record<string, boolean> = {};
+    for (const c of FINAL_EXAM_COURSES) out[c] = await isPhase2CompleteForCourse(db, ctx.user.id, c);
+    return out as Record<FinalExamCourse, boolean>;
+  }),
 
   myRecords: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
