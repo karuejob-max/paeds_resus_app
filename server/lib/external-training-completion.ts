@@ -331,3 +331,12 @@ export async function isPhase2CompleteForCourse(db: Db, userId: number, programT
     .limit(1);
   return Boolean(mastery);
 }
+
+export async function hasExternalPhase3ForCourse(db: Db, userId: number, programType: ExternalCompletionProgram) {
+  const [row] = await db
+    .select({ id: externalTrainingCompletions.id })
+    .from(externalTrainingCompletions)
+    .where(and(eq(externalTrainingCompletions.userId, userId), eq(externalTrainingCompletions.courseProgramType, programType), eq(externalTrainingCompletions.phase3Completed, true), isNull(externalTrainingCompletions.revokedAt)))
+    .limit(1);
+  return Boolean(row);
+}
