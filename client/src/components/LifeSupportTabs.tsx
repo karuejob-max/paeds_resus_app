@@ -5,6 +5,7 @@ const TABS = [
   { href: "/admin/aha-proof-review", label: "eLearning & IERP evidence", key: "elearningProof" as const },
   { href: "/admin/nerp-verification", label: "NERP verification" },
   { href: "/admin/ierp-campaigns", label: "IERP campaigns" },
+  { href: "/admin/final-exam", label: "Final exam results", key: "finalExam" as const },
   { href: "/admin/completion-records", label: "Completion ledger" },
   { href: "/admin/acls-review", label: "ACLS review" },
   { href: "/admin/acls-progress", label: "ACLS progress" },
@@ -18,7 +19,7 @@ export function LifeSupportTabs() {
     <nav aria-label="Life Support admin" className="mb-4 flex flex-wrap gap-2 border-b pb-3">
       {TABS.map(tab => {
         const active = location === tab.href;
-        const n = tab.key === "elearningProof" && pending.data ? pending.data.elearningProof + pending.data.ierpEvidence : 0;
+        const n = !pending.data ? 0 : tab.key === "elearningProof" ? pending.data.elearningProof + pending.data.ierpEvidence : tab.key === "finalExam" ? pending.data.finalExam : 0;
         return (
           <Link
             key={tab.href}

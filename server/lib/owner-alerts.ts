@@ -99,6 +99,12 @@ export async function runOwnerAlertSweep(db: any): Promise<{ enrolments: number;
     }
   } catch (error) { console.warn("[owner-alerts] proof scan failed:", error instanceof Error ? error.message : error); }
   try {
+    const [exams] = await db.execute(sql`SELECT f.id, f.program_type AS programType, u.name FROM final_exam_records f JOIN users u ON u.id = f.user_id WHERE f.status = 'submitted'`);
+    for (const e of exams as Row[]) {
+      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `finalexam:${e.id}`, baseline, title: `Final exam result to review: ${e.name || "a learner"}`, body: `${e.name || "A learner"} recorded a ${String(e.programType).toUpperCase()} final exam result.`, actionUrl: adminLink("/admin/final-exam", `exam-${e.id}`) })) out.reviews++;
+    }
+  } catch (error) { console.warn("[owner-alerts] final exam scan failed:", error instanceof Error ? error.message : error); }
+  try {
     const [profiles] = await db.execute(sql`SELECT p.id, u.name FROM ierpInternProfiles p JOIN users u ON u.id = p.userId WHERE p.status = 'pending'`);
     for (const p of profiles as Row[]) {
       if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `internprofile:${p.id}`, baseline, title: `Intern posting letter to review: ${p.name || "an intern"}`, body: `${p.name || "An intern"} submitted their MoH/NCK posting letter for IERP verification.`, actionUrl: "/admin" })) out.reviews++;

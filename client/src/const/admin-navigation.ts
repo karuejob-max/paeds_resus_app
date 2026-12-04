@@ -25,7 +25,7 @@ export type AdminRouteItem = {
   risk?: AdminRouteRisk;
   badge?: string;
   /** Key into adminStats.getPendingCounts; shows how many items are waiting. */
-  countKey?: "credentials" | "elearningProof" | "ierpEvidence";
+  countKey?: "credentials" | "elearningProof" | "ierpEvidence" | "finalExam";
 };
 
 export type AdminNavigationGroup = {
@@ -160,6 +160,14 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         icon: ClipboardCheck,
         risk: "review",
         countKey: "elearningProof",
+      },
+      {
+        label: "Final exam results",
+        href: "/admin/final-exam",
+        description: "Verify final AHA online exam certificates and scores per course, or enter a score by hand.",
+        icon: ClipboardCheck,
+        risk: "review",
+        countKey: "finalExam",
       },
       {
         label: "NERP verification",
