@@ -175,6 +175,7 @@ import { nerpRouter } from "./routers/nerp";
 import { nerpCampaignsRouter } from "./routers/nerp-campaigns";
 import { promotionalCampaignsRouter } from "./routers/promotional-campaigns";
 import { practiceLabRouter } from "./routers/practice-lab";
+import { blsPracticeRouter } from "./routers/bls-practice";
 import { fpkbRouter } from "./routers/fpkb";
 
 export const appRouter = router({
@@ -659,6 +660,7 @@ export const appRouter = router({
   contentSafety: contentSafetyRouter,
   adminFeedback: adminFeedbackRouter,
   practiceLab: practiceLabRouter,
+  blsPractice: blsPracticeRouter,
 });
 
 export type AppRouter = typeof appRouter;
