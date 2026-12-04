@@ -78,9 +78,10 @@ export function suggestUtlPlan(days: UtlDayInput[], recentUtlCounts: Map<number,
     const unique = new Map<number, UtlCandidate>();
     for (const c of day.scheduled) if (!unique.has(c.userId)) unique.set(c.userId, c);
     const everyone = [...unique.values()];
-    // Licence first: a nurse whose licence is known to be unverified waits; BLS/ACLS never decides.
-    const eligible = everyone.filter(c => c.licenceVerified !== false);
-    const ineligible = everyone.filter(c => c.licenceVerified === false);
+    // A missing or unverified licence never blocks a turn: those nurses are prompted to upload it, not held back.
+    // BLS/ACLS never decides either.
+    const eligible = everyone;
+    const ineligible: UtlCandidate[] = [];
 
     if (everyone.length === 0) {
       result.push({ date: day.date, reason: "nobody_scheduled", pick: null, alternatives: [], why: null, ineligible: [] });
