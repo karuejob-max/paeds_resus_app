@@ -410,6 +410,13 @@ export function ProviderCredentialsCard() {
               </label>
             ) : null}
 
+            <label className="flex min-h-14 cursor-pointer flex-wrap items-center gap-2 rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 p-3 text-sm">
+              <Upload className="h-5 w-5 text-primary" />
+              <span className="flex-1 font-medium">{evidenceFile ? "Photo added" : `Start here: take or choose a photo of your ${isRegulatory ? "licence" : "certificate"} *`}</span>
+              <input className="max-w-[240px] text-xs" type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setEvidenceFile(event.target.files?.[0] ?? null)} />
+              <span className="w-full text-xs text-muted-foreground">{evidenceFile?.name ?? "PDF, JPG or PNG. A clear phone photo is fine; large photos are shrunk for you."}</span>
+            </label>
+
             <div className="grid gap-4 md:grid-cols-2">
               {isRegulatory ? (
                 <>
@@ -469,13 +476,6 @@ export function ProviderCredentialsCard() {
                 {!isRegulatory && findCourse(courseCode)?.validityMonths ? <span className="block text-xs text-muted-foreground">Filled in from the usual {findCourse(courseCode)!.validityMonths}-month validity. Check it matches your certificate.</span> : !isRegulatory ? <span className="block text-xs text-muted-foreground">Copy the expiry date printed on your certificate.</span> : null}
               </label>
             </div>
-
-            <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-md border border-dashed p-3 text-sm">
-              <Upload className="h-4 w-4" />
-              <span className="flex-1">Photo or PDF of your {isRegulatory ? "licence" : "certificate"} *</span>
-              <input className="max-w-[240px] text-xs" type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setEvidenceFile(event.target.files?.[0] ?? null)} />
-              <span className="w-full text-xs text-muted-foreground">{evidenceFile?.name ?? "PDF, JPG or PNG, up to 5 MB. A clear phone photo is fine."}</span>
-            </label>
 
             {message ? (
               <p className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
