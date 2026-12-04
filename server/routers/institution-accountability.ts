@@ -656,7 +656,7 @@ export const institutionAccountabilityRouter = router({
       institutions,
       productAccess: productRows,
       roleKeys: first
-        ? activeRoleRows.filter(row => row.institutionalAccountId === first.id).map(row => row.roleKey)
+        ? mergeEducationCoordinatorRoleKeys(activeRoleRows.filter(row => row.institutionalAccountId === first.id).map(row => row.roleKey), coordinatorRows.some(row => row.institutionId === first.id))
         : [],
       isInstitutionAdmin: first ? administeredIds.includes(first.id) : false,
       canViewAccountability: first
