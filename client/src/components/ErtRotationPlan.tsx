@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Crown, Scale, Users } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { InChargeCheck, DeclineChallenges, RotaDiscrepancies } from "@/components/ErtGovernancePanels";
+import { InChargeCheck, DeclineChallenges, RotaDiscrepancies, UnansweredRoles } from "@/components/ErtGovernancePanels";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +50,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
       <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Updates by itself: when a ward publishes or re-publishes its rota, and again every night, the platform gives the coming two weeks' UTL duties to whoever the fair rotation names (they accept or decline as usual) and releases duties of nurses the rota no longer has working. <Button type="button" size="sm" variant="outline" className="ml-2 h-7" disabled={syncNow.isPending} onClick={() => syncNow.mutate({ institutionId })}>{syncNow.isPending ? "Updating…" : "Update now"}</Button></p>
       <RotaDiscrepancies institutionId={institutionId} />
       <InChargeCheck institutionId={institutionId} />
+      <UnansweredRoles institutionId={institutionId} />
       <DeclineChallenges institutionId={institutionId} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="ert-start" className="text-xs">Week starting</Label><Input id="ert-start" type="date" value={startDate} onChange={e => e.target.value && setStartDate(e.target.value)} /></div>
