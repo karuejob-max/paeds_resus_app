@@ -1,3 +1,4 @@
+import { BLS_WORLD_VERSION } from "./bls-simulation-world";
 import { describe, expect, it } from "vitest";
 import { ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import { PHASE2_SCENARIO_VERSIONS, calculatePhase2AutomationStatus, getPhase2Requirements, scoreCardiacArrestEventLog, scoreDedicatedSimulation, supportsAutomatedPhase3Gate } from "./phase2-automation";
@@ -141,15 +142,23 @@ describe("automated Phase 2 mastery", () => {
     expect(result).toEqual({ score: 100, passed: true });
   });
 
-  it("keeps BLS simulations formative without inventing a Phase 2 gate", () => {
-    expect(getLifeSupportRequiredPhases("bls")).not.toContain("phase2");
-    expect(getPhase2Requirements("bls")).toEqual([]);
-    const status = calculatePhase2AutomationStatus("bls", [
-      { trackId: "cardiac_arrest", scenarioId: "first-minutes-instructor-loop", score: 100, passed: true },
-    ]);
-    expect(status.phase2Ready).toBe(false);
-    expect(status.totalRequirements).toBe(0);
-    expect(status.governanceBoundary).toBe("does_not_issue_credential");
+  it("BLS Phase 2 is live: four groups, ready only when each is cleared with passing, harm-free runs", () => {
+    expect(getLifeSupportRequiredPhases("bls")).toContain("phase2");
+    expect(getPhase2Requirements("bls")).toHaveLength(4);
+    const run = (scenarioId: string, over: Record<string, unknown> = {}) => ({ trackId: "bls_world", scenarioId, score: 100, passed: true, scenarioVersion: BLS_WORLD_VERSION, ...over });
+    const other = calculatePhase2AutomationStatus("bls", [{ trackId: "cardiac_arrest", scenarioId: "first-minutes-instructor-loop", score: 100, passed: true }]);
+    expect(other.phase2Ready).toBe(false);
+    const all = ["adult-witnessed-collapse", "child-two-rescuer-arrest", "infant-lone-rescuer-arrest", "adult-choking", "infant-choking", "pregnant-woman-arrest", "opioid-overdose"].map((id) => run(id));
+    const ready = calculatePhase2AutomationStatus("bls", all);
+    expect(ready.phase2Ready).toBe(true);
+    expect(ready.phase3Eligible).toBe(true);
+    expect(ready.governanceBoundary).toBe("does_not_issue_credential");
+    // one harmful run, a sub-pass score, or a stale version does not count
+    expect(calculatePhase2AutomationStatus("bls", [run("adult-witnessed-collapse", { criticalFailure: true }), ...all.slice(1)]).phase2Ready).toBe(false);
+    expect(calculatePhase2AutomationStatus("bls", [run("adult-witnessed-collapse", { score: 60, passed: false }), ...all.slice(1)]).phase2Ready).toBe(false);
+    expect(calculatePhase2AutomationStatus("bls", [run("adult-witnessed-collapse", { scenarioVersion: "0.9.0" }), ...all.slice(1)]).phase2Ready).toBe(false);
+    // two special situations are required, one is not enough
+    expect(calculatePhase2AutomationStatus("bls", all.slice(0, 6)).phase2Ready).toBe(false);
   });
 
   it("derives the Phase 2 ACLS scenario version from the live engine so the two cannot drift", () => {

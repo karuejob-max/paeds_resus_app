@@ -406,7 +406,7 @@ export default function SimulationHub() {
           </header>
 
           {aclsFocus && <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300" data-testid="acls-pathway-chip"><span>Pathway: <strong className="text-white">ACLS</strong></span><Button variant="ghost" size="sm" className="min-h-9 text-cyan-300 hover:bg-slate-800" onClick={() => setShowPathways(true)}>Switch pathway</Button></div>}
-          {effectiveProgram === "bls" && !focus && <div className="rounded-xl border border-blue-400/30 bg-blue-400/10 px-4 py-3 text-sm text-blue-100" data-testid="bls-practice-link">New: <a href="/bls-practice" className="font-semibold underline">BLS practice situations</a> (adult, child and infant arrest, choking, pregnancy, overdose, drowning). Practice only; not part of Phase 2 yet.</div>}
+          {effectiveProgram === "bls" && !focus && <div className="rounded-xl border border-blue-400/30 bg-blue-400/10 px-4 py-3 text-sm text-blue-100" data-testid="bls-practice-link"><a href="/bls-practice" className="font-semibold underline">BLS Phase 2 simulations</a>: adult, child and infant arrest, choking, pregnancy, overdose and drowning. Clear every group to unlock hands-on booking.</div>}
           {!focus && <Card className="border-slate-800 bg-slate-900 text-white">
             <CardHeader className="pb-3"><CardTitle className="text-base">Choose your simulation pathway</CardTitle><CardDescription className="text-slate-400">Choose BLS, ACLS, PALS, NRP, or Heartsaver first. Your progress stays attached to the selected course enrollment.</CardDescription></CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

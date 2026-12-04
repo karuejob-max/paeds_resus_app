@@ -26,17 +26,17 @@ describe("external training completion safeguards", () => {
       expect(validateExternalCompletionInput({ courseProgramType, ...base, megacodeScore: 101 })).toMatch(/megacode rubric score/);
       expect(validateExternalCompletionInput({ courseProgramType, ...base, megacodeScore: 0 })).toBeNull();
     }
-    expect(validateExternalCompletionInput({ courseProgramType: "bls", phase2Completed: false, phase3Completed: true })).toBeNull();
+    expect(validateExternalCompletionInput({ courseProgramType: "bls", phase2Completed: true, phase3Completed: true })).toBeNull();
   });
 
-  it("does not invent Phase 2 for BLS but requires it for Heartsaver", () => {
-    expect(validateExternalCompletionInput({ courseProgramType: "bls", phase2Completed: false, phase3Completed: true })).toBeNull();
+  it("requires Phase 2 before Phase 3 for BLS and Heartsaver", () => {
     expect(validateExternalCompletionInput({ courseProgramType: "heartsaver", phase2Completed: false, phase3Completed: true })).toBe(
       "Phase 2 must be recorded before Phase 3 for this course.",
     );
     expect(validateExternalCompletionInput({ courseProgramType: "heartsaver", phase2Completed: true, phase3Completed: true })).toBeNull();
-    expect(validateExternalCompletionInput({ courseProgramType: "bls", phase2Completed: true, phase3Completed: false })).toBe(
-      "Phase 2 is not applicable to this course.",
+    expect(validateExternalCompletionInput({ courseProgramType: "bls", phase2Completed: false, phase3Completed: true })).toBe(
+      "Phase 2 must be recorded before Phase 3 for this course.",
     );
+    expect(validateExternalCompletionInput({ courseProgramType: "bls", phase2Completed: true, phase3Completed: false })).toBeNull();
   });
 });
