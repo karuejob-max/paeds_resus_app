@@ -45,7 +45,7 @@ export type ReconcilePhase2Result = {
  */
 export async function reconcilePhase2Completion(
   db: any,
-  params: { userId: number; enrollmentId: number; programType: "acls" | "pals" | "nrp" | "heartsaver"; source: string },
+  params: { userId: number; enrollmentId: number; programType: "bls" | "acls" | "pals" | "nrp" | "heartsaver"; source: string },
 ): Promise<ReconcilePhase2Result> {
   const { userId, enrollmentId, programType, source } = params;
   const attempts = await db
