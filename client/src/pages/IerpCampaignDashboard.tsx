@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { AlertCircle, CheckCircle2, Eye, FileText, MailCheck, PauseCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,12 +49,13 @@ export default function IerpCampaignDashboard() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const focus = useDeepLinkFocus(internProfiles !== undefined);
   const pendingInternProfiles = internProfiles?.filter((profile) => profile.status === "pending") ?? [];
   const newlyVerifiedInternProfiles = internProfiles?.filter((profile) => profile.status === "verified") ?? [];
   const rejectedInternProfiles = internProfiles?.filter((profile) => profile.status === "rejected" || profile.status === "revoked") ?? [];
 
   const renderInternProfile = (profile: NonNullable<typeof internProfiles>[number], reviewable: boolean) => (
-    <div key={profile.id} className={`rounded-lg border p-3 ${profile.status === "verified" ? "border-emerald-200 bg-emerald-50/60" : ""}`}>
+    <div key={profile.id} id={`focus-internprofile-${profile.id}`} className={`rounded-lg border p-3 ${profile.status === "verified" ? "border-emerald-200 bg-emerald-50/60" : ""} ${focus === `internprofile-${profile.id}` ? FOCUS_RING : ""}`}>
       <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
         <div className="text-sm">
           <p className="font-medium">{profile.userName ?? "Unnamed learner"} {profile.userEmail ? `· ${profile.userEmail}` : ""}</p>

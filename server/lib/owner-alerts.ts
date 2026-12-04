@@ -107,7 +107,7 @@ export async function runOwnerAlertSweep(db: any): Promise<{ enrolments: number;
   try {
     const [profiles] = await db.execute(sql`SELECT p.id, u.name FROM ierpInternProfiles p JOIN users u ON u.id = p.userId WHERE p.status = 'pending'`);
     for (const p of profiles as Row[]) {
-      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `internprofile:${p.id}`, baseline, title: `Intern posting letter to review: ${p.name || "an intern"}`, body: `${p.name || "An intern"} submitted their MoH/NCK posting letter for IERP verification.`, actionUrl: "/admin" })) out.reviews++;
+      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `internprofile:${p.id}`, baseline, title: `Intern posting letter to review: ${p.name || "an intern"}`, body: `${p.name || "An intern"} submitted their MoH/NCK posting letter for IERP verification.`, actionUrl: adminLink("/admin/ierp-campaigns", `internprofile-${p.id}`) })) out.reviews++;
     }
   } catch (error) { console.warn("[owner-alerts] intern profile scan failed:", error instanceof Error ? error.message : error); }
   return out;
