@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { z } from "zod";
+import { ahaExpiryFromIssue, isAhaCredentialType } from "../../shared/aha-ecard";
 import {
   cpdEvents,
   facilityDepartments,
@@ -719,7 +720,10 @@ export const institutionAccountabilityRouter = router({
       const course = rawInput.courseCode ? findCourse(rawInput.courseCode) : undefined;
       if (rawInput.courseCode && !course) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a course from the list." });
       if (course?.code === "OTHER" && !rawInput.courseName?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the name of the course." });
-      const input = course ? { ...rawInput, credentialType: course.credentialType } : rawInput;
+      const resolvedInput = course ? { ...rawInput, credentialType: course.credentialType } : rawInput;
+      // AHA eCards are valid for two years from the issue date: the issue date is required and the expiry (which drives reminders) is derived from it.
+      if (isAhaCredentialType(resolvedInput.credentialType) && !resolvedInput.issuedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the issue date shown on your AHA eCard. Your expiry date and renewal reminders are calculated from it." });
+      const input = isAhaCredentialType(resolvedInput.credentialType) && resolvedInput.issuedAt ? { ...resolvedInput, expiresAt: ahaExpiryFromIssue(resolvedInput.issuedAt) } : resolvedInput;
       const [user] = await db
         .select({
           providerType: users.providerType,

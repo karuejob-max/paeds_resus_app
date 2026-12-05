@@ -1,3 +1,4 @@
+import { ahaDatesMismatch, isAhaCredentialType } from "@shared/aha-ecard";
 import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
@@ -189,6 +190,16 @@ export function CredentialReviewList({ items, onChanged }: { items: CredentialRe
                 <dt className="text-muted-foreground">Licence / certificate no.</dt><dd>{verifyTarget.credentialNumber ?? "not provided"}</dd>
                 <dt className="text-muted-foreground">{verifyTarget.credentialType === "regulatory_license" ? "Date first licensed" : "Issued"}</dt><dd>{verifyTarget.issuedAt ? new Date(verifyTarget.issuedAt).toLocaleDateString() : "not provided"}</dd>
                 <dt className="text-muted-foreground">Valid until</dt><dd>{verifyTarget.expiresAt ? new Date(verifyTarget.expiresAt).toLocaleDateString() : "not provided"}</dd>
+                {isAhaCredentialType(verifyTarget.credentialType) ? (
+                  <>
+                    <dt className="text-muted-foreground">Check</dt>
+                    <dd className={ahaDatesMismatch(verifyTarget.issuedAt, verifyTarget.expiresAt) ? "font-semibold text-red-700" : "text-emerald-700"}>
+                      {ahaDatesMismatch(verifyTarget.issuedAt, verifyTarget.expiresAt)
+                        ? "Valid-until is not 2 years after the issue date. Compare both dates with the eCard and reject for correction if they differ."
+                        : "Valid-until is 2 years after the issue date, as AHA eCards are. Confirm both dates match the eCard."}
+                    </dd>
+                  </>
+                ) : null}
                 <dt className="text-muted-foreground">Body / jurisdiction</dt><dd>{[verifyTarget.issuer, verifyTarget.jurisdiction].filter(Boolean).join(" · ") || "—"}</dd>
               </dl>
               <Button type="button" size="sm" variant="outline" onClick={() => void openEvidence(verifyTarget.institutionId, verifyTarget.id)}><ExternalLink className="mr-1 h-3 w-3" />Open the document</Button>
