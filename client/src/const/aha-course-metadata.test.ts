@@ -35,7 +35,7 @@ describe("AHA course metadata (CEO durations)", () => {
       acls: 3.5,
       pals: 10,
       heartsaver: 1,
-      nrp: 3,
+      nrp: 5,
       instructor: 7,
     });
     for (const programType of AHA_COURSE_ORDER) {
