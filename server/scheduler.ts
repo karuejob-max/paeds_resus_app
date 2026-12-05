@@ -20,7 +20,7 @@ import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
 import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
-import { runLicenceRotaReminders } from "./lib/licence-rota-reminders";
+import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
 import { runScheduledInstitutionalPerformanceReports } from "./lib/institution-performance-scheduler";
@@ -223,6 +223,12 @@ function scheduleLicenceRotaReminders() {
         if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] licence rota reminders: onRota=${r.onRota} missing=${r.missing} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
       } catch (error) {
         console.error("[Scheduler] licence rota reminders failed:", error);
+      }
+      try {
+        const r = await runLicenceUpdateReminders();
+        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] licence update reminders: nurses=${r.nurses} needing=${r.needing} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] licence update reminders failed:", error);
       }
     },
     { timezone: "Africa/Nairobi" }

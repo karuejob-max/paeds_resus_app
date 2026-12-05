@@ -21,7 +21,7 @@ export function groupPendingByPerson(rows: UtlDutyRow[]): Map<number, UtlDutyRow
 }
 
 export function buildUtlReminder(duties: UtlDutyRow[], baseUrl: string): { subject: string; text: string; html: string; link: string } {
-  const link = `${baseUrl.replace(/\/$/, "")}/utl-duty`;
+  const link = `${baseUrl.replace(/\/$/, "")}/my-shift`;
   const first = duties[0];
   const n = duties.length;
   const subject = n === 1 ? "Please accept or decline your unit team leader (UTL) duty" : `Please respond: ${n} unit team leader (UTL) duties`;
@@ -55,7 +55,7 @@ export async function runUtlDutyReminders(): Promise<{ people: number; sent: num
     const sent = await sendEmail({ to: p.email, subject: msg.subject, textBody: msg.text, htmlBody: msg.html });
     if (!sent.success) { result.failed++; continue; }
     result.sent++;
-    await db.insert(inAppNotifications).values({ userId: p.id, type: "utl_duty_reminder", title: "Please respond to your UTL duty", body: msg.text.split("\n")[0], actionUrl: "/utl-duty", read: false });
+    await db.insert(inAppNotifications).values({ userId: p.id, type: "utl_duty_reminder", title: "Please respond to your UTL duty", body: msg.text.split("\n")[0], actionUrl: "/my-shift", read: false });
   }
   return result;
 }

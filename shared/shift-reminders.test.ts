@@ -26,8 +26,8 @@ describe("shift reminders", () => {
 });
 
 describe("shiftReminderPath", () => {
-  it("sends unit team leaders to the duty page and everyone else to My Shift", () => {
-    expect(shiftReminderPath("pending_acceptance")).toBe("/utl-duty");
+  it("sends everyone to My Shift, where a pending duty is pinned at the top", () => {
+    expect(shiftReminderPath("pending_acceptance")).toBe("/my-shift");
     expect(shiftReminderPath(null)).toBe("/my-shift");
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SHIFT_NOT_STARTED_MESSAGE, SHIFT_READINESS_CHECKS, isKnownShiftReadinessCheck, shiftHasStarted } from "../../shared/shift-readiness";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, isNull } from "drizzle-orm";
 import { getDb } from "../db";
@@ -1003,6 +1004,9 @@ export const iersRouter = router({
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    // Include yesterday so a night shift that began last evening is still listed while it runs.
+    const windowStart = new Date(today);
+    windowStart.setDate(windowStart.getDate() - 1);
     const horizon = new Date(today);
     horizon.setDate(horizon.getDate() + 7);
     try {
@@ -1014,6 +1018,9 @@ export const iersRouter = router({
           departmentId: shiftUtlRosters.departmentId,
           shiftDate: shiftUtlRosters.shiftDate,
           shiftType: shiftUtlRosters.shiftType,
+          shiftStartTime: shiftUtlRosters.shiftStartTime,
+          shiftEndTime: shiftUtlRosters.shiftEndTime,
+          shiftEndDayOffset: shiftUtlRosters.shiftEndDayOffset,
           isShiftErtl: shiftUtlRosters.isShiftErtl,
           assignmentStatus: shiftUtlRosters.assignmentStatus,
           acceptedAt: shiftUtlRosters.acceptedAt,
@@ -1030,7 +1037,7 @@ export const iersRouter = router({
           eq(shiftUtlRosters.utlUserId, ctx.user.id),
           eq(shiftUtlRosters.status, "active"),
           eq(shiftUtlRosters.assignmentStatus, "active"),
-          gte(shiftUtlRosters.shiftDate, today),
+          gte(shiftUtlRosters.shiftDate, windowStart),
           lte(shiftUtlRosters.shiftDate, horizon),
         ))
         .orderBy(shiftUtlRosters.shiftDate);
@@ -1046,7 +1053,16 @@ export const iersRouter = router({
           if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error;
         }
       }
-      return assignments.filter((assignment) => allowedInstitutionIds.has(assignment.institutionId));
+      const nowMs = Date.now();
+      return assignments
+        .filter((assignment) => allowedInstitutionIds.has(assignment.institutionId))
+        .filter((assignment) => {
+          // Drop shifts that have already finished (the window now reaches back one day).
+          const day = new Date(assignment.shiftDate).toISOString().slice(0, 10);
+          const end = new Date(`${day}T${(assignment.shiftEndTime ?? "23:59:59").slice(0, 8)}+03:00`).getTime() + (assignment.shiftEndDayOffset ?? 0) * 86_400_000;
+          return !Number.isFinite(end) || end >= nowMs;
+        })
+        .map((assignment) => ({ ...assignment, started: shiftHasStarted(nowMs, assignment.shiftDate, assignment.shiftStartTime) }));
     } catch (error) {
       if (isMissingTableError(error)) return [];
       throw error;
@@ -1055,7 +1071,12 @@ export const iersRouter = router({
 
   /** Provider/UTL: sign off their own assigned shift readiness. */
   signOffShiftReadiness: protectedProcedure
-    .input(z.object({ shiftRosterId: z.number().int().positive(), note: z.string().trim().max(1000).optional() }))
+    .input(z.object({
+      shiftRosterId: z.number().int().positive(),
+      note: z.string().trim().max(1000).optional(),
+      /** Codes of the confirmations the UTL ticked (see SHIFT_READINESS_CHECKS). Every one is required. */
+      checks: z.array(z.string().max(64)).max(50),
+    }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
@@ -1065,6 +1086,14 @@ export const iersRouter = router({
         .where(and(eq(shiftUtlRosters.id, input.shiftRosterId), eq(shiftUtlRosters.utlUserId, ctx.user.id)))
         .limit(1);
       if (!roster) throw new TRPCError({ code: "NOT_FOUND", message: "Assigned shift not found." });
+      if (!shiftHasStarted(Date.now(), roster.shiftDate, roster.shiftStartTime)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: SHIFT_NOT_STARTED_MESSAGE });
+      }
+      const ticked = new Set(input.checks.filter(isKnownShiftReadinessCheck));
+      const unticked = SHIFT_READINESS_CHECKS.filter((check) => !ticked.has(check.code));
+      if (unticked.length > 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Tick every confirmation before signing off. Still open: ${unticked.map((check) => check.label).join("; ")}. If something is not ready, report it in the note and tell your ERCo instead.` });
+      }
       await assertInstitutionProductCapability(db, roster.institutionId, "iers", "iers.team_readiness.operate");
       await assertProviderCanOperate(db, ctx.user, roster.institutionId);
       try {
@@ -1091,7 +1120,7 @@ export const iersRouter = router({
       const signedOffAt = new Date();
       await db
         .update(shiftUtlRosters)
-        .set({ readinessSignOffAt: signedOffAt, readinessSignedOffByUserId: ctx.user.id, readinessNote: input.note || null })
+        .set({ readinessSignOffAt: signedOffAt, readinessSignedOffByUserId: ctx.user.id, readinessNote: input.note || null, readinessChecksJson: JSON.stringify([...ticked]) })
         .where(eq(shiftUtlRosters.id, input.shiftRosterId));
       await db.insert(iersEvidenceRecords).values({
         institutionId: roster.institutionId,

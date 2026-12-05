@@ -23,6 +23,7 @@ import ProviderIersDutyAssignmentCard from "@/components/ProviderIersDutyAssignm
 import ProviderIersEvidenceCard from "@/components/ProviderIersEvidenceCard";
 import ProviderIersOperationsCard from "@/components/ProviderIersOperationsCard";
 import ProviderIersShiftTeamCard from "@/components/ProviderIersShiftTeamCard";
+import ProviderDutyAcceptCard from "@/components/ProviderDutyAcceptCard";
 import ProviderShiftReadinessCard from "@/components/ProviderShiftReadinessCard";
 import ProviderCrashCartReadinessCard from "@/components/ProviderCrashCartReadinessCard";
 import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
@@ -107,6 +108,7 @@ export default function ProviderMyShift() {
           </CardHeader>
         </Card>
 
+        <ProviderDutyAcceptCard onOpenReadiness={() => setActiveTab("readiness")} />
         <IersNotificationSetup />
         <Tabs value={activeTab} onValueChange={changeTab} className="space-y-4">
           <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-white p-1 sm:grid-cols-4">
