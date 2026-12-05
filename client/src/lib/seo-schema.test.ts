@@ -152,9 +152,7 @@ describe("public discovery copy boundaries", () => {
     expect(llms).toContain("KES 15,000 total, with minimum KES 2,500 monthly instalments");
     expect(llms).toContain("The offer runs through the intern's internship year as stated on their offer letter");
     expect(llms).toContain("the current cohort started on 1 July 2026");
-    expect(llms).toContain("Interns who enrol from August through November may begin Phase 1 online cognitive coursework and Phase 2 online team simulations before paying");
-    expect(llms).toContain("from 1 December EAT a first instalment is needed before continued access to cognitive coursework or booking further Phase 2 sessions");
-    expect(llms).toContain("Interns who enrol from December through July must pay a first instalment before Phase 1 or Phase 2 access. The full KES 15,000 is needed before Phase 3.");
+    expect(llms).toContain("A first instalment (from KES 2,500) opens Phase 1 online cognitive coursework and Phase 2 online team simulation booking for every intern");
     expect(llms).toContain("AHA ACLS certification and Paeds Resus BLS certification");
     expect(llms).toContain("Fellowship micro-courses are free and distinct from paid life-support courses");
     expect(llms).not.toContain("catalogue pricing applies");

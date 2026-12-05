@@ -32,29 +32,6 @@ describe("IERP authoritative programme state", () => {
     expect(result.phase2Complete).toBe(false);
   });
 
-  it("allows unpaid August-to-November starters to use Phase 1 and Phase 2 before December", () => {
-    const access = getIerpPaymentAccess(
-      { enrolledAt: new Date("2026-08-15T10:00:00+03:00"), totalPaidAmount: "0.00" },
-      new Date("2026-11-30T23:59:59+03:00")
-    );
-    expect(access.deferredStartWindow).toBe(true);
-    expect(access.paymentDeadline).toEqual(new Date("2026-12-01T00:00:00+03:00"));
-    expect(access.cognitiveAccessLocked).toBe(false);
-    expect(access.phase2BookingLocked).toBe(false);
-  });
-
-  it("treats an early-paid August-to-November starter as fully unlocked", () => {
-    const access = getIerpPaymentAccess(
-      { enrolledAt: new Date("2026-09-01T10:00:00+03:00"), totalPaidAmount: String(IERP_TOTAL_FEE_KES) },
-      new Date("2026-09-15T12:00:00+03:00")
-    );
-    expect(access.deferredStartWindow).toBe(true);
-    expect(access.isPaidInFull).toBe(true);
-    expect(access.balance).toBe(0);
-    expect(access.cognitiveAccessLocked).toBe(false);
-    expect(access.phase2BookingLocked).toBe(false);
-  });
-
   it("locks an unpaid August-to-November starter at the December EAT boundary", () => {
     const access = getIerpPaymentAccess(
       { enrolledAt: new Date("2026-08-15T10:00:00+03:00"), totalPaidAmount: "0.00" },
@@ -75,21 +52,6 @@ describe("IERP authoritative programme state", () => {
     expect(access.cognitiveAccessLocked).toBe(false);
     expect(access.phase2BookingLocked).toBe(false);
     expect(access.balance).toBe(IERP_TOTAL_FEE_KES - 2500);
-  });
-
-  it("treats 31 July as immediate-payment and 1 August as deferred-payment", () => {
-    const july = getIerpPaymentAccess(
-      { enrolledAt: new Date("2026-07-31T23:59:59+03:00"), totalPaidAmount: 0 },
-      new Date("2026-08-01T00:00:00+03:00")
-    );
-    const august = getIerpPaymentAccess(
-      { enrolledAt: new Date("2026-08-01T00:00:00+03:00"), totalPaidAmount: 0 },
-      new Date("2026-08-01T00:00:01+03:00")
-    );
-    expect(july.deferredStartWindow).toBe(false);
-    expect(july.cognitiveAccessLocked).toBe(true);
-    expect(august.deferredStartWindow).toBe(true);
-    expect(august.cognitiveAccessLocked).toBe(false);
   });
 
   it("unlocks every start month only after the full KES 15,000 is paid", () => {
@@ -131,27 +93,16 @@ describe("IERP authoritative programme state", () => {
     expect(validateIerpPaymentAmount({ amountKes: 0, balanceKes: 1500 }).valid).toBe(false);
   });
 
-  it("uses the enrolment timestamp as the December deadline for a November EAT starter", () => {
-    const access = getIerpPaymentAccess(
-      { enrolledAt: new Date("2026-11-30T23:30:00+03:00"), totalPaidAmount: "0" },
-      new Date("2026-12-01T00:00:00+03:00")
-    );
-    expect(access.paymentDeadline).toEqual(new Date("2026-12-01T00:00:00+03:00"));
-    expect(access.paymentLockoutActive).toBe(true);
-  });
-
-  it("uses the IERP enrolment timestamp even when the profile commencement date is stale", () => {
-    const access = getIerpPaymentAccess(
-      {
-        enrolledAt: new Date("2026-09-01T10:00:00+03:00"),
-        effectiveCommencementDate: new Date("2025-08-01T00:00:00+03:00"),
-        totalPaidAmount: 0,
-      },
-      new Date("2026-09-01T12:00:00+03:00")
-    );
-    expect(access.deferredStartWindow).toBe(true);
-    expect(access.paymentDeadline).toEqual(new Date("2026-12-01T00:00:00+03:00"));
-    expect(access.cognitiveAccessLocked).toBe(false);
+  it("applies one rule to every intern: the first instalment opens access, whatever the enrolment month", () => {
+    for (const enrolledAt of ["2026-08-15T10:00:00+03:00", "2026-11-30T23:30:00+03:00", "2026-12-10T10:00:00+03:00", "2027-03-01T10:00:00+03:00"]) {
+      const unpaid = getIerpPaymentAccess({ enrolledAt: new Date(enrolledAt), totalPaidAmount: 0 }, new Date("2026-12-12T12:00:00+03:00"));
+      expect(unpaid.deferredStartWindow).toBe(false);
+      expect(unpaid.cognitiveAccessLocked).toBe(true);
+      expect(unpaid.phase2BookingLocked).toBe(true);
+      const started = getIerpPaymentAccess({ enrolledAt: new Date(enrolledAt), totalPaidAmount: 2500 }, new Date("2026-12-12T12:00:00+03:00"));
+      expect(started.cognitiveAccessLocked).toBe(false);
+      expect(started.phase2BookingLocked).toBe(false);
+    }
   });
 
   it("accepts submitted or verified intern profiles but fails closed for missing or rejected profiles", () => {
