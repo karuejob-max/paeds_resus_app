@@ -105,6 +105,7 @@ if (typeof window !== "undefined" && window.location.pathname === "/home") {
 }
 const ProviderMyShift = lazy(() => import("./pages/ProviderMyShift"));
 const ProviderMyDuties = lazy(() => import("./pages/ProviderMyDuties"));
+const UtlDutyAccept = lazy(() => import("./pages/UtlDutyAccept"));
 const ProviderLearn = lazy(() => import("./pages/ProviderLearn"));
 const LearningGuide = lazy(() => import("./pages/LearningGuide"));
 const ProviderRecords = lazy(() => import("./pages/ProviderRecords"));
@@ -260,6 +261,11 @@ function Router() {
           <Route path="/my-duties">{() => (
             <RoleGate allowed={["provider"]}>
               <ProviderMyDuties />
+            </RoleGate>
+          )}</Route>
+          <Route path="/utl-duty">{() => (
+            <RoleGate allowed={["provider", "institution"]}>
+              <UtlDutyAccept />
             </RoleGate>
           )}</Route>
           <Route path="/my-shift">{() => (
