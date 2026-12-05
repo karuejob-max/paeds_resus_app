@@ -19,6 +19,7 @@ import { syncAllErtFromRotas } from "./lib/ert-auto-sync";
 import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
+import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
 import { runLicenceRotaReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
@@ -107,6 +108,7 @@ export function initializeScheduler() {
   scheduleProfessionalCredentialReminders();
   scheduleUtlDutyReminders();
   scheduleLicenceRotaReminders();
+  scheduleIerpFirstInstalmentReminders();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
@@ -221,6 +223,22 @@ function scheduleLicenceRotaReminders() {
         if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] licence rota reminders: onRota=${r.onRota} missing=${r.missing} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
       } catch (error) {
         console.error("[Scheduler] licence rota reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
+  );
+}
+
+/** Daily nudge to IERP interns with no first payment (each at most every 5 days). */
+function scheduleIerpFirstInstalmentReminders() {
+  cron.schedule(
+    "40 7 * * *",
+    async () => {
+      try {
+        const r = await runIerpFirstInstalmentReminders();
+        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] IERP first-instalment reminders: locked=${r.locked} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] IERP first-instalment reminders failed:", error);
       }
     },
     { timezone: "Africa/Nairobi" }
