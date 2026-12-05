@@ -5,7 +5,7 @@
 
 ## Catalog
 
-- Runtime: `server/lib/ensure-nrp-catalog.ts` + `server/lib/nrp-modules-data.ts` (6 modules, sections, knowledge checks).
+- Runtime: `server/lib/ensure-nrp-catalog.ts` + `server/lib/nrp-modules-data.ts` (7 modules, sections, knowledge checks; content version 2025-aha-aap-v2 is upgraded in place via `upgrade-course-content.ts`).
 - Full refresh seed: `pnpm run seed:nrp` (after `pnpm run db:apply-0045`).
 
 ## Learner flow

@@ -56,7 +56,7 @@ export const NRP_CAPSTONE_SCENARIOS: Record<NRPPhase, NRPScenario> = {
     correctOrder: ["start-ppv-21-percent", "check-hr-after-15s", "evaluate-chest-movement"],
     shuffledOrder: ["evaluate-chest-movement", "start-ppv-21-percent", "check-hr-after-15s"],
     interventions: {
-      "start-ppv-21-percent": { id: "start-ppv-21-percent", description: "Start PPV (21% O2 for term) at 40-60 breaths/min", priority: 1, critical: true },
+      "start-ppv-21-percent": { id: "start-ppv-21-percent", description: "Start PPV (21% O2 for term) at 30-60 inflations/min", priority: 1, critical: true },
       "check-hr-after-15s": { id: "check-hr-after-15s", description: "Check heart rate after 15 seconds of PPV", priority: 2, critical: true },
       "evaluate-chest-movement": { id: "evaluate-chest-movement", description: "Evaluate for chest movement with PPV", priority: 3, critical: true },
     },

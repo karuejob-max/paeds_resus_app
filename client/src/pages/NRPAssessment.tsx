@@ -570,13 +570,13 @@ export function NRPAssessment() {
               <h3 className="font-semibold text-red-800">PPV Settings:</h3>
               <ul className="space-y-2">
                 <li>
-                  <strong>Rate:</strong> 40-60 breaths/min
+                  <strong>Rate:</strong> 30-60 inflations/min (0.5-1 s each)
                 </li>
                 <li>
-                  <strong>Initial FiO2:</strong> {state.isTerm ? '21%' : '21-30%'} (room air for term)
+                  <strong>Initial FiO2:</strong> {state.isTerm ? '21%' : '21-30% at 32-34 wk; 30-100% may be reasonable under 32 wk, then titrate'} (room air for 35 wk or more)
                 </li>
                 <li>
-                  <strong>PIP:</strong> 20-25 cmH2O (start low)
+                  <strong>PIP:</strong> 20-30 cmH2O initially, adjusted to a gentle chest rise
                 </li>
                 <li>
                   <strong>PEEP:</strong> 5 cmH2O
@@ -849,7 +849,7 @@ export function NRPAssessment() {
                 <p className="text-sm">({epiDose.displayDose} of 1:10,000)</p>
                 <ul className="text-sm space-y-1 mt-3">
                   <li>• Give via UVC or IO (preferred)</li>
-                  <li>• Flush with 0.5-1 mL NS</li>
+                  <li>• Flush with 3 mL NS (2025)</li>
                   <li>• May repeat every 3-5 minutes</li>
                 </ul>
               </div>

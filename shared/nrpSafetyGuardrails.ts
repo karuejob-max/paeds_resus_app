@@ -475,7 +475,7 @@ export function checkPretermSafety(
       condition: (ga) => ga < 28,
       intervention: 'oxygen',
       message: 'Extremely preterm infant - avoid hyperoxia',
-      recommendation: 'Start with 21-30% FiO2. Titrate to target SpO2 based on time after birth.',
+      recommendation: 'Under 32 weeks, starting at 30-100% oxygen may be reasonable (2025). Titrate promptly to the target SpO2 for the minute of life and avoid sustained hyperoxia.',
     },
     {
       condition: (ga) => ga < 32,

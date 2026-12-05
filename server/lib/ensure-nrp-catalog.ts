@@ -4,6 +4,7 @@
 import { asc, desc, eq, and } from "drizzle-orm";
 import { courses, modules, moduleSections, quizzes, quizQuestions } from "../../drizzle/schema";
 import { NRP_COURSE_TITLE, NRP_MODULES, type NrpModuleDef } from "./nrp-modules-data";
+import { upgradeCourseContentInPlace, type UpgradeModuleDef } from "./upgrade-course-content";
 
 export async function ensureNrpCatalog(db: any): Promise<void> {
   const programType = "nrp" as const;
@@ -158,4 +159,7 @@ export async function ensureNrpCatalog(db: any): Promise<void> {
       }
     }
   }
+
+  // Existing databases keep their old text unless it is upgraded in place (content version "2025-aha-aap-v2").
+  await upgradeCourseContentInPlace(db, courseId, NRP_MODULES as unknown as readonly UpgradeModuleDef[]);
 }
