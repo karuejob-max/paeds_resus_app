@@ -90,7 +90,7 @@ export default function NerpOfferPage() {
         : "/programs/nerp-acls/enroll"
       : verificationPending
         ? NERP_PATHWAY_ENTRY_PATH
-        : "/provider-profile";
+        : "/provider-profile?returnTo=%2Fprograms%2Fnerp-acls";
 
   const checkingLearnerWorkspace = Boolean(
     loading || (user && (eligibility.isLoading || (canStart && enrollment.isLoading))),
@@ -154,7 +154,7 @@ export default function NerpOfferPage() {
                 <p className="max-w-xl text-sm text-muted-foreground">
                   {eligibilityMessage}
                   {eligibility.data && !eligibility.isError ? (
-                    <>{" "}<Link href="/provider-profile" className="font-medium text-primary underline">Open professional credentials</Link></>
+                    <>{" "}<Link href="/provider-profile?returnTo=%2Fprograms%2Fnerp-acls#licence" className="font-medium text-primary underline">Open professional credentials</Link></>
                   ) : null}
                 </p>
               )}

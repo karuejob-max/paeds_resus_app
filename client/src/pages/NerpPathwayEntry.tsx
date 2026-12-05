@@ -87,7 +87,7 @@ export default function NerpPathwayEntry() {
             ) : null}
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="cta">
-                <Link href="/provider-profile#licence">{credentialReviewRequired ? "Review Professional Credentials" : "Add your nursing licence"}</Link>
+                <Link href="/provider-profile?returnTo=%2Fprograms%2Fnerp-acls#licence">{credentialReviewRequired ? "Review Professional Credentials" : "Add your nursing licence"}</Link>
               </Button>
               <Button asChild variant="outline">
                 <Link href="/programs/nerp-acls">Back to the NERP offer</Link>
@@ -141,7 +141,7 @@ export default function NerpPathwayEntry() {
           <Alert className="border-amber-200 bg-amber-50">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-amber-950">
               <span>Your nursing licence has expired. You can keep going; please renew it and upload the new one.</span>
-              <Button asChild size="sm" variant="outline"><Link href="/provider-profile#licence">Renew licence</Link></Button>
+              <Button asChild size="sm" variant="outline"><Link href="/provider-profile?returnTo=%2Fprograms%2Fnerp-acls#licence">Renew licence</Link></Button>
             </AlertDescription>
           </Alert>
         ) : null}
