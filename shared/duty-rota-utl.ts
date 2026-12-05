@@ -62,7 +62,7 @@ export function hasLifeSupportProof(c: UtlCandidate): boolean {
  * Every scheduled nurse can lead: an emergency-ready culture means every nurse takes a turn, whatever
  * life support proof they hold. `recentUtlCounts` is how many UTL duties each person already had recently.
  * Rules, in order: fewest UTL duties so far (recent plus this plan), so everyone has a turn before anyone
- * repeats; the in-charge nurse (first on the rota) goes last within a tie; not the UTL the day before when
+ * repeats; the in-charge nurse (department head or deputy, else first on the rota) is used only when nobody else eligible is on that shift; not the UTL the day before when
  * anyone else could do it; then name for a stable result.
  */
 export function suggestUtlPlan(days: UtlDayInput[], recentUtlCounts: Map<number, number> = new Map()): UtlSuggestion[] {
@@ -97,17 +97,21 @@ export function suggestUtlPlan(days: UtlDayInput[], recentUtlCounts: Map<number,
     }
 
     const load = (c: UtlCandidate) => (recentUtlCounts.get(c.userId) ?? 0) + (planned.get(c.userId) ?? 0);
-    const ranked = [...eligible].sort((a, b) => {
+    // The in-charge is held up in meetings and managerial work: she leads only when nobody else eligible is on that shift.
+    const others = eligible.filter(c => !c.inCharge);
+    const inChargeLastResort = others.length === 0;
+    const pool = inChargeLastResort ? eligible : others;
+    const ranked = [...pool].sort((a, b) => {
       const consecutive = Number(a.userId === previousPick) - Number(b.userId === previousPick);
       const byLoad = load(a) - load(b);
       // Fairness first; back-to-back UTL days only break ties between equally loaded people.
       return byLoad || Number(!!a.inCharge) - Number(!!b.inCharge) || consecutive || a.name.localeCompare(b.name);
     });
     const pick = ranked[0];
-    const why = load(pick) === 0 ? "Has not led recently" : `Fewest UTL duties so far (${load(pick)})`;
+    const why = inChargeLastResort && pick.inCharge ? "In-charge covering: nobody else eligible is on this shift" : load(pick) === 0 ? "Has not led recently" : `Fewest UTL duties so far (${load(pick)})`;
     planned.set(pick.userId, (planned.get(pick.userId) ?? 0) + 1);
     previousPick = pick.userId;
-    result.push({ date: day.date, reason: "suggested", pick, alternatives: ranked.slice(1, 6), why, ineligible });
+    result.push({ date: day.date, reason: "suggested", pick, alternatives: [...ranked.slice(1), ...eligible.filter(c => !pool.includes(c))].slice(0, 6), why, ineligible });
   }
   return result;
 }

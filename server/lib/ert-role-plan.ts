@@ -125,7 +125,8 @@ export async function computeRolePlan(db: Db, input: RolePlanRequest) {
       const assigned = await db.select({ date: shiftUtlRosters.shiftDate, departmentId: shiftUtlRosters.departmentId, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
         .from(shiftUtlRosters)
         .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), inArray(shiftUtlRosters.departmentId, deptIds), eq(shiftUtlRosters.shiftType, input.period), gte(shiftUtlRosters.shiftDate, new Date(`${replayFrom}T00:00:00Z`)), lte(shiftUtlRosters.shiftDate, new Date(`${last}T00:00:00Z`))));
-      const assignedUtl = assigned.filter(a => !["declined", "ended", "unassigned"].includes(a.status)).map(a => ({ date: a.date.toISOString().slice(0, 10), departmentId: a.departmentId, userId: a.userId }));
+      // Unaccepted duties held by an in-charge are re-planned (the in-charge leads only when nobody else is eligible); accepted ones stay.
+      const assignedUtl = assigned.filter(a => !["declined", "ended", "unassigned"].includes(a.status) && !(a.status === "pending_acceptance" && inChargeByDept.get(a.departmentId)?.has(a.userId))).map(a => ({ date: a.date.toISOString().slice(0, 10), departmentId: a.departmentId, userId: a.userId }));
 
       let performedRoles: Array<{ userId: number; roleKey: string; count: number }> = [];
       if (userIds.length) {
