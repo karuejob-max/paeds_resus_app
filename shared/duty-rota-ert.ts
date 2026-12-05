@@ -7,7 +7,8 @@
  *  - Each week one department of the pole is the LEADING department (the platform already rotates this
  *    automatically, department by department). That department's UTL for the day is the ERTL / scene
  *    commander, so a nurse becomes ERTL when her department's week comes round and she is its UTL.
- *  - Every licensed nurse gets a turn, whatever BLS/ACLS proof she holds (that is recorded for measurement only).
+ *  - Licence first: every nurse with a licence on file (verified, awaiting review or expired) gets a turn, whatever BLS/ACLS proof she holds
+ *    (that is recorded for measurement only). A nurse with no licence on file waits until she adds one.
  *  - UTL: inside each department the turn goes to the nurse with the fewest turns so far; the in-charge
  *    (first on the rota) goes last in each cycle. Being ERTL counts as three turns.
  *  - Only departments that run a night shift lead the ERT in turn (the caller decides that in leadingDepartmentOfWeek).
@@ -134,7 +135,7 @@ function planPole(pole: PoleInput, input: RolePlanInput): PolePlan {
   const tallies = new Map<number, PersonTally>();
   const tally = (c: UtlCandidate): PersonTally => {
     let t = tallies.get(c.userId);
-    if (!t) { t = { userId: c.userId, name: c.name, utlDays: 0, ertlDays: 0, roleCounts: {}, eligible: true }; tallies.set(c.userId, t); }
+    if (!t) { t = { userId: c.userId, name: c.name, utlDays: 0, ertlDays: 0, roleCounts: {}, eligible: c.licenceVerified !== false }; tallies.set(c.userId, t); }
     return t;
   };
   for (const c of people.values()) tally(c);

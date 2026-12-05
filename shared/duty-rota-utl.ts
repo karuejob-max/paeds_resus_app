@@ -14,10 +14,12 @@ export interface UtlCandidate {
   bls: boolean;
   /** Holds a current ACLS certificate on the duty date. Shown for measurement only: it never decides who gets a turn. */
   acls: boolean;
-  /** Has a verified nursing licence on file. The platform asks for it first; it does not decide who gets a turn. */
+  /** Has a nursing licence on file that counts (verified, awaiting review, or expired). False means none: not eligible yet. */
   licenceVerified?: boolean;
   /** Eligible on an uploaded licence still waiting for review. */
   licenceProvisional?: boolean;
+  /** Licence on file but past its expiry date: still eligible (it shows the person is a nurse); a renewal reminder is shown. */
+  licenceExpired?: boolean;
   /** First person listed on the department rota, or the department head/deputy: usually held up in managerial work, so goes last in each cycle. */
   inCharge?: boolean;
   startTime: string | null;
@@ -78,10 +80,10 @@ export function suggestUtlPlan(days: UtlDayInput[], recentUtlCounts: Map<number,
     const unique = new Map<number, UtlCandidate>();
     for (const c of day.scheduled) if (!unique.has(c.userId)) unique.set(c.userId, c);
     const everyone = [...unique.values()];
-    // A missing or unverified licence never blocks a turn: those nurses are prompted to upload it, not held back.
-    // BLS/ACLS never decides either.
-    const eligible = everyone;
-    const ineligible: UtlCandidate[] = [];
+    // Licence first: a nurse needs a licence on file (verified, awaiting review, or expired: the caller decides what counts).
+    // Nurses with none are prompted to add it and shown as a visible gap. BLS/ACLS never decides who gets a turn.
+    const eligible = everyone.filter(c => c.licenceVerified !== false);
+    const ineligible: UtlCandidate[] = everyone.filter(c => c.licenceVerified === false);
 
     if (everyone.length === 0) {
       result.push({ date: day.date, reason: "nobody_scheduled", pick: null, alternatives: [], why: null, ineligible: [] });
