@@ -14,7 +14,10 @@ describe("hands-on booking needs Phase 2", () => {
     expect(handsOnPhase2Block({ ...base, isAdmin: true })).toBeNull();
     expect(handsOnPhase2Block({ ...base, isHandsOn: false })).toBeNull();
   });
+  it("blocks PALS like BLS and ACLS", () => {
+    expect(handsOnPhase2Block({ ...base, programType: "pals" })).toContain("PALS Phase 2");
+  });
   it("does not block courses with no automated Phase 2 yet", () => {
-    for (const programType of ["pals", "nrp", "heartsaver", "instructor"]) expect(handsOnPhase2Block({ ...base, programType })).toBeNull();
+    for (const programType of ["nrp", "heartsaver", "instructor"]) expect(handsOnPhase2Block({ ...base, programType })).toBeNull();
   });
 });
