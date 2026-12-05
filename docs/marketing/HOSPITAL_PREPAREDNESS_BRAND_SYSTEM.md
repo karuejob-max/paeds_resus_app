@@ -20,7 +20,7 @@ A hospital is prepared when four things line up: prepared **people**, prepared *
 | **People** | Prepare the backbone | **NERP** (nurses), **IERP** (interns) | "Backbone Pathways", with **The Backbone Offer** as the special price |
 | **Teams** | Prepare units to act together | **ILSP** (institutional life-support cohorts), team simulations | "Prepare your teams" |
 | **Systems** | Run readiness hospital-wide | **IERS** with **ResusGPS** at the bedside; **ICPD Portal** for continuous professional development | "Run your readiness" / "Grow your people" |
-| **Habits** | Make improvement safe and constant | **Care Signal** (safe, non-punitive reporting), **Fellowship** (free micro-courses) | "Learn from every near miss" / "Start free" |
+| **Habits** | Make improvement safe and constant | **Care Signal** (patients under 18) and **Code Signal** (patients 18 and over): safe, non-punitive reporting through one age-first entry; **Fellowship** (free micro-courses) | "Learn from every near miss" / "Start free" |
 
 Rules: NERP and IERP are *offers within the whole*, never the whole. Institutional pages lead with the Chain, then the product. Individual pages lead with "your hospital's backbone", then the offer.
 
@@ -82,3 +82,6 @@ Every post ends with one tagged link (`utm_source=<channel>&utm_medium=social&ut
 2. Real logo files for each platform size (profile 400x400, banners) and brand colours confirmed.
 3. Two consented testimonials; five consented photos; one short video.
 4. A signed-in session to read past posts so tone and existing pages are matched; nothing is posted without Job's yes on the exact post.
+
+## 12. Wording rule: not paediatric-only
+Describe equipment and checks for all ages ("paediatric and adult sizes"), never paediatric-only. Safe reporting starts with the patient's age: under 18 goes to Care Signal, 18 and over to Code Signal. Two names stay because the forms, review queues and legal notices differ; one entry (`/report-event`) removes the choice for the user.

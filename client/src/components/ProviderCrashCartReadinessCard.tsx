@@ -220,11 +220,11 @@ export default function ProviderCrashCartReadinessCard() {
         {offlineDraft && <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900"><AlertOctagon className="mt-0.5 h-4 w-4 shrink-0" /><span>There is a local draft for this shift. Review the checklist before submitting it when connected.</span></div>}
         <div className="grid gap-3 sm:grid-cols-2">
           <Check label="Crash cart seal numbered and intact" checked={cartSealIntact} onChange={setCartSealIntact} />
-          <Check label="Paediatric airways and ETT range" checked={hasPaedsAirways} onChange={setHasPaedsAirways} />
-          <Check label="Infant and paediatric BVM with reservoir" checked={hasPaedsBvm} onChange={setHasPaedsBvm} />
+          <Check label="Airways and ETT, paediatric and adult sizes" checked={hasPaedsAirways} onChange={setHasPaedsAirways} />
+          <Check label="Bag-valve-mask with reservoir: infant, paediatric and adult" checked={hasPaedsBvm} onChange={setHasPaedsBvm} />
           <Check label="IO needles and driver" checked={hasIoNeedles} onChange={setHasIoNeedles} />
-          <Check label="Paediatric defibrillator pads and cables" checked={hasPaedsDefibPads} onChange={setHasPaedsDefibPads} />
-          <Check label="Yankauer and paediatric suction catheters" checked={hasPaedsSuction} onChange={setHasPaedsSuction} />
+          <Check label="Defibrillator pads and cables: paediatric and adult" checked={hasPaedsDefibPads} onChange={setHasPaedsDefibPads} />
+          <Check label="Yankauer and suction catheters, all sizes" checked={hasPaedsSuction} onChange={setHasPaedsSuction} />
         </div>
         <div className="space-y-2"><Label htmlFor={`provider-deficits-${selectedShift.id}`}>Gaps or restock notes</Label><Textarea id={`provider-deficits-${selectedShift.id}`} value={deficitsFound} onChange={(event) => setDeficitsFound(event.target.value)} placeholder="Record missing, damaged, or expired items. Do not enter patient identifiers." rows={2} /></div>
         <Button type="button" onClick={submit} disabled={submitAuditMutation.isPending} className="bg-amber-700 text-white hover:bg-amber-800">{isOnline ? <><CheckCircle2 className="mr-2 h-4 w-4" />Submit checked readiness</> : "Save check offline"}</Button>

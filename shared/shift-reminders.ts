@@ -34,3 +34,8 @@ export function shiftReminderText(input: { kind: ShiftReminderKind; dutyDate: st
   }
   return { title: `Tomorrow: ${input.label} shift`, body: `${niceDate(input.dutyDate)}${times}${where}.${role}` };
 }
+
+/** Where a shift reminder should send the person: UTLs land on the page where they accept the duty and see what is expected. */
+export function shiftReminderPath(utlStatus: string | null | undefined): string {
+  return utlStatus ? "/utl-duty" : "/my-shift";
+}

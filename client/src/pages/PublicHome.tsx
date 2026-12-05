@@ -173,7 +173,7 @@ export default function PublicHome() {
             </div>
             <div className="grid gap-4 md:grid-cols-3">
               <Card className="p-5"><h3 className="font-bold">ILSP</h3><p className="mt-2 text-sm text-muted-foreground">Institutional Life Support Program: cohort training with practical assessment and completion evidence. KES 7,000 per provider.</p></Card>
-              <Card className="p-5"><h3 className="font-bold">IERS</h3><p className="mt-2 text-sm text-muted-foreground">Institutional Emergency Readiness System: roles, activation, drills and corrective actions, with ResusGPS bedside guidance and Care Signal safe reporting.</p></Card>
+              <Card className="p-5"><h3 className="font-bold">IERS</h3><p className="mt-2 text-sm text-muted-foreground">Institutional Emergency Readiness System: roles, activation, drills and corrective actions, with ResusGPS bedside guidance and safe reporting through Care Signal (under 18) and Code Signal (adults).</p></Card>
               <Card className="p-5"><h3 className="font-bold">ICPD Portal</h3><p className="mt-2 text-sm text-muted-foreground">Institutional Continuous Professional Development: verified CPD activity, attendance, presenters and certificates in one place.</p></Card>
             </div>
             <div className="flex flex-wrap gap-4 text-sm">
@@ -188,7 +188,7 @@ export default function PublicHome() {
             <ul className="grid gap-3 text-sm md:grid-cols-3">
               <li className="rounded-lg border bg-card p-4"><p className="font-semibold">AHA-aligned Training Site</p><p className="mt-1 text-muted-foreground">Life-support pathways with practical assessment, delivered in Kenya.</p></li>
               <li className="rounded-lg border bg-card p-4"><p className="font-semibold">Certificates you can verify</p><p className="mt-1 text-muted-foreground">Employers can check any certificate on our <Link href="/verify" className="underline underline-offset-4">verification page</Link>.</p></li>
-              <li className="rounded-lg border bg-card p-4"><p className="font-semibold">Honest by design</p><p className="mt-1 text-muted-foreground">ResusGPS supports bedside guidance and never replaces local protocols or senior judgement. Care Signal is for learning, not blame.</p></li>
+              <li className="rounded-lg border bg-card p-4"><p className="font-semibold">Honest by design</p><p className="mt-1 text-muted-foreground">ResusGPS supports bedside guidance and never replaces local protocols or senior judgement. Care Signal and Code Signal are for learning, not blame.</p></li>
             </ul>
           </section>
 

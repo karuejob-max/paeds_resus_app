@@ -106,6 +106,7 @@ if (typeof window !== "undefined" && window.location.pathname === "/home") {
 const ProviderMyShift = lazy(() => import("./pages/ProviderMyShift"));
 const ProviderMyDuties = lazy(() => import("./pages/ProviderMyDuties"));
 const UtlDutyAccept = lazy(() => import("./pages/UtlDutyAccept"));
+const ReportEvent = lazy(() => import("./pages/ReportEvent"));
 const ProviderLearn = lazy(() => import("./pages/ProviderLearn"));
 const LearningGuide = lazy(() => import("./pages/LearningGuide"));
 const ProviderRecords = lazy(() => import("./pages/ProviderRecords"));
@@ -303,6 +304,11 @@ function Router() {
               entry point changes. */}
           <Route path="/parent-safe-truth">{() => <Redirect to="/safe-truth" />}</Route>
           <Route path="/safe-truth" component={SafeTruthV1} />
+          <Route path="/report-event">{() => (
+            <RoleGate allowed={["provider"]}>
+              <ReportEvent />
+            </RoleGate>
+          )}</Route>
           <Route path="/care-signal">{() => (
             <RoleGate allowed={["provider"]}>
               <CareSignal />
