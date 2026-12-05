@@ -23,3 +23,7 @@ Added application-native scheduled generation for previous closed monthly, quart
 ## 2026-12-05 — Intern terms wording, licence-on-rota reminders, AHA eCard dates
 
 Intern offer wording now follows the internship year on the offer letter (current cohort started 1 July 2026). Added `db:report-intern-cohort` to flag commencement dates that differ, and a daily 07:25 EAT reminder to rota nurses without an uploaded licence. AHA BLS/ACLS/PALS/NRP submissions now require the eCard issue date; the valid-until date is derived as issue + 2 years (server-enforced) and drives renewal reminders; verifiers see a date-consistency check beside the dates.
+
+## 2026-12-05 — Reviewer enters AHA eCard issue date (grandfathering)
+
+Earlier AHA submissions without an issue date (for example eCard-only uploads) are grandfathered: the verifier enters the issue date shown on the eCard in the verify dialog, valid-until is recalculated (+2 years) for BLS/ACLS/PALS/NRP, and both are saved with the verification. No change for submissions that already have matching dates.
