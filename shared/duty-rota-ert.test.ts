@@ -53,15 +53,19 @@ describe("ERT of a pole", () => {
     const utl = paeds.map(t => t.utlDays);
     expect(Math.max(...utl) - Math.min(...utl)).toBeLessThanOrEqual(4);
   });
-  it("gives nurses without BLS/ACLS the same turns, and never holds back a missing licence", () => {
+  it("gives nurses without BLS/ACLS the same turns; licence first, so a nurse with no licence on file waits", () => {
     const untrained = { ...nurse(10, "Jane", false, false) };
     const [plan] = planRoles({ ...base, entries: [...entries, ...everyDay(1, [untrained])] });
     expect(plan.notEligible).toEqual([]);
     expect(plan.tallies.find(t => t.userId === 10)!.utlDays).toBeGreaterThan(0);
     const unlicensed = { ...nurse(11, "Joy"), licenceVerified: false };
     const [p2] = planRoles({ ...base, entries: [...entries, ...everyDay(1, [unlicensed])] });
-    expect(p2.notEligible).toEqual([]);
-    expect(p2.tallies.find(t => t.userId === 11)!.utlDays).toBeGreaterThan(0);
+    expect(p2.notEligible.map(n => n.userId)).toContain(11);
+    expect(p2.tallies.find(t => t.userId === 11)!.utlDays).toBe(0);
+    const expiredLicence = { ...nurse(12, "Eve"), licenceVerified: true, licenceExpired: true };
+    const [p3] = planRoles({ ...base, entries: [...entries, ...everyDay(1, [expiredLicence])] });
+    expect(p3.notEligible.map(n => n.userId)).not.toContain(12);
+    expect(p3.tallies.find(t => t.userId === 12)!.utlDays).toBeGreaterThan(0);
   });
   it("counts roles already performed before assigning new ones", () => {
     const wards = [1, 2, 3, 4, 5, 6, 7];

@@ -81,7 +81,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
                   <ul className="mt-2 divide-y text-sm">
                     {day.team.map(t => (
                       <li key={`${t.roleKey}-${t.person.userId}`} className="grid grid-cols-[1fr_auto] items-start gap-x-3 gap-y-0.5 py-1.5">
-                        <span className="min-w-0 break-words font-medium">{t.roleKey === "team_leader" ? <Crown className="mr-1 inline h-3.5 w-3.5 text-amber-600" aria-hidden /> : null}{t.person.name}{t.person.licenceProvisional ? <span className="ml-1 text-xs font-normal text-amber-800">(licence awaiting review)</span> : null}{t.person.acls ? <span className="ml-1.5 text-xs font-normal text-teal-700">ACLS</span> : t.person.bls ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">BLS</span> : null}</span>
+                        <span className="min-w-0 break-words font-medium">{t.roleKey === "team_leader" ? <Crown className="mr-1 inline h-3.5 w-3.5 text-amber-600" aria-hidden /> : null}{t.person.name}{t.person.licenceProvisional ? <span className="ml-1 text-xs font-normal text-amber-800">(licence awaiting review)</span> : null}{t.person.licenceExpired ? <span className="ml-1 text-xs font-normal text-amber-800">(licence expired: renew)</span> : null}{t.person.acls ? <span className="ml-1.5 text-xs font-normal text-teal-700">ACLS</span> : t.person.bls ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">BLS</span> : null}</span>
                         <span className="text-right text-xs text-muted-foreground">{t.roleLabel}</span>
                         {t.note ? <span className="col-span-2 text-xs text-amber-800">{t.note}</span> : null}
                       </li>
