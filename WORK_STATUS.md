@@ -43,3 +43,7 @@ Daily 07:40 EAT reminder (each person at most every 5 days) to active IERP inter
 ## 2026-12-05 — Standard prices: BLS 7,500, ACLS 17,500, PALS 18,000; Black November extended
 
 Owner-confirmed: standard BLS KES 7,500, ACLS KES 17,500, PALS KES 18,000. Black November offer (BLS 5,500, ACLS 15,000) extended to 31 December 2026. Updated built-in defaults, public copy (cohort tier now equals standard), llms.txt and its generator, and tests. Live checkout reads the Pricing admin page: standard prices and the extended offer must be set there too.
+
+## 2026-12-05 — Terms of Use 1.5.0: single IERP payment rule
+
+IERP clause rewritten (first instalment from KES 2,500 opens access for every intern, no wait for letter verification, internship-year duration, full balance before Phase 3). Version bumped to 1.5.0 with a change summary; users will be asked to accept the updated terms. Full-text legal doc brought in line (it still described the pre-1.4.0 rule).
