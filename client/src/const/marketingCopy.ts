@@ -6,15 +6,18 @@ import {
 export const COHORT_THRESHOLD = 7;
 export const COHORT_LABEL = "cohorts of 7 or more";
 
-export const BLS_PRICE = 10_000;
+// Owner-confirmed standard prices (5 Dec 2026). The old cohort rate now equals the standard price.
+export const BLS_PRICE = 7_500;
 export const BLS_COHORT_PRICE = 7_500;
-export const ACLS_PRICE = 20_000;
+export const ACLS_PRICE = 17_500;
 export const ACLS_COHORT_PRICE = 17_500;
-// Owner-confirmed current self-pay offers; these do not change checkout pricing.
-export const BLS_CURRENT_SELF_PAY_PRICE = 7_500;
+export const PALS_PRICE = 18_000;
+export const BLS_CURRENT_SELF_PAY_PRICE = BLS_PRICE;
+export const ACLS_CURRENT_SELF_PAY_PRICE = ACLS_PRICE;
+// Owner-confirmed Black November offer, extended to the end of 2026. Checkout reads the live offer set on the admin Pricing page.
 export const BLS_BLACK_NOVEMBER_PRICE = 5_500;
-export const ACLS_CURRENT_SELF_PAY_PRICE = 17_500;
 export const ACLS_BLACK_NOVEMBER_PRICE = 15_000;
+export const BLACK_NOVEMBER_OFFER_ENDS = "31 December 2026";
 export const IERP_FULL_PRICE = 15_000;
 // Owner-confirmed campaign cutoff; this is not a payment deadline or price change.
 export const IERP_ENROLLMENT_CUTOFF = "30 November 2026";
@@ -35,6 +38,7 @@ export function formatKes(amount: number): string {
 }
 
 export function formatCohortLine(base: number, cohort: number): string {
+  if (base === cohort) return `${formatKes(base)} per person`;
   return `${formatKes(base)} per person; ${formatKes(cohort)} per person for ${COHORT_LABEL}`;
 }
 

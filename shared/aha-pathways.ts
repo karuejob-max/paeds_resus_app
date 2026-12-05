@@ -11,9 +11,9 @@ export type AhaProgramType = (typeof AHA_PROGRAM_TYPES)[number];
 
 /** Individual self-pay prices in Kenyan shillings. */
 export const INDEPENDENT_AHA_PRICES_KES: Record<AhaProgramType, number> = {
-  bls: 10_000,
-  acls: 20_000,
-  pals: 20_000,
+  bls: 7_500,
+  acls: 17_500,
+  pals: 18_000,
   heartsaver: 5_000,
   nrp: 10_000,
   instructor: 25_000,

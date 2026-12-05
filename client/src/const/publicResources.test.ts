@@ -14,8 +14,8 @@ describe("ACLS public authority resource", () => {
     ].join(" ");
 
     expect(text).toContain("ACLS training in Kenya");
-    expect(text).toContain("KES 20,000 per person");
-    expect(text).toContain("KES 17,500 per person for cohorts of 7 or more");
+    expect(text).toContain("KES 17,500 per person");
+    expect(text).toContain("Black November offer");
     expect(text).toContain("practical megacode session");
     expect(text).not.toContain("Consolata Hospital Mathari");
   });

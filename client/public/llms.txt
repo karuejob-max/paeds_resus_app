@@ -6,8 +6,8 @@
 
 ### Individual products
 
-- Self-Pay BLS: basic life support training for individual healthcare providers. Standard price: KES 10,000; current self-pay offer: KES 7,500. The separate cohort rate is KES 7,500 per person for cohorts of 7 or more.
-- Self-Pay ACLS: advanced cardiovascular life support training for individual healthcare providers. Standard price: KES 20,000; current self-pay offer: KES 17,500. The separate cohort rate is KES 17,500 per person for cohorts of 7 or more.
+- Self-Pay BLS: basic life support training for individual healthcare providers. Standard price: KES 7,500. Black November offer, extended to 31 December 2026: KES 5,500.
+- Self-Pay ACLS: advanced cardiovascular life support training for individual healthcare providers. Standard price: KES 17,500. Black November offer, extended to 31 December 2026: KES 15,000. PALS (Paediatric Advanced Life Support) standard price: KES 18,000.
 - NERP: Nurses Emergency Readiness Program. Individual nurse pathway: KES 15,000 total, with minimum KES 2,500 monthly instalments; includes AHA ACLS certification and Paeds Resus BLS certification.
 - IERP: Interns Emergency Readiness Program. The standard individual pathway fee is KES 15,000; it includes AHA ACLS certification and Paeds Resus BLS certification. The offer runs through the intern's internship year as stated on their offer letter: one year from when the internship started (the current cohort started on 1 July 2026). The fee can be paid in instalments from KES 2,500 (Lipa Mdogo Mdogo). A first instalment (from KES 2,500) opens Phase 1 online cognitive coursework and Phase 2 online team simulation booking for every intern. The full KES 15,000 is needed before Phase 3.
 - Paeds Resus Fellowship: individual paediatric emergency micro-course pathway. Fellowship micro-courses are free and distinct from paid life-support courses.
