@@ -27,6 +27,7 @@
 
 - Home: https://www.paedsresus.com/
 - About: https://www.paedsresus.com/about
+- Hospital preparedness (the Preparedness Chain: people, teams, systems, habits): https://www.paedsresus.com/hospital-preparedness
 - Individual providers: https://www.paedsresus.com/for-providers
 - Institutions: https://www.paedsresus.com/for-institutions
 - Institutional product details: https://www.paedsresus.com/institutional

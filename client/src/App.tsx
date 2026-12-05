@@ -83,6 +83,7 @@ const IerpEnrollment = lazy(() => import("./pages/IerpEnrollment"));
 const IerpCampaignDashboard = lazy(() => import("./pages/IerpCampaignDashboard"));
 const ForProviders = lazy(() => import("./pages/ForProviders"));
 const ForInstitutions = lazy(() => import("./pages/ForInstitutions"));
+const HospitalPreparedness = lazy(() => import("./pages/HospitalPreparedness"));
 const IlspPublic = lazy(() => import("./pages/IlspPublic"));
 const ForParents = lazy(() => import("./pages/ForParents"));
 const AHACoursesPublic = lazy(() => import("./pages/AHACoursesPublic"));
@@ -559,6 +560,7 @@ function Router() {
           <Route path="/ierp/enroll">{() => <Redirect to="/programs/ierp/enroll" />}</Route>
           <Route path="/for-providers" component={ForProviders} />
           <Route path="/for-institutions" component={ForInstitutions} />
+          <Route path="/hospital-preparedness" component={HospitalPreparedness} />
           <Route path="/ilsp" component={IlspPublic} />
           <Route path="/for-parents" component={ForParents} />
           <Route path="/hospital-admin-dashboard">{() => <RoleGate allowed={["institution"]}><Redirect to="/institution" /></RoleGate>}</Route>

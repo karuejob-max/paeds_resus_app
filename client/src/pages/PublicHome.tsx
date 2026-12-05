@@ -2,6 +2,9 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Building2, Heart, Stethoscope } from "lucide-react";
+import PreparednessChain from "@/components/PreparednessChain";
+import PublicFaqSection from "@/components/PublicFaqSection";
+import { HOSPITAL_PREPAREDNESS_FAQ, PREPAREDNESS_TAGLINE } from "@/const/preparedness";
 import Footer from "@/components/Footer";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import { usePageMeta } from "@/hooks/usePageMeta";
@@ -9,6 +12,7 @@ import { useScrollToTop } from "@/hooks/useScrollToTop";
 import { getLoginUrl } from "@/const";
 import { DEFAULT_PAGE_DESCRIPTION } from "@/lib/site-meta";
 import {
+  buildFaqPageJsonLd,
   buildJsonLdGraph,
   buildOrganizationJsonLd,
   buildWebsiteJsonLd,
@@ -26,6 +30,7 @@ export default function PublicHome() {
   const jsonLd = buildJsonLdGraph([
     buildOrganizationJsonLd(),
     buildWebsiteJsonLd(),
+    buildFaqPageJsonLd(HOSPITAL_PREPAREDNESS_FAQ, "/"),
   ]);
 
   return (
@@ -35,18 +40,28 @@ export default function PublicHome() {
         <section className="relative overflow-hidden bg-gradient-to-br from-brand-teal via-[#143333] to-brand-teal text-white">
           <div className="mx-auto max-w-6xl px-4 py-16 md:py-24">
             <p className="mb-3 text-sm font-medium uppercase tracking-wide text-brand-orange">
-              Kenya · Emergency care training · Institutional readiness
+              Hospital Preparedness · Kenya
             </p>
             <h1 className="mb-4 max-w-3xl text-3xl font-bold leading-tight md:text-5xl">
-              No patient should die from a preventable emergency
+              {PREPAREDNESS_TAGLINE}
             </h1>
-            <p className="mb-8 max-w-2xl text-lg leading-relaxed text-white/90 md:text-xl">
-              Most preventable deaths don&apos;t happen because the right
-              treatment is unknown — they happen because it doesn&apos;t reach
-              the patient in time. Paeds Resus helps people and institutions
-              build the readiness, training, and systems that make emergency
-              care safer.
+            <p className="mb-6 max-w-2xl text-lg leading-relaxed text-white/90 md:text-xl">
+              Paeds Resus helps Kenyan hospitals get ready before the emergency.
+              Special pathways for the backbone of health care, nurses and
+              interns, and system-building for whole institutions. Born in
+              paediatric emergency care, built for the whole hospital.
             </p>
+            <div className="mb-8 flex flex-wrap gap-3">
+              <Button asChild size="lg" className="bg-brand-orange text-white hover:bg-brand-orange/90">
+                <Link href="/for-institutions">Get my hospital ready</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10">
+                <Link href="/programs/nerp-acls">The Backbone Offer for nurses</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10">
+                <Link href="/programs/ierp">For interns</Link>
+              </Button>
+            </div>
 
             <section aria-label="Choose your path" className="mt-10">
               <p className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-white/80">
@@ -124,6 +139,52 @@ export default function PublicHome() {
             </div>
           </div>
         </section>
+        <div className="mx-auto max-w-6xl space-y-14 px-4 py-14">
+          <section aria-labelledby="chain-heading" className="space-y-5">
+            <div className="max-w-3xl">
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">The Preparedness Chain</p>
+              <h2 id="chain-heading" className="mt-2 text-2xl font-bold md:text-3xl">A hospital is only as ready as its weakest link</h2>
+              <p className="mt-2 text-muted-foreground">Most hospitals have people who care. A prepared hospital has people, teams, systems and habits that line up. We help you find the weakest link and strengthen it.</p>
+            </div>
+            <PreparednessChain />
+          </section>
+
+          <section aria-labelledby="backbone-heading" className="grid gap-6 md:grid-cols-2">
+            <div className="md:col-span-2 max-w-3xl">
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">The Backbone Offer</p>
+              <h2 id="backbone-heading" className="mt-2 text-2xl font-bold md:text-3xl">Specially for the backbone of Kenya&apos;s health care</h2>
+            </div>
+            <Card className="p-6">
+              <h3 className="text-xl font-bold">NERP for nurses</h3>
+              <p className="mt-2 text-muted-foreground">KES 15,000 in total, payable in instalments from KES 2,500. Includes AHA ACLS certification and Paeds Resus BLS certification. Start by uploading your nursing licence; an expired one is accepted.</p>
+              <Button asChild className="mt-4"><Link href="/programs/nerp-acls">See the nurse pathway</Link></Button>
+            </Card>
+            <Card className="p-6">
+              <h3 className="text-xl font-bold">IERP for interns</h3>
+              <p className="mt-2 text-muted-foreground">KES 15,000 standard fee, payable in instalments from KES 2,500. Coursework, role-based team simulations and practical progression during internship.</p>
+              <Button asChild className="mt-4"><Link href="/programs/ierp">See the intern pathway</Link></Button>
+            </Card>
+          </section>
+
+          <section aria-labelledby="systems-heading" className="space-y-5">
+            <div className="max-w-3xl">
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">For hospitals</p>
+              <h2 id="systems-heading" className="mt-2 text-2xl font-bold md:text-3xl">Build the system, not just the course</h2>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3">
+              <Card className="p-5"><h3 className="font-bold">ILSP</h3><p className="mt-2 text-sm text-muted-foreground">Institutional Life Support Program: cohort training with practical assessment and completion evidence. KES 7,000 per provider.</p></Card>
+              <Card className="p-5"><h3 className="font-bold">IERS</h3><p className="mt-2 text-sm text-muted-foreground">Institutional Emergency Readiness System: roles, activation, drills and corrective actions, with ResusGPS bedside guidance and Care Signal safe reporting.</p></Card>
+              <Card className="p-5"><h3 className="font-bold">ICPD Portal</h3><p className="mt-2 text-sm text-muted-foreground">Institutional Continuous Professional Development: verified CPD activity, attendance, presenters and certificates in one place.</p></Card>
+            </div>
+            <div className="flex flex-wrap gap-4 text-sm">
+              <Link href="/for-institutions" className="font-semibold underline underline-offset-4">Book a 20-minute readiness conversation</Link>
+              <Link href="/hospital-preparedness" className="underline underline-offset-4">What is hospital preparedness?</Link>
+              <Link href="/fellowship" className="underline underline-offset-4">Start free with a Fellowship micro-course</Link>
+            </div>
+          </section>
+
+          <PublicFaqSection items={HOSPITAL_PREPAREDNESS_FAQ} title="Hospital preparedness: common questions" />
+        </div>
         <Footer />
       </div>
     </>
