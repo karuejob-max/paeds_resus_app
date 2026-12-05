@@ -19,3 +19,7 @@ Added annual calendar-year report support across the server period contract, Dri
 ## 2026-11-20 — PR 5: scheduled closed-period generation
 
 Added application-native scheduled generation for previous closed monthly, quarterly, and annual whole-institution periods at 06:30 EAT on the first day of each month. Generation reuses the immutable unique key, skips without inserting when required sources are unavailable, and stores automated reports with `generatedByUserId = NULL` rather than attributing them to a human. Added idempotent migration `0196`, deterministic rollover tests, and scheduler registration. Merged in PR #1275 at `e1ce1848` after CI/gate passed. Production migrations and authorised UI smoke testing remain open.
+
+## 2026-12-05 — Intern terms wording, licence-on-rota reminders, AHA eCard dates
+
+Intern offer wording now follows the internship year on the offer letter (current cohort started 1 July 2026). Added `db:report-intern-cohort` to flag commencement dates that differ, and a daily 07:25 EAT reminder to rota nurses without an uploaded licence. AHA BLS/ACLS/PALS/NRP submissions now require the eCard issue date; the valid-until date is derived as issue + 2 years (server-enforced) and drives renewal reminders; verifiers see a date-consistency check beside the dates.

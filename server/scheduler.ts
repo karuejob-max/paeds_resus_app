@@ -19,6 +19,7 @@ import { syncAllErtFromRotas } from "./lib/ert-auto-sync";
 import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
+import { runLicenceRotaReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
 import { runScheduledInstitutionalPerformanceReports } from "./lib/institution-performance-scheduler";
@@ -105,6 +106,7 @@ export function initializeScheduler() {
   // Professional credentials: 3/2/1-month and weekly-overdue reminders.
   scheduleProfessionalCredentialReminders();
   scheduleUtlDutyReminders();
+  scheduleLicenceRotaReminders();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
@@ -206,6 +208,22 @@ function scheduleRoleAcceptanceReminders() {
       }
     },
     { timezone: "Africa/Nairobi" },
+  );
+}
+
+/** Daily nudge to rota nurses with no licence on file (each person at most weekly), so the pole can share UTL and ERT turns. */
+function scheduleLicenceRotaReminders() {
+  cron.schedule(
+    "25 7 * * *",
+    async () => {
+      try {
+        const r = await runLicenceRotaReminders();
+        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] licence rota reminders: onRota=${r.onRota} missing=${r.missing} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] licence rota reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
   );
 }
 

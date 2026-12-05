@@ -100,7 +100,7 @@ export default function IerpEnrollment() {
         <details className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
           <summary className="cursor-pointer font-semibold">Payment timing and other details</summary>
           <div className="mt-2 space-y-2">
-            <p>August–November starters do not pay before 1 December EAT. From 1 December, pay your first instalment to continue. The full KES 15,000 is needed before Phase 3.</p>
+            <p>Your IERP pathway runs through your internship year, as stated on your offer letter (one year from when your internship started). If you enrol between August and November you do not pay before 1 December EAT; from 1 December, pay your first instalment to continue. The full KES 15,000 is needed before Phase 3.</p>
             <p>The BLS refresh standardizes every learner to the current AHA guidance before ACLS, even if you hold a recent external certificate.</p>
             <p>IERP uses the intern profile and posting letter. An RN/NCK licence belongs to NERP and does not replace it; use the NERP page for nursing readiness.</p>
             <p>If evidence is rejected or revoked, access pauses and the reviewer's reason is shown before you can continue.</p>

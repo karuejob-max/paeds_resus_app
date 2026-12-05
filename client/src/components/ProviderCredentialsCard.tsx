@@ -12,6 +12,7 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Clock, Download, FileLock2, U
 import { toast } from "sonner";
 import { SearchableDropdown } from "./CadreProgressiveSelector";
 import { LIFE_SUPPORT_COURSES, findCourse, suggestedExpiry } from "@shared/life-support-courses";
+import { ahaExpiryFromIssue, isAhaCredentialType } from "@shared/aha-ecard";
 import {
   getDefaultLicensingBody,
   getCountryName,
@@ -224,6 +225,7 @@ export function ProviderCredentialsCard() {
 
   const countryOptions = useMemo(() => PROFESSIONAL_COUNTRIES.map(country => ({ value: country.code, label: country.name })), []);
   const isRegulatory = credentialType === "regulatory_license";
+  const isAhaType = !isRegulatory && isAhaCredentialType(findCourse(courseCode)?.credentialType);
   // The date first licensed never changes at renewal: carry it over from the licence already on record (still editable).
   const knownFirstLicensed = useMemo(() => {
     const dates = (credentialsQuery.data ?? []).filter(row => row.credentialType === "regulatory_license" && row.issuedAt).map(row => new Date(row.issuedAt as string | Date).toISOString().slice(0, 10)).sort();
@@ -293,7 +295,8 @@ export function ProviderCredentialsCard() {
 
   function changeIssueDate(value: string) {
     setIssuedAt(value);
-    if (!isRegulatory && !expiryTouched) setExpiresAt(suggestedExpiry(findCourse(courseCode), value) ?? "");
+    if (isAhaType && /^\d{4}-\d{2}-\d{2}$/.test(value)) setExpiresAt(ahaExpiryFromIssue(value));
+    else if (!isRegulatory && !expiryTouched) setExpiresAt(suggestedExpiry(findCourse(courseCode), value) ?? "");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -487,8 +490,9 @@ export function ProviderCredentialsCard() {
                 {isRegulatory ? <span className="block text-xs text-muted-foreground">Not the latest renewal. If you cannot find it, use the earliest date on your documents. A reviewer can correct it.</span> : null}
               </label>
               <label className="space-y-1 text-sm">
-                <span className="font-medium">Valid until *</span>
-                <input className="w-full rounded-md border bg-background px-3 py-2" type="date" value={expiresAt} onChange={event => { setExpiresAt(event.target.value); setExpiryTouched(true); }} />
+                <span className="font-medium">{isAhaType ? "Valid until (calculated)" : "Valid until *"}</span>
+                {isAhaType ? <span className="block text-xs text-muted-foreground">AHA eCards are valid for 2 years from the issue date, so this is worked out for you and used for your renewal reminders. Check the issue date matches your eCard.</span> : null}
+                <input className="w-full rounded-md border bg-background px-3 py-2 read-only:bg-muted/50" type="date" value={expiresAt} readOnly={isAhaType} onChange={event => { if (isAhaType) return; setExpiresAt(event.target.value); setExpiryTouched(true); }} />
                 {!isRegulatory && findCourse(courseCode)?.validityMonths ? <span className="block text-xs text-muted-foreground">Filled in from the usual {findCourse(courseCode)!.validityMonths}-month validity. Check it matches your certificate.</span> : !isRegulatory ? <span className="block text-xs text-muted-foreground">Copy the expiry date printed on your certificate.</span> : null}
               </label>
             </div>
