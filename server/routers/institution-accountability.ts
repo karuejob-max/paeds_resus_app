@@ -953,15 +953,24 @@ export const institutionAccountabilityRouter = router({
         credentialId: z.number().int().positive(),
         decision: z.enum(["verified", "rejected", "revoked"]),
         reason: z.string().trim().min(3).max(1000),
+        /** Reviewer enters the issue date printed on the eCard (for submissions made before the issue-date rule). Valid-until is recalculated for AHA courses. */
+        correctedIssuedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      const [credential] = await db
+      const [loaded] = await db
         .select()
         .from(professionalCredentials)
         .where(eq(professionalCredentials.id, input.credentialId))
         .limit(1);
+      let credential = loaded;
+      if (credential && input.correctedIssuedAt && input.decision === "verified") {
+        if (new Date(`${input.correctedIssuedAt}T00:00:00Z`) > new Date()) throw new TRPCError({ code: "BAD_REQUEST", message: "The issue date cannot be in the future." });
+        const issuedAt = new Date(`${input.correctedIssuedAt}T00:00:00Z`);
+        const expiresAt = isAhaCredentialType(credential.credentialType) ? new Date(`${ahaExpiryFromIssue(input.correctedIssuedAt)}T00:00:00Z`) : credential.expiresAt;
+        credential = { ...credential, issuedAt, expiresAt };
+      }
       if (!credential)
         throw new TRPCError({
           code: "NOT_FOUND",
@@ -1069,6 +1078,7 @@ export const institutionAccountabilityRouter = router({
           verifiedByUserId: ctx.user.id,
           verifiedAt: new Date(),
           reviewReason: input.reason,
+          ...(input.correctedIssuedAt && input.decision === "verified" ? { issuedAt: credential.issuedAt, expiresAt: credential.expiresAt } : {}),
           updatedAt: new Date(),
         })
         .where(eq(professionalCredentials.id, credential.id));
