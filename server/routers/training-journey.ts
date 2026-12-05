@@ -42,7 +42,7 @@ export const trainingJourneyRouter = router({
       {
         phase2Complete = await isPhase2CompleteForCourse(db, ctx.user.id, course);
         try {
-          const status = course === "acls" || course === "bls"
+          const status = course === "acls" || course === "bls" || course === "pals"
             ? (await reconcilePhase2Completion(db, { userId: ctx.user.id, enrollmentId: row.id, programType: course, source: "journey" })).status
             : calculatePhase2AutomationStatus(course, (await db.select({
                 trackId: ahaPracticeLabAttempts.trackId, scenarioId: ahaPracticeLabAttempts.scenarioId, score: ahaPracticeLabAttempts.score,
@@ -55,8 +55,8 @@ export const trainingJourneyRouter = router({
         }
         // Instructor-recorded Phase 2 counts even where the platform has no automated requirements (PALS/NRP).
         if (phase2Complete && phase2Total === 0) { phase2Total = 1; phase2Done = 1; }
-        // BLS learners who were already signed off before Phase 2 went live are not sent back to it.
-        if (course === "bls" && (row.signedOff || hasExternalPhase3)) { phase2Complete = true; phase2Done = phase2Total; }
+        // BLS and PALS learners who were already signed off before their Phase 2 went live are not sent back to it.
+        if ((course === "bls" || course === "pals") && (row.signedOff || hasExternalPhase3)) { phase2Complete = true; phase2Done = phase2Total; }
       }
       journeys.push(buildCourseJourney({
         course,

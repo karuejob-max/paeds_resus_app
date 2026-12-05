@@ -1,5 +1,6 @@
 import { ADULT_ACLS_CHANGED_SINCE, ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import { BLS_WORLD_VERSION } from "./bls-simulation-world";
+import { PALS_WORLD_VERSION } from "./pals-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 export type Phase2Attempt = {
@@ -37,7 +38,7 @@ export type Phase2AutomationStatus = {
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v11-acls-brady-vf-2026-12-04";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v12-pals-2026-12-05";
 /** True when stored evidence is on the current version, or on a compatible earlier version for a scenario that did not change since. */
 export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, scenarioVersion: string | undefined): boolean {
   const current = PHASE2_SCENARIO_VERSIONS[trackId];
@@ -49,6 +50,7 @@ export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
   bls_world: BLS_WORLD_VERSION,
+  pals_world: PALS_WORLD_VERSION,
 };
 
 /**
@@ -56,7 +58,7 @@ export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
  * that can display a mastery card. Until NRP/PALS replay authority is signed
  * off, their saved practice evidence must not unlock a hands-on booking.
  */
-export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls", "bls"] as const;
+export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls", "bls", "pals"] as const;
 
 export type AutomatedPhase3ProgramType = (typeof AUTOMATED_PHASE3_PROGRAM_TYPES)[number];
 
@@ -75,9 +77,13 @@ const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
   // CPR-GPS currently submits a client event log without server receipts. Keep
   // Heartsaver closed rather than allow that log to satisfy an automated gate.
   heartsaver: [],
+  // PALS Phase 2 is live (owner instruction 2026-12-05): every situation below must be cleared (70+, no harmful action).
   pals: [
-    { id: "assessment", label: "Paediatric assessment and deterioration", trackIds: ["abcde"], minimumScore: 70, requiredAttempts: 1 },
-    { id: "rhythm-action", label: "Rhythm and shock decision-making", trackIds: ["shock_no_shock", "rhythm_recognition"], minimumScore: 70, requiredAttempts: 1 },
+    { id: "breathing-problems", label: "Breathing problems (severe wheeze, stridor)", trackIds: ["pals_world"], scenarioIds: ["severe-asthma", "croup-stridor"], minimumScore: 70, requiredAttempts: 2 },
+    { id: "shock", label: "Shock (septic, fluid loss, heart failure, anaphylaxis)", trackIds: ["pals_world"], scenarioIds: ["septic-shock", "hypovolaemic-shock", "cardiogenic-shock", "anaphylaxis"], minimumScore: 70, requiredAttempts: 4 },
+    { id: "rhythm-with-pulse", label: "Slow and fast heart rhythms with a pulse", trackIds: ["pals_world"], scenarioIds: ["bradycardia-poor-perfusion", "svt-stable", "svt-unstable"], minimumScore: 70, requiredAttempts: 3 },
+    { id: "cardiac-arrest", label: "Cardiac arrest (shockable and non-shockable)", trackIds: ["pals_world"], scenarioIds: ["vf-pvt-arrest", "asystole-pea-arrest"], minimumScore: 70, requiredAttempts: 2 },
+    { id: "after-arrest", label: "Care after the pulse returns", trackIds: ["pals_world"], scenarioIds: ["post-rosc-care"], minimumScore: 70, requiredAttempts: 1 },
   ],
   // Competency, not a count: every adult ACLS scenario must be cleared (70+, no critical error) in Standard mode.
   acls: [

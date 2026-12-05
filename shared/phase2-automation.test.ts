@@ -19,7 +19,7 @@ describe("automated Phase 2 mastery", () => {
     expect(status.phase3Eligible).toBe(true);
     expect(status.completedRequirements).toBe(5);
     expect(status.authority).toBe("automated_simulation_mastery");
-    expect(status.requirementSetVersion).toBe("phase2-v11-acls-brady-vf-2026-12-04");
+    expect(status.requirementSetVersion).toBe("phase2-v12-pals-2026-12-05");
     expect(status.governanceBoundary).toBe("does_not_issue_credential");
   });
 
@@ -55,7 +55,8 @@ describe("automated Phase 2 mastery", () => {
   it("fails a requirement when any attempt is marked as a critical failure", () => {
     const status = calculatePhase2AutomationStatus("pals", [{
       trackId: "abcde",
-      scenarioId: "unstable_brady_infant",
+      scenarioId: "post-rosc-care",
+      scenarioVersion: PHASE2_SCENARIO_VERSIONS.pals_world,
       score: 100,
       passed: true,
       criticalFailure: true,
@@ -74,10 +75,11 @@ describe("automated Phase 2 mastery", () => {
   });
 
   it("excludes rejected evidence but counts review-required evidence", () => {
-    const requirement = getPhase2Requirements("pals")[0];
+    const requirement = getPhase2Requirements("pals").find((r) => r.id === "after-arrest")!;
     const rejected = calculatePhase2AutomationStatus("pals", [{
       trackId: requirement.trackIds?.[0] ?? "abcde",
-      scenarioId: "unstable_brady_infant",
+      scenarioId: "post-rosc-care",
+      scenarioVersion: PHASE2_SCENARIO_VERSIONS.pals_world,
       score: 100,
       passed: true,
       evidenceStatus: "rejected",
@@ -86,7 +88,8 @@ describe("automated Phase 2 mastery", () => {
 
     const reviewRequired = calculatePhase2AutomationStatus("pals", [{
       trackId: requirement.trackIds?.[0] ?? "abcde",
-      scenarioId: "unstable_brady_infant",
+      scenarioId: "post-rosc-care",
+      scenarioVersion: PHASE2_SCENARIO_VERSIONS.pals_world,
       score: 100,
       passed: true,
       evidenceStatus: "review_required",
@@ -95,10 +98,11 @@ describe("automated Phase 2 mastery", () => {
   });
 
   it("excludes formative-only evidence from Phase 2 mastery", () => {
-    const requirement = getPhase2Requirements("pals")[0];
+    const requirement = getPhase2Requirements("pals").find((r) => r.id === "after-arrest")!;
     const formative = calculatePhase2AutomationStatus("pals", [{
       trackId: requirement.trackIds?.[0] ?? "abcde",
-      scenarioId: "unstable_brady_infant",
+      scenarioId: "post-rosc-care",
+      scenarioVersion: PHASE2_SCENARIO_VERSIONS.pals_world,
       score: 100,
       passed: true,
       evidenceStatus: "formative_only",
@@ -121,7 +125,7 @@ describe("automated Phase 2 mastery", () => {
 
   it("does not let PALS or NRP mastery imply automated Phase 3 booking", () => {
     expect(supportsAutomatedPhase3Gate("acls")).toBe(true);
-    expect(supportsAutomatedPhase3Gate("pals")).toBe(false);
+    expect(supportsAutomatedPhase3Gate("pals")).toBe(true);
     expect(supportsAutomatedPhase3Gate("nrp")).toBe(false);
     const pals = calculatePhase2AutomationStatus("pals", [{
       trackId: "abcde",

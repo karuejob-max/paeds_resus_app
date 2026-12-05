@@ -3,6 +3,7 @@ import { calculatePhase2AutomationStatus, getPhase2Requirements } from "./phase2
 import { getLifeSupportRequiredPhases } from "./life-support-pathways";
 import { getSimulationScenarioCatalog } from "./simulation-scenario-catalog";
 import { BLS_SCENARIOS } from "./bls-simulation-world";
+import { PALS_SCENARIOS } from "./pals-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 const QUALIFYING_PROGRAMS: readonly PracticeLabProgramType[] = ["bls", "acls", "pals", "nrp", "heartsaver"];
@@ -36,6 +37,12 @@ describe("Simulation Hub public-release policy", () => {
         if (requirement.trackIds?.includes("bls_world")) {
           const ids = BLS_SCENARIOS.map((s) => s.id as string);
           expect(requirement.scenarioIds?.every((id) => ids.includes(id)), `${course}/${requirement.id} scenarios must exist in the BLS engine`).toBe(true);
+          continue;
+        }
+        // PALS situations are delivered by the dedicated /pals-practice page; each must exist in its engine.
+        if (requirement.trackIds?.includes("pals_world")) {
+          const ids = PALS_SCENARIOS.map((s) => s.id as string);
+          expect(requirement.scenarioIds?.every((id) => ids.includes(id)), `${course}/${requirement.id} scenarios must exist in the PALS engine`).toBe(true);
           continue;
         }
         const matching = scenarios.filter((scenario) =>
