@@ -52,13 +52,13 @@ export default function PublicHome() {
               paediatric emergency care, built for the whole hospital.
             </p>
             <div className="mb-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="bg-brand-orange text-white hover:bg-brand-orange/90">
+              <Button asChild size="lg" className="w-full bg-brand-orange text-white hover:bg-brand-orange/90 sm:w-auto">
                 <Link href="/for-institutions">Get my hospital ready</Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10">
+              <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
                 <Link href="/programs/nerp-acls">The Backbone Offer for nurses</Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10">
+              <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
                 <Link href="/programs/ierp">For interns</Link>
               </Button>
             </div>
@@ -69,7 +69,7 @@ export default function PublicHome() {
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Link href="/for-providers">
-                  <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-6 text-white transition hover:bg-white/20">
+                  <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-4 text-white transition hover:bg-white/20 sm:p-6">
                     <Stethoscope className="h-6 w-6 text-brand-orange" />
                     <p className="mt-3 font-semibold">My own readiness</p>
                     <p className="mt-1 text-sm text-white/80">
@@ -79,7 +79,7 @@ export default function PublicHome() {
                   </Card>
                 </Link>
                 <Link href="/for-institutions">
-                  <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-6 text-white transition hover:bg-white/20">
+                  <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-4 text-white transition hover:bg-white/20 sm:p-6">
                     <Building2 className="h-6 w-6 text-brand-orange" />
                     <p className="mt-3 font-semibold">
                       Our institution&apos;s readiness
@@ -91,7 +91,7 @@ export default function PublicHome() {
                   </Card>
                 </Link>
                 <Link href="/for-parents">
-                  <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-6 text-white transition hover:bg-white/20">
+                  <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-4 text-white transition hover:bg-white/20 sm:p-6">
                     <Heart className="h-6 w-6 text-brand-orange" />
                     <p className="mt-3 font-semibold">
                       As family or a caregiver
@@ -154,15 +154,15 @@ export default function PublicHome() {
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">The Backbone Offer</p>
               <h2 id="backbone-heading" className="mt-2 text-2xl font-bold md:text-3xl">Specially for the backbone of Kenya&apos;s health care</h2>
             </div>
-            <Card className="p-6">
+            <Card className="flex flex-col p-6">
               <h3 className="text-xl font-bold">NERP for nurses</h3>
-              <p className="mt-2 text-muted-foreground">KES 15,000 in total, payable in instalments from KES 2,500. Includes AHA ACLS certification and Paeds Resus BLS certification. Start by uploading your nursing licence; an expired one is accepted.</p>
-              <Button asChild className="mt-4"><Link href="/programs/nerp-acls">See the nurse pathway</Link></Button>
+              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 in total, payable in instalments from KES 2,500. Includes AHA ACLS certification and Paeds Resus BLS certification. Start by uploading your nursing licence; an expired one is accepted.</p>
+              <Button asChild className="mt-auto self-start"><Link href="/programs/nerp-acls">See the nurse pathway</Link></Button>
             </Card>
-            <Card className="p-6">
+            <Card className="flex flex-col p-6">
               <h3 className="text-xl font-bold">IERP for interns</h3>
-              <p className="mt-2 text-muted-foreground">KES 15,000 standard fee, payable in instalments from KES 2,500. Coursework, role-based team simulations and practical progression during internship.</p>
-              <Button asChild className="mt-4"><Link href="/programs/ierp">See the intern pathway</Link></Button>
+              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 standard fee, payable in instalments from KES 2,500. Coursework, role-based team simulations and practical progression during internship.</p>
+              <Button asChild className="mt-auto self-start"><Link href="/programs/ierp">See the intern pathway</Link></Button>
             </Card>
           </section>
 
@@ -183,7 +183,37 @@ export default function PublicHome() {
             </div>
           </section>
 
+          <section aria-labelledby="trust-heading" className="space-y-4">
+            <h2 id="trust-heading" className="text-2xl font-bold md:text-3xl">Built to be trusted</h2>
+            <ul className="grid gap-3 text-sm md:grid-cols-3">
+              <li className="rounded-lg border bg-card p-4"><p className="font-semibold">AHA-aligned Training Site</p><p className="mt-1 text-muted-foreground">Life-support pathways with practical assessment, delivered in Kenya.</p></li>
+              <li className="rounded-lg border bg-card p-4"><p className="font-semibold">Certificates you can verify</p><p className="mt-1 text-muted-foreground">Employers can check any certificate on our <Link href="/verify" className="underline underline-offset-4">verification page</Link>.</p></li>
+              <li className="rounded-lg border bg-card p-4"><p className="font-semibold">Honest by design</p><p className="mt-1 text-muted-foreground">ResusGPS supports bedside guidance and never replaces local protocols or senior judgement. Care Signal is for learning, not blame.</p></li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="guides-heading" className="space-y-4">
+            <h2 id="guides-heading" className="text-2xl font-bold md:text-3xl">Guides for Kenyan hospitals and health workers</h2>
+            <ul className="grid gap-3 text-sm md:grid-cols-3">
+              <li><Link href="/resources/hospital-preparedness-kenya" className="block rounded-lg border bg-card p-4 hover:shadow-md"><span className="font-semibold">Hospital preparedness: a guide for leaders</span></Link></li>
+              <li><Link href="/resources/nurses-emergency-readiness-kenya" className="block rounded-lg border bg-card p-4 hover:shadow-md"><span className="font-semibold">Emergency readiness for nurses in Kenya</span></Link></li>
+              <li><Link href="/resources/icpd-cpd-tracking-hospitals-kenya" className="block rounded-lg border bg-card p-4 hover:shadow-md"><span className="font-semibold">Run CPD without paper registers</span></Link></li>
+            </ul>
+            <Link href="/resources" className="text-sm font-semibold underline underline-offset-4">All guides</Link>
+          </section>
+
           <PublicFaqSection items={HOSPITAL_PREPAREDNESS_FAQ} title="Hospital preparedness: common questions" />
+
+          <section aria-labelledby="talk-heading" className="rounded-xl bg-brand-teal p-6 text-white md:p-8">
+            <h2 id="talk-heading" className="text-2xl font-bold">Talk to us</h2>
+            <p className="mt-2 max-w-2xl text-white/85">Tell us where your hospital wants to be ready. We will reply with a clear next step.</p>
+            <div className="mt-4 flex flex-wrap gap-3 text-sm">
+              <a href="tel:+254706781260" className="rounded-md border border-white/40 px-4 py-2 hover:bg-white/10">Call 0706 781 260</a>
+              <a href="tel:+254710606854" className="rounded-md border border-white/40 px-4 py-2 hover:bg-white/10">Call 0710 606 854</a>
+              <a href="mailto:paedsresus254@gmail.com" className="rounded-md border border-white/40 px-4 py-2 hover:bg-white/10">paedsresus254@gmail.com</a>
+              <Link href="/for-institutions" className="rounded-md bg-brand-orange px-4 py-2 font-semibold text-white hover:bg-brand-orange/90">Book a readiness conversation</Link>
+            </div>
+          </section>
         </div>
         <Footer />
       </div>

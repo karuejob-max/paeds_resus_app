@@ -62,8 +62,8 @@ export default function Footer() {
               <h3 className="text-white font-bold">Paeds Resus</h3>
             </div>
             <p className="text-sm text-white/80 mb-2">
-              Making emergency care readiness visible through practical
-              training, institutional systems, and honest learning.
+              Prepared people. Prepared teams. Prepared hospitals. Hospital
+              preparedness for Kenya, born in paediatric emergency care.
             </p>
             <p className="text-xs text-white/70">
               <strong className="text-white/85">Platform:</strong> Paeds Resus
@@ -102,6 +102,30 @@ export default function Footer() {
                   className="text-white/70 hover:text-brand-orange transition"
                 >
                   For Providers
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/hospital-preparedness"
+                  className="text-white/70 hover:text-brand-orange transition"
+                >
+                  Hospital Preparedness
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/programs/nerp-acls"
+                  className="text-white/70 hover:text-brand-orange transition"
+                >
+                  Nurses (NERP)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/programs/ierp"
+                  className="text-white/70 hover:text-brand-orange transition"
+                >
+                  Interns (IERP)
                 </Link>
               </li>
               <li>
