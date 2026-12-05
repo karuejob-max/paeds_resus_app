@@ -13,6 +13,7 @@ import PlatformOfflineStatus from "./components/PlatformOfflineStatus";
 import PWAInstallBanner from "./components/PWAInstallBanner";
 import PaedsAIAssistant from "./components/PaedsAIAssistant";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { AttributionCapture } from "@/components/AttributionCapture";
 import { useUserRole, type UserRole } from "@/hooks/useUserRole";
 import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
 import { buildLoginUrl, getCurrentAppPath } from "@/lib/authRedirect";
@@ -892,6 +893,7 @@ function App() {
           <ReasonDialogHost />
           <NameConfirmationGate />
           <CredentialCheckGate />
+          <AttributionCapture />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

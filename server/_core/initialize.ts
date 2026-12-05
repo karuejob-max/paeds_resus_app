@@ -17,6 +17,7 @@ import { OWNER_ALERT_DDL } from "../lib/owner-alert-ddl";
 import { ACLS_DRILL_DDL } from "../lib/acls-drill-ddl";
 import { ACLS_TEAM_DDL } from "../lib/acls-team-ddl";
 import { BLS_SKILLS_DDL } from "../lib/bls-skills-ddl";
+import { ACQUISITION_DDL } from "../lib/acquisition-ddl";
 import { ACLS_REVIEW_DDL } from "../lib/acls-review-ddl";
 import { ensureMicroCoursesCatalog, MICRO_COURSE_CATALOG } from "../lib/micro-course-catalog";
 
@@ -86,6 +87,7 @@ export async function runMigrations() {
     for (const statement of ACLS_DRILL_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_TEAM_DDL) await db.execute(sql.raw(statement));
     for (const statement of BLS_SKILLS_DDL) await db.execute(sql.raw(statement));
+    for (const statement of ACQUISITION_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_REVIEW_DDL) await db.execute(sql.raw(statement));
 
     // Generic guard: repair safe additive drift between the Drizzle schema and the live database.
