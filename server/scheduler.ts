@@ -18,6 +18,7 @@ import { queueRenewalNotifications } from "./lib/institution-renewal-notificatio
 import { syncAllErtFromRotas } from "./lib/ert-auto-sync";
 import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
+import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
 import { runScheduledInstitutionalPerformanceReports } from "./lib/institution-performance-scheduler";
@@ -103,6 +104,7 @@ export function initializeScheduler() {
 
   // Professional credentials: 3/2/1-month and weekly-overdue reminders.
   scheduleProfessionalCredentialReminders();
+  scheduleUtlDutyReminders();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
@@ -204,6 +206,22 @@ function scheduleRoleAcceptanceReminders() {
       }
     },
     { timezone: "Africa/Nairobi" },
+  );
+}
+
+/** Daily nudge to people with unanswered future UTL duties (each person at most every 3 days). */
+function scheduleUtlDutyReminders() {
+  cron.schedule(
+    "10 7 * * *",
+    async () => {
+      try {
+        const r = await runUtlDutyReminders();
+        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] UTL duty reminders: people=${r.people} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] UTL duty reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
   );
 }
 
