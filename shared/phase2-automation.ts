@@ -1,6 +1,7 @@
 import { ADULT_ACLS_CHANGED_SINCE, ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import { BLS_WORLD_VERSION } from "./bls-simulation-world";
 import { PALS_WORLD_VERSION } from "./pals-simulation-world";
+import { NRP_SITUATIONS_VERSION } from "./nrp-situations";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 export type Phase2Attempt = {
@@ -38,7 +39,7 @@ export type Phase2AutomationStatus = {
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v12-pals-2026-12-05";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v13-pals-nrp-2026-12-05";
 /** True when stored evidence is on the current version, or on a compatible earlier version for a scenario that did not change since. */
 export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, scenarioVersion: string | undefined): boolean {
   const current = PHASE2_SCENARIO_VERSIONS[trackId];
@@ -51,6 +52,7 @@ export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
   bls_world: BLS_WORLD_VERSION,
   pals_world: PALS_WORLD_VERSION,
+  nrp_situations: NRP_SITUATIONS_VERSION,
 };
 
 /**
@@ -58,7 +60,7 @@ export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
  * that can display a mastery card. Until NRP/PALS replay authority is signed
  * off, their saved practice evidence must not unlock a hands-on booking.
  */
-export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls", "bls", "pals"] as const;
+export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls", "bls", "pals", "nrp"] as const;
 
 export type AutomatedPhase3ProgramType = (typeof AUTOMATED_PHASE3_PROGRAM_TYPES)[number];
 
@@ -94,9 +96,13 @@ const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
     // One cleared drill in each of the six code-team roles. Synthetic attempts are built from acls_role_drills (scenarioId = role).
     { id: "team-roles", label: "Code-team roles (airway, two compressors, monitor/defibrillator, IV/IO meds, scribe)", trackIds: ["acls_role_drill"], minimumScore: 70, requiredAttempts: 6 },
   ],
+  // NRP Phase 2 is live (owner instruction 2026-12-05): every situation below must be cleared (70+, no harmful action).
+  // The earlier command-based newborn rehearsals stay available as practice in the hub.
   nrp: [
-    { id: "initial-steps", label: "Initial newborn steps and ventilation", trackIds: ["nrp_world"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "bradycardia", label: "Persistent newborn bradycardia escalation", trackIds: ["nrp_world"], scenarioIds: ["newborn-persistent-bradycardia"], minimumScore: 70, requiredAttempts: 1 },
+    { id: "preparation-routine", label: "Preparing for a birth and routine newborn care", trackIds: ["nrp_situations"], scenarioIds: ["prebirth-high-risk", "term-vigorous-baby"], minimumScore: 70, requiredAttempts: 2 },
+    { id: "ventilation", label: "First minute and ventilation (apnoea, corrective steps, meconium, preterm)", trackIds: ["nrp_situations"], scenarioIds: ["term-apnoeic-initial-steps", "ppv-not-working", "meconium-non-vigorous", "preterm-29-weeks"], minimumScore: 70, requiredAttempts: 4 },
+    { id: "escalation", label: "Compressions, epinephrine and volume", trackIds: ["nrp_situations"], scenarioIds: ["brady-compressions", "epinephrine-case", "hypovolaemia-pale-baby"], minimumScore: 70, requiredAttempts: 3 },
+    { id: "after-resuscitation", label: "Care after resuscitation", trackIds: ["nrp_situations"], scenarioIds: ["post-resuscitation-care"], minimumScore: 70, requiredAttempts: 1 },
   ],
 };
 

@@ -19,7 +19,7 @@ describe("automated Phase 2 mastery", () => {
     expect(status.phase3Eligible).toBe(true);
     expect(status.completedRequirements).toBe(5);
     expect(status.authority).toBe("automated_simulation_mastery");
-    expect(status.requirementSetVersion).toBe("phase2-v12-pals-2026-12-05");
+    expect(status.requirementSetVersion).toBe("phase2-v13-pals-nrp-2026-12-05");
     expect(status.governanceBoundary).toBe("does_not_issue_credential");
   });
 
@@ -66,12 +66,12 @@ describe("automated Phase 2 mastery", () => {
 
   it("does not count a failed or below-threshold rehearsal", () => {
     const status = calculatePhase2AutomationStatus("nrp", [
-      { trackId: "nrp_world", scenarioId: "newborn-persistent-bradycardia", score: 69, passed: true },
-      { trackId: "nrp_world", scenarioId: "newborn-not-breathing", score: 95, passed: false },
+      { trackId: "nrp_situations", scenarioId: "brady-compressions", score: 69, passed: true },
+      { trackId: "nrp_situations", scenarioId: "term-vigorous-baby", score: 95, passed: false },
     ]);
     expect(status.phase2Ready).toBe(false);
     expect(status.completedRequirements).toBe(0);
-    expect(status.nextAction).toContain("Initial newborn steps");
+    expect(status.nextAction).toContain("Preparing for a birth");
   });
 
   it("excludes rejected evidence but counts review-required evidence", () => {
@@ -126,7 +126,7 @@ describe("automated Phase 2 mastery", () => {
   it("does not let PALS or NRP mastery imply automated Phase 3 booking", () => {
     expect(supportsAutomatedPhase3Gate("acls")).toBe(true);
     expect(supportsAutomatedPhase3Gate("pals")).toBe(true);
-    expect(supportsAutomatedPhase3Gate("nrp")).toBe(false);
+    expect(supportsAutomatedPhase3Gate("nrp")).toBe(true);
     const pals = calculatePhase2AutomationStatus("pals", [{
       trackId: "abcde",
       scenarioId: "pals-assessment",

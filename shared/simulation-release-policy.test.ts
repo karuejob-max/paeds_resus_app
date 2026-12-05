@@ -4,6 +4,7 @@ import { getLifeSupportRequiredPhases } from "./life-support-pathways";
 import { getSimulationScenarioCatalog } from "./simulation-scenario-catalog";
 import { BLS_SCENARIOS } from "./bls-simulation-world";
 import { PALS_SCENARIOS } from "./pals-simulation-world";
+import { NRP_SITUATIONS } from "./nrp-situations";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 const QUALIFYING_PROGRAMS: readonly PracticeLabProgramType[] = ["bls", "acls", "pals", "nrp", "heartsaver"];
@@ -43,6 +44,11 @@ describe("Simulation Hub public-release policy", () => {
         if (requirement.trackIds?.includes("pals_world")) {
           const ids = PALS_SCENARIOS.map((s) => s.id as string);
           expect(requirement.scenarioIds?.every((id) => ids.includes(id)), `${course}/${requirement.id} scenarios must exist in the PALS engine`).toBe(true);
+          continue;
+        }
+        if (requirement.trackIds?.includes("nrp_situations")) {
+          const ids = NRP_SITUATIONS.map((s) => s.id as string);
+          expect(requirement.scenarioIds?.every((id) => ids.includes(id)), `${course}/${requirement.id} scenarios must exist in the NRP engine`).toBe(true);
           continue;
         }
         const matching = scenarios.filter((scenario) =>

@@ -180,6 +180,7 @@ import { promotionalCampaignsRouter } from "./routers/promotional-campaigns";
 import { practiceLabRouter } from "./routers/practice-lab";
 import { blsPracticeRouter } from "./routers/bls-practice";
 import { palsPracticeRouter } from "./routers/pals-practice";
+import { nrpPracticeRouter } from "./routers/nrp-practice";
 import { fpkbRouter } from "./routers/fpkb";
 
 export const appRouter = router({
@@ -671,6 +672,7 @@ export const appRouter = router({
   practiceLab: practiceLabRouter,
   blsPractice: blsPracticeRouter,
   palsPractice: palsPracticeRouter,
+  nrpPractice: nrpPracticeRouter,
 });
 
 export type AppRouter = typeof appRouter;
