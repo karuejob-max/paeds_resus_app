@@ -873,3 +873,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | Marketing attribution | First-touch source/campaign (utm, referrer, invite ref) saved for new signups; read with `pnpm run db:report-acquisition`. Tag links like `?utm_source=whatsapp&utm_medium=status&utm_campaign=nerp-dec`. |
 | #next | Marketing and brand plan | docs/marketing/MARKETING_AND_BRAND_KAIZEN_PLAN.md; expired Black November prices removed from llms.txt. |
 | #next | Hospital Preparedness brand | New brand system (Preparedness Chain, Backbone Offer, terminology, channel roles); site title, meta, manifest and llms.txt now say Hospital Preparedness. |
+| #next | Head of marketing: site rebuild | Home page rebuilt around the Preparedness Chain and the Backbone Offer with FAQ schema; new /hospital-preparedness pillar page; six new Kenya guides; sitemap, prerender list and llms.txt updated. |
