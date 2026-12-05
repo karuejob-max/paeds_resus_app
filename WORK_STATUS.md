@@ -35,3 +35,7 @@ Submitting the intern profile now creates the IERP programme record automaticall
 ## 2026-12-05 — IERP: one payment rule for every intern
 
 Removed the August–November pay-later window (kept behind `IERP_DEFERRED_WINDOW_ENABLED = false`). The first confirmed instalment (from KES 2,500) opens cognitive learning and Phase 2 booking for every intern; the full fee is needed before Phase 3; the offer runs for the internship year on the placement letter. Updated enrolment page, intern profile hint, programme rules, llms.txt and its generator, and tests. Legal Terms of Use not edited (needs owner sign-off and a version bump).
+
+## 2026-12-05 — IERP first-instalment reminders and December housekeeping script
+
+Daily 07:40 EAT reminder (each person at most every 5 days) to active IERP interns with no first payment, linking to the payment box and saying verification need not finish first. `db:housekeeping-2026-12` (dry run by default, `--apply` to write): closes the two previous-cohort interns who paid outside the platform (payment not required, enrolment withdrawn, profile closed) and ends UTL duties whose shift date passed unanswered.
