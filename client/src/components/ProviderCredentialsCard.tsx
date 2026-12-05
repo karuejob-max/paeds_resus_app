@@ -191,6 +191,7 @@ export function ProviderCredentialsCard() {
   const [message, setMessage] = useState("");
   const [showForm, setShowForm] = useState<boolean | null>(null);
   const [justSubmitted, setJustSubmitted] = useState(false);
+  const expiredSubmitted = Boolean(expiresAt && new Date(`${expiresAt}T23:59:59`) < new Date());
   // Where to send the person once their licence is in (for example back to the NERP payment). Same-site paths only.
   const returnTo = useMemo(() => {
     if (typeof window === "undefined") return null;
@@ -200,7 +201,7 @@ export function ProviderCredentialsCard() {
 
   const submitCredential = trpc.institutionAccountability.submitCredential.useMutation({
     onSuccess: async () => {
-      toast.success("Submitted. You will be notified when it has been reviewed.");
+      toast.success(expiredSubmitted ? "Received. This licence has expired, so please renew it soon. You can carry on meanwhile." : "Submitted. You will be notified when it has been reviewed.");
       setMessage("");
       setEvidenceFile(null);
       setCredentialNumber("");
@@ -320,7 +321,8 @@ export function ProviderCredentialsCard() {
       setMessage("The date first licensed cannot be in the future.");
       return;
     }
-    if (expiresAt && new Date(`${expiresAt}T23:59:59`) < new Date()) {
+    // An expired licence is still accepted: it shows the person is a nurse. They are reminded to renew. Certificates must be current.
+    if (!isRegulatory && expiresAt && new Date(`${expiresAt}T23:59:59`) < new Date()) {
       setMessage("That licence has already expired. Submit the renewed licence instead.");
       return;
     }
