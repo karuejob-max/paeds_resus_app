@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import Footer from "@/components/Footer";
+import ShareWithColleague from "@/components/ShareWithColleague";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import PreparednessChain from "@/components/PreparednessChain";
 import PublicFaqSection from "@/components/PublicFaqSection";
@@ -73,6 +74,7 @@ export default function HospitalPreparedness() {
           </section>
           <PublicFaqSection items={HOSPITAL_PREPAREDNESS_FAQ} title="Hospital preparedness: common questions" />
         </div>
+        <ShareWithColleague path="/hospital-preparedness" campaign="preparedness-share" message="A clear guide to hospital preparedness for Kenyan hospitals: people, teams, systems and habits." />
         <Footer />
       </div>
     </>

@@ -18,6 +18,7 @@ import { calculateProgramJourney } from "@shared/program-journey";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Footer from "@/components/Footer";
+import ShareWithColleague from "@/components/ShareWithColleague";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { useScrollToTop } from "@/hooks/useScrollToTop";
 import { IERP_FULL_PRICE, formatKes } from "@/const/marketingCopy";
@@ -378,6 +379,7 @@ export default function IerpLanding() {
           <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
+      <ShareWithColleague path="/programs/ierp" campaign="ierp-share" message="Interns: the Interns Emergency Readiness Program builds your emergency confidence during internship, payable in instalments from KES 2,500." />
       <Footer />
       </div>
     </>
