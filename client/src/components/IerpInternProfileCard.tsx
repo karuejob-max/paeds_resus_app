@@ -312,7 +312,7 @@ export function IerpInternProfileCard({
               }
             />
             <p className="text-xs text-muted-foreground">
-              This date determines the August–November deferred-access window.
+              Your IERP pathway runs for one year from this date.
             </p>
           </div>
           <div className="space-y-1.5">

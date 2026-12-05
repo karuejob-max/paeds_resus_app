@@ -197,6 +197,12 @@ export function validateIerpPaymentAmount(input: { amountKes: number; balanceKes
 }
 
 const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
+/**
+ * The August-November "pay later" window was a launch campaign. From December 2026 one rule applies to every intern:
+ * the first confirmed instalment (from KES 2,500) opens cognitive learning and Phase 2 booking; the full fee is needed before Phase 3.
+ * Set to true only to bring the old window back.
+ */
+export const IERP_DEFERRED_WINDOW_ENABLED = false;
 const IERP_DEFERRED_START_MONTH = 8;
 const IERP_DEFERRED_END_MONTH = 11;
 
@@ -246,7 +252,7 @@ export function getIerpPaymentAccess(
   // different payment year or create a false December lock.
   const enrolledAt = enrollment.enrolledAt ? new Date(enrollment.enrolledAt) : null;
   const startCalendar = enrolledAt ? eastAfricaCalendar(enrolledAt) : null;
-  const deferredStartWindow = !!startCalendar &&
+  const deferredStartWindow = IERP_DEFERRED_WINDOW_ENABLED && !!startCalendar &&
     startCalendar.month >= IERP_DEFERRED_START_MONTH &&
     startCalendar.month <= IERP_DEFERRED_END_MONTH;
   const paymentDeadline = deferredStartWindow && startCalendar
