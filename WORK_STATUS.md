@@ -39,3 +39,7 @@ Removed the August–November pay-later window (kept behind `IERP_DEFERRED_WINDO
 ## 2026-12-05 — IERP first-instalment reminders and December housekeeping script
 
 Daily 07:40 EAT reminder (each person at most every 5 days) to active IERP interns with no first payment, linking to the payment box and saying verification need not finish first. `db:housekeeping-2026-12` (dry run by default, `--apply` to write): closes the two previous-cohort interns who paid outside the platform (payment not required, enrolment withdrawn, profile closed) and ends UTL duties whose shift date passed unanswered.
+
+## 2026-12-05 — Standard prices: BLS 7,500, ACLS 17,500, PALS 18,000; Black November extended
+
+Owner-confirmed: standard BLS KES 7,500, ACLS KES 17,500, PALS KES 18,000. Black November offer (BLS 5,500, ACLS 15,000) extended to 31 December 2026. Updated built-in defaults, public copy (cohort tier now equals standard), llms.txt and its generator, and tests. Live checkout reads the Pricing admin page: standard prices and the extended offer must be set there too.

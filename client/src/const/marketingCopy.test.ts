@@ -9,7 +9,6 @@ import {
   NERP_INSTALLMENT,
   NERP_INSTALLMENT_COUNT,
   NERP_TOTAL_PRICE,
-  COHORT_LABEL,
   formatIerpValueLine,
   formatIlspPriceLine,
   formatNerpValueLine,
@@ -22,7 +21,8 @@ describe("public marketing copy", () => {
       resolve(process.cwd(), "client/public/llms.txt"),
       "utf8"
     );
-    expect(llms).toContain(`for ${COHORT_LABEL}`);
+    expect(llms).toContain("Black November offer, extended to 31 December 2026: KES 5,500");
+    expect(llms).toContain("Standard price: KES 17,500");
     expect(llms).toContain("one optional KES 18,000 add-on requests both AHA BLS and AHA ACLS certification");
     expect(llms).toContain("combined ILSP-plus-AHA-add-on total is KES 25,000 per provider");
   });

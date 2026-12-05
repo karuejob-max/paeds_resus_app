@@ -6,20 +6,20 @@ const offer: ServicePriceRow = { programType: "bls", kind: "offer", priceKes: 55
 
 describe("resolvePrice", () => {
   it("falls back to the built-in list price", () => {
-    expect(resolvePrice("bls", [], d("2026-11-25"))).toEqual({ programType: "bls", priceKes: 10000, standardKes: 10000, offer: null });
+    expect(resolvePrice("bls", [], d("2026-11-25"))).toEqual({ programType: "bls", priceKes: 7500, standardKes: 7500, offer: null });
   });
   it("applies a running offer and shows the standard price", () => {
     const r = resolvePrice("bls", [offer], d("2026-11-25"))!;
     expect(r.priceKes).toBe(5500);
-    expect(r.standardKes).toBe(10000);
+    expect(r.standardKes).toBe(7500);
     expect(r.offer?.label).toBe("Black November");
   });
   it("ignores an offer before it starts and after it ends", () => {
-    expect(resolvePrice("bls", [offer], d("2026-11-19"))!.priceKes).toBe(10000);
-    expect(resolvePrice("bls", [offer], d("2026-12-01"))!.priceKes).toBe(10000);
+    expect(resolvePrice("bls", [offer], d("2026-11-19"))!.priceKes).toBe(7500);
+    expect(resolvePrice("bls", [offer], d("2026-12-01"))!.priceKes).toBe(7500);
   });
   it("does not apply an offer to other programmes", () => {
-    expect(resolvePrice("acls", [offer], d("2026-11-25"))!.priceKes).toBe(20000);
+    expect(resolvePrice("acls", [offer], d("2026-11-25"))!.priceKes).toBe(17500);
   });
   it("uses the latest standard price in force", () => {
     const rows: ServicePriceRow[] = [
@@ -39,6 +39,6 @@ describe("requiredKesForPayments", () => {
     expect(requiredKesForPayments("bls", [offer], [{ createdAt: d("2026-11-25") }], d("2026-12-15"))).toBe(5500);
   });
   it("uses today's price when nothing has been paid", () => {
-    expect(requiredKesForPayments("bls", [offer], [], d("2026-12-15"))).toBe(10000);
+    expect(requiredKesForPayments("bls", [offer], [], d("2026-12-15"))).toBe(7500);
   });
 });

@@ -13,7 +13,7 @@ describe("BLS + ACLS bundle", () => {
     expect(resolveBlsAclsBundle([row({ startsAt: new Date(Date.now() + day), endsAt: new Date(Date.now() + 2 * day) })])).toBeNull();
   });
   it("reports the separate price so savings can be shown", () => {
-    expect(resolveBlsAclsBundle([row({})])?.separatePriceKes).toBe(30_000);
+    expect(resolveBlsAclsBundle([row({})])?.separatePriceKes).toBe(25_000);
   });
   it("uses the combo payment as the amount due, and only for combo payments", () => {
     expect(bundleRequiredKes([{ amount: 20_500, bundleCode: "bls_acls", status: "completed" }])).toBe(20_500);
