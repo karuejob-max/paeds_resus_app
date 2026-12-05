@@ -1,6 +1,6 @@
 # Paeds Resus
 
-> Paeds Resus is an AHA-aligned Training Site and hospital preparedness organisation and platform based in Kenya, with roots in paediatric emergency care, serving providers and institutions across all patient populations. Current institutional focus is Central Kenya; expansion across Kenya is planned, while East African Community expansion is not yet active.
+> Paeds Resus is an AHA-aligned Training Site and emergency-care organisation and platform based in Kenya, serving providers and institutions across all patient populations. Current institutional focus is Central Kenya; expansion across Kenya is planned, while East African Community expansion is not yet active.
 
 ## Canonical product architecture
 
@@ -9,7 +9,7 @@
 - Self-Pay BLS: basic life support training for individual healthcare providers. Standard price: KES 7,500. Black November offer, extended to 31 December 2026: KES 5,500.
 - Self-Pay ACLS: advanced cardiovascular life support training for individual healthcare providers. Standard price: KES 17,500. Black November offer, extended to 31 December 2026: KES 15,000. PALS (Paediatric Advanced Life Support) standard price: KES 18,000.
 - NERP: Nurses Emergency Readiness Program. Individual nurse pathway: KES 15,000 total, with minimum KES 2,500 monthly instalments; includes AHA ACLS certification and Paeds Resus BLS certification.
-- IERP: Interns Emergency Readiness Program. The standard individual pathway fee is KES 15,000; it includes AHA ACLS certification and Paeds Resus BLS certification. The offer runs through the intern's internship year as stated on their offer letter: one year from when the internship started (the current cohort started on 1 July 2026). The fee can be paid in instalments from KES 2,500 (Lipa Mdogo Mdogo). A first instalment (from KES 2,500) opens Phase 1 online cognitive coursework and Phase 2 online team simulation booking for every intern. The full KES 15,000 is needed before Phase 3.
+- IERP: Interns Emergency Readiness Program. The standard individual pathway fee is KES 15,000; it includes AHA ACLS certification and Paeds Resus BLS certification. The campaign enrolment cutoff is 30 November 2026; it is an enrolment deadline, not a payment deadline or temporary discount. The standard fee remains KES 15,000 after the cutoff, with no post-cutoff price increase. The offer runs through the intern's internship year as stated on their offer letter: one year from when the internship started (the current cohort started on 1 July 2026). The fee can be paid in instalments from KES 2,500 (Lipa Mdogo Mdogo). A first instalment (from KES 2,500) opens Phase 1 online cognitive coursework and Phase 2 online team simulation booking for every intern. The full KES 15,000 is needed before Phase 3.
 - Paeds Resus Fellowship: individual paediatric emergency micro-course pathway. Fellowship micro-courses are free and distinct from paid life-support courses.
 
 ### Institutional products
@@ -21,13 +21,12 @@
 ## Products within IERS
 
 - ResusGPS is a product within IERS and is the IERS bedside-guidance product. It supports structured paediatric emergency assessment, CPR timing, weight-based calculations, protocols, and reassessment prompts. It does not replace local protocols, senior clinical judgement, supervision, or emergency services.
-- Care Signal and Code Signal are the improvement layer within IERS. Reporting starts with the patient's age: Care Signal for patients under 18 years, Code Signal for patients 18 years and over. They support honest reporting and review of incidents, near-misses, and corrective actions. They are not punitive reporting tools and are not a substitute for a formal clinical record.
+- Care Signal is the improvement layer within IERS. It supports honest reporting and review of incidents, near-misses, and corrective actions. It is not a punitive reporting tool and is not a substitute for a formal clinical record.
 
 ## Public pages
 
 - Home: https://www.paedsresus.com/
 - About: https://www.paedsresus.com/about
-- Hospital preparedness (the Preparedness Chain: people, teams, systems, habits): https://www.paedsresus.com/hospital-preparedness
 - Individual providers: https://www.paedsresus.com/for-providers
 - Institutions: https://www.paedsresus.com/for-institutions
 - Institutional product details: https://www.paedsresus.com/institutional

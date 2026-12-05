@@ -12,8 +12,8 @@ export const BLS_COHORT_PRICE = 7_500;
 export const ACLS_PRICE = 17_500;
 export const ACLS_COHORT_PRICE = 17_500;
 export const PALS_PRICE = 18_000;
-export const BLS_CURRENT_SELF_PAY_PRICE = BLS_PRICE;
-export const ACLS_CURRENT_SELF_PAY_PRICE = ACLS_PRICE;
+export const BLS_CURRENT_SELF_PAY_PRICE = 7_500;
+export const ACLS_CURRENT_SELF_PAY_PRICE = 17_500;
 // Owner-confirmed Black November offer, extended to the end of 2026. Checkout reads the live offer set on the admin Pricing page.
 export const BLS_BLACK_NOVEMBER_PRICE = 5_500;
 export const ACLS_BLACK_NOVEMBER_PRICE = 15_000;
