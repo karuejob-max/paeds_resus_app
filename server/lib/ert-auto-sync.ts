@@ -39,7 +39,7 @@ export async function syncErtFromRotas(db: Db, institutionId: number, actorUserI
               await db.insert(inAppNotifications).values({
                 userId: utl.person.userId, type: "utl_duty_from_rota", title: "You are the unit team leader (UTL)",
                 body: `From the published duty rota you are ${utl.departmentName}'s UTL on ${day.date} (${period}). Please accept it, or decline with a reason; the page also explains what is expected of you.`,
-                actionUrl: "/utl-duty", relatedId: saved.id, institutionId, departmentId: utl.departmentId, read: false,
+                actionUrl: "/my-shift", relatedId: saved.id, institutionId, departmentId: utl.departmentId, read: false,
               });
             }
           } catch (error) {

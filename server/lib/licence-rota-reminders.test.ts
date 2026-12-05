@@ -10,3 +10,12 @@ describe("licence rota reminder", () => {
     expect(m.text).toMatch(/ERT/);
   });
 });
+
+import { buildLicenceUpdateReminder } from "./licence-rota-reminders";
+describe("buildLicenceUpdateReminder", () => {
+  it("links to the credentials section of the profile", () => {
+    const m = buildLicenceUpdateReminder("https://www.paedsresus.com/");
+    expect(m.link).toBe("https://www.paedsresus.com/provider-profile#professional-credentials");
+    expect(m.text).toContain("licence");
+  });
+});

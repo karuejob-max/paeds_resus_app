@@ -1,6 +1,7 @@
 import { protectedProcedure, publicProcedure, adminProcedure, router } from "../_core/trpc";
 import { searchKmhflFacilities } from "./institution-kmhfl-search";
 import { z } from "zod";
+import { SHIFT_NOT_STARTED_MESSAGE, isKnownCrashCartItem, legacyCrashCartFlags, missingCrashCartItems, shiftHasStarted } from "../../shared/shift-readiness";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { sendEmail } from "../email-service";
@@ -7817,6 +7818,8 @@ export const institutionRouter = router({
       hasPaedsDefibPads: z.boolean(),
       hasPaedsSuction: z.boolean(),
       deficitsFound: z.string().optional(),
+      /** Codes of every crash-cart item ticked as present (see CRASH_CART_SECTIONS). Anything not ticked is recorded as missing. */
+      presentItems: z.array(z.string().max(64)).max(200).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -7832,6 +7835,8 @@ export const institutionRouter = router({
             assignmentStatus: shiftUtlRosters.assignmentStatus,
             status: shiftUtlRosters.status,
             acceptedAt: shiftUtlRosters.acceptedAt,
+            shiftDate: shiftUtlRosters.shiftDate,
+            shiftStartTime: shiftUtlRosters.shiftStartTime,
           })
           .from(shiftUtlRosters)
           .where(and(
@@ -7842,6 +7847,9 @@ export const institutionRouter = router({
           .limit(1);
         if (!roster) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only the assigned UTL/ERTL can submit this shift crash-cart check." });
+        }
+        if (!shiftHasStarted(Date.now(), roster.shiftDate, roster.shiftStartTime)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: SHIFT_NOT_STARTED_MESSAGE });
         }
         await assertActiveProviderDutyAccess(db, ctx.user, input.institutionId);
         assertProviderDutyDecision({
@@ -7858,22 +7866,32 @@ export const institutionRouter = router({
         });
       }
 
+      // Detailed check: the ticked items are the truth; the six legacy flags are derived so older reports keep working.
+      const presentItems = input.presentItems?.filter(isKnownCrashCartItem);
+      const missingItems = presentItems ? missingCrashCartItems(presentItems) : [];
+      const flags = presentItems ? legacyCrashCartFlags(presentItems) : {
+        cartSealIntact: input.cartSealIntact, hasPaedsAirways: input.hasPaedsAirways, hasPaedsBvm: input.hasPaedsBvm,
+        hasIoNeedles: input.hasIoNeedles, hasPaedsDefibPads: input.hasPaedsDefibPads, hasPaedsSuction: input.hasPaedsSuction,
+      };
+      const missingBySection = missingItems.reduce<Record<string, string[]>>((acc, item) => {
+        (acc[item.section] ??= []).push(`${item.critical ? "[CRITICAL] " : ""}${item.label}`);
+        return acc;
+      }, {});
+      const missingText = Object.entries(missingBySection).map(([section, labels]) => `${section}: ${labels.join(", ")}`).join(" | ");
+      const deficitsText = [missingText ? `Missing - ${missingText}` : null, input.deficitsFound?.trim() || null].filter(Boolean).join(" | ") || undefined;
+
       const [result] = await db.insert(equipmentAuditLogs).values({
         institutionId: input.institutionId,
         department: input.department,
         auditedByUserId: ctx.user.id,
         auditType: input.auditType,
-        cartSealIntact: input.cartSealIntact,
-        hasPaedsAirways: input.hasPaedsAirways,
-        hasPaedsBvm: input.hasPaedsBvm,
-        hasIoNeedles: input.hasIoNeedles,
-        hasPaedsDefibPads: input.hasPaedsDefibPads,
-        hasPaedsSuction: input.hasPaedsSuction,
-        deficitsFound: input.deficitsFound,
+        ...flags,
+        deficitsFound: deficitsText,
+        itemsJson: presentItems ? JSON.stringify({ present: presentItems, missing: missingItems }) : null,
       });
 
-      const hasDeficit = !input.cartSealIntact || !input.hasPaedsAirways || !input.hasPaedsBvm || !input.hasIoNeedles || !input.hasPaedsDefibPads || !input.hasPaedsSuction || Boolean(input.deficitsFound);
-      const deficitList = [
+      const hasDeficit = Object.values(flags).some((ok) => !ok) || missingItems.length > 0 || Boolean(input.deficitsFound);
+      const deficitList = presentItems ? (deficitsText ?? "") : [
         !input.cartSealIntact ? "Crash cart seal broken" : null,
         !input.hasPaedsAirways ? "Paediatric oral airways missing" : null,
         !input.hasPaedsBvm ? "Paediatric bag-valve-mask missing" : null,

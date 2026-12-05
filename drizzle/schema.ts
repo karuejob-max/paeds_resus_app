@@ -8685,6 +8685,8 @@ export const shiftUtlRosters = mysqlTable("shift_utl_rosters", {
   readinessSignOffAt: timestamp("readiness_signoff_at"),
   readinessSignedOffByUserId: int("readiness_signed_off_by_user_id"),
   readinessNote: text("readiness_note"),
+  /** Checkbox confirmations ticked at sign-off (JSON array of check codes). */
+  readinessChecksJson: text("readiness_checks_json"),
   monthlyUtlRotationId: int("monthly_utl_rotation_id"),
   status: mysqlEnum("status", ["active", "completed", "absent"])
     .default("active")
@@ -9173,6 +9175,8 @@ export const equipmentAuditLogs = mysqlTable("equipment_audit_logs", {
   hasPaedsDefibPads: boolean("has_paeds_defib_pads").default(true).notNull(),
   hasPaedsSuction: boolean("has_paeds_suction").default(true).notNull(),
   deficitsFound: text("deficits_found"),
+  /** Item-by-item check (JSON: present codes and missing items with section), so admins see exactly what is missing. */
+  itemsJson: text("items_json"),
   auditDate: timestamp("audit_date").defaultNow().notNull(),
 });
 export type EquipmentAuditLog = typeof equipmentAuditLogs.$inferSelect;

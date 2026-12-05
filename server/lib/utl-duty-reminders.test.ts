@@ -9,7 +9,7 @@ describe("UTL duty reminders", () => {
   });
   it("links straight to the page where duties are accepted", () => {
     const m = buildUtlReminder([{ userId: 1, date: "2026-12-08", shiftType: "day" }], "https://www.paedsresus.com/");
-    expect(m.link).toBe("https://www.paedsresus.com/utl-duty");
+    expect(m.link).toBe("https://www.paedsresus.com/my-shift");
     expect(m.subject).toMatch(/accept or decline/);
   });
   it("summarises many duties", () => {
