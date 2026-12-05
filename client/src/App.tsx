@@ -157,6 +157,7 @@ const AHAPracticeLab = lazy(() => import("./pages/AHAPracticeLab"));
 const SimulationHub = lazy(() => import("./pages/SimulationHub"));
 const BlsPractice = lazy(() => import("./pages/BlsPractice"));
 const PalsPractice = lazy(() => import("./pages/PalsPractice"));
+const NrpPractice = lazy(() => import("./pages/NrpPractice"));
 const Invite = lazy(() => import("./pages/Invite"));
 const MyYear = lazy(() => import("./pages/MyYear"));
 const KaizenDashboard = lazy(() => import("./pages/KaizenDashboard"));
@@ -843,6 +844,11 @@ function Router() {
           <Route path="/pals-practice">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <PalsPractice />
+            </RoleGate>
+          )}</Route>
+          <Route path="/nrp-practice">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <NrpPractice />
             </RoleGate>
           )}</Route>
           <Route path="/aha-book-session">{() => (

@@ -83,7 +83,7 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
   if (!input.cognitiveComplete) next = { label: `Continue ${TITLES[course]} coursework`, destination: "/aha-courses" };
   else if (needsProof && !input.proofVerified && !input.proofSubmitted) next = { label: "Upload AHA eLearning certificates", destination: `/aha-courses#aha-prework-${lower}` };
   else if (needsProof && !input.proofVerified) next = null; // waiting on an admin; nothing for the learner to do
-  else if (hasPhase2 && !input.phase2Complete) next = { label: `Start ${TITLES[course]} simulations`, destination: course === "bls" ? "/bls-practice" : course === "pals" ? "/pals-practice" : `/simulation-hub?pathway=${lower}` };
+  else if (hasPhase2 && !input.phase2Complete) next = { label: `Start ${TITLES[course]} simulations`, destination: course === "bls" ? "/bls-practice" : course === "pals" ? "/pals-practice" : course === "nrp" ? "/nrp-practice" : `/simulation-hub?pathway=${lower}` };
   else if (!input.phase3Complete) next = { label: "Book hands-on session", destination: "/aha-book-session" };
   else if (needsProof && !input.finalExamVerified) next = { label: "Record final exam score", destination: `/aha-courses#final-exam-${lower}` };
 
