@@ -89,7 +89,7 @@ export function ilspPostTrialEstimate(input: { careLevel: string | null | undefi
 }
 
 export const ILSP_TRIAL_DISCLOSURE =
-  "Your ILSP payment includes a 6-month free trial of the Institutional Emergency Readiness System (IERS) and the Institutional CPD Portal (ICPD), starting the day your payment is confirmed. After 6 months, continuing either service is a paid subscription: IERS is priced by facility level and ICPD by your total staff count (clinical and non-clinical). You will get reminders before the trial ends, and a 14-day grace period after it.";
+  "Your ILSP payment includes a 6-month free trial of the Institutional Emergency Readiness System (IERS) and the Institutional CPD Portal (ICPD), starting the day your payment is confirmed. After 6 months, continuing either service is a paid annual subscription: IERS is priced per year by facility level and ICPD per year by your total staff count (clinical and non-clinical). You will get reminders before the trial ends, and a 14-day grace period after it.";
 
 /** What an institution should see about a trial, from ledger fields only. */
 export function describeTrialStatus(

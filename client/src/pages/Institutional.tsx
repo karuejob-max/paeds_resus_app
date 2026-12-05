@@ -128,7 +128,7 @@ export default function Institutional() {
               ILSP, IERS, and ICPD can be purchased separately or combined. None
               is a prerequisite or component of another. ILSP is{" "}
               {formatIlspPriceLine()}. IERS standard pricing is {" "}
-              {formatIersPublicPriceLine()}. ICPD is priced by staff count: {" "}
+              {formatIersPublicPriceLine()}. ICPD is priced by staff count, billed per year: {" "}
               {formatIcpdPublicPriceLine()}.
             </p>
           </div>

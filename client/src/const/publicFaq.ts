@@ -35,7 +35,7 @@ export const INSTITUTION_FAQ: PublicFaqItem[] = [
   {
     question: "How do ILSP, IERS, and ICPD fit together?",
     answer:
-      "ILSP is the entry point. It gives your providers (nurses, clinical officers and doctors) one shared BLS and ACLS standard, and your institution gets a 6-month free trial of IERS and ICPD from the day the ILSP payment is confirmed. You can keep using IERS and ICPD afterwards by subscribing: IERS is priced by facility level and ICPD by your total staff count. Each can also be bought on its own.",
+      "ILSP is the entry point. It gives your providers (nurses, clinical officers and doctors) one shared BLS and ACLS standard, and your institution gets a 6-month free trial of IERS and ICPD from the day the ILSP payment is confirmed. You can keep using IERS and ICPD afterwards by subscribing: IERS is billed per year by facility level and ICPD per year by your total staff count. Each can also be bought on its own.",
   },
   {
     question: "Our staff already hold BLS or ACLS. Is ILSP still useful?",
