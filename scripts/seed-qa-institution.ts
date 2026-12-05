@@ -147,7 +147,9 @@ async function ensureQaLicence(
   userId: number,
   providerType: string,
   verifiedByUserId: number,
-  expiresAt = new Date("2027-12-31T23:59:59.000Z")
+  expiresAt = new Date("2027-12-31T23:59:59.000Z"),
+  // NERP only accepts a Nursing Council of Kenya licence with a number and evidence file. Only the QA nurse gets that shape.
+  nckShape = false
 ) {
   const [existing] = await db
     .select({ id: professionalCredentials.id })
@@ -163,7 +165,8 @@ async function ensureQaLicence(
     .limit(1);
   const values = {
     sourceType: "regulatory" as const,
-    issuer: "QA fixture regulator (non-clinical test data)",
+    issuer: nckShape ? "Nursing Council of Kenya (QA fixture, non-clinical test data)" : "QA fixture regulator (non-clinical test data)",
+    ...(nckShape ? { evidenceKey: "qa-fixture/nck-licence-placeholder.pdf" } : {}),
     jurisdiction: "KE",
     cadre: providerType,
     credentialNumber: `QA-${institutionId}-${userId}`,
@@ -493,7 +496,7 @@ async function main() {
       : account.key === "doctor"
         ? new Date("2026-01-31T23:59:59.000Z") // expired
         : undefined;
-    await ensureQaLicence(db, institution.id, sampleUsers.get(account.key)!, account.providerType, primary.id, expiry);
+    await ensureQaLicence(db, institution.id, sampleUsers.get(account.key)!, account.providerType, primary.id, expiry, account.key === "nurse");
   }
   const coordinatorStaffId = await ensureStaff(
     db,
