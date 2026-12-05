@@ -27,6 +27,7 @@ import { STK_CALLBACK_PATH, STK_CALLBACK_PATH_LEGACY } from "../lib/mpesa-callba
 import { initializeScheduler } from "../scheduler";
 import { initializeDatabase, runMigrations } from "./initialize";
 import { registerCanonicalDomainRedirect } from "./canonical-domain";
+import { registerLegacyRedirects } from "./legacy-redirects";
 import { registerCpdRoutes } from "../cpd/routes";
 import { registerInstitutionalReadinessRoutes } from "../routers/institutional-readiness-download";
 import { registerNerpCampaignRoutes } from "../nerp-campaign-routes";
@@ -69,6 +70,7 @@ async function startServer() {
   app.use(securityHeaders);
   app.post(CSP_REPORT_PATH, express.json({ type: ["application/json", "application/csp-report", "application/reports+json"], limit: "10kb" }), cspReportHandler);
   registerCanonicalDomainRedirect(app);
+  registerLegacyRedirects(app);
   // Provider webhook: raw body is required for HMAC verification and is registered before the global JSON parser.
   app.post("/api/payments/institutional/webhook", express.raw({ type: "application/json", limit: "2mb" }), (req, res) => handleInstitutionalPaymentWebhook(req, res));
   // Configure body parser with larger size limit for file uploads
