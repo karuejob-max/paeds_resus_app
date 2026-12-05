@@ -2,7 +2,7 @@
 export const SITE_ORIGIN = "https://www.paedsresus.com";
 
 export const DEFAULT_PAGE_TITLE =
-  "Paeds Resus — Emergency Care Training & Institutional Readiness (Kenya)";
+  "Paeds Resus — Hospital Preparedness & Life Support Training (Kenya)";
 
 export const DEFAULT_PAGE_DESCRIPTION =
   "Paeds Resus provides emergency care training for individual healthcare providers and institutional readiness products for hospitals in Kenya: AHA-aligned BLS, ACLS, PALS, NRP, NERP, IERP, ILSP, IERS with ResusGPS and Care Signal, and ICPD. Always follow local clinical protocols.";
