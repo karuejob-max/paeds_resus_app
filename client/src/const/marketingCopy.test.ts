@@ -28,7 +28,7 @@ describe("public marketing copy", () => {
   });
 
   it("states the IERP standard fee, included certificates, and enrolment cutoff", () => {
-    const copy = formatIerpValueLine();
+    const copy = formatIerpValueLine(new Date("2026-11-15T09:00:00+03:00"));
 
     expect(copy).toContain(`Standard fee: ${formatKes(IERP_FULL_PRICE)}`);
     expect(copy).toContain(
@@ -37,6 +37,13 @@ describe("public marketing copy", () => {
     expect(copy).toContain(`Enrolment cutoff: ${IERP_ENROLLMENT_CUTOFF}`);
     expect(copy).toContain("not a payment deadline");
     expect(copy).not.toMatch(/save|one-time|offer deadline/i);
+  });
+
+  it("stops showing the enrolment cutoff once it has passed", () => {
+    const copy = formatIerpValueLine(new Date("2026-12-05T09:00:00+03:00"));
+    expect(copy).toContain(`Standard fee: ${formatKes(IERP_FULL_PRICE)}`);
+    expect(copy).not.toContain("cutoff");
+    expect(copy).toContain("instalments from KES 2,500");
   });
 
   it("states the confirmed ILSP price and bundled AHA top-up on the training page", () => {

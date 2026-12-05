@@ -1,3 +1,4 @@
+import ShareWithColleague from "@/components/ShareWithColleague";
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -231,6 +232,7 @@ export default function NerpOfferPage() {
             ))}
           </CardContent>
         </Card>
+        <ShareWithColleague path="/programs/nerp-acls" campaign="nerp-share" message="Nurses: Paeds Resus has an emergency readiness pathway made specially for nurses (NERP), payable in instalments from KES 2,500." />
       </div>
       </div>
     </>

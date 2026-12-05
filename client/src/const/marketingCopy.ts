@@ -38,8 +38,14 @@ export function formatCohortLine(base: number, cohort: number): string {
   return `${formatKes(base)} per person; ${formatKes(cohort)} per person for ${COHORT_LABEL}`;
 }
 
-export function formatIerpValueLine(): string {
-  return `Standard fee: ${formatKes(IERP_FULL_PRICE)}. Includes AHA ACLS certification plus Paeds Resus BLS certification. Enrolment cutoff: ${IERP_ENROLLMENT_CUTOFF} (not a payment deadline).`;
+const IERP_CUTOFF_END = new Date("2026-11-30T23:59:59+03:00");
+
+/** Shows the campaign cutoff only until it passes; afterwards it states the standing terms so no expired date is displayed. */
+export function formatIerpValueLine(now: Date = new Date()): string {
+  const base = `Standard fee: ${formatKes(IERP_FULL_PRICE)}. Includes AHA ACLS certification plus Paeds Resus BLS certification.`;
+  return now.getTime() <= IERP_CUTOFF_END.getTime()
+    ? `${base} Enrolment cutoff: ${IERP_ENROLLMENT_CUTOFF} (not a payment deadline).`
+    : `${base} Payable in instalments from ${formatKes(NERP_INSTALLMENT)}.`;
 }
 
 export function formatNerpValueLine(): string {
