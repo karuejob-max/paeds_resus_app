@@ -1,6 +1,6 @@
 # Paeds Resus
 
-> Paeds Resus is an AHA-aligned Training Site and emergency-care organisation and platform based in Kenya, serving providers and institutions across all patient populations. Current institutional focus is Central Kenya; expansion across Kenya is planned, while East African Community expansion is not yet active.
+> Paeds Resus is an AHA-aligned Training Site and hospital preparedness organisation and platform based in Kenya, with roots in paediatric emergency care, serving providers and institutions across all patient populations. Current institutional focus is Central Kenya; expansion across Kenya is planned, while East African Community expansion is not yet active.
 
 ## Canonical product architecture
 

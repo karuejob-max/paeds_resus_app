@@ -18,7 +18,7 @@ export default function PublicHome() {
   useScrollToTop();
   usePageMeta({
     title:
-      "Paeds Resus — Emergency Care Training & Institutional Readiness (Kenya)",
+      "Paeds Resus — Hospital Preparedness & Life Support Training (Kenya)",
     description: DEFAULT_PAGE_DESCRIPTION,
     path: "/",
   });

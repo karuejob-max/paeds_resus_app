@@ -1,5 +1,7 @@
 # Paeds Resus: marketing and brand plan (Kaizen)
 
+> Positioning update 5 Dec 2026: the category is **Hospital Preparedness**; see `HOSPITAL_PREPAREDNESS_BRAND_SYSTEM.md`, which supersedes the master line and short line below.
+
 Owner: Claude (marketing and branding), approved by Job Karue. Written 5 Dec 2026.
 Rule for everything below: no number, testimonial or claim goes public unless it is verified. Blanks marked ▢ are filled from real data first.
 
