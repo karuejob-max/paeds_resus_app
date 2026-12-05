@@ -21,13 +21,13 @@ export function groupPendingByPerson(rows: UtlDutyRow[]): Map<number, UtlDutyRow
 }
 
 export function buildUtlReminder(duties: UtlDutyRow[], baseUrl: string): { subject: string; text: string; html: string; link: string } {
-  const link = `${baseUrl.replace(/\/$/, "")}/my-shift`;
+  const link = `${baseUrl.replace(/\/$/, "")}/utl-duty`;
   const first = duties[0];
   const n = duties.length;
   const subject = n === 1 ? "Please accept or decline your unit team leader (UTL) duty" : `Please respond: ${n} unit team leader (UTL) duties`;
   const list = duties.slice(0, 5).map(d => `${d.date} (${d.shiftType})`).join(", ") + (n > 5 ? ` and ${n - 5} more` : "");
-  const text = `You have been scheduled as unit team leader (UTL) on ${list}. Your first duty is ${first.date}. It takes one tap to accept, or decline with a reason so your department can find cover: ${link}\n\nPaeds Resus`;
-  const html = `<p>You have been scheduled as unit team leader (UTL) on <strong>${list}</strong>.</p><p>It takes one tap to accept, or decline with a reason so your department can find cover.</p><p><a href="${link}">Open my duties</a></p><p>Paeds Resus</p>`;
+  const text = `You have been scheduled as unit team leader (UTL) on ${list}. Your first duty is ${first.date}. The page explains what is expected of you (crash-cart check, receiving ERT activations, your ERT role). You can accept in one tap, or decline with a reason so your department can find cover: ${link}\n\nPaeds Resus`;
+  const html = `<p>You have been scheduled as unit team leader (UTL) on <strong>${list}</strong>.</p><p>The page explains what is expected of you: the crash-cart check, receiving ERT activations, and your ERT role. Accept in one tap, or decline with a reason so your department can find cover.</p><p><a href="${link}">Accept or decline my duty</a></p><p>Paeds Resus</p>`;
   return { subject, text, html, link };
 }
 
@@ -55,7 +55,7 @@ export async function runUtlDutyReminders(): Promise<{ people: number; sent: num
     const sent = await sendEmail({ to: p.email, subject: msg.subject, textBody: msg.text, htmlBody: msg.html });
     if (!sent.success) { result.failed++; continue; }
     result.sent++;
-    await db.insert(inAppNotifications).values({ userId: p.id, type: "utl_duty_reminder", title: "Please respond to your UTL duty", body: msg.text.split("\n")[0], actionUrl: "/my-shift", read: false });
+    await db.insert(inAppNotifications).values({ userId: p.id, type: "utl_duty_reminder", title: "Please respond to your UTL duty", body: msg.text.split("\n")[0], actionUrl: "/utl-duty", read: false });
   }
   return result;
 }
