@@ -149,8 +149,6 @@ describe("public discovery copy boundaries", () => {
     expect(institutions).toContain("Helping hospitals build emergency readiness through practical training, team learning, and continuous improvement.");
     expect(llms).toContain("AHA-aligned Training Site");
     expect(llms).toContain("Helping hospitals build emergency readiness through practical training, team learning, and continuous improvement.");
-    expect(llms).toContain("Black November offer: KES 5,500");
-    expect(llms).toContain("Black November offer: KES 15,000");
     expect(llms).toContain("KES 15,000 total, with minimum KES 2,500 monthly instalments");
     expect(llms).toContain("The campaign enrolment cutoff is 30 November 2026; it is an enrolment deadline, not a payment deadline or temporary discount.");
     expect(llms).toContain("The standard fee remains KES 15,000 after the cutoff, with no post-cutoff price increase.");

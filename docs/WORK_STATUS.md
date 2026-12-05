@@ -871,3 +871,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | UTL acceptance report | Read-only `pnpm run db:report-utl-acceptance` shows UTL duties by status, decline reasons, answer speed and whether the notification was read. |
 | #next | UTL duty reminders | People with unanswered future UTL duties get an email (every 3 days, 07:10 Nairobi) with a direct link to My Shift; the in-app notice now links there too. |
 | #next | Marketing attribution | First-touch source/campaign (utm, referrer, invite ref) saved for new signups; read with `pnpm run db:report-acquisition`. Tag links like `?utm_source=whatsapp&utm_medium=status&utm_campaign=nerp-dec`. |
+| #next | Marketing and brand plan | docs/marketing/MARKETING_AND_BRAND_KAIZEN_PLAN.md; expired Black November prices removed from llms.txt. |
