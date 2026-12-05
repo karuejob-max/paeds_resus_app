@@ -57,7 +57,7 @@ export function formatNerpValueLine(): string {
 }
 
 export const ILSP_TRIAL_LINE =
-  "Every enrolled institution also gets 6 months of the Institutional Emergency Readiness System (IERS) and the Institutional CPD Portal (ICPD) free, starting when the ILSP payment is confirmed. After that, IERS is priced by facility level and ICPD by total staff count.";
+  "Every enrolled institution also gets 6 months of the Institutional Emergency Readiness System (IERS) and the Institutional CPD Portal (ICPD) free, starting when the ILSP payment is confirmed. After that, IERS is billed per year by facility level and ICPD per year by total staff count.";
 
 export function formatIlspPriceLine(): string {
   return `${formatKes(ILSP_LIST_PRICE_PER_STAFF)} list price; ${formatKes(ILSP_PRICE_PER_STAFF)} per provider for institution-paid cohorts`;
