@@ -27,3 +27,7 @@ Intern offer wording now follows the internship year on the offer letter (curren
 ## 2026-12-05 — Reviewer enters AHA eCard issue date (grandfathering)
 
 Earlier AHA submissions without an issue date (for example eCard-only uploads) are grandfathered: the verifier enters the issue date shown on the eCard in the verify dialog, valid-until is recalculated (+2 years) for BLS/ACLS/PALS/NRP, and both are saved with the verification. No change for submissions that already have matching dates.
+
+## 2026-12-05 — IERP: pay while the letter is under review
+
+Submitting the intern profile now creates the IERP programme record automatically and scrolls to the payment box, so interns no longer have to find a second "Create programme record" step before they can pay. The "paused" button for unpaid interns now says "Pay KES 2,500 to start learning" instead of "review status", and the under-review banner says payment does not wait for verification.

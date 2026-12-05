@@ -78,11 +78,20 @@ export function IerpInternProfileCard({
     );
   }, [profileQuery.data]);
 
+  const startProgramme = trpc.ierp.start.useMutation();
   const submit = trpc.ierp.submitInternProfile.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_result, variables) => {
       toast.success(
-        "Intern profile and deployment letter submitted for review."
+        "Letter submitted. You can pay your first instalment now while it is reviewed."
       );
+      // Create the programme record straight away (safe to repeat) so the payment box is ready without a second step.
+      try {
+        await startProgramme.mutateAsync({ designation: variables.designation });
+        await Promise.all([utils.ierp.getMyEnrollment.invalidate(), utils.ierp.getSummary.invalidate(), utils.ierp.getPaymentLedger.invalidate()]);
+        window.setTimeout(() => document.getElementById("ierp-payment")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
+      } catch {
+        /* the "Create IERP programme record" button remains as a fallback */
+      }
       setFile(null);
       setError(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
