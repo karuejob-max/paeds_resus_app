@@ -47,3 +47,7 @@ Owner-confirmed: standard BLS KES 7,500, ACLS KES 17,500, PALS KES 18,000. Black
 ## 2026-12-05 — Terms of Use 1.5.0: single IERP payment rule
 
 IERP clause rewritten (first instalment from KES 2,500 opens access for every intern, no wait for letter verification, internship-year duration, full balance before Phase 3). Version bumped to 1.5.0 with a change summary; users will be asked to accept the updated terms. Full-text legal doc brought in line (it still described the pre-1.4.0 rule).
+
+## 2026-12-05 — Legacy URL redirects (Search Console soft 404s)
+
+Five old-site URLs that Google reports as soft 404s (/articles-1, /join-us, /ecg, an old devices resource, an old PALS article) now 301-redirect to the closest live page. After deploy, use "Validate fix" on the Soft 404 report in Search Console.
