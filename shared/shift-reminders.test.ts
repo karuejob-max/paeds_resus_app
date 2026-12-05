@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beforeStartDue, minutesUntilStart, shiftReminderText, tomorrowNairobi } from "./shift-reminders";
+import { beforeStartDue, minutesUntilStart, shiftReminderPath, shiftReminderText, tomorrowNairobi } from "./shift-reminders";
 
 describe("shift reminders", () => {
   it("works out minutes to a Nairobi start time", () => {
@@ -22,5 +22,12 @@ describe("shift reminders", () => {
     const t = shiftReminderText({ kind: "evening_before", dutyDate: "2026-12-07", label: "Night", startTime: "17:30", endTime: "07:30", department: "OPD", ertRole: "AIRWAY" });
     expect(t.title).toBe("Tomorrow: Night shift");
     expect(t.body).toContain("You are AIRWAY on the emergency team.");
+  });
+});
+
+describe("shiftReminderPath", () => {
+  it("sends unit team leaders to the duty page and everyone else to My Shift", () => {
+    expect(shiftReminderPath("pending_acceptance")).toBe("/utl-duty");
+    expect(shiftReminderPath(null)).toBe("/my-shift");
   });
 });

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { sendEmail } from "../email";
 import { nairobiToday } from "../../shared/duty-rota";
 import { roleLabel } from "../../shared/role-outreach";
-import { beforeStartDue, minutesUntilStart, shiftReminderText, tomorrowNairobi, type ShiftReminderKind } from "../../shared/shift-reminders";
+import { beforeStartDue, minutesUntilStart, shiftReminderPath, shiftReminderText, tomorrowNairobi, type ShiftReminderKind } from "../../shared/shift-reminders";
 import { pushNotice } from "./notice";
 
 /** Startup repair: one row per reminder sent, so nobody is reminded twice. Additive and idempotent. */
@@ -21,12 +21,12 @@ async function deliver(db: any, entry: Row, kind: ShiftReminderKind, now: Date):
   const dutyDate = String(entry.dutyDate instanceof Date ? entry.dutyDate.toISOString() : entry.dutyDate).slice(0, 10);
   const text = shiftReminderText({ kind, dutyDate, label: entry.label, startTime: entry.startTime, endTime: entry.endTime, department: entry.department, ertRole: entry.ertRole ? roleLabel(entry.ertRole) : null });
   const channels: string[] = [];
-  const push = await pushNotice(db, Number(entry.userId), { tier: kind === "before_start" ? "critical" : "important", title: text.title, body: text.body, url: "/my-shift", tag: `shift-${entry.id}-${kind}` }, now);
+  const push = await pushNotice(db, Number(entry.userId), { tier: kind === "before_start" ? "critical" : "important", title: text.title, body: text.body, url: shiftReminderPath(entry.utlStatus), tag: `shift-${entry.id}-${kind}` }, now);
   if (push.sent > 0) channels.push("push");
   // Without a phone notification set up, the evening reminder goes by email instead. The short-notice one never does: email is too slow.
   if (channels.length === 0 && kind === "evening_before" && entry.email) {
     try {
-      await sendEmail({ to: entry.email, subject: text.title, textBody: `${text.body} Open My Shift: https://www.paedsresus.com/my-shift`, htmlBody: `<p>${text.body}</p><p><a href="https://www.paedsresus.com/my-shift">Open My Shift</a></p>` });
+      await sendEmail({ to: entry.email, subject: text.title, textBody: `${text.body}${entry.utlStatus ? " You are the unit team leader (UTL): accept your duty and see what is expected of you" : " Open My Shift"}: https://www.paedsresus.com${shiftReminderPath(entry.utlStatus)}`, htmlBody: `<p>${text.body}</p>${entry.utlStatus ? "<p>You are the unit team leader (UTL). Accept your duty and see what is expected of you.</p>" : ""}<p><a href="https://www.paedsresus.com${shiftReminderPath(entry.utlStatus)}">${entry.utlStatus ? "Accept my duty and see what is expected" : "Open My Shift"}</a></p>` });
       channels.push("email");
     } catch (error) {
       console.warn("[shift-reminders] email failed:", error instanceof Error ? error.message : error);
@@ -39,7 +39,8 @@ async function deliver(db: any, entry: Row, kind: ShiftReminderKind, now: Date):
 const SELECT_ENTRIES = (date: ReturnType<typeof sql>) => sql`
   SELECT e.id, e.user_id AS userId, e.duty_date AS dutyDate, e.label, e.start_time AS startTime, e.end_time AS endTime, u.email, d.department_name AS department,
          (SELECT a.role_key FROM iers_shift_role_assignments a JOIN iers_shift_teams t ON t.id = a.team_id
-           WHERE a.provider_user_id = e.user_id AND t.shift_date = e.duty_date AND a.role_scope IN ('ertl','ert_member') AND a.assignment_status IN ('approved','accepted') LIMIT 1) AS ertRole
+           WHERE a.provider_user_id = e.user_id AND t.shift_date = e.duty_date AND a.role_scope IN ('ertl','ert_member') AND a.assignment_status IN ('approved','accepted') LIMIT 1) AS ertRole,
+         (SELECT s.assignment_status FROM shift_utl_rosters s WHERE s.utl_user_id = e.user_id AND s.shift_date = e.duty_date AND s.assignment_status IN ('pending_acceptance','active') LIMIT 1) AS utlStatus
   FROM institution_duty_entries e
   JOIN users u ON u.id = e.user_id
   JOIN institution_duty_rotas r ON r.id = e.rota_id AND r.status = 'published'

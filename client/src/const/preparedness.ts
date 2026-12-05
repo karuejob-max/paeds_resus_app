@@ -15,7 +15,7 @@ export const PREPAREDNESS_LAYERS: PreparednessLayer[] = [
   { key: "people", title: "Prepared people", line: "Special pathways for the backbone of Kenya's health care: nurses and interns.", products: "NERP · IERP", href: "/for-providers" },
   { key: "teams", title: "Prepared teams", line: "Cohort-based life-support training with practical assessment and evidence you can show.", products: "ILSP", href: "/institutional" },
   { key: "systems", title: "Prepared systems", line: "Clear emergency roles, activation, drills and bedside guidance, plus professional development tracked in one place.", products: "IERS with ResusGPS · ICPD Portal", href: "/for-institutions" },
-  { key: "habits", title: "Prepared habits", line: "Safe, non-punitive reporting so every near miss makes the hospital safer, and free micro-courses to start.", products: "Care Signal · Fellowship", href: "/fellowship" },
+  { key: "habits", title: "Prepared habits", line: "Safe, non-punitive reporting for every patient, children and adults, so every near miss makes the hospital safer, and free micro-courses to start.", products: "Care Signal · Code Signal · Fellowship", href: "/fellowship" },
 ];
 
 export const HOSPITAL_PREPAREDNESS_FAQ: PublicFaqItem[] = [
@@ -26,5 +26,5 @@ export const HOSPITAL_PREPAREDNESS_FAQ: PublicFaqItem[] = [
   { question: "Do I need a nursing licence to start NERP?", answer: "You upload your nursing licence first. An expired licence is accepted to show that you are a nurse, and we send the usual reminders to renew it." },
   { question: "What does a hospital start with?", answer: "Most hospitals begin with a short readiness conversation to find the weakest link in the chain, then choose ILSP for cohort training, IERS for readiness systems, or the ICPD Portal for professional development." },
   { question: "Does ResusGPS replace clinical judgement or local protocols?", answer: "No. ResusGPS supports structured bedside guidance. It does not replace local protocols, senior clinical judgement, supervision or emergency services." },
-  { question: "Is Care Signal used to punish staff?", answer: "No. Care Signal supports honest reporting and review of incidents and near-misses so the hospital can learn and improve. It is not a punitive tool and is not a substitute for the formal clinical record." },
+  { question: "Are Care Signal and Code Signal used to punish staff?", answer: "No. Care Signal (patients under 18) and Code Signal (patients 18 and over) support honest reporting and review of incidents and near-misses so the hospital can learn and improve. Reporting starts with the patient's age so you reach the right form. They are not punitive tools and are not a substitute for the formal clinical record." },
 ];

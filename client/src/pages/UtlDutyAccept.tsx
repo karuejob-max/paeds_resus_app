@@ -104,7 +104,7 @@ export default function UtlDutyAccept() {
             <div className="flex gap-3"><span className="font-bold text-primary">1</span><div><p className="font-semibold">Accept or decline</p><p className="text-muted-foreground">Answer above. If you cannot work the shift, decline with a reason so cover can be arranged in time.</p></div></div>
             <div className="flex gap-3"><span className="font-bold text-primary">2</span><div>
               <p className="font-semibold">Start of shift: check readiness and the crash cart</p>
-              <p className="text-muted-foreground">Confirm your shift&apos;s people, equipment, escalation route and handover. Then do the crash-cart check: seal intact, paediatric airways, paediatric bag-valve-mask, IO needles, paediatric defibrillator pads and suction. Check only what is physically there; a missing item is recorded as a visible gap and is not a failure on your part.</p>
+              <p className="text-muted-foreground">Confirm your shift&apos;s people, equipment, escalation route and handover. Then do the crash-cart check: seal intact; airways and ETT in paediatric and adult sizes; bag-valve-mask with reservoir in infant, paediatric and adult sizes; IO needles and driver; defibrillator pads and cables for paediatric and adult patients; and suction catheters in all sizes. Check only what is physically there; a missing item is recorded as a visible gap and is not a failure on your part.</p>
               <Button asChild size="sm" className="mt-2"><Link href="/my-shift?tab=readiness"><ClipboardCheck className="mr-1.5 h-4 w-4" />Open readiness and crash-cart check</Link></Button></div></div>
             <div className="flex gap-3"><span className="font-bold text-primary">3</span><div>
               <p className="font-semibold">During the shift: receive ERT activations</p>
@@ -115,7 +115,8 @@ export default function UtlDutyAccept() {
               </div></div></div>
             <div className="flex gap-3"><span className="font-bold text-primary">4</span><div>
               <p className="font-semibold">After an event: help the unit learn</p>
-              <p className="text-muted-foreground">Record evidence and corrective actions without blame. Psychological safety is our first team rule.</p>
+              <p className="text-muted-foreground">Record evidence and corrective actions without blame. Psychological safety is our first team rule. To report an event or near miss, start with the patient&apos;s age and we will take you to the right form.</p>
+              <Button asChild size="sm" className="mt-2"><Link href="/report-event">Report an event or near miss</Link></Button>
               <Button asChild size="sm" variant="outline" className="mt-2"><Link href="/my-shift?tab=improve">Open improvement actions</Link></Button></div></div>
           </CardContent>
         </Card>
