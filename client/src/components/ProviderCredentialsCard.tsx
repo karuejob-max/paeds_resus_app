@@ -190,6 +190,13 @@ export function ProviderCredentialsCard() {
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [showForm, setShowForm] = useState<boolean | null>(null);
+  const [justSubmitted, setJustSubmitted] = useState(false);
+  // Where to send the person once their licence is in (for example back to the NERP payment). Same-site paths only.
+  const returnTo = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    const raw = new URLSearchParams(window.location.search).get("returnTo");
+    return raw && /^\/(?!\/)[A-Za-z0-9/_\-?=&%.]*$/.test(raw) ? raw : null;
+  }, []);
 
   const submitCredential = trpc.institutionAccountability.submitCredential.useMutation({
     onSuccess: async () => {
@@ -200,6 +207,7 @@ export function ProviderCredentialsCard() {
       setIssuedAt("");
       setExpiresAt("");
       setShowForm(false);
+      setJustSubmitted(true);
       await credentialsQuery.refetch();
     },
     onError: error => setMessage(error.message),
@@ -359,6 +367,12 @@ export function ProviderCredentialsCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {returnTo && (justSubmitted || licence) ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
+            <span className="font-medium">{justSubmitted ? "Licence received. You can carry on now." : "Your licence is on file. You can carry on."}</span>
+            <a href={returnTo} className="inline-flex min-h-10 items-center rounded-md bg-emerald-700 px-4 font-semibold text-white">Continue to your programme</a>
+          </div>
+        ) : null}
         {identityBlocked ? null : <LicenceStatusBanner licence={licence} renewalPending={renewalPending} />}
 
         {identityBlocked ? (
