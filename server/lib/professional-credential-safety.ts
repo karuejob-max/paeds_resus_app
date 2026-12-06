@@ -15,7 +15,7 @@ type ClinicalLicenceRow = {
 };
 
 export type ClinicalLicenceDecision =
-  | { allowed: true; reason: null }
+  | { allowed: true; reason: null; expired?: boolean }
   | {
       allowed: false;
       reason:
@@ -26,14 +26,16 @@ export type ClinicalLicenceDecision =
         | "missing_number"
         | "missing_dates"
         | "future_issue_date"
-        | "expired"
         | "legacy_profile";
     };
 
 /**
  * ERT is a patient-safety responsibility, not merely an institutional role.
- * A provider may accept/use a clinical duty only with one current verified
- * regulatory licence carrying a number, issue date, and future Valid until.
+ * A provider may accept/use a clinical duty only with one verified regulatory
+ * licence carrying a number, issue date and Valid until. An expired licence
+ * still proves the person is a nurse, and renewals can take longer than
+ * usual, so it is accepted (flagged expired) and the usual renewal reminders
+ * keep running. A missing, unverified or rejected licence is still refused.
  */
 export function evaluateClinicalLicenceRows(
   rows: ClinicalLicenceRow[],
@@ -55,7 +57,7 @@ export function evaluateClinicalLicenceRows(
     return { allowed: false, reason: "future_issue_date" };
   }
   if (verified.expiresAt.getTime() <= now.getTime()) {
-    return { allowed: false, reason: "expired" };
+    return { allowed: true, reason: null, expired: true };
   }
   return { allowed: true, reason: null };
 }
@@ -78,8 +80,6 @@ export function clinicalLicenceBlockMessage(reason: Exclude<ClinicalLicenceDecis
       return "Add both Issue date and Valid until to your regulatory licence before accepting an ERT clinical responsibility.";
     case "future_issue_date":
       return "Your licence Issue date cannot be in the future. Correct it under Professional Credentials before accepting an ERT clinical responsibility.";
-    case "expired":
-      return "Your regulatory licence is expired. Renew and submit current evidence before accepting or using an ERT clinical responsibility.";
   }
 }
 

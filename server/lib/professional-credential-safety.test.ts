@@ -64,19 +64,28 @@ describe("professional credential ERT safety policy", () => {
     });
   });
 
-  it("rejects future issue dates and expired licences", () => {
+  it("rejects future issue dates", () => {
     expect(
       evaluateClinicalLicenceRows(
         [row({ issuedAt: new Date("2026-09-01T00:00:00.000Z") })],
         now,
       ),
     ).toEqual({ allowed: false, reason: "future_issue_date" });
+  });
+
+  it("accepts an expired but verified licence, flagged expired, so renewal delays do not block UTL/ERT duty", () => {
     expect(
       evaluateClinicalLicenceRows(
         [row({ expiresAt: new Date("2026-08-28T00:00:00.000Z") })],
         now,
       ),
-    ).toEqual({ allowed: false, reason: "expired" });
+    ).toEqual({ allowed: true, reason: null, expired: true });
+    expect(
+      evaluateClinicalLicenceRows(
+        [row({ status: "pending", expiresAt: new Date("2026-08-28T00:00:00.000Z") })],
+        now,
+      ),
+    ).toEqual({ allowed: false, reason: "unverified" });
   });
 
   it("allows a verified licence with complete evidence and current dates", () => {
