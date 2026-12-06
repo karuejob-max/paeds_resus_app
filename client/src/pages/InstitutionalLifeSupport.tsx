@@ -126,6 +126,7 @@ export default function InstitutionalLifeSupport() {
       enabled: isAuthenticated && !isInstitutionUser,
     });
   const [phoneNumber, setPhoneNumber] = useState(user?.phone ?? "");
+  const [orderPaymentMethod, setOrderPaymentMethod] = useState<"mpesa" | "bank_transfer">("mpesa");
   const [trainingDate, setTrainingDate] = useState("");
   const [selectedStaffIds, setSelectedStaffIds] = useState<number[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(
@@ -227,7 +228,9 @@ export default function InstitutionalLifeSupport() {
     trpc.institutionalLifeSupport.createInstitutionOrder.useMutation({
       onSuccess: result => {
         setMessage(
-          `M-Pesa prompt sent for ${kes(result.totalAmountKes)} for ${result.providerCount} provider(s).`
+          "bankTransfer" in result && result.bankTransfer
+            ? `Order placed for ${result.providerCount} provider(s), ${kes(result.totalAmountKes)}. Paeds Resus will send the invoice and bank details. Your providers are activated as soon as the transfer is confirmed. Questions: 0706 781 260 or paedsresus254@gmail.com.`
+            : `M-Pesa prompt sent for ${kes(result.totalAmountKes)} for ${result.providerCount} provider(s).`
         );
         setSelectedStaffIds([]);
         void ordersQuery.refetch();
@@ -860,7 +863,7 @@ export default function InstitutionalLifeSupport() {
                     Select active roster members who already have Paeds Resus
                     accounts. The institution pays{" "}
                     {kes(providerPriceKes)} per provider in one
-                    auditable M-Pesa order.
+                    auditable order, by M-Pesa or bank transfer.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
@@ -928,16 +931,34 @@ export default function InstitutionalLifeSupport() {
                         onChange={event => setTrainingDate(event.target.value)}
                       />
                     </div>
-                    <div>
-                      <Label htmlFor="institutionPaymentPhone">
-                        M-Pesa number for this order *
-                      </Label>
-                      <Input
-                        id="institutionPaymentPhone"
-                        value={phoneNumber}
-                        onChange={event => setPhoneNumber(event.target.value)}
-                        placeholder="0712 345 678"
-                      />
+                    <div className="space-y-2">
+                      <Label htmlFor="institutionPaymentMethod">How will you pay? *</Label>
+                      <select
+                        id="institutionPaymentMethod"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        value={orderPaymentMethod}
+                        onChange={event => setOrderPaymentMethod(event.target.value as "mpesa" | "bank_transfer")}
+                      >
+                        <option value="mpesa">M-Pesa (a prompt is sent to your phone)</option>
+                        <option value="bank_transfer">Bank transfer (best for large orders; we send the invoice)</option>
+                      </select>
+                      {orderPaymentMethod === "mpesa" ? (
+                        <>
+                          <Label htmlFor="institutionPaymentPhone">
+                            M-Pesa number for this order *
+                          </Label>
+                          <Input
+                            id="institutionPaymentPhone"
+                            value={phoneNumber}
+                            onChange={event => setPhoneNumber(event.target.value)}
+                            placeholder="0712 345 678"
+                          />
+                        </>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Your order is placed now and we send the invoice and bank details. Providers are activated when the transfer is confirmed.
+                        </p>
+                      )}
                     </div>
                   </div>
                   <label className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950/20 dark:text-blue-100">
@@ -998,7 +1019,7 @@ export default function InstitutionalLifeSupport() {
                       disabled={
                         !institutionId ||
                         !trainingDate ||
-                        !phoneNumber ||
+                        (orderPaymentMethod === "mpesa" && !phoneNumber) ||
                         !selectedProviderCount ||
                         !selectedSessionId ||
                         selectedSession?.sessionStatus !== "confirmed" ||
@@ -1017,13 +1038,16 @@ export default function InstitutionalLifeSupport() {
                           claimsAcknowledged: true,
                           rosterConfirmed: true,
                           trialTermsAcknowledged: true,
-                          phoneNumber,
+                          phoneNumber: orderPaymentMethod === "mpesa" ? phoneNumber : "",
+                          paymentMethod: orderPaymentMethod,
                         });
                       }}
                     >
                       {createOrder.isPending
-                        ? "Starting payment…"
-                        : "Create cohort order and send payment prompt"}
+                        ? "Placing order…"
+                        : orderPaymentMethod === "mpesa"
+                          ? "Create cohort order and send payment prompt"
+                          : "Place cohort order (pay by bank transfer)"}
                     </Button>
                   </div>
                 </CardContent>
