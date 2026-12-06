@@ -102,6 +102,11 @@ export default function MicroCoursePlayer() {
       // Mark all modules as completed so the completion banner renders immediately
       setCompletedModules(new Set(modules.map((_, i) => i)));
       setCurrentModuleIndex(modules.length - 1);
+    } else if (currentEnrollment.progressPercentage != null && currentEnrollment.progressPercentage > 0) {
+      // Come back to the section you were on: modules are completed in order, so the saved percentage tells us how many are done.
+      const done = Math.min(modules.length - 1, Math.max(0, Math.round((currentEnrollment.progressPercentage / 100) * modules.length)));
+      setCompletedModules(new Set(Array.from({ length: done }, (_, i) => i)));
+      setCurrentModuleIndex(done);
     }
     // Only set seeded=true once we have real data
     setProgressSeeded(true);

@@ -1,3 +1,4 @@
+import { getProviderCourseDestination } from "./provider-course-routes";
 /** One learner's route through one life support course: Phase 1, Phase 2, Phase 3 and the optional final exam. */
 export type JourneyCourse = "bls" | "acls" | "pals" | "nrp";
 
@@ -80,7 +81,7 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
 
   let next: CourseJourney["next"] = null;
   const lower = course;
-  if (!input.cognitiveComplete) next = { label: `Continue ${TITLES[course]} coursework`, destination: "/aha-courses" };
+  if (!input.cognitiveComplete) next = { label: `Continue ${TITLES[course]} coursework`, destination: getProviderCourseDestination(course, undefined, "/aha-courses") };
   else if (needsProof && !input.proofVerified && !input.proofSubmitted) next = { label: "Upload AHA eLearning certificates", destination: `/aha-courses#aha-prework-${lower}` };
   else if (needsProof && !input.proofVerified) next = null; // waiting on an admin; nothing for the learner to do
   else if (hasPhase2 && !input.phase2Complete) next = { label: `Start ${TITLES[course]} simulations`, destination: course === "bls" ? "/bls-practice" : course === "pals" ? "/pals-practice" : course === "nrp" ? "/nrp-practice" : `/simulation-hub?pathway=${lower}` };

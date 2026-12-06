@@ -203,6 +203,18 @@ export default function AHACourses() {
           </Button>
         </div>
 
+        {!enrollmentsPending && !(ahaEnrollments ?? []).length && (
+          <Card className="mb-4 border-2 border-primary/30 bg-primary/5">
+            <CardHeader>
+              <CardTitle>Start here: BLS or ACLS</CardTitle>
+              <CardDescription>Most learners begin with Basic Life Support, then Advanced Cardiovascular Life Support.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-3">
+              <Button variant="cta" onClick={() => setLocation("/enroll?courseId=bls")}>Enrol in BLS</Button>
+              <Button variant="outline" onClick={() => setLocation("/enroll?courseId=acls")}>Enrol in ACLS</Button>
+            </CardContent>
+          </Card>
+        )}
         <AssessmentPolicyBanner track="aha" />
 
         {(showSimulationHint || anyEnrolled) && (
