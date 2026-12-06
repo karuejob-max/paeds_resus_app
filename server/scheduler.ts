@@ -20,6 +20,7 @@ import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
 import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
+import { runNextStepNudges } from "./lib/next-step-nudges";
 import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
@@ -109,6 +110,7 @@ export function initializeScheduler() {
   scheduleUtlDutyReminders();
   scheduleLicenceRotaReminders();
   scheduleIerpFirstInstalmentReminders();
+  scheduleNextStepNudges();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
@@ -236,6 +238,21 @@ function scheduleLicenceRotaReminders() {
 }
 
 /** Daily nudge to IERP interns with no first payment (each at most every 5 days). */
+function scheduleNextStepNudges() {
+  cron.schedule(
+    "50 7 * * *",
+    async () => {
+      try {
+        const r = await runNextStepNudges();
+        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] next-step nudges: candidates=${r.candidates} sent=${r.sent} failed=${r.failed} skipped=${r.skipped} noStep=${r.noStep}`);
+      } catch (error) {
+        console.error("[Scheduler] next-step nudges failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
+}
+
 function scheduleIerpFirstInstalmentReminders() {
   cron.schedule(
     "40 7 * * *",
