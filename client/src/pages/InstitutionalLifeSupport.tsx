@@ -43,8 +43,25 @@ import { getIlsPilotAcceptanceGaps } from "@shared/ils-operations";
 
 const kes = (amount: number) => `KES ${amount.toLocaleString()}`;
 
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read the file"));
+    reader.readAsDataURL(file);
+  });
+}
+const UPLOAD_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+function checkUpload(file: File | null): string | null {
+  if (!file) return null;
+  if (!UPLOAD_TYPES.includes(file.type)) return "Use a PDF, JPG or PNG file.";
+  if (file.size > 5 * 1024 * 1024) return "The file must be 5 MB or smaller.";
+  return null;
+}
+
 function BankInvoiceActions({ orderId }: { orderId: number }) {
   const [reference, setReference] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState("");
   const report = trpc.institutionalLifeSupport.reportBankTransferPaid.useMutation({
@@ -54,6 +71,18 @@ function BankInvoiceActions({ orderId }: { orderId: number }) {
     },
     onError: e => setErr(e.message),
   });
+  const submit = async () => {
+    const problem = checkUpload(file);
+    if (problem) return setErr(problem);
+    try {
+      const upload = file
+        ? { fileName: file.name, contentType: file.type as "application/pdf" | "image/jpeg" | "image/png", fileBase64: await readFileAsBase64(file) }
+        : {};
+      report.mutate({ orderId, bankReference: reference.trim(), ...upload });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Upload failed");
+    }
+  };
   return (
     <div className="mt-2 space-y-2 rounded-md border border-teal-200 bg-teal-50/60 p-2 text-xs">
       <a
@@ -69,25 +98,86 @@ function BankInvoiceActions({ orderId }: { orderId: number }) {
           Thank you. We will match your transfer and activate your providers, usually within one working day.
         </p>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-2">
           <input
             value={reference}
             onChange={e => setReference(e.target.value)}
             placeholder="Bank reference after you pay"
-            className="min-w-[200px] flex-1 rounded border px-2 py-1"
+            className="w-full rounded border px-2 py-1"
           />
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={report.isPending || reference.trim().length < 3}
-            onClick={() => report.mutate({ orderId, bankReference: reference.trim() })}
-          >
-            I have paid
+          <label className="block text-muted-foreground">
+            Proof of payment (bank slip or screenshot, PDF/JPG/PNG, up to 5 MB)
+            <input
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              onChange={e => setFile(e.target.files?.[0] ?? null)}
+              className="mt-1 block w-full"
+            />
+          </label>
+          <Button size="sm" variant="outline" disabled={report.isPending || reference.trim().length < 3} onClick={() => void submit()}>
+            {report.isPending ? "Sending…" : "I have paid"}
           </Button>
         </div>
       )}
       {err && <p className="text-red-700">{err}</p>}
     </div>
+  );
+}
+
+function IlsAgreementCard({ institutionId }: { institutionId: number }) {
+  const status = trpc.ilsContracts.getStatus.useQuery({ institutionId });
+  const request = trpc.ilsContracts.request.useMutation({ onSuccess: () => void status.refetch() });
+  const upload = trpc.ilsContracts.uploadSigned.useMutation({ onSuccess: () => { setDone(true); setErr(""); void status.refetch(); }, onError: e => setErr(e.message) });
+  const [signerName, setSignerName] = useState("");
+  const [signerTitle, setSignerTitle] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState(false);
+  const contract = status.data?.contract;
+  const state = status.data?.approved ? "approved" : contract?.status ?? "none";
+  const send = async () => {
+    if (!contract || !file) return;
+    const problem = checkUpload(file);
+    if (problem) return setErr(problem);
+    try {
+      upload.mutate({ contractId: contract.id, signerName: signerName.trim(), signerTitle: signerTitle.trim(), fileName: file.name, contentType: file.type as "application/pdf" | "image/jpeg" | "image/png", fileBase64: await readFileAsBase64(file) });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Upload failed");
+    }
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>2b. Paeds Resus agreement</CardTitle>
+        <CardDescription>Sign the agreement once, before your first order. Download it, sign and stamp it, then upload the signed copy. We review it and you can then pay.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {status.isLoading ? (
+          <p className="text-muted-foreground">Loading…</p>
+        ) : state === "approved" ? (
+          <p className="font-medium text-emerald-700">Agreement {contract?.number} is approved. You can place orders below.</p>
+        ) : state === "none" || !contract ? (
+          <Button onClick={() => request.mutate({ institutionId })} disabled={request.isPending}>Generate our agreement</Button>
+        ) : state === "signed_uploaded" ? (
+          <p className="text-amber-700">Signed copy received ({contract.signedFileName}). Paeds Resus is reviewing it, usually within one working day. You will get an email.</p>
+        ) : (
+          <div className="space-y-3">
+            {state === "rejected" && <p className="rounded border border-red-200 bg-red-50 p-2 text-red-800">Please fix and re-upload: {contract.reviewNote}</p>}
+            <a href={`/api/ils-contract/${contract.id}.pdf`} target="_blank" rel="noreferrer" className="font-semibold text-teal-800 underline">Download agreement {contract.number} (PDF)</a>
+            <div className="grid gap-2 md:grid-cols-2">
+              <input value={signerName} onChange={e => setSignerName(e.target.value)} placeholder="Signatory full name" className="rounded border px-2 py-1.5" />
+              <input value={signerTitle} onChange={e => setSignerTitle(e.target.value)} placeholder="Signatory title (e.g. Medical Superintendent)" className="rounded border px-2 py-1.5" />
+            </div>
+            <label className="block text-muted-foreground">Signed copy (scan or clear photo, PDF/JPG/PNG, up to 5 MB)
+              <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={e => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full" />
+            </label>
+            <Button onClick={() => void send()} disabled={upload.isPending || !file || signerName.trim().length < 2 || signerTitle.trim().length < 2}>{upload.isPending ? "Uploading…" : "Upload signed agreement"}</Button>
+            {done && <p className="text-emerald-700">Uploaded.</p>}
+            {err && <p className="text-red-700">{err}</p>}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -904,6 +994,7 @@ export default function InstitutionalLifeSupport() {
                   </CardContent>
                 </Card>
               )}
+              {institutionId ? <IlsAgreementCard institutionId={institutionId} /> : null}
               <Card>
                 <CardHeader>
                   <CardTitle>3. Enroll linked providers</CardTitle>

@@ -56,6 +56,45 @@ export async function runMigrations() {
       console.log('[Migrations] ✓ retrospectiveRoleClaims.simulationRole already exists, skipping');
     }
 
+    // ILSP contracts and bank-transfer proofs. Additive and idempotent.
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS institutionalIlsContracts (
+        id INT NOT NULL AUTO_INCREMENT,
+        institutionalAccountId INT NOT NULL,
+        status ENUM('sent','signed_uploaded','approved','rejected','cancelled') NOT NULL DEFAULT 'sent',
+        termsVersion VARCHAR(40) NOT NULL,
+        requestedByUserId INT NOT NULL,
+        signedFileKey VARCHAR(512) NULL,
+        signedFileName VARCHAR(255) NULL,
+        signedUploadedAt TIMESTAMP NULL,
+        signedUploadedByUserId INT NULL,
+        signerName VARCHAR(255) NULL,
+        signerTitle VARCHAR(255) NULL,
+        reviewedByUserId INT NULL,
+        reviewedAt TIMESTAMP NULL,
+        reviewNote VARCHAR(1000) NULL,
+        createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY institutionalIlsContracts_inst_status_idx (institutionalAccountId, status)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS institutionalPaymentProofs (
+        id INT NOT NULL AUTO_INCREMENT,
+        orderId INT NOT NULL,
+        institutionalAccountId INT NOT NULL,
+        uploadedByUserId INT NOT NULL,
+        bankReference VARCHAR(120) NOT NULL,
+        note VARCHAR(500) NULL,
+        fileKey VARCHAR(512) NULL,
+        fileName VARCHAR(255) NULL,
+        createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY institutionalPaymentProofs_order_idx (orderId)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
     // 0162: SES delivery feedback storage. Additive and idempotent; production was missing it.
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS nerp_promotion_delivery_events (

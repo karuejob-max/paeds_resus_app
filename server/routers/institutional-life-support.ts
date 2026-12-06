@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { emitOwnerAlert } from "../lib/owner-alerts";
 import { ilsInvoiceNumber } from "../lib/ils-invoice";
+import { assertIlsContractApproved, decodeUpload, safeName, ALLOWED_UPLOAD_TYPES } from "./ils-contracts";
+import { randomUUID } from "crypto";
+import { storageGet, storagePut } from "../storage";
 import {
   and,
   asc,
@@ -21,6 +24,7 @@ import {
   enrollments,
   ilsCredentialRequests,
   institutionalAccounts,
+  institutionalPaymentProofs,
   institutionalStaffMembers,
   institutionalTrainingOrderProviders,
   institutionalTrainingOrders,
@@ -195,12 +199,15 @@ export const institutionalLifeSupportRouter = router({
       .orderBy(desc(institutionalTrainingOrders.createdAt));
   }),
 
-  /** Hospital tells us it has paid an invoice by bank transfer; alerts the owner to match it and confirm. */
+  /** Hospital reports a bank transfer, optionally with proof of payment (PDF/JPG/PNG up to 5 MB); alerts the owner to confirm. */
   reportBankTransferPaid: protectedProcedure
     .input(z.object({
       orderId: z.number().int().positive(),
       bankReference: z.string().trim().min(3).max(120),
       note: z.string().trim().max(500).optional(),
+      fileName: z.string().trim().min(1).max(255).optional(),
+      contentType: z.enum(ALLOWED_UPLOAD_TYPES).optional(),
+      fileBase64: z.string().min(10).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -209,15 +216,38 @@ export const institutionalLifeSupportRouter = router({
       if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
       await assertInstitutionAccess(db, ctx.user, order.institutionalAccountId);
       if (order.paymentStatus !== "pending") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This order is already settled." });
+      let fileKey: string | null = null;
+      let fileName: string | null = null;
+      if (input.fileBase64 && input.fileName && input.contentType) {
+        const stored = await storagePut(`ils-payment-proofs/${order.institutionalAccountId}/${randomUUID()}-${safeName(input.fileName)}`, decodeUpload(input.fileBase64), input.contentType);
+        fileKey = stored.key;
+        fileName = safeName(input.fileName);
+      }
+      await db.insert(institutionalPaymentProofs).values({ orderId: order.id, institutionalAccountId: order.institutionalAccountId, uploadedByUserId: ctx.user.id, bankReference: input.bankReference, note: input.note ?? null, fileKey, fileName });
       const [account] = await db.select({ companyName: institutionalAccounts.companyName }).from(institutionalAccounts).where(eq(institutionalAccounts.id, order.institutionalAccountId)).limit(1);
-      await emitOwnerAlert(db, {
-        event: "payment",
-        dedupeKey: `ils-bank-paid-${order.id}-${input.bankReference}`,
-        title: "Bank transfer reported by a hospital",
-        body: `${account?.companyName ?? "An institution"} says it paid ${ilsInvoiceNumber(order.id, order.createdAt)} (KES ${order.totalAmountKes.toLocaleString("en-KE")}). Bank reference: ${input.bankReference}.${input.note ? ` Note: ${input.note}` : ""} Check your Equity statement, then confirm under Institutional payments.`,
-        actionUrl: "/admin/institutional-payments",
-      });
+      try {
+        await emitOwnerAlert(db, {
+          event: "payment",
+          dedupeKey: `ils-bank-paid-${order.id}-${input.bankReference}`,
+          title: "Bank transfer reported by a hospital",
+          body: `${account?.companyName ?? "An institution"} says it paid ${ilsInvoiceNumber(order.id, order.createdAt)} (KES ${order.totalAmountKes.toLocaleString("en-KE")}). Bank reference: ${input.bankReference}.${fileKey ? " Proof of payment attached." : ""}${input.note ? ` Note: ${input.note}` : ""} Check your Equity statement, then confirm under Institutional payments.`,
+          actionUrl: "/admin/institutional-payments",
+        });
+      } catch (error) {
+        console.warn("[ils] bank-paid owner alert failed:", error instanceof Error ? error.message : error);
+      }
       return { success: true as const };
+    }),
+
+  /** Admin: proofs of payment reported for an order, with short-lived download links. */
+  getPaymentProofs: protectedProcedure
+    .input(z.object({ orderId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only Paeds Resus administrators can view payment proofs." });
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.select().from(institutionalPaymentProofs).where(eq(institutionalPaymentProofs.orderId, input.orderId)).orderBy(desc(institutionalPaymentProofs.id));
+      return Promise.all(rows.map(async r => ({ id: r.id, bankReference: r.bankReference, note: r.note, fileName: r.fileName, createdAt: r.createdAt, url: r.fileKey ? (await storageGet(r.fileKey)).url : null })));
     }),
 
   confirmManualIlsPayment: protectedProcedure
@@ -2011,6 +2041,7 @@ export const institutionalLifeSupportRouter = router({
         });
       const authority = await resolveIlsAuthority(db, ctx.user, input.institutionId);
       const departmentId = assertIlsDepartmentSelection(authority, input.departmentId);
+      await assertIlsContractApproved(db, ctx.user, input.institutionId);
       if (input.paymentMethod === "mpesa" && !validatePhoneNumber(input.phoneNumber))
         throw new TRPCError({
           code: "BAD_REQUEST",

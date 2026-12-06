@@ -34,6 +34,7 @@ import { registerNerpCampaignRoutes } from "../nerp-campaign-routes";
 import { registerPromotionalCampaignRoutes } from "../promotional-campaign-routes";
 import { registerProfessionalProgressRoutes } from "../professional-progress-routes";
 import { registerIlsInvoiceRoutes } from "../ils-invoice-routes";
+import { registerIlsContractRoutes } from "../ils-contract-routes";
 import { registerMyCredentialsRoutes } from "../my-credentials-routes";
 import { handleInstitutionalPaymentWebhook } from "../webhooks/institutional-payment";
 import { getDb } from "../db";
@@ -138,6 +139,7 @@ async function startServer() {
   // Signed professional progress report PDFs — streamed owner-authenticated downloads.
   registerProfessionalProgressRoutes(app);
   registerIlsInvoiceRoutes(app);
+  registerIlsContractRoutes(app);
   registerMyCredentialsRoutes(app);
   // NERP recipient-specific unsubscribe route; it only records opt-out suppression.
   registerNerpCampaignRoutes(app);
