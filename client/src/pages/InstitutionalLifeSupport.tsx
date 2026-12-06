@@ -919,10 +919,13 @@ export default function InstitutionalLifeSupport() {
                       existing Paeds Resus accounts first.
                     </p>
                   )}
+                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
+                    You do not need a hands-on date to pay. Your providers start the online coursework as soon as payment is confirmed. We schedule hands-on sessions afterwards, cohort by cohort, as groups of providers finish their coursework.
+                  </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <Label htmlFor="trainingDate">
-                        Preferred training date *
+                        Preferred hands-on date (optional)
                       </Label>
                       <Input
                         id="trainingDate"
@@ -1018,11 +1021,9 @@ export default function InstitutionalLifeSupport() {
                     <Button
                       disabled={
                         !institutionId ||
-                        !trainingDate ||
                         (orderPaymentMethod === "mpesa" && !phoneNumber) ||
                         !selectedProviderCount ||
-                        !selectedSessionId ||
-                        selectedSession?.sessionStatus !== "confirmed" ||
+                        (Boolean(selectedSessionId) && selectedSession?.sessionStatus !== "confirmed") ||
                         !claimsAcknowledged ||
                         !rosterConfirmed ||
                         !trialTermsAcknowledged ||
@@ -1033,8 +1034,8 @@ export default function InstitutionalLifeSupport() {
                         createOrder.mutate({
                           institutionId: institutionId!,
                           staffMemberIds: selectedStaffIds,
-                          trainingDate: new Date(`${trainingDate}T12:00:00Z`),
-                          deliverySessionId: selectedSessionId!,
+                          trainingDate: trainingDate ? new Date(`${trainingDate}T12:00:00Z`) : undefined,
+                          deliverySessionId: selectedSession?.sessionStatus === "confirmed" ? selectedSession.id : undefined,
                           claimsAcknowledged: true,
                           rosterConfirmed: true,
                           trialTermsAcknowledged: true,
