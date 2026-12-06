@@ -26,3 +26,22 @@ describe("classifyUtlLicences (licence first)", () => {
     expect([...r.provisional]).toEqual([1]);
   });
 });
+
+import { expiredCredentialBlocksVerification } from "./licence-facts";
+
+describe("expiredCredentialBlocksVerification", () => {
+  const now = new Date("2026-12-06T00:00:00Z");
+  const past = new Date("2026-06-01T00:00:00Z");
+  const future = new Date("2027-06-01T00:00:00Z");
+  it("lets a reviewer verify an expired nursing licence", () => {
+    expect(expiredCredentialBlocksVerification("regulatory_license", past, now)).toBe(false);
+  });
+  it("still blocks an expired certificate", () => {
+    expect(expiredCredentialBlocksVerification("external_aha_bls", past, now)).toBe(true);
+    expect(expiredCredentialBlocksVerification("paeds_resus_acls_provider", past, now)).toBe(true);
+  });
+  it("never blocks a current credential or one with no expiry", () => {
+    expect(expiredCredentialBlocksVerification("external_aha_bls", future, now)).toBe(false);
+    expect(expiredCredentialBlocksVerification("external_aha_bls", null, now)).toBe(false);
+  });
+});
