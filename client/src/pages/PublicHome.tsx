@@ -98,19 +98,27 @@ export default function PublicHome() {
               interns, and system-building for whole institutions. Born in
               paediatric emergency care, built for the whole hospital.
             </p>
-            <div className="mb-8 flex flex-wrap gap-3">
+            <div className="mb-8 space-y-4">
               <Button asChild size="lg" className="w-full bg-brand-orange text-white hover:bg-brand-orange/90 sm:w-auto">
                 <Link href="/for-institutions">Get my hospital ready</Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
-                <Link href="/programs/nerp-acls">The Backbone Offer for nurses</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
-                <Link href="/programs/ierp">For interns</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
-                <Link href="/aha-courses">AHA Direct: BLS, ACLS, PALS</Link>
-              </Button>
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-white/70">The Backbone Offer</p>
+                <div className="flex flex-wrap gap-3">
+                  <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
+                    <Link href="/programs/nerp-acls">Nurse Readiness</Link>
+                  </Button>
+                  <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
+                    <Link href="/programs/ierp">Intern Readiness</Link>
+                  </Button>
+                </div>
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Need an AHA credential fast?</p>
+                <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
+                  <Link href="/aha-courses">AHA Direct: BLS, ACLS, PALS</Link>
+                </Button>
+              </div>
             </div>
 
             <section aria-label="Choose your path" className="mt-10">
