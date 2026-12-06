@@ -40,3 +40,14 @@ describe("crash cart checklist", () => {
     expect(legacyCrashCartFlags(all.filter((c) => c !== "circ_io")).hasIoNeedles).toBe(false);
   });
 });
+
+describe("crash cart items are separate", () => {
+  it("lets one half of a pair be present while the other is missing", () => {
+    const all = CRASH_CART_ITEMS.map((i) => i.code);
+    const withoutDriver = missingCrashCartItems(all.filter((c) => c !== "circ_io_driver"));
+    expect(withoutDriver.map((m) => m.code)).toEqual(["circ_io_driver"]);
+    const withoutPadsAdult = missingCrashCartItems(all.filter((c) => c !== "circ_defib_pads_adult"));
+    expect(withoutPadsAdult.map((m) => m.code)).toEqual(["circ_defib_pads_adult"]);
+    expect(legacyCrashCartFlags(all.filter((c) => c !== "circ_io_driver")).hasIoNeedles).toBe(false);
+  });
+});

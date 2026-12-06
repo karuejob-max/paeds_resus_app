@@ -54,6 +54,21 @@ function draftId(shiftRosterId: number, actorId: number) {
   return `provider-crash-cart-${actorId}-${shiftRosterId}`;
 }
 
+type LastSubmitted = { at: number; present: string[]; extra: string };
+
+function lastKey(shiftRosterId: number, actorId: number) {
+  return `crash-cart-last-${actorId}-${shiftRosterId}`;
+}
+
+function readLast(shiftRosterId: number, actorId: number): LastSubmitted | null {
+  try {
+    const raw = localStorage.getItem(lastKey(shiftRosterId, actorId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LastSubmitted;
+    return Array.isArray(parsed.present) ? parsed : null;
+  } catch { return null; }
+}
+
 function formatDate(value: Date | string) {
   return new Date(value).toLocaleDateString();
 }
@@ -69,6 +84,8 @@ export default function ProviderCrashCartReadinessCard() {
   // Nothing is assumed present: the nurse ticks what she has physically seen.
   const [present, setPresent] = useState<Set<string>>(new Set());
   const [deficitsFound, setDeficitsFound] = useState("");
+  // The last submitted check for this shift stays on screen, with what was missing, so the gaps are not forgotten after saving.
+  const [lastSubmitted, setLastSubmitted] = useState<LastSubmitted | null>(null);
 
   const readinessQuery = trpc.iers.getMyShiftReadiness.useQuery(undefined, {
     staleTime: 30_000,
@@ -79,8 +96,9 @@ export default function ProviderCrashCartReadinessCard() {
       toast.success("Crash-cart check submitted and recorded.");
       if (selectedShiftId && user?.id) await removeOfflineCommand(draftId(selectedShiftId, user.id), user.id);
       setOfflineDraft(null);
-      setDeficitsFound("");
-      setPresent(new Set());
+      const saved: LastSubmitted = { at: Date.now(), present: [...present], extra: deficitsFound.trim() };
+      setLastSubmitted(saved);
+      if (selectedShiftId && user?.id) { try { localStorage.setItem(lastKey(selectedShiftId, user.id), JSON.stringify(saved)); } catch { /* storage unavailable */ } }
       await utils.iers.getMyShiftReadiness.invalidate();
     },
     onError: (error) => toast.error(error.message || "Could not submit the crash-cart check."),
@@ -136,6 +154,8 @@ export default function ProviderCrashCartReadinessCard() {
     setSelectedShiftId((current) => current ?? selectedShift.id);
     let cancelled = false;
     if (!user?.id) return;
+    const last = readLast(selectedShift.id, user.id);
+    if (last) { setLastSubmitted(last); setPresent(new Set(last.present.filter(isKnownCrashCartItem))); setDeficitsFound(last.extra); }
     void getOfflineCommand<CrashCartPayload>(draftId(selectedShift.id, user.id), user.id).then((command) => {
       if (cancelled || !command || command.status === "acknowledged") return;
       setOfflineDraft(command.payload);
@@ -164,6 +184,7 @@ export default function ProviderCrashCartReadinessCard() {
   if (!selectedShift || !payload) return null;
   const started = shiftHasStarted(Date.now(), selectedShift.shiftDate, selectedShift.shiftStartTime);
   const missing = missingCrashCartItems(present);
+  const lastMissing = lastSubmitted ? missingCrashCartItems(lastSubmitted.present) : [];
 
   const saveOffline = async () => {
     if (!user?.id) {
@@ -221,6 +242,18 @@ export default function ProviderCrashCartReadinessCard() {
           </div>
         ) : (
           <>
+            {lastSubmitted && (
+              <div className={`rounded-md border p-3 text-sm ${lastMissing.length || lastSubmitted.extra ? "border-red-200 bg-red-50 text-red-950" : "border-emerald-200 bg-emerald-50 text-emerald-950"}`}>
+                <p className="font-semibold">Submitted {new Date(lastSubmitted.at).toLocaleString()}: {lastMissing.length ? `${lastMissing.length} item${lastMissing.length === 1 ? "" : "s"} recorded as missing` : "nothing missing"}</p>
+                {lastMissing.length > 0 && (
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                    {lastMissing.map((m) => <li key={m.code}>{m.label} <span className="text-[10px] text-red-800/80">({m.section}{m.critical ? ", critical" : ""})</span></li>)}
+                  </ul>
+                )}
+                {lastSubmitted.extra && <p className="mt-1 text-xs">Also noted: {lastSubmitted.extra}</p>}
+                <p className="mt-1 text-xs opacity-80">This stays here so the team can restock. Tick items as they are restocked and submit again to update it.</p>
+              </div>
+            )}
             <p className="text-xs text-slate-600">Tick every item you can see is present and in date. Anything left unticked is recorded as missing, by name, so the team can restock it.</p>
             {CRASH_CART_SECTIONS.map((section) => {
               const ticked = section.items.filter((item) => present.has(item.code)).length;

@@ -32,7 +32,7 @@ function roleLabel(roleKey: string) {
     ?? roleKey.replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
-function assignmentLabel(assignment: { roleScope: string; roleKey: string }) {
+export function assignmentLabel(assignment: { roleScope: string; roleKey: string }) {
   if (assignment.roleScope === "ertl") return "ERTL / Scene Commander";
   if (assignment.roleScope === "utl") return "UTL";
   return roleLabel(assignment.roleKey);
