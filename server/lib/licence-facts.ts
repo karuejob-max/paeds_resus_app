@@ -35,3 +35,12 @@ export function classifyUtlLicences(rows: Array<{ userId: number; status: string
 }
 
 export const LIFE_SUPPORT_PROOF_TYPES = ["external_aha_bls", "external_aha_acls", "paeds_resus_bls_provider", "paeds_resus_acls_provider"] as const;
+
+/**
+ * Reviewers may verify an expired nursing licence: it still proves the person is a nurse, and renewals can take longer than
+ * usual (the usual renewal reminders keep running). Certificates (BLS/ACLS/PALS/NRP) must still be current.
+ */
+export function expiredCredentialBlocksVerification(credentialType: string, expiresAt: Date | null, now: Date = new Date()): boolean {
+  if (!expiresAt || expiresAt > now) return false;
+  return credentialType !== "regulatory_license";
+}

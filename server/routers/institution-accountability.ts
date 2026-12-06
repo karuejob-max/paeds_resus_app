@@ -36,6 +36,7 @@ import { assertInstitutionAccountScope } from "../lib/institution-account-scopes
 import { assertCanManageDepartmentHead } from "../lib/institution-role-authority";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { evaluateClinicalLicenceRows } from "../lib/professional-credential-safety";
+import { expiredCredentialBlocksVerification } from "../lib/licence-facts";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { loadInstitutionLearningDashboard } from "../lib/institution-learning-dashboard";
 import { storageGet, storagePut } from "../storage";
@@ -1051,10 +1052,10 @@ export const institutionAccountabilityRouter = router({
           message: "A credential with a future issue date cannot be verified.",
         });
       }
-      if (input.decision === "verified" && credential.expiresAt && credential.expiresAt <= new Date()) {
+      if (input.decision === "verified" && expiredCredentialBlocksVerification(credential.credentialType, credential.expiresAt)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "An expired credential cannot be verified. Request current evidence or record it as rejected.",
+          message: "An expired certificate cannot be verified. Request the current certificate or record it as rejected. (An expired nursing licence can be verified; the nurse is reminded to renew.)",
         });
       }
       const allowedTransitions: Record<string, string[]> = {
