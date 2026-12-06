@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { emitOwnerAlert } from "../lib/owner-alerts";
 import {
   and,
   asc,
@@ -1967,7 +1968,10 @@ export const institutionalLifeSupportRouter = router({
         rosterConfirmed: z.literal(true),
         /** The institution has read that IERS/ICPD are free for 6 months and paid afterwards. */
         trialTermsAcknowledged: z.literal(true),
-        phoneNumber: z.string().min(1).max(32),
+        /** M-Pesa number for the prompt. Not needed when paying by bank transfer. */
+        phoneNumber: z.string().max(32).default(""),
+        /** Large cohort orders can exceed M-Pesa limits: bank transfer creates the order and Paeds Resus confirms it when the transfer arrives. */
+        paymentMethod: z.enum(["mpesa", "bank_transfer"]).default("mpesa"),
         departmentId: z.number().int().positive().optional(),
       })
     )
@@ -1980,7 +1984,7 @@ export const institutionalLifeSupportRouter = router({
         });
       const authority = await resolveIlsAuthority(db, ctx.user, input.institutionId);
       const departmentId = assertIlsDepartmentSelection(authority, input.departmentId);
-      if (!validatePhoneNumber(input.phoneNumber))
+      if (input.paymentMethod === "mpesa" && !validatePhoneNumber(input.phoneNumber))
         throw new TRPCError({
           code: "BAD_REQUEST",
           message:
@@ -2222,6 +2226,32 @@ export const institutionalLifeSupportRouter = router({
           redeemedByUserId: ctx.user.id,
         });
         if (!applied) throw new TRPCError({ code: "CONFLICT", message: "The institution entitlement is no longer available. Refresh and try again." });
+      }
+      if (input.paymentMethod === "bank_transfer" && totalAmountKes > 0) {
+        // No M-Pesa prompt and no payment row yet: the order waits as "payment pending" until a platform admin confirms the
+        // transfer (confirmManualIlsPayment), which records the payment and activates the providers.
+        await db.insert(ilsReminderEvents).values({
+          enrollmentId: firstEnrollmentId,
+          orderId,
+          userId: ctx.user.id,
+          reminderType: "payment",
+          channel: "email",
+          dueAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+          status: "queued",
+        });
+        const [account] = await db.select({ companyName: institutionalAccounts.companyName }).from(institutionalAccounts).where(eq(institutionalAccounts.id, input.institutionId)).limit(1);
+        try {
+          await emitOwnerAlert(db, {
+            event: "payment",
+            dedupeKey: `ils-bank-order-${orderId}`,
+            title: "ILSP order waiting for bank transfer",
+            body: `${account?.companyName ?? "An institution"} placed an ILSP order for ${providerCount} provider(s), KES ${totalAmountKes.toLocaleString("en-KE")}, to pay by bank transfer. Send the invoice and bank details, then confirm it under Institutional payments when the money arrives.`,
+            actionUrl: "/admin/institutional-payments",
+          });
+        } catch (error) {
+          console.warn("[ils] bank-transfer owner alert failed:", error instanceof Error ? error.message : error);
+        }
+        return { success: true, orderId, paymentId: null, providerCount, totalAmountKes, originalTotalAmountKes, bankTransfer: true as const };
       }
       await db.insert(payments).values({
         enrollmentId: firstEnrollmentId,
