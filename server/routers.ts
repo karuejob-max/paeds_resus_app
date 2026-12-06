@@ -105,6 +105,7 @@ import { institutionalQiRouter } from "./routers/institutional-qi";
 import { institutionalBillingRouter } from "./routers/institutional-billing";
 import { institutionalNotificationsRouter } from "./routers/institutional-notifications";
 import { institutionalLifeSupportRouter } from "./routers/institutional-life-support";
+import { ilsContractsRouter } from "./routers/ils-contracts";
 import { productionSecurityRouter } from "./routers/production-security";
 import { predictiveAnalyticsRouter } from "./routers/predictive-analytics";
 import { localizationRouter } from "./routers/localization";
@@ -583,6 +584,7 @@ export const appRouter = router({
   institutionalQi: institutionalQiRouter,
   institutionalBilling: institutionalBillingRouter,
   institutionalLifeSupport: institutionalLifeSupportRouter,
+  ilsContracts: ilsContractsRouter,
   institutionAdmins: institutionAdminsRouter,
   institutionRecovery: institutionRecoveryRouter,
   institutionVerification: institutionVerificationRouter,
