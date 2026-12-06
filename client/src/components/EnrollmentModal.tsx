@@ -117,6 +117,13 @@ export function EnrollmentModal({
   const enrollWithPaymentMutation =
     trpc.enrollment.enrollWithPayment.useMutation();
 
+  // Saved number loads after the modal opens on a slow connection: fill it once, never over something typed.
+  const savedPhone = (user as { phone?: string | null } | null | undefined)?.phone;
+  useEffect(() => {
+    if (!isOpen || !savedPhone) return;
+    setPhoneNumber(current => current || normalizeKenyanPhoneNumber(savedPhone) || "");
+  }, [isOpen, savedPhone]);
+
   // Every opening/course change gets a new session. Old responses must not
   // populate a different course or notify a parent after the modal closes.
   useEffect(() => {
@@ -126,7 +133,7 @@ export function EnrollmentModal({
     setEnrollmentId(0);
     setLaunchEnrollmentId(0);
     setEnrollmentDate("");
-    setPhoneNumber("");
+    setPhoneNumber(normalizeKenyanPhoneNumber((user as { phone?: string | null } | null | undefined)?.phone) ?? "");
     setPromoCode("");
     setCheckoutRequestId("");
     setPaymentMessage("");

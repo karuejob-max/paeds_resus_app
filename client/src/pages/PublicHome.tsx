@@ -1,7 +1,9 @@
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Building2, Heart, Stethoscope } from "lucide-react";
+import { Building2, GraduationCap, Heart, Stethoscope } from "lucide-react";
+import { formatPrice, getIndividualCoursePrice } from "@/const/pricing";
+import { useLivePrices } from "@/hooks/useLivePrices";
 import PreparednessChain from "@/components/PreparednessChain";
 import PublicFaqSection from "@/components/PublicFaqSection";
 import { HOSPITAL_PREPAREDNESS_FAQ, PREPAREDNESS_TAGLINE } from "@/const/preparedness";
@@ -17,6 +19,51 @@ import {
   buildOrganizationJsonLd,
   buildWebsiteJsonLd,
 } from "@/lib/seo-schema";
+
+const AHA_HOME_COURSES = [
+  { id: "bls", name: "AHA BLS", note: "Basic Life Support for healthcare providers" },
+  { id: "acls", name: "AHA ACLS", note: "Advanced Cardiovascular Life Support" },
+  { id: "pals", name: "AHA PALS", note: "Paediatric Advanced Life Support" },
+  { id: "nrp", name: "NRP", note: "Neonatal Resuscitation Program" },
+] as const;
+
+/** Self-pay AHA Direct courses, with today's price and any offer from the admin price list. */
+function AhaDirectHomeSection() {
+  const { priceFor } = useLivePrices();
+  return (
+    <section aria-labelledby="aha-direct-heading" id="aha-direct" className="space-y-4">
+      <div className="max-w-3xl">
+        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">AHA Direct</p>
+        <h2 id="aha-direct-heading" className="mt-2 text-2xl font-bold md:text-3xl">AHA BLS, ACLS and PALS courses in Kenya</h2>
+        <p className="mt-2 text-muted-foreground">Enrol yourself, learn online, then attend a hands-on session for your sign-off. Pay by M-Pesa. Prices below are today&apos;s prices, including any offer running now.</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {AHA_HOME_COURSES.map(course => {
+          const base = getIndividualCoursePrice(course.id);
+          const live = base != null ? priceFor(course.id, base) : null;
+          return (
+            <Card key={course.id} className="flex flex-col p-5">
+              <GraduationCap className="h-6 w-6 text-primary" />
+              <h3 className="mt-2 text-lg font-bold">{course.name}</h3>
+              <p className="mt-1 flex-1 text-sm text-muted-foreground">{course.note}</p>
+              {live && (
+                <p className="mt-3 text-sm font-semibold tabular-nums">
+                  {formatPrice(live.price)}
+                  {live.offerLabel ? <span className="ml-2 font-normal text-emerald-700">{live.offerLabel} · was <span className="line-through">{formatPrice(live.standard)}</span></span> : null}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button asChild size="sm"><Link href={`/enroll?courseId=${course.id}`}>Enrol</Link></Button>
+                <Button asChild size="sm" variant="outline"><Link href={`/training/${course.id}`}>Details</Link></Button>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+      <Link href="/aha-courses" className="text-sm font-semibold underline underline-offset-4">See all AHA Direct courses and offers</Link>
+    </section>
+  );
+}
 
 export default function PublicHome() {
   useScrollToTop();
@@ -61,13 +108,16 @@ export default function PublicHome() {
               <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
                 <Link href="/programs/ierp">For interns</Link>
               </Button>
+              <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
+                <Link href="/aha-courses">AHA Direct: BLS, ACLS, PALS</Link>
+              </Button>
             </div>
 
             <section aria-label="Choose your path" className="mt-10">
               <p className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-white/80">
                 What brings you here today?
               </p>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Link href="/for-providers">
                   <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-4 text-white transition hover:bg-white/20 sm:p-6">
                     <Stethoscope className="h-6 w-6 text-brand-orange" />
@@ -75,6 +125,15 @@ export default function PublicHome() {
                     <p className="mt-1 text-sm text-white/80">
                       I want to be ready for the next code blue, shift, or
                       emergency I personally respond to.
+                    </p>
+                  </Card>
+                </Link>
+                <Link href="/aha-courses">
+                  <Card className="h-full cursor-pointer border-white/20 bg-white/10 p-4 text-white transition hover:bg-white/20 sm:p-6">
+                    <GraduationCap className="h-6 w-6 text-brand-orange" />
+                    <p className="mt-3 font-semibold">AHA Direct courses</p>
+                    <p className="mt-1 text-sm text-white/80">
+                      I need AHA BLS, ACLS or PALS and want to enrol and pay myself.
                     </p>
                   </Card>
                 </Link>
@@ -182,6 +241,8 @@ export default function PublicHome() {
               <Link href="/fellowship" className="underline underline-offset-4">Start free with a Fellowship micro-course</Link>
             </div>
           </section>
+
+          <AhaDirectHomeSection />
 
           <section aria-labelledby="trust-heading" className="space-y-4">
             <h2 id="trust-heading" className="text-2xl font-bold md:text-3xl">Built to be trusted</h2>
