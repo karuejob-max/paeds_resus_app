@@ -9,7 +9,7 @@ describe("next-step nudges", () => {
     const bls = buildCourseJourney({ ...base, course: "bls", cognitiveComplete: false });
     const step = pickNextStep([bls]);
     expect(step?.label).toBe("Continue BLS coursework");
-    expect(step?.destination).toBe("/aha-courses");
+    expect(step?.destination).toBe("/micro-course/bls?programType=bls");
   });
   it("skips a course that is only waiting on verification, and a finished one", () => {
     const waiting = buildCourseJourney({ ...base, course: "acls", cognitiveComplete: true, proofSubmitted: true });

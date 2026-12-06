@@ -88,7 +88,11 @@ export default function Enroll() {
     popular: c.providerTrack === "aha_certification",
     track: c.providerTrack,
   }));
-  const ahaEnrollOptions = courses.filter((course) => course.track === "aha_certification");
+  const AHA_FIRST = ["bls", "acls", "pals", "nrp", "heartsaver"];
+  // BLS and ACLS are the most used courses: list them first.
+  const ahaEnrollOptions = courses
+    .filter((course) => course.track === "aha_certification")
+    .sort((a, b) => (AHA_FIRST.indexOf(a.id) === -1 ? 99 : AHA_FIRST.indexOf(a.id)) - (AHA_FIRST.indexOf(b.id) === -1 ? 99 : AHA_FIRST.indexOf(b.id)));
   const paedsResusEnrollOptions = courses.filter((course) => course.track === "paeds_resus");
 
   useEffect(() => {
@@ -173,6 +177,9 @@ export default function Enroll() {
                       className={`h-full border-border ${course.popular ? "border-2 border-primary shadow-md" : "shadow-sm"}`}
                     >
                       <CardHeader className={course.popular ? "bg-muted/60" : ""}>
+                        {(course.id === "bls" || course.id === "acls") && (
+                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">Most enrolled</p>
+                        )}
                         <CardTitle className="text-xl text-card-foreground leading-snug">{course.name}</CardTitle>
                         <CardDescription className="text-muted-foreground">{course.description}</CardDescription>
                       </CardHeader>

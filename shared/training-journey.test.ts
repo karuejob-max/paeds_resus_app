@@ -7,7 +7,7 @@ describe("buildCourseJourney", () => {
   it("starts with the coursework", () => {
     const j = buildCourseJourney(base);
     expect(j.percentComplete).toBe(0);
-    expect(j.next?.destination).toBe("/aha-courses");
+    expect(j.next?.destination).toBe("/micro-course/acls?programType=acls");
     expect(j.steps.find(s => s.key === "phase_2")?.status).toBe("locked");
   });
   it("asks for the AHA certificates, then waits for verification", () => {
