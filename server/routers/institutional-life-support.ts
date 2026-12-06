@@ -1962,8 +1962,9 @@ export const institutionalLifeSupportRouter = router({
       z.object({
         institutionId: z.number().int().positive(),
         staffMemberIds: z.array(z.number().int().positive()).min(1).max(200),
-        trainingDate: z.coerce.date(),
-        deliverySessionId: z.number().int().positive(),
+        /** Optional: hands-on sessions are scheduled later, per cohort, as providers finish the online coursework. */
+        trainingDate: z.coerce.date().optional(),
+        deliverySessionId: z.number().int().positive().optional(),
         claimsAcknowledged: z.literal(true),
         rosterConfirmed: z.literal(true),
         /** The institution has read that IERS/ICPD are free for 6 months and paid afterwards. */
@@ -1990,32 +1991,37 @@ export const institutionalLifeSupportRouter = router({
           message:
             "Enter a valid M-Pesa phone number for the institution training payment.",
         });
-      if (input.trainingDate.getTime() < Date.now())
+      if (input.trainingDate && input.trainingDate.getTime() < Date.now())
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Choose a future ILS training date.",
         });
-      const [deliverySession] = await db
-        .select()
-        .from(ilsDeliverySessions)
-        .where(
-          and(
-            eq(ilsDeliverySessions.id, input.deliverySessionId),
-            eq(ilsDeliverySessions.institutionalAccountId, input.institutionId)
-          )
-        )
-        .limit(1);
-      if (!deliverySession)
+      // Pay first: no delivery session is needed to order. The online coursework opens on payment; hands-on sessions are
+      // scheduled later for each cohort as it completes the coursework. A session, if one is chosen, is still validated and reserved.
+      const [deliverySession] = input.deliverySessionId
+        ? await db
+            .select()
+            .from(ilsDeliverySessions)
+            .where(
+              and(
+                eq(ilsDeliverySessions.id, input.deliverySessionId),
+                eq(ilsDeliverySessions.institutionalAccountId, input.institutionId)
+              )
+            )
+            .limit(1)
+        : [undefined];
+      if (input.deliverySessionId && !deliverySession)
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Select a valid ILS delivery session.",
         });
-      if (deliverySession.sessionStatus !== "confirmed")
+      if (deliverySession && deliverySession.sessionStatus !== "confirmed")
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
           message:
-            "The delivery session must be confirmed before the institution can pay.",
+            "The chosen delivery session is not confirmed yet. Leave the session blank to pay now and schedule hands-on later.",
         });
+      const orderTrainingDate = input.trainingDate ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
       const course = await getIlsCourse(db);
       const staffRows = await db
         .select()
@@ -2089,7 +2095,7 @@ export const institutionalLifeSupportRouter = router({
         institutionEntitlement?.benefitType === "free"
           ? institutionEntitlement
           : null;
-      const reservation = await db
+      const reservation = !deliverySession ? null : await db
         .update(ilsDeliverySessions)
         .set({
           reservedCount: sql`${ilsDeliverySessions.reservedCount} + ${providerCount}`,
@@ -2103,6 +2109,7 @@ export const institutionalLifeSupportRouter = router({
           )
         );
       if (
+        reservation &&
         !Number(
           (reservation as any)?.[0]?.affectedRows ??
             (reservation as any)?.affectedRows ??
@@ -2124,16 +2131,16 @@ export const institutionalLifeSupportRouter = router({
         totalAmountKes,
         originalTotalAmountKes,
         entitlementId: appliedEntitlement?.id ?? null,
-        trainingDate: input.trainingDate,
+        trainingDate: orderTrainingDate,
         paymentStatus: "pending",
         orderStatus: "payment_pending",
         coordinatorUserId: ctx.user.id,
-        deliverySessionId: deliverySession.id,
-        capacityConfirmed: true,
-        instructorConfirmed: deliverySession.instructorConfirmed,
-        venueConfirmed: deliverySession.venueConfirmed,
-        equipmentConfirmed: deliverySession.equipmentConfirmed,
-        practicalDateConfirmed: deliverySession.practicalDateConfirmed,
+        deliverySessionId: deliverySession?.id ?? null,
+        capacityConfirmed: Boolean(deliverySession),
+        instructorConfirmed: deliverySession?.instructorConfirmed ?? false,
+        venueConfirmed: deliverySession?.venueConfirmed ?? false,
+        equipmentConfirmed: deliverySession?.equipmentConfirmed ?? false,
+        practicalDateConfirmed: deliverySession?.practicalDateConfirmed ?? false,
         claimsAcknowledged: input.claimsAcknowledged,
         rosterConfirmed: input.rosterConfirmed,
         readinessConfirmedAt: new Date(),
@@ -2182,7 +2189,7 @@ export const institutionalLifeSupportRouter = router({
             userId: staff.userId!,
             courseId: course.id,
             programType: PAEDS_RESUS_ILS_PROGRAM_TYPE,
-            trainingDate: input.trainingDate,
+            trainingDate: orderTrainingDate,
             paymentStatus: "pending",
             amountPaid: 0,
             cognitiveModulesComplete: false,
