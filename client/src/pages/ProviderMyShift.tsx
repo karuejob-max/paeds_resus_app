@@ -26,6 +26,7 @@ import ProviderIersShiftTeamCard from "@/components/ProviderIersShiftTeamCard";
 import ProviderDutyAcceptCard from "@/components/ProviderDutyAcceptCard";
 import ProviderShiftReadinessCard from "@/components/ProviderShiftReadinessCard";
 import ProviderCrashCartReadinessCard from "@/components/ProviderCrashCartReadinessCard";
+import ShiftTeamRosterPanel from "@/components/ShiftTeamRosterPanel";
 import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
 
 const TAB_VALUES = ["team", "readiness", "respond", "improve"] as const;
@@ -139,8 +140,9 @@ export default function ProviderMyShift() {
             </Card>
           </TabsContent>
           <TabsContent value="readiness" className="space-y-4">
-            <ProviderShiftReadinessCard />
+            <ShiftTeamRosterPanel />
             <ProviderCrashCartReadinessCard />
+            <ProviderShiftReadinessCard />
             <Card className="border-slate-200 bg-white">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Readiness has two parts</CardTitle>

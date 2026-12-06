@@ -101,7 +101,7 @@ export default function ProviderShiftReadinessCard() {
                   />
                   <div className="flex items-start gap-2 text-xs text-slate-600 bg-slate-50 rounded-md p-2">
                     <ShieldAlert className="h-4 w-4 text-blue-700 shrink-0" />
-                    <span>Only tick what is true. If something is not ready, leave it unticked, say so in the note and tell your ERCo. Missing crash-cart items are recorded in the crash-cart check below.</span>
+                    <span>Only tick what is true. If something is not ready, leave it unticked, say so in the note and tell your ERCo. Missing crash-cart items are recorded in the crash-cart check above.</span>
                   </div>
                   <Button
                     size="sm"
