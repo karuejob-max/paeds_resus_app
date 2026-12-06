@@ -33,6 +33,33 @@ export default function AdminInstitutionalPayments() {
     onError: (error) => toast.error(error.message),
   });
   const [rejectNote, setRejectNote] = useState("");
+  const institutions = trpc.ilsContracts.adminListInstitutions.useQuery(undefined, { enabled: isAdmin });
+  const requestContract = trpc.ilsContracts.request.useMutation({
+    onSuccess: async () => { await utils.ilsContracts.adminListInstitutions.invalidate(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const uploadSigned = trpc.ilsContracts.uploadSigned.useMutation({
+    onSuccess: async () => {
+      toast.success("Signed copy uploaded. Approve it in the list above.");
+      setUploadFor(null); setUploadFile(null); setSignerName(""); setSignerTitle("");
+      await Promise.all([utils.ilsContracts.adminListInstitutions.invalidate(), utils.ilsContracts.adminListPending.invalidate()]);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const [uploadFor, setUploadFor] = useState<number | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [signerName, setSignerName] = useState("");
+  const [signerTitle, setSignerTitle] = useState("");
+  const [agreementSearch, setAgreementSearch] = useState("");
+  const submitSigned = (contractId: number) => {
+    if (!uploadFile) return;
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(uploadFile.type)) return toast.error("Use a PDF, JPG or PNG file.");
+    if (uploadFile.size > 5 * 1024 * 1024) return toast.error("The file must be 5 MB or smaller.");
+    const reader = new FileReader();
+    reader.onload = () => uploadSigned.mutate({ contractId, signerName: signerName.trim(), signerTitle: signerTitle.trim(), fileName: uploadFile.name, contentType: uploadFile.type as "application/pdf" | "image/jpeg" | "image/png", fileBase64: String(reader.result) });
+    reader.onerror = () => toast.error("Could not read the file");
+    reader.readAsDataURL(uploadFile);
+  };
   const openSigned = async (contractId: number) => {
     try { const r = await utils.ilsContracts.adminSignedFileUrl.fetch({ contractId }); window.open(r.url, "_blank", "noopener"); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not open file"); }
   };
@@ -74,6 +101,33 @@ export default function AdminInstitutionalPayments() {
           <CardHeader><CardTitle>Signed agreements to review</CardTitle><CardDescription>Approve to let the institution place and pay its first order.</CardDescription></CardHeader>
           <CardContent>
             {!contracts.data?.length ? <div className="flex items-center gap-2 text-muted-foreground"><CheckCircle2 className="h-4 w-4" />No signed agreements waiting.</div> : <div className="space-y-3">{contracts.data.map((c) => <div key={c.id} className="rounded-lg border p-4 space-y-2"><p className="font-medium">{c.companyName} · {c.number}</p><p className="text-sm text-muted-foreground">Signed by {c.signerName} ({c.signerTitle})</p><div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" onClick={() => void openSigned(c.id)}>View signed copy</Button><Button size="sm" disabled={review.isPending} onClick={() => review.mutate({ contractId: c.id, decision: "approve" })}>Approve</Button><Input className="max-w-xs" value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} placeholder="If rejecting: what to fix" /><Button variant="destructive" size="sm" disabled={review.isPending || rejectNote.trim().length < 3} onClick={() => review.mutate({ contractId: c.id, decision: "reject", note: rejectNote.trim() })}>Reject</Button></div></div>)}</div>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Agreements by institution</CardTitle><CardDescription>Upload a signed copy on an institution's behalf (for example one sent by WhatsApp or email). It then appears above for approval.</CardDescription></CardHeader>
+          <CardContent className="space-y-3">
+            <Input value={agreementSearch} onChange={(e) => setAgreementSearch(e.target.value)} placeholder="Search institution" className="max-w-sm" />
+            {institutions.isLoading ? <p className="text-muted-foreground">Loading…</p> : (institutions.data ?? []).filter((i) => i.companyName.toLowerCase().includes(agreementSearch.trim().toLowerCase())).slice(0, 25).map((i) => (
+              <div key={i.institutionId} className="rounded-lg border p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium">{i.companyName}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">{i.status === "none" ? "No agreement" : i.status.replace("_", " ")}</Badge>
+                    {i.contractId && <a className="text-sm underline" href={`/api/ils-contract/${i.contractId}.pdf`} target="_blank" rel="noreferrer">Agreement PDF</a>}
+                    {i.status === "none" && <Button size="sm" variant="outline" disabled={requestContract.isPending} onClick={() => requestContract.mutate({ institutionId: i.institutionId })}>Generate agreement</Button>}
+                    {i.contractId && (i.status === "sent" || i.status === "rejected") && <Button size="sm" onClick={() => setUploadFor(i.contractId)}>Upload signed copy</Button>}
+                  </div>
+                </div>
+                {i.contractId && uploadFor === i.contractId && (
+                  <div className="grid gap-2 md:grid-cols-3">
+                    <Input value={signerName} onChange={(e) => setSignerName(e.target.value)} placeholder="Signatory full name" />
+                    <Input value={signerTitle} onChange={(e) => setSignerTitle(e.target.value)} placeholder="Signatory title" />
+                    <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)} />
+                    <div className="flex gap-2 md:col-span-3"><Button size="sm" disabled={uploadSigned.isPending || !uploadFile || signerName.trim().length < 2 || signerTitle.trim().length < 2} onClick={() => submitSigned(i.contractId!)}>{uploadSigned.isPending ? "Uploading…" : "Upload"}</Button><Button size="sm" variant="ghost" onClick={() => setUploadFor(null)}>Cancel</Button></div>
+                  </div>
+                )}
+              </div>
+            ))}
           </CardContent>
         </Card>
         <Card>
