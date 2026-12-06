@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { emitOwnerAlert } from "../lib/owner-alerts";
+import { ilsInvoiceNumber } from "../lib/ils-invoice";
 import {
   and,
   asc,
@@ -193,6 +194,31 @@ export const institutionalLifeSupportRouter = router({
       .where(and(eq(institutionalTrainingOrders.paymentStatus, "pending"), inArray(institutionalTrainingOrders.orderStatus, ["ready_for_payment", "payment_pending"])))
       .orderBy(desc(institutionalTrainingOrders.createdAt));
   }),
+
+  /** Hospital tells us it has paid an invoice by bank transfer; alerts the owner to match it and confirm. */
+  reportBankTransferPaid: protectedProcedure
+    .input(z.object({
+      orderId: z.number().int().positive(),
+      bankReference: z.string().trim().min(3).max(120),
+      note: z.string().trim().max(500).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const [order] = await db.select().from(institutionalTrainingOrders).where(eq(institutionalTrainingOrders.id, input.orderId)).limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      await assertInstitutionAccess(db, ctx.user, order.institutionalAccountId);
+      if (order.paymentStatus !== "pending") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This order is already settled." });
+      const [account] = await db.select({ companyName: institutionalAccounts.companyName }).from(institutionalAccounts).where(eq(institutionalAccounts.id, order.institutionalAccountId)).limit(1);
+      await emitOwnerAlert(db, {
+        event: "payment",
+        dedupeKey: `ils-bank-paid-${order.id}-${input.bankReference}`,
+        title: "Bank transfer reported by a hospital",
+        body: `${account?.companyName ?? "An institution"} says it paid ${ilsInvoiceNumber(order.id, order.createdAt)} (KES ${order.totalAmountKes.toLocaleString("en-KE")}). Bank reference: ${input.bankReference}.${input.note ? ` Note: ${input.note}` : ""} Check your Equity statement, then confirm under Institutional payments.`,
+        actionUrl: "/admin/institutional-payments",
+      });
+      return { success: true as const };
+    }),
 
   confirmManualIlsPayment: protectedProcedure
     .input(z.object({
