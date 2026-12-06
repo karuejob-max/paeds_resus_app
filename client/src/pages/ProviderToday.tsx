@@ -13,6 +13,7 @@ import { ContextHeader } from "@/components/ContextHeader";
 import IersNotificationSetup from "@/components/IersNotificationSetup";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { LeaveProgramLink } from "@/components/LeaveProgramLink";
+import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -459,6 +460,9 @@ export default function ProviderToday() {
           </div>
           {isRefreshing && <Loader2 className="mt-2 h-4 w-4 shrink-0 animate-spin text-slate-400" aria-label="Refreshing" />}
         </header>
+
+        {/* A role the institution has offered must never be hidden: answer it from the top of Today. */}
+        <ProviderInstitutionRoleAssignmentsCard pendingOnly />
 
         <ContextHeader
           workspace="Today"

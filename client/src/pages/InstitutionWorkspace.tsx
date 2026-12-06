@@ -7,6 +7,8 @@ import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
+import { DepartmentRolesPanel } from "@/components/DepartmentRolesPanel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
@@ -59,7 +61,7 @@ import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-ac
 import { buildAdministrationUrl, resolveAdministrationLocation } from "@shared/institution-administration-location";
 
 type ProductKey = "iers" | "cpd_portal" | "ils_program";
-type WorkspaceSection = "overview" | "iers" | "learning" | "reports" | "accountability" | "administration" | "connected";
+type WorkspaceSection = "overview" | "iers" | "learning" | "reports" | "accountability" | "administration" | "connected" | "team";
 type LearningNavigationTab = "overview" | "competency" | "cpd" | "intelligence" | "governance";
 type AdministrationNavigationTab = "overview" | "institution" | "billing" | "program_operations" | "data_support";
 type ProductStatus = "trial" | "active" | "grace" | "past_due" | "expired" | "suspended" | "cancelled" | "legacy_unclassified" | "not_subscribed" | "available";
@@ -68,7 +70,7 @@ function getInitialWorkspaceState(): { section: WorkspaceSection; iersTab: strin
   if (typeof window === "undefined") return { section: "overview", iersTab: "command", workforceTab: "departments", learningTab: "overview", adminTab: "overview" };
   const params = new URLSearchParams(window.location.search);
   const requested = params.get("section");
-  const section: WorkspaceSection = requested === "cpd_portal" ? "learning" : requested === "learning" || requested === "iers" || requested === "reports" || requested === "accountability" || requested === "administration" || requested === "connected" ? requested : "overview";
+  const section: WorkspaceSection = requested === "cpd_portal" ? "learning" : requested === "learning" || requested === "iers" || requested === "reports" || requested === "accountability" || requested === "administration" || requested === "connected" || requested === "team" ? requested : "overview";
   const requestedWorkforceTab = params.get("workforceTab");
   const workforceTab: IersWorkforceTab = requestedWorkforceTab === "erco" || requestedWorkforceTab === "roster" || requestedWorkforceTab === "equipment" ? requestedWorkforceTab : "departments";
   const requestedIersTab = params.get("iersTab") || "command";
@@ -108,7 +110,14 @@ export default function InstitutionWorkspace() {
   const [activeLearningTab, setActiveLearningTab] = useState<LearningNavigationTab>(initialWorkspaceState.learningTab);
   const [activeAdminTab, setActiveAdminTab] = useState<AdministrationNavigationTab>(initialWorkspaceState.adminTab);
   const [expandedPortalSection, setExpandedPortalSection] = useState<WorkspaceSection | null>(initialWorkspaceState.section);
-  const [navigationOpen, setNavigationOpen] = useState(true);
+  // On a phone the navigation sits above the page. Start it closed so the page is what the person sees and scrolls.
+  const [navigationOpen, setNavigationOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
+  const closeNavigationOnPhone = () => {
+    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1024px)").matches) {
+      setNavigationOpen(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<number | null>(() => {
     if (typeof window === "undefined") return null;
     const value = Number(new URLSearchParams(window.location.search).get("institutionId"));
@@ -191,7 +200,8 @@ export default function InstitutionWorkspace() {
   const roleKeys = myInstitution?.roleKeys ?? [];
   const { hasIersRole, hasCpdRole, canOperateIers } = deriveInstitutionWorkspaceAccess(isInstitutionAdmin, roleKeys);
   const canViewAccountability = myInstitution?.canViewAccountability === true;
-  const visibleSection = (activeSection === "accountability" && !canViewAccountability) || (activeSection === "reports" && !canViewAccountability) || (activeSection === "connected" && !isInstitutionAdmin) || (activeSection === "iers" && !hasIersRole) || (activeSection === "learning" && !hasCpdRole && !hasIersRole) ? "overview" : activeSection;
+  const canManageDepartmentRoles = myInstitution?.canManageDepartmentRoles === true && !isInstitutionAdmin;
+  const visibleSection = (activeSection === "accountability" && !canViewAccountability) || (activeSection === "reports" && !canViewAccountability) || (activeSection === "connected" && !isInstitutionAdmin) || (activeSection === "team" && !canManageDepartmentRoles) || (activeSection === "iers" && !hasIersRole) || (activeSection === "learning" && !hasCpdRole && !hasIersRole) ? "overview" : activeSection;
   const setupStatus = trpc.dutyRota.setupStatus.useQuery(
     resolvedInstitutionId ? { institutionId: resolvedInstitutionId } : { institutionId: 0 },
     { enabled: Boolean(resolvedInstitutionId), retry: false, staleTime: 30_000 }
@@ -329,7 +339,7 @@ export default function InstitutionWorkspace() {
             className="shrink-0 self-start"
           >
             {navigationOpen ? <PanelLeftClose className="mr-2 h-4 w-4" /> : <PanelLeftOpen className="mr-2 h-4 w-4" />}
-            {navigationOpen ? "Hide navigation" : "Open navigation"}
+            {navigationOpen ? "Hide menu" : "Open menu"}
           </Button>
         </div>
 
@@ -345,7 +355,9 @@ export default function InstitutionWorkspace() {
               cpdEnabled={cpdEnabled}
               canOperateIers={canOperateIers}
               canViewAccountability={canViewAccountability}
+              canManageDepartmentRoles={canManageDepartmentRoles}
               isInstitutionAdmin={isInstitutionAdmin}
+              onNavigated={closeNavigationOnPhone}
               onToggleSection={section => setExpandedPortalSection(current => current === section ? null : section)}
               onSelectSection={setSection}
               onSelectIersTab={setIersTab}
@@ -356,6 +368,7 @@ export default function InstitutionWorkspace() {
             <div className="institution-workspace-content min-w-0">
               <TabsList className="sr-only">
                 <TabsTrigger value="overview">Home</TabsTrigger>
+                {canManageDepartmentRoles ? <TabsTrigger value="team">My department team</TabsTrigger> : null}
                 {hasIersRole ? <TabsTrigger value="iers">Readiness</TabsTrigger> : null}
                 {hasCpdRole || hasIersRole ? <TabsTrigger value="learning">Learning</TabsTrigger> : null}
                 {canViewAccountability ? <TabsTrigger value="reports">Reports & Insights</TabsTrigger> : null}
@@ -365,6 +378,16 @@ export default function InstitutionWorkspace() {
               </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
+            <ProviderInstitutionRoleAssignmentsCard pendingOnly />
+            {canManageDepartmentRoles ? (
+              <Alert className="border-violet-200 bg-violet-50/60">
+                <Users className="h-4 w-4" />
+                <AlertDescription className="flex flex-wrap items-center gap-3">
+                  <span>You are a Departmental Head. Appoint your department's ERCo and CPD Coordinator, or withdraw an invitation, from one place.</span>
+                  <Button type="button" size="sm" onClick={() => setSection("team")}>Open My department team</Button>
+                </AlertDescription>
+              </Alert>
+            ) : null}
               <InstitutionHomePanel
               institutionId={institutionId}
               iersEnabled={iersEnabled}
@@ -387,6 +410,8 @@ export default function InstitutionWorkspace() {
               </Alert>
             )}
           </TabsContent>
+
+          {canManageDepartmentRoles ? <TabsContent value="team" className="space-y-6"><DepartmentRolesPanel institutionId={institutionId} /></TabsContent> : null}
 
           <TabsContent value="iers">
             {iersEnabled ? (
@@ -473,7 +498,9 @@ function InstitutionPortalNavigation({
   cpdEnabled,
   canOperateIers,
   canViewAccountability,
+  canManageDepartmentRoles,
   isInstitutionAdmin,
+  onNavigated,
   onToggleSection,
   onSelectSection,
   onSelectIersTab,
@@ -490,7 +517,9 @@ function InstitutionPortalNavigation({
   cpdEnabled: boolean;
   canOperateIers: boolean;
   canViewAccountability: boolean;
+  canManageDepartmentRoles: boolean;
   isInstitutionAdmin: boolean;
+  onNavigated: () => void;
   onToggleSection: (section: WorkspaceSection) => void;
   onSelectSection: (section: WorkspaceSection) => void;
   onSelectIersTab: (tab: string) => void;
@@ -545,6 +574,9 @@ function InstitutionPortalNavigation({
         { label: "Institutional Life Support", href: "/training/institutional-life-support", kind: "external" },
       ] as PortalNavChild[],
     }] : []),
+    ...(canManageDepartmentRoles
+      ? [{ value: "team" as const, label: "My department team", description: "Appoint your ERCo and CPD Coordinator", icon: Users }]
+      : []),
     ...(canViewAccountability
       ? [{ value: "accountability" as const, label: "Accountability", description: "Shared responsibility and evidence", icon: ShieldCheck }]
       : []),
@@ -582,7 +614,7 @@ function InstitutionPortalNavigation({
         <p className="mt-0.5 text-xs text-muted-foreground">Open any institutional page from one place.</p>
       </div>
       <div
-        className="min-h-0 max-h-[70dvh] flex-1 space-y-1 overflow-y-scroll overscroll-y-contain pr-1 [scrollbar-gutter:stable] [touch-action:pan-y] lg:max-h-none"
+        className="min-h-0 flex-1 space-y-1 pr-1 lg:overflow-y-auto lg:overscroll-y-contain lg:[scrollbar-gutter:stable]"
         tabIndex={0}
         aria-label="Scrollable workspace destinations"
       >
@@ -600,6 +632,7 @@ function InstitutionPortalNavigation({
                 onClick={() => {
                   if (activeSection !== section.value) onSelectSection(section.value);
                   onToggleSection(section.value);
+                  if (!section.children?.length) onNavigated();
                 }}
                 className={`flex min-h-12 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isActive ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"}`}
               >
@@ -637,6 +670,7 @@ function InstitutionPortalNavigation({
                             else if (child.kind === "learning") onSelectLearningTab(child.value as LearningNavigationTab);
                             else if (child.kind === "admin") onSelectAdminTab(child.value as AdministrationNavigationTab);
                             else if (child.kind === "external") onOpenExternal(child.href);
+                            onNavigated();
                           }}
                           className={`flex min-h-10 w-full items-center rounded-md px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isChildActive ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
                         >

@@ -21,6 +21,7 @@ import {
   cpdExportAuditLogs,
   institutionalStaffMembers,
   institutionEducationCoordinators,
+  institutionDepartmentHeads,
   institutionMemberships,
   users,
   providerProfiles,
@@ -178,24 +179,53 @@ async function assertCpdInstitutionAccess(
   } catch (error) {
     const code = error instanceof TRPCError ? error.code : undefined;
     if (code !== "FORBIDDEN") throw error;
-    const role = await assertInstitutionProductRole(db, user as any, institutionId, "cpd_portal", requiredRoles);
-    if (role.roleKey !== "cpd_education_coordinator") {
+    let role: Awaited<ReturnType<typeof assertInstitutionProductRole>> | null = null;
+    let roleError: unknown = null;
+    try {
+      role = await assertInstitutionProductRole(db, user as any, institutionId, "cpd_portal", requiredRoles);
+    } catch (productRoleError) {
+      if (!(productRoleError instanceof TRPCError) || productRoleError.code !== "FORBIDDEN") throw productRoleError;
+      roleError = productRoleError;
+    }
+    if (role && role.roleKey !== "cpd_education_coordinator") {
       return { ...role, departmentIds: null as number[] | null };
     }
-    const assignments = await db
-      .select({ departmentId: institutionEducationCoordinators.departmentId })
-      .from(institutionEducationCoordinators)
-      .where(and(
-        eq(institutionEducationCoordinators.institutionalAccountId, institutionId),
-        eq(institutionEducationCoordinators.userId, user.id),
-        eq(institutionEducationCoordinators.assignmentStatus, "active")
-      ));
-    return {
-      ...role,
-      departmentIds: assignments
+    // Department-scoped authority: an accepted Departmental Head or Deputy, or an accepted
+    // Departmental CPD Coordinator or Deputy, may run learning for their own department(s).
+    // Previously only the primary coordinator was recognised, so Heads and Deputies saw an
+    // empty presenter list and could not create or manage sessions.
+    if (requiredRoles.includes("cpd_education_coordinator")) {
+      const [headRows, coordinatorRows] = await Promise.all([
+        db
+          .select({ departmentId: institutionDepartmentHeads.departmentId })
+          .from(institutionDepartmentHeads)
+          .where(and(
+            eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
+            or(
+              and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
+              and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+            ),
+          )),
+        db
+          .select({ departmentId: institutionEducationCoordinators.departmentId })
+          .from(institutionEducationCoordinators)
+          .where(and(
+            eq(institutionEducationCoordinators.institutionalAccountId, institutionId),
+            or(
+              and(eq(institutionEducationCoordinators.userId, user.id), eq(institutionEducationCoordinators.assignmentStatus, "active")),
+              and(eq(institutionEducationCoordinators.deputyUserId, user.id), eq(institutionEducationCoordinators.deputyAssignmentStatus, "active")),
+            ),
+          )),
+      ]);
+      const departmentIds = Array.from(new Set<number>([...headRows, ...coordinatorRows]
         .map((row: { departmentId: number | null }) => row.departmentId)
-        .filter((departmentId: number | null): departmentId is number => departmentId != null),
-    };
+        .filter((departmentId: number | null): departmentId is number => departmentId != null)));
+      if (departmentIds.length > 0) {
+        return { roleKey: (role?.roleKey ?? "cpd_department_head") as string, departmentIds };
+      }
+    }
+    if (roleError) throw roleError;
+    throw error;
   }
 }
 
