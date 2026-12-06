@@ -1,4 +1,5 @@
 import { LifeSupportTabs } from "@/components/LifeSupportTabs";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch, useLocation } from "wouter";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
@@ -920,6 +921,7 @@ function App() {
           <NameConfirmationGate />
           <CredentialCheckGate />
           <AttributionCapture />
+          <PullToRefresh />
           <Router />
         </TooltipProvider>
       </ThemeProvider>
