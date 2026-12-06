@@ -18,7 +18,7 @@ function statusLabel(status: string): string {
   return status;
 }
 
-export default function ProviderInstitutionRoleAssignmentsCard() {
+export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = false }: { pendingOnly?: boolean } = {}) {
   const utils = trpc.useUtils();
   const { data: departmentHeads, isLoading: headsLoading } = trpc.institutionAccountability.getMyDepartmentHeadAssignments.useQuery(undefined, { staleTime: 15_000 });
   const { data: educationCoordinators, isLoading: educationLoading } = trpc.institutionLearning.getMyEducationCoordinatorAssignments.useQuery(undefined, { staleTime: 15_000 });
@@ -42,6 +42,7 @@ export default function ProviderInstitutionRoleAssignmentsCard() {
   const educationRows = educationCoordinators ?? [];
   const ercoRows = (ercoAssignments ?? []).filter((row: any) => row.roleKey === "erco" || row.roleKey === "deputy_erco");
   if (headRows.length === 0 && educationRows.length === 0 && ercoRows.length === 0) return null;
+  if (pendingOnly && ![...headRows, ...educationRows, ...ercoRows].some((row: any) => row.assignmentStatus === "pending_acceptance")) return null;
 
   const respond = async (kind: "head" | "education" | "erco", id: number, response: "accept" | "decline", roleKey?: string) => {
     const reason = response === "decline" ? await declineReason() : undefined;
@@ -53,13 +54,13 @@ export default function ProviderInstitutionRoleAssignmentsCard() {
   };
 
   return (
-    <Card className="border-violet-200 bg-violet-50/30">
+    <Card className={pendingOnly ? "border-amber-300 bg-amber-50/60" : "border-violet-200 bg-violet-50/30"}>
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-violet-950"><BriefcaseBusiness className="h-5 w-5 text-violet-700" />Institution roles assigned to you</CardTitle>
-        <CardDescription>This is the central place to accept, decline, and review your standing institutional roles. Department Heads can manage ERCo and CPD Coordinator roles within their accepted department.</CardDescription>
+        <CardTitle className="flex items-center gap-2 text-violet-950"><BriefcaseBusiness className="h-5 w-5 text-violet-700" />{pendingOnly ? "A role is waiting for your answer" : "Institution roles assigned to you"}</CardTitle>
+        <CardDescription>{pendingOnly ? "Your institution appointed you. Accept to start, or decline with a reason." : "This is the central place to accept, decline, and review your standing institutional roles. Department Heads can manage ERCo and CPD Coordinator roles within their accepted department."}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {[...headRows.map(row => ({ ...row, kind: "head" as const, title: row.roleKey === "deputy_department_head" ? "Deputy Departmental Head" : "Departmental Head" })), ...educationRows.map(row => ({ ...row, kind: "education" as const, title: row.roleKey === "deputy_department_cpd_coordinator" ? "Deputy Departmental CPD Coordinator" : "Departmental CPD Coordinator" })), ...ercoRows.map(row => ({ ...row, kind: "erco" as const, title: row.roleKey === "deputy_erco" ? "Deputy ERCo" : "ERCo" }))].map(row => {
+        {[...headRows.map(row => ({ ...row, kind: "head" as const, title: row.roleKey === "deputy_department_head" ? "Deputy Departmental Head" : "Departmental Head" })), ...educationRows.map(row => ({ ...row, kind: "education" as const, title: row.roleKey === "deputy_department_cpd_coordinator" ? "Deputy Departmental CPD Coordinator" : "Departmental CPD Coordinator" })), ...ercoRows.map(row => ({ ...row, kind: "erco" as const, title: row.roleKey === "deputy_erco" ? "Deputy ERCo" : "ERCo" }))].filter(row => !pendingOnly || row.assignmentStatus === "pending_acceptance").map(row => {
           const key = `${row.kind}-${row.id}`;
           const pending = row.assignmentStatus === "pending_acceptance";
           return (
@@ -78,9 +79,9 @@ export default function ProviderInstitutionRoleAssignmentsCard() {
                 <div className="mt-3 space-y-2">
                   <p className="text-xs text-emerald-800">Active role. Use the relevant workspace below to perform your assigned department responsibilities.</p>
                   <div className="flex flex-wrap gap-2">
-                    {row.kind === "head" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=iers&iersTab=workforce&workforceTab=erco&institutionId=${row.institutionId}#team-setup-erco`}>Appoint department ERCo</a></Button>}
+                    {row.kind === "head" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=team&institutionId=${row.institutionId}`}>Appoint ERCo and CPD Coordinator</a></Button>}
                     {row.kind === "erco" && <Button asChild size="sm" variant="outline"><a href="/iers/staffing">Manage department UTL staffing</a></Button>}
-                    {row.kind === "head" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=learning&learningTab=cpd&cpdTab=new_session&institutionId=${row.institutionId}`}>Manage department CPD role</a></Button>}
+                    {row.kind === "head" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=learning&learningTab=cpd&cpdTab=new_session&institutionId=${row.institutionId}`}>Create a CPD session</a></Button>}
                     {row.kind === "education" && <Button asChild size="sm" variant="outline"><a href={`/institution?section=learning&learningTab=cpd&cpdTab=new_session&institutionId=${row.institutionId}`}>Open CPD Coordinator workspace</a></Button>}
                     {(row.kind === "head" || row.kind === "education") && <Button asChild size="sm"><a href={`/institution?section=accountability&institutionId=${row.institutionId}`}>Open staff review queue</a></Button>}
                   </div>

@@ -156,6 +156,10 @@ export function RoleAssignDrawer({
   const inviteAdmin = trpc.institutionAdmins.invite.useMutation({
     onSuccess: refresh,
   });
+  // An administrator invitation that was sent but never accepted can be withdrawn.
+  const revokeAdminInvite = trpc.institutionAdmins.revokeInvite.useMutation({
+    onSuccess: refresh,
+  });
   const assignHead =
     trpc.institutionAccountability.assignDepartmentHead.useMutation({
       onSuccess: refresh,
@@ -178,6 +182,7 @@ export function RoleAssignDrawer({
     grantProduct,
     setProduct,
     inviteAdmin,
+    revokeAdminInvite,
     assignHead,
     assignCpd,
     assignErco,
@@ -404,14 +409,36 @@ export function RoleAssignDrawer({
         </div>
         <SheetFooter>
           {drawerMode !== "end" &&
-            slot.status === "active" &&
-            canEndAppointment(slot.kind) && (
+            (slot.status === "active" ||
+              slot.status === "pending_acceptance" ||
+              slot.status === "declined") &&
+            (canEndAppointment(slot.kind) ||
+              (slot.kind === "institution_admin" &&
+                slot.status === "pending_acceptance" &&
+                slot.assignmentId != null)) && (
               <Button
                 type="button"
                 variant="destructive"
-                onClick={() => setDrawerMode("end")}
+                disabled={busy}
+                onClick={() => {
+                  if (slot.kind === "institution_admin") {
+                    revokeAdminInvite.mutate({ institutionId, inviteId: slot.assignmentId! });
+                    return;
+                  }
+                  if (slot.status === "pending_acceptance" && !reason.trim()) {
+                    setReason("Invitation withdrawn before it was accepted");
+                  }
+                  if (slot.status === "declined" && !reason.trim()) {
+                    setReason("Declined appointment cleared");
+                  }
+                  setDrawerMode("end");
+                }}
               >
-                End appointment
+                {slot.status === "pending_acceptance"
+                  ? "Withdraw invitation"
+                  : slot.status === "declined"
+                    ? "Clear declined appointment"
+                    : "End appointment"}
               </Button>
             )}
           {drawerMode === "end" && !canEndAppointment(slot.kind) && (

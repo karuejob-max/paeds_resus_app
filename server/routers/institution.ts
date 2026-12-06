@@ -71,7 +71,7 @@ import { eq, desc, and, inArray, count, asc, isNotNull, isNull, like, gte, lte, 
 import { processBulkEnrollment, getInstitutionalPricing } from "../institutional-enrollment";
 import { bulkGroupTransactionId, cancelUnpaidEnrollment, MPESA_MAX_TRANSACTION_KES } from "../lib/bulk-payment-group";
 import { initiateSTKPush, validatePhoneNumber, isMpesaConfigured } from "../_core/mpesa";
-import { assertInstitutionAccess, getAdministeredInstitutionIds, countInstitutionAdmins, isInstitutionAdmin } from "../lib/institution-access";
+import { assertInstitutionAccess, assertInstitutionScopedAccess, getAdministeredInstitutionIds, countInstitutionAdmins, isInstitutionAdmin } from "../lib/institution-access";
 import { assertInstitutionAccountScope } from "../lib/institution-account-scopes";
 import { materializeMembershipAndStaff } from "./facility-linking";
 import { assertInstitutionProductCapability, assertWritableProductAccess } from "../lib/institution-entitlements";
@@ -3295,7 +3295,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       const instructorUser = alias(users, "instructorUser");
@@ -3346,7 +3346,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
 
@@ -3421,7 +3421,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3537,7 +3537,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3692,7 +3692,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3724,7 +3724,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       await assertTrainingScheduleForInstitution(db, input.institutionId, input.trainingScheduleId);
@@ -3762,7 +3762,7 @@ export const institutionRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       const conditions = [eq(iersCompetencyRecords.institutionalAccountId, input.institutionId)];
@@ -3798,7 +3798,7 @@ export const institutionRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const access = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.governance.review");
       assertWritableProductAccess(access);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", ["iers_reviewer", "iers_governance"]);
@@ -3854,7 +3854,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3935,7 +3935,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -4523,7 +4523,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       await assertInstitutionAccountScope(db, ctx.user, input.institutionId, ["qi_reviewer", "accreditation_reviewer", "report_viewer"], { allowInstitutionAdmin: true });
@@ -4556,7 +4556,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const actionAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.actions.operate");
       assertWritableProductAccess(actionAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_ACTION_ROLES);
@@ -4609,7 +4609,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const actionAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.actions.operate");
       assertWritableProductAccess(actionAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_ACTION_ROLES);
@@ -4721,7 +4721,7 @@ export const institutionRouter = router({
       if (!db) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       }
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.governance.review");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       await assertInstitutionAccountScope(db, ctx.user, input.institutionId, ["qi_reviewer", "accreditation_reviewer", "report_viewer"], { allowInstitutionAdmin: true });
@@ -6299,7 +6299,7 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const access = await assertIersInstitutionReadAccess(db, ctx.user, input.institutionId);
       const departmentIds = "departmentIds" in access ? access.departmentIds : null;
       try {
@@ -6321,7 +6321,7 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const access = await assertIersInstitutionReadAccess(db, ctx.user, input.institutionId);
       const departmentIds = "departmentIds" in access ? access.departmentIds : null;
       try {
@@ -6613,7 +6613,7 @@ export const institutionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertCanManageArea(db, ctx.user, input.institutionId, "iers", input.departmentId);
 
       const validation = validateDepartmentErcoAssignment(input);
@@ -6895,7 +6895,7 @@ export const institutionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const [assignment] = await db
         .select({ id: institutionDepartmentResponseCoordinators.id, departmentId: institutionDepartmentResponseCoordinators.departmentId, deputyUserId: institutionDepartmentResponseCoordinators.deputyUserId, deputyAssignmentStatus: institutionDepartmentResponseCoordinators.deputyAssignmentStatus })
         .from(institutionDepartmentResponseCoordinators)
@@ -6934,7 +6934,7 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertIersPoleRotaReadAccess(db, ctx.user, input.institutionId, input.poleId);
 
       const [rotationRows, rotationAnchorDate] = await Promise.all([
@@ -7137,7 +7137,7 @@ export const institutionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_DEPARTMENT_GOVERNANCE_ROLES);
       if (new Date(input.endDate) < new Date(input.startDate)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "ERTL rotation end date cannot be before its start date." });
