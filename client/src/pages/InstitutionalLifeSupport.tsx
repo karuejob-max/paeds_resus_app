@@ -43,6 +43,54 @@ import { getIlsPilotAcceptanceGaps } from "@shared/ils-operations";
 
 const kes = (amount: number) => `KES ${amount.toLocaleString()}`;
 
+function BankInvoiceActions({ orderId }: { orderId: number }) {
+  const [reference, setReference] = useState("");
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState("");
+  const report = trpc.institutionalLifeSupport.reportBankTransferPaid.useMutation({
+    onSuccess: () => {
+      setSent(true);
+      setErr("");
+    },
+    onError: e => setErr(e.message),
+  });
+  return (
+    <div className="mt-2 space-y-2 rounded-md border border-teal-200 bg-teal-50/60 p-2 text-xs">
+      <a
+        href={`/api/ils-invoice/${orderId}.pdf`}
+        target="_blank"
+        rel="noreferrer"
+        className="font-semibold text-teal-800 underline"
+      >
+        Download invoice (PDF, includes bank details)
+      </a>
+      {sent ? (
+        <p className="text-emerald-700">
+          Thank you. We will match your transfer and activate your providers, usually within one working day.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={reference}
+            onChange={e => setReference(e.target.value)}
+            placeholder="Bank reference after you pay"
+            className="min-w-[200px] flex-1 rounded border px-2 py-1"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={report.isPending || reference.trim().length < 3}
+            onClick={() => report.mutate({ orderId, bankReference: reference.trim() })}
+          >
+            I have paid
+          </Button>
+        </div>
+      )}
+      {err && <p className="text-red-700">{err}</p>}
+    </div>
+  );
+}
+
 export default function InstitutionalLifeSupport() {
   const { user, isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
@@ -229,7 +277,7 @@ export default function InstitutionalLifeSupport() {
       onSuccess: result => {
         setMessage(
           "bankTransfer" in result && result.bankTransfer
-            ? `Order placed for ${result.providerCount} provider(s), ${kes(result.totalAmountKes)}. Paeds Resus will send the invoice and bank details. Your providers are activated as soon as the transfer is confirmed. Questions: 0706 781 260 or paedsresus254@gmail.com.`
+            ? `Order placed for ${result.providerCount} provider(s), ${kes(result.totalAmountKes)}. Your invoice with our Equity Bank details is under "Institutional Life Support orders" below: download it, pay by bank transfer, then tell us the bank reference. Your providers are activated as soon as we confirm the transfer. Questions: 0706 781 260 or paedsresus254@gmail.com.`
             : `M-Pesa prompt sent for ${kes(result.totalAmountKes)} for ${result.providerCount} provider(s).`
         );
         setSelectedStaffIds([]);
@@ -1085,6 +1133,9 @@ export default function InstitutionalLifeSupport() {
                               {order.paymentReceiptReference ||
                                 "pending payment"}
                             </p>
+                            {order.paymentStatus === "pending" && (
+                              <BankInvoiceActions orderId={order.id} />
+                            )}
                             {!!order.providers?.length && (
                               <div className="mt-2 space-y-2">
                                 {order.providers.map(provider => {
