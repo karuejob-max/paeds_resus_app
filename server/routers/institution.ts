@@ -3156,85 +3156,82 @@ export const institutionRouter = router({
     .input(
       z.object({
         institutionId: z.number(),
-        staff: z.array(
-          z.object({
-            staffName: z.string(),
-            staffEmail: z.string().email(),
-            staffPhone: z.string().optional(),
-            staffRole: z.enum([
-              "doctor",
-              "nurse",
-              "paramedic",
-              "midwife",
-              "lab_tech",
-              "respiratory_therapist",
-              "support_staff",
-              "other",
-            ]),
-            designation: z.enum([
-              "noi",
-              "coi_bsc",
-              "coi_diploma",
-              "moi",
-              "permanent_nurse",
-              "permanent_doctor",
-              "other",
-            ]).optional(),
-            department: z.string().optional(),
-            yearsOfExperience: z.number().optional(),
-          })
-        ),
+        staff: z
+          .array(
+            z.object({
+              staffName: z.string(),
+              // Validated per row below so one bad address does not reject the whole file.
+              staffEmail: z.string(),
+              staffPhone: z.string().optional(),
+              staffRole: z.enum(["doctor", "nurse", "paramedic", "midwife", "lab_tech", "respiratory_therapist", "support_staff", "other"]),
+              designation: z.enum(["noi", "coi_bsc", "coi_diploma", "moi", "permanent_nurse", "permanent_doctor", "other"]).optional(),
+              department: z.string().optional(),
+              yearsOfExperience: z.number().optional(),
+            })
+          )
+          .max(500, "Upload at most 500 staff at a time."),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Database connection failed",
-        });
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       }
 
       await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
-      const imported: { staffEmail: string; staffId: number }[] = [];
+      const imported: { staffEmail: string; staffId: number; note?: string }[] = [];
       const errors: { staffEmail: string; error: string }[] = [];
+      const seen = new Set<string>();
+      const emailOk = z.string().email();
 
       for (const staff of input.staff) {
+        const email = staff.staffEmail.trim().toLowerCase();
         try {
-          const result = await db.insert(institutionalStaffMembers).values({
-            institutionalAccountId: input.institutionId,
-            staffName: staff.staffName,
-            staffEmail: staff.staffEmail,
-            staffPhone: staff.staffPhone || null,
-            staffRole: staff.staffRole,
-            designation: staff.designation || "other",
-            department: staff.department || null,
-            yearsOfExperience: staff.yearsOfExperience || 0,
-            enrollmentStatus: "pending",
-            facilityLinkStatus: "pending", // linked only after the person accepts the invitation
-          });
-          const staffId = Number((result as unknown as { insertId: number }).insertId);
-          if (!Number.isFinite(staffId) || staffId <= 0) {
-            throw new Error("Could not record the staff member.");
+          if (!emailOk.safeParse(email).success) throw new Error("This is not a valid email address.");
+          if (staff.staffName.trim().length < 2) throw new Error("Name is missing.");
+          if (seen.has(email)) throw new Error("This email appears more than once in the file.");
+          seen.add(email);
+
+          const [existing] = await db
+            .select({ id: institutionalStaffMembers.id, userId: institutionalStaffMembers.userId, removedAt: institutionalStaffMembers.removedAt })
+            .from(institutionalStaffMembers)
+            .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), eq(institutionalStaffMembers.staffEmail, email)))
+            .limit(1);
+          if (existing?.removedAt) throw new Error("This person was removed from your roster earlier. Add them from the roster screen instead.");
+          if (existing?.userId) throw new Error("Already on your roster and linked to a Paeds Resus account.");
+
+          let staffId: number;
+          let note: string | undefined;
+          if (existing) {
+            staffId = existing.id;
+            note = "Already on your roster. Invitation sent again.";
+          } else {
+            const result = await db.insert(institutionalStaffMembers).values({
+              institutionalAccountId: input.institutionId,
+              staffName: staff.staffName.trim(),
+              staffEmail: email,
+              staffPhone: staff.staffPhone || null,
+              staffRole: staff.staffRole,
+              designation: staff.designation || "other",
+              department: staff.department || null,
+              yearsOfExperience: staff.yearsOfExperience || 0,
+              enrollmentStatus: "pending",
+              facilityLinkStatus: "pending", // linked only after the person accepts the invitation
+            });
+            staffId = Number((result as unknown as { insertId: number }).insertId);
+            if (!Number.isFinite(staffId) || staffId <= 0) throw new Error("Could not record the staff member.");
           }
           await ensureProviderMembershipForStaff(db, {
             institutionId: input.institutionId,
             staffMemberId: staffId,
-            email: staff.staffEmail,
-            staffName: staff.staffName,
+            email,
+            staffName: staff.staffName.trim(),
             actor: ctx.user,
           });
-
-          imported.push({
-            staffEmail: staff.staffEmail,
-            staffId,
-          });
+          imported.push({ staffEmail: email, staffId, note });
         } catch (error) {
-          errors.push({
-            staffEmail: staff.staffEmail,
-            error: (error as Error).message,
-          });
+          errors.push({ staffEmail: email || staff.staffEmail, error: (error as Error).message });
         }
       }
 
@@ -3242,7 +3239,7 @@ export const institutionRouter = router({
         success: true,
         imported: imported.length,
         errors: errors.length,
-        message: `Imported ${imported.length} staff members; institution access invitations were sent`,
+        message: `Invited ${imported.length} staff member${imported.length === 1 ? "" : "s"}${errors.length ? `; ${errors.length} row${errors.length === 1 ? "" : "s"} need attention` : ""}`,
         data: { imported, errors },
       };
     }),

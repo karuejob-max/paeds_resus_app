@@ -85,6 +85,22 @@ export const ilsContractsRouter = router({
     return rows.map(({ c, companyName }) => ({ id: c.id, number: ilsContractNumber(c.id, c.createdAt), companyName, signerName: c.signerName, signerTitle: c.signerTitle, signedUploadedAt: c.signedUploadedAt }));
   }),
 
+  /** Admin: every institution with its latest agreement state, for uploading a signed copy on its behalf. */
+  adminListInstitutions: protectedProcedure.query(async ({ ctx }) => {
+    requireAdmin(ctx.user.role);
+    const db = await getDb();
+    if (!db) return [];
+    const [accounts, contracts] = await Promise.all([
+      db.select({ id: institutionalAccounts.id, companyName: institutionalAccounts.companyName }).from(institutionalAccounts).orderBy(desc(institutionalAccounts.id)).limit(300),
+      db.select().from(institutionalIlsContracts).orderBy(desc(institutionalIlsContracts.id)),
+    ]);
+    return accounts.map(a => {
+      const mine = contracts.filter(c => c.institutionalAccountId === a.id && c.status !== "cancelled");
+      const current: (typeof contracts)[number] | null = mine.find(c => c.status === "approved") ?? mine[0] ?? null;
+      return { institutionId: a.id, companyName: a.companyName, contractId: current?.id ?? null, number: current ? ilsContractNumber(current.id, current.createdAt) : null, status: (current?.status ?? "none") as "none" | "sent" | "signed_uploaded" | "approved" | "rejected" | "cancelled" };
+    });
+  }),
+
   adminSignedFileUrl: protectedProcedure.input(z.object({ contractId: z.number().int().positive() })).query(async ({ ctx, input }) => {
     requireAdmin(ctx.user.role);
     const db = await getDb();

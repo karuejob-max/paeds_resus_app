@@ -1002,7 +1002,10 @@ export default function InstitutionalLifeSupport() {
                     Select active roster members who already have Paeds Resus
                     accounts. The institution pays{" "}
                     {kes(providerPriceKes)} per provider in one
-                    auditable order, by M-Pesa or bank transfer.
+                    auditable order, by M-Pesa or bank transfer. Staff appear
+                    here once they have accepted your invitation: upload your
+                    staff list in the staff roster first so everyone receives
+                    an invitation to join Paeds Resus.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
