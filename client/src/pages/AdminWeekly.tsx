@@ -61,6 +61,30 @@ function HeadsUpCard() {
   );
 }
 
+function OverdueCard() {
+  const q = trpc.adminMarketing.overdueInstalments.useQuery();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Paid once, then stopped</CardTitle>
+        <CardDescription>Started paying in instalments but nothing paid since the start of last month. Reminders go out automatically on the 24th, 1st and 8th. A call or WhatsApp from you works best.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {q.isLoading ? <p className="text-sm">Loading…</p> : !q.data?.length ? <p className="text-sm text-muted-foreground">No one is behind right now.</p> : (
+          <ul className="divide-y">
+            {q.data.map(r => (
+              <li key={`${r.program}-${r.userId}`} className="space-y-0.5 py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium">{r.name || r.email}</span><span className="text-muted-foreground">{r.program.toUpperCase()} · balance KES {r.balanceKes.toLocaleString()}</span></div>
+                <div className="text-xs text-muted-foreground break-all">{[r.phone, r.email].filter(Boolean).join(" · ")}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function AdminWeekly() {
   const query = trpc.adminMarketing.weekly.useQuery(undefined, { staleTime: 60_000 });
   const data = query.data;
@@ -75,6 +99,7 @@ export default function AdminWeekly() {
       <h1 className="text-2xl font-bold">Monday numbers</h1>
       <p className="text-sm text-muted-foreground">Real counts from the platform for the last 7 days against the 7 before. Post only what is true and worth sharing.</p>
       <HeadsUpCard />
+      <OverdueCard />
       {query.isLoading ? <p className="text-sm">Loading…</p> : null}
       {data ? (
         <>

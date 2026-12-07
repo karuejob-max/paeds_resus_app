@@ -1,3 +1,4 @@
+import { runInstalmentReminders } from "./lib/instalment-reminders";
 import cron, { ScheduledTask } from "node-cron";
 import { getDb } from "./db";
 import { sendPaymentReminder, sendTrainingConfirmation } from "./email";
@@ -112,6 +113,7 @@ export function initializeScheduler() {
   scheduleLicenceRotaReminders();
   scheduleIerpFirstInstalmentReminders();
   schedulePaymentThanks();
+  scheduleInstalmentReminders();
   scheduleNextStepNudges();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
@@ -265,6 +267,22 @@ function schedulePaymentThanks() {
       console.error("[Scheduler] Payment thank-yous failed:", error);
     }
   });
+}
+
+function scheduleInstalmentReminders() {
+  // 24th: payday heads-up. 1st: missed last month. 8th: final gentle check-in. Other days do nothing.
+  cron.schedule(
+    "30 9 * * *",
+    async () => {
+      try {
+        const r = await runInstalmentReminders();
+        if (r.kind) console.log(`[Scheduler] Instalment reminders (${r.kind}): sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] Instalment reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
+  );
 }
 
 function scheduleIerpFirstInstalmentReminders() {

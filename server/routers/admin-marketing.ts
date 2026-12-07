@@ -3,6 +3,7 @@ import { z } from "zod";
 import { users } from "../../drizzle/schema";
 import { listHeadsUpRecipients, sendHeadsUp } from "../lib/complete-four-headsup";
 import { listReceiptBackfill, runReceiptBackfill } from "../lib/payment-thanks";
+import { listDueForKind } from "../lib/instalment-reminders";
 import { claimReferral, referralCodeForUser } from "../lib/complete-four-referrals";
 import { adminProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -60,6 +61,16 @@ export const adminMarketingRouter = router({
   }),
 
   sendReceiptBackfill: adminProcedure.mutation(async () => runReceiptBackfill(40)),
+
+  /** Learners who started paying but have paid nothing since the start of last month, for a personal call or WhatsApp. */
+  overdueInstalments: adminProcedure.query(async () => {
+    const db = await getDb();
+    if (!db) return [];
+    const list = await listDueForKind(db, "missed");
+    const phones: any[] = list.length ? (await db.execute(sql`SELECT id, phone AS phoneNumber FROM users WHERE id IN (${sql.join(list.map(l => sql`${l.userId}`), sql`,`)})`) as any)[0] : [];
+    const byId = new Map<number, string>(phones.map((p: any) => [Number(p.id), p.phoneNumber ?? ""]));
+    return list.map(l => ({ userId: l.userId, name: l.name, email: l.email, phone: byId.get(l.userId) || null, program: l.program, balanceKes: l.balanceKes, paidKes: l.paidKes }));
+  }),
 
   /** For colleagues invited before links existed: credit a referrer by email. The referred person must still have paid. */
   creditReferral: adminProcedure
