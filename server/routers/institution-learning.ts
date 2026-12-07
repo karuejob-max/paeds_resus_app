@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { resolveInstitutionScope } from "../lib/institution-scope";
 import {
   cpdAttendees,
   cpdEventCoPresenters,
@@ -119,7 +120,7 @@ async function assertLearningAccess(
   user: any,
   institutionId: number,
   requiredRoles: readonly InstitutionalProductRoleKey[],
-  options?: { allowDepartmentHead?: boolean }
+  options?: { allowDepartmentHead?: boolean; allowScopeRoles?: boolean }
 ) {
   if (await isInstitutionAdmin(db, user.id, institutionId))
     return {
@@ -186,6 +187,14 @@ async function assertLearningAccess(
         (row: { departmentId: number }) => row.departmentId
       ),
     };
+  }
+  if (options?.allowScopeRoles) {
+    // Heads, ERCos, deputies and chairs (ER Chair, CPD Chair, Nursing Division) may run learning sessions.
+    const scope = await resolveInstitutionScope(db, user, institutionId);
+    if (scope.kind === "chair")
+      return { roleKey: "cpd_coordinator" as const, departmentIds: null as number[] | null };
+    if (scope.kind === "department" && scope.departmentIds?.length)
+      return { roleKey: "cpd_department_head" as const, departmentIds: scope.departmentIds as number[] | null };
   }
   throw new TRPCError({
     code: "FORBIDDEN",
@@ -862,11 +871,13 @@ export const institutionLearningRouter = router({
         db,
         ctx.user,
         input.institutionId,
-        ["cpd_coordinator", "cpd_education_coordinator"]
+        ["cpd_coordinator", "cpd_education_coordinator"],
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       assertCoordinatorDepartment(access, input.facilityDepartmentId);
       if (
-        access.roleKey === "cpd_education_coordinator" &&
+        (access.roleKey === "cpd_education_coordinator" ||
+          access.roleKey === "cpd_department_head") &&
         input.audienceScope === "facility_wide"
       ) {
         throw new TRPCError({
