@@ -4,6 +4,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { toast } from "sonner";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { postForDay, trackedLink } from "@shared/social-calendar";
+import { whatsappUrl } from "@shared/referral-share";
 
 const ROWS: { key: "newAccounts" | "nerpPaying" | "ierpPaying" | "referralLinksUsed"; label: string }[] = [
   { key: "newAccounts", label: "New accounts" },
@@ -85,6 +87,46 @@ function OverdueCard() {
   );
 }
 
+const CHANNELS: { key: string; label: string; links: boolean }[] = [
+  { key: "whatsapp", label: "WhatsApp groups", links: true },
+  { key: "linkedin", label: "LinkedIn", links: true },
+  { key: "x", label: "X", links: true },
+  { key: "facebook-personal", label: "Facebook (personal)", links: true },
+  { key: "facebook-page", label: "Facebook page", links: false },
+  { key: "instagram", label: "Instagram", links: false },
+];
+
+function TodaysPostCard() {
+  const [offset, setOffset] = useState(0);
+  const post = postForDay(new Date(), offset);
+  const base = typeof window !== "undefined" ? window.location.origin : "https://www.paedsresus.com";
+  const copy = (text: string) => void navigator.clipboard?.writeText(text).then(() => toast.success("Copied"), () => toast.error("Could not copy"));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Today's post ({post.pillar}, for {post.audience})</CardTitle>
+        <CardDescription>One post a day, rotating teach, offer, proof and system. Meta pages allow few link posts, so page captions carry no link.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="whitespace-pre-line rounded-md border bg-slate-50 p-3 text-sm">{post.caption}</p>
+        <p className="text-xs text-slate-500">Photo idea: {post.imageIdea}</p>
+        <div className="flex flex-wrap gap-2">
+          {CHANNELS.map(c => {
+            const text = c.links ? `${post.caption}\n\n${trackedLink(base, post, c.key)}` : post.caption;
+            return <Button key={c.key} size="sm" variant="outline" onClick={() => copy(text)}>Copy for {c.label}</Button>;
+          })}
+          <Button size="sm" onClick={() => window.open(whatsappUrl(`${post.caption}\n\n${trackedLink(base, post, "whatsapp")}`), "_blank", "noopener")}>Open in WhatsApp</Button>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setOffset(o => o - 1)}>Yesterday's</Button>
+          <Button size="sm" variant="ghost" onClick={() => setOffset(0)}>Today</Button>
+          <Button size="sm" variant="ghost" onClick={() => setOffset(o => o + 1)}>Tomorrow's</Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function AdminWeekly() {
   const query = trpc.adminMarketing.weekly.useQuery(undefined, { staleTime: 60_000 });
   const data = query.data;
@@ -98,6 +140,7 @@ export default function AdminWeekly() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-bold">Monday numbers</h1>
       <p className="text-sm text-muted-foreground">Real counts from the platform for the last 7 days against the 7 before. Post only what is true and worth sharing.</p>
+      <TodaysPostCard />
       <HeadsUpCard />
       <OverdueCard />
       {query.isLoading ? <p className="text-sm">Loading…</p> : null}

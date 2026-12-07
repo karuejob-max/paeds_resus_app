@@ -3,6 +3,8 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { isCompleteFourMember } from "../lib/aha-access";
 import { getCompleteFourSteps } from "../lib/complete-four";
+import { getLeaderboard } from "../lib/referral-engine";
+import { nairobiMonthStart } from "../lib/instalment-reminders";
 import { claimReferral, referralCodeForUser, REFERRALS_FOR_NRP, REFERRALS_FOR_PALS } from "../lib/complete-four-referrals";
 
 export const completeFourRouter = router({
@@ -19,6 +21,14 @@ export const completeFourRouter = router({
       forNrp: REFERRALS_FOR_NRP,
       code: referralCodeForUser(ctx.user.id),
     };
+  }),
+
+  /** Top referrers this month (names shortened to "First L."). Members only. */
+  leaderboard: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) return [];
+    if (!(await isCompleteFourMember(db, ctx.user.id))) return [];
+    return getLeaderboard(db, nairobiMonthStart(new Date()), 5);
   }),
 
   /** Called once after sign-in when the learner arrived through a colleague's link. Never throws for a bad code. */
