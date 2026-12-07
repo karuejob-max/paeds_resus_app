@@ -1,14 +1,30 @@
+import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { isCompleteFourMember } from "../lib/aha-access";
 import { getCompleteFourSteps } from "../lib/complete-four";
+import { claimReferral, referralCodeForUser, REFERRALS_FOR_NRP, REFERRALS_FOR_PALS } from "../lib/complete-four-referrals";
 
 export const completeFourRouter = router({
-  /** The four courses and where the learner is. Null when the learner is not on NERP or IERP. */
+  /** The four courses, referral progress and the learner's own share code. Null when the learner is not on NERP or IERP. */
   myStatus: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) return null;
     if (!(await isCompleteFourMember(db, ctx.user.id))) return null;
-    return { steps: await getCompleteFourSteps(db, ctx.user.id) };
+    const { steps, referrals } = await getCompleteFourSteps(db, ctx.user.id);
+    return {
+      steps,
+      referrals,
+      forPals: REFERRALS_FOR_PALS,
+      forNrp: REFERRALS_FOR_NRP,
+      code: referralCodeForUser(ctx.user.id),
+    };
+  }),
+
+  /** Called once after sign-in when the learner arrived through a colleague's link. Never throws for a bad code. */
+  claimReferral: protectedProcedure.input(z.object({ code: z.string().max(20) })).mutation(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) return { result: "invalid" as const };
+    return { result: await claimReferral(db, ctx.user.id, input.code) };
   }),
 });
