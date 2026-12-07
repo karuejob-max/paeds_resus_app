@@ -19,6 +19,8 @@ export type Staff360Scope = {
 
 const INSTITUTION_WIDE_READ_ROLES = [
   "iers_chair",
+  "iers_deputy_chair",
+  "cpd_deputy_coordinator",
   "iers_governance",
   "iers_coordinator",
   "iers_reviewer",

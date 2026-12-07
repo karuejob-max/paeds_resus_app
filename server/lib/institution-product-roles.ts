@@ -12,12 +12,14 @@ import type { InstitutionalProductKey } from "./institution-entitlements";
 
 export type InstitutionalProductRoleKey =
   | "iers_chair"
+  | "iers_deputy_chair"
   | "iers_coordinator"
   | "iers_responder"
   | "iers_reviewer"
   | "iers_governance"
   | "iers_viewer"
   | "cpd_coordinator"
+  | "cpd_deputy_coordinator"
   | "cpd_education_coordinator"
   | "cpd_reviewer"
   | "cpd_reporter"
@@ -35,6 +37,7 @@ export const PRODUCT_ROLE_DEFINITIONS: Record<InstitutionalProductKey, Array<{
 }>> = {
   iers: [
     { roleKey: "iers_chair", label: "Emergency Readiness Chair", description: "Owns institution-wide Emergency Readiness governance and may assign and oversee IERS roles, Departmental Heads’ emergency-preparedness responsibilities, and department ERCo appointments." },
+    { roleKey: "iers_deputy_chair", label: "Deputy Emergency Readiness Chair", description: "Holds the same institution-wide Emergency Readiness authority as the Emergency Readiness Chair and acts alongside or in their absence. An institution may appoint several, for example one per group of departments." },
     { roleKey: "iers_coordinator", label: "IERS Lead", description: "Leads institutional IERS setup, pole allocation, governance, activations, drills, evidence, and improvement actions. This role does not itself prove acceptance of a dated provider duty." },
     { roleKey: "iers_responder", label: "IERS response operator", description: "Acknowledges and records response activity during activations and drills when assigned and accepted for the relevant duty." },
     { roleKey: "iers_reviewer", label: "IERS reviewer", description: "Reviews evidence and verifies action closure." },
@@ -43,6 +46,7 @@ export const PRODUCT_ROLE_DEFINITIONS: Record<InstitutionalProductKey, Array<{
   ],
   cpd_portal: [
     { roleKey: "cpd_coordinator", label: "CPD coordinator", description: "Manages CPD sessions, attendance, certificates, and settings." },
+    { roleKey: "cpd_deputy_coordinator", label: "Deputy CPD Chairperson", description: "Holds the same institution-wide CPD authority as the CPD Chairperson, including sessions that span several departments. An institution may appoint several." },
         {
       roleKey: "cpd_education_coordinator",
       label: "Department Education Coordinator",
@@ -65,6 +69,16 @@ export function isKnownProductRole(productKey: InstitutionalProductKey, roleKey:
   return PRODUCT_ROLE_DEFINITIONS[productKey].some((role) => role.roleKey === roleKey);
 }
 
+/** Deputy chairs hold their chair's authority; every authority check treats them as that chair. */
+export const DEPUTY_CHAIR_ROLE_KEYS: Record<string, InstitutionalProductRoleKey> = {
+  iers_deputy_chair: "iers_chair",
+  cpd_deputy_coordinator: "cpd_coordinator",
+};
+
+function canonicalRoleKey(roleKey: string): string {
+  return DEPUTY_CHAIR_ROLE_KEYS[roleKey] ?? roleKey;
+}
+
 export function selectMatchingProductRole(
   rows: Array<{ roleKey: string; roleStatus: string; userId: number | null; invitedEmail: string }>,
   user: { userId: number; email?: string | null },
@@ -74,9 +88,9 @@ export function selectMatchingProductRole(
   const matching = rows.find((row) =>
     row.roleStatus === "active" &&
     (row.userId === user.userId || (email != null && row.invitedEmail.toLowerCase() === email)) &&
-    requiredRoles.includes(row.roleKey as InstitutionalProductRoleKey)
+    (requiredRoles.includes(row.roleKey as InstitutionalProductRoleKey) || requiredRoles.includes(canonicalRoleKey(row.roleKey) as InstitutionalProductRoleKey))
   );
-  return matching?.roleKey as InstitutionalProductRoleKey | undefined;
+  return matching ? (canonicalRoleKey(matching.roleKey) as InstitutionalProductRoleKey) : undefined;
 }
 
 export async function assertInstitutionProductRole(
