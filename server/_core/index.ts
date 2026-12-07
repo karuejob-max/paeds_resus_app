@@ -8,6 +8,7 @@ if (!process.env.DATABASE_URL?.trim()) {
 
 import { initServerSentry, reportServerError } from "../lib/sentry";
 import { isExpectedClientError } from "../../shared/sentry-scrub";
+import { issueKindForCode, recordIssueSignal } from "../lib/issue-signals";
 import express from "express";
 import { createServer } from "http";
 import { CSP_REPORT_PATH, cspReportHandler, securityHeaders } from "./security-headers";
@@ -155,6 +156,10 @@ async function startServer() {
         enabled: true,
       },
       onError({ error, path, ctx }) {
+        const signalKind = issueKindForCode(error.code);
+        if (signalKind) {
+          recordIssueSignal({ kind: signalKind, label: path ?? "unknown", code: error.code, message: error.message, userId: (ctx as { user?: { id?: number } } | undefined)?.user?.id ?? null });
+        }
         if (isExpectedClientError(error.code)) return;
         reportServerError(error.cause ?? error, { path, userId: (ctx as { user?: { id?: number } } | undefined)?.user?.id ?? null });
       },

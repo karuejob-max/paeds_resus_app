@@ -56,6 +56,26 @@ export async function runMigrations() {
       console.log('[Migrations] ✓ retrospectiveRoleClaims.simulationRole already exists, skipping');
     }
 
+    // Quiet record of problems real people hit (found without anyone reporting them). Additive and idempotent.
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS platformIssueSignals (
+        id INT NOT NULL AUTO_INCREMENT,
+        fingerprint CHAR(40) NOT NULL,
+        kind ENUM('server_error','refused','not_found','client_crash') NOT NULL,
+        label VARCHAR(200) NOT NULL,
+        code VARCHAR(40) NOT NULL,
+        message VARCHAR(300) NOT NULL,
+        occurrences INT NOT NULL DEFAULT 0,
+        userIds JSON NULL,
+        status ENUM('open','ignored','fixed') NOT NULL DEFAULT 'open',
+        note VARCHAR(500) NULL,
+        firstSeenAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        lastSeenAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY platformIssueSignals_fingerprint_uq (fingerprint),
+        KEY platformIssueSignals_status_seen_idx (status, lastSeenAt)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
     // Intern placements (rotations). Additive and idempotent.
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS institutionInternPlacements (

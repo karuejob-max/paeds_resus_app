@@ -1,3 +1,4 @@
+import { INDEPENDENT_AHA_PRICES_KES } from "@shared/aha-pathways";
 /**
  * Centralized Pricing Configuration
  * All course pricing in KES (Kenyan Shillings)
@@ -23,7 +24,7 @@ export const individualCourses: CoursePrice[] = [
     id: "bls",
     name: "BLS (Basic Life Support)",
     description: "Essential life support techniques for healthcare providers",
-    price: 10000,
+    price: INDEPENDENT_AHA_PRICES_KES.bls,
     category: "individual",
     providerTrack: "aha_certification",
     duration: formatAhaRecommendedDuration("bls" as AhaProgramType),
@@ -33,7 +34,7 @@ export const individualCourses: CoursePrice[] = [
     id: "acls",
     name: "ACLS (Advanced Cardiovascular Life Support)",
     description: "Advanced cardiac care and emergency protocols",
-    price: 20000,
+    price: INDEPENDENT_AHA_PRICES_KES.acls,
     category: "individual",
     providerTrack: "aha_certification",
     duration: formatAhaRecommendedDuration("acls" as AhaProgramType),
@@ -44,7 +45,7 @@ export const individualCourses: CoursePrice[] = [
     name: "PALS (Pediatric Advanced Life Support)",
     description:
       "Advanced pediatric emergency assessment and stabilization for critically ill children.",
-    price: 20000,
+    price: INDEPENDENT_AHA_PRICES_KES.pals,
     category: "individual",
     providerTrack: "aha_certification",
     duration: formatAhaRecommendedDuration("pals" as AhaProgramType),
@@ -66,7 +67,7 @@ export const individualCourses: CoursePrice[] = [
     name: "NRP (Neonatal Resuscitation Program)",
     description:
       "AHA/AAP 2025-aligned neonatal resuscitation — Newborn Chain of Care, ventilation, MR SOPA, compressions, and post-resuscitation stabilisation.",
-    price: 10000,
+    price: INDEPENDENT_AHA_PRICES_KES.nrp,
     category: "individual",
     providerTrack: "aha_certification",
     duration: formatAhaRecommendedDuration("nrp" as AhaProgramType),

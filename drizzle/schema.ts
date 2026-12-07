@@ -11121,3 +11121,20 @@ export const institutionInternPlacements = mysqlTable(
   })
 );
 export type InstitutionInternPlacement = typeof institutionInternPlacements.$inferSelect;
+
+
+/** Things that went wrong for real people, found without anyone reporting them. */
+export const platformIssueSignals = mysqlTable("platformIssueSignals", {
+  id: int("id").autoincrement().primaryKey(),
+  fingerprint: varchar("fingerprint", { length: 40 }).notNull().unique(),
+  kind: mysqlEnum("kind", ["server_error", "refused", "not_found", "client_crash"]).notNull(),
+  label: varchar("label", { length: 200 }).notNull(),
+  code: varchar("code", { length: 40 }).notNull(),
+  message: varchar("message", { length: 300 }).notNull(),
+  occurrences: int("occurrences").default(0).notNull(),
+  userIds: json("userIds"),
+  status: mysqlEnum("status", ["open", "ignored", "fixed"]).default("open").notNull(),
+  note: varchar("note", { length: 500 }),
+  firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
+  lastSeenAt: timestamp("lastSeenAt").defaultNow().onUpdateNow().notNull(),
+});

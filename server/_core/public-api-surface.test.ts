@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
  * Evaluated with NODE_ENV=production so aspirational/mock routers are excluded, as they are live.
  */
 const ALLOWED_PUBLIC = new Set<string>([
+  "adminIssues.reportClientCrash",
   "aiAssistant.getAssistantStatus",
   "aiAssistant.getFAQ",
   "auth.loginWithPassword",
