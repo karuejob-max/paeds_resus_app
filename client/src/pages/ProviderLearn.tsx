@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { getProviderCourseDestination } from "@/lib/providerCourseRoutes";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { LeaveProgramLink } from "@/components/LeaveProgramLink";
+import { CompleteFourStrip } from "@/components/CompleteFourStrip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -164,6 +165,7 @@ export default function ProviderLearn() {
             <CardDescription>Life Support certification pathways for providers and interns, separate from the Fellowship.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
+            <CompleteFourStrip />
             {nerpJourney ? (
               <div className="sm:col-span-2">
                 <ProgramJourneyCard title={nerpJourney.programName} subtitle="Programme progress is an orientation aid, not a clinical competence score." percentComplete={nerpJourney.percentComplete} phases={nerpJourney.phases} nextAction={nerpJourney.nextAction} compact />
@@ -172,7 +174,7 @@ export default function ProviderLearn() {
             ) : showNerpOffer ? (
               <div className="rounded-lg border border-orange-200 bg-white p-3">
                 <p className="text-sm font-semibold text-slate-900">Nurse Emergency Readiness Program (NERP)</p>
-                <p className="mt-1 text-xs leading-5 text-slate-600">Lipa Mdogo Mdogo ACLS: KES 2,500 per month for six payments, with Paeds Resus BLS included.</p>
+                <p className="mt-1 text-xs leading-5 text-slate-600">Lipa Mdogo Mdogo ACLS: KES 2,500 per month for six payments, with the Complete Four: BLS, ACLS, PALS and NRP.</p>
                 <Button type="button" variant="link" className="mt-1 h-auto px-0 text-xs text-orange-800" onClick={() => setLocation("/programs/nerp-acls")}>
                   View NERP <ArrowRight className="ml-1 h-3.5 w-3.5" />
                 </Button>

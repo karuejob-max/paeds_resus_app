@@ -127,7 +127,7 @@ export default function NerpOfferPage() {
               Your path from BLS to ACLS readiness
             </h1>
             <p className="text-lg leading-8 text-muted-foreground">
-              The Nursing Emergency Readiness Program is made for nurses. Show your licence, then pay by M-Pesa from KES 2,500 and clear the KES 15,000 total at your own pace. BLS first, then ACLS.
+              The Nursing Emergency Readiness Program is made for nurses. Show your licence, then pay by M-Pesa from KES 2,500 and clear the KES 15,000 total at your own pace. You get the Complete Four: BLS, ACLS, PALS and NRP. ACLS carries the AHA eCard; the others carry Paeds Resus certificates. PALS opens after ACLS, then NRP.
             </p>
             {!user && (
               <ol className="grid gap-2 text-sm sm:grid-cols-3" aria-label="How it works">
