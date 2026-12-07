@@ -2,7 +2,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Lock, ArrowRight, Copy } from "lucide-react";
+import { CheckCircle2, Lock, ArrowRight, Copy, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
 const NAMES: Record<string, string> = { bls: "BLS", acls: "ACLS", pals: "PALS", nrp: "NRP" };
@@ -68,6 +68,25 @@ export function CompleteFourStrip() {
             </div>
             <p className="mt-1 text-xs text-slate-500">{NOTES[step.programType]}</p>
             {step.reason ? <p className="mt-1 text-xs text-slate-600">{step.reason}</p> : null}
+            {step.state === "done" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="mt-2"
+                onClick={() => {
+                  const url = `${window.location.origin}/programs/nerp-acls?ref=${query.data?.code}`;
+                  const text = `I have completed ${NAMES[step.programType]} with Paeds Resus. Nurses and interns: bring colleagues and unlock PALS and NRP.`;
+                  if (navigator.share) {
+                    void navigator.share({ title: "Paeds Resus", text, url }).catch(() => undefined);
+                  } else {
+                    void navigator.clipboard?.writeText(`${text} ${url}`).then(() => toast.success("Copied. Paste it into WhatsApp or Facebook."));
+                  }
+                }}
+              >
+                <Share2 className="mr-1 h-3 w-3" />Share my progress
+              </Button>
+            ) : null}
             {step.state === "open" ? (
               <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setLocation(ROUTES[step.programType])}>
                 Continue <ArrowRight className="ml-1 h-3 w-3" />

@@ -90,6 +90,7 @@ const IlspPublic = lazy(() => import("./pages/IlspPublic"));
 const ForParents = lazy(() => import("./pages/ForParents"));
 const AHACoursesPublic = lazy(() => import("./pages/AHACoursesPublic"));
 const AdminIssues = lazy(() => import("./pages/AdminIssues"));
+const AdminWeekly = lazy(() => import("./pages/AdminWeekly"));
 const InstitutionWorkspace = lazy(() => import("./pages/InstitutionWorkspace"));
 const InstitutionStaff360 = lazy(() => import("./pages/InstitutionStaff360"));
 const Enroll = lazy(() => import("./pages/Enroll"));
@@ -383,6 +384,11 @@ function Router() {
           <Route path="/admin/users">{() => (
             <AdminGate>
               <AdminUser360 />
+            </AdminGate>
+          )}</Route>
+          <Route path="/admin/weekly">{() => (
+            <AdminGate>
+              <AdminWeekly />
             </AdminGate>
           )}</Route>
           <Route path="/admin/issues">{() => (
