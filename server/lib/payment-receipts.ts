@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import PDFDocument from "pdfkit";
 import { and, eq } from "drizzle-orm";
 import { enrollments, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments, users } from "../../drizzle/schema";
@@ -98,41 +100,96 @@ export async function loadReceiptData(db: any, source: ReceiptSource, paymentId:
   return { ...base, program: "aha_direct", title: name, detail: "AHA Direct (self-paid)", paidToDateKes: null, totalKes: null, balanceKes: null };
 }
 
+const TEAL = "#0a5a63";
+const ORANGE = "#f47b20";
+
+function receiptLogo(): Buffer | null {
+  for (const p of [path.join(process.cwd(), "server", "assets", "receipt-logo.png"), path.join(process.cwd(), "client", "public", "paeds-resus-logo-brand.png")]) {
+    try {
+      if (fs.existsSync(p)) return fs.readFileSync(p);
+    } catch { /* try next */ }
+  }
+  return null;
+}
+
 export function renderReceiptPdf(r: ReceiptData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: 56, info: { Title: `Receipt ${r.receiptNumber}`, Author: "Paeds Resus Limited" } });
+    const doc = new PDFDocument({ size: "A4", margin: 0, info: { Title: `Receipt ${r.receiptNumber}`, Author: "Paeds Resus Limited" } });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
-    const ink = "#0f2a43";
-    const grey = "#5b6b7b";
-    doc.rect(0, 0, doc.page.width, 92).fill(ink);
-    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(22).text("Paeds Resus", 56, 30);
-    doc.font("Helvetica").fontSize(10).text("Hospital Preparedness. Payment receipt.", 56, 58);
-    doc.fillColor(ink).font("Helvetica-Bold").fontSize(18).text("Thank you for your payment", 56, 124);
-    doc.fillColor(grey).font("Helvetica").fontSize(10).text(`Receipt ${r.receiptNumber}`, 56, 150);
+    const W = doc.page.width;
+    const L = 52;
+    const R = W - 52;
+    const ink = "#0b3a40";
+    const grey = "#5f6f77";
+    const line = "#dfe7e9";
+
+    // Header: logo left, receipt title right, brand rule underneath.
+    const logo = receiptLogo();
+    if (logo) { try { doc.image(logo, L, 34, { width: 130 }); } catch { /* text fallback below */ } }
+    if (!logo) doc.fillColor(TEAL).font("Helvetica-Bold").fontSize(22).text("Paeds Resus", L, 44);
+    doc.fillColor(TEAL).font("Helvetica-Bold").fontSize(24).text("RECEIPT", L, 40, { width: R - L, align: "right" });
+    doc.fillColor(grey).font("Helvetica").fontSize(10).text(r.receiptNumber, L, 70, { width: R - L, align: "right" });
+    doc.rect(0, 112, W, 4).fill(TEAL);
+    doc.rect(0, 116, 120, 4).fill(ORANGE);
+
+    // Paid pill + who/when.
     const when = r.paidAt.toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "long", timeStyle: "short" });
-    const rows: [string, string][] = [
-      ["Received from", r.learnerName || "Learner"],
-      ["For", r.title],
-      ...(r.detail ? ([["Details", r.detail]] as [string, string][]) : []),
-      ["Amount received", money(r.amountKes)],
-      ["Paid on", `${when} (EAT)`],
-      ["Payment method", r.mpesaReceipt ? `M-Pesa, reference ${r.mpesaReceipt}` : "M-Pesa"],
-      ...(r.paidToDateKes != null && r.totalKes != null
-        ? ([["Paid to date", `${money(r.paidToDateKes)} of ${money(r.totalKes)}`], ["Balance remaining", money(r.balanceKes ?? 0)]] as [string, string][])
-        : []),
-    ];
-    let y = 190;
-    for (const [label, value] of rows) {
-      doc.fillColor(grey).font("Helvetica").fontSize(10).text(label, 56, y, { width: 150 });
-      doc.fillColor(ink).font(label === "Amount received" ? "Helvetica-Bold" : "Helvetica").fontSize(label === "Amount received" ? 14 : 11).text(value, 210, y - (label === "Amount received" ? 2 : 0), { width: 330 });
-      y += label === "Amount received" ? 32 : 26;
-      doc.moveTo(56, y - 8).lineTo(540, y - 8).strokeColor("#e3e8ee").lineWidth(0.5).stroke();
+    doc.roundedRect(L, 144, 64, 22, 11).fill(TEAL);
+    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(11).text("PAID", L, 150, { width: 64, align: "center" });
+    doc.fillColor(grey).font("Helvetica").fontSize(9).text("RECEIVED FROM", L, 186);
+    doc.fillColor(ink).font("Helvetica-Bold").fontSize(13).text(r.learnerName || "Learner", L, 200);
+    if (r.email) doc.fillColor(grey).font("Helvetica").fontSize(10).text(r.email, L, 218);
+    doc.fillColor(grey).font("Helvetica").fontSize(9).text("PAID ON", 330, 186);
+    doc.fillColor(ink).font("Helvetica-Bold").fontSize(11).text(`${when} EAT`, 330, 200, { width: R - 330 });
+    doc.fillColor(grey).font("Helvetica").fontSize(10).text(r.mpesaReceipt ? `M-Pesa reference ${r.mpesaReceipt}` : "Paid by M-Pesa", 330, 218, { width: R - 330 });
+
+    // Itemised line.
+    let y = 262;
+    doc.rect(L, y, R - L, 26).fill(TEAL);
+    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(10).text("DESCRIPTION", L + 12, y + 8).text("AMOUNT", L, y + 8, { width: R - L - 12, align: "right" });
+    y += 26;
+    doc.fillColor(ink).font("Helvetica-Bold").fontSize(12).text(r.title, L + 12, y + 14, { width: 330 });
+    if (r.detail) doc.fillColor(grey).font("Helvetica").fontSize(10).text(r.detail, L + 12, y + 32, { width: 330 });
+    doc.fillColor(ink).font("Helvetica").fontSize(12).text(money(r.amountKes), L, y + 14, { width: R - L - 12, align: "right" });
+    y += 64;
+    doc.moveTo(L, y).lineTo(R, y).strokeColor(line).lineWidth(1).stroke();
+
+    // Totals.
+    const totalRow = (label: string, value: string, strong = false) => {
+      doc.fillColor(strong ? ink : grey).font(strong ? "Helvetica-Bold" : "Helvetica").fontSize(strong ? 13 : 10.5).text(label, 330, y, { width: 110 });
+      doc.fillColor(ink).font(strong ? "Helvetica-Bold" : "Helvetica").fontSize(strong ? 13 : 10.5).text(value, 330, y, { width: R - 330 - 12, align: "right" });
+      y += strong ? 26 : 20;
+    };
+    y += 14;
+    totalRow("Subtotal", money(r.amountKes));
+    totalRow("Total paid", money(r.amountKes), true);
+
+    // Programme summary only where there is a fee being paid in instalments.
+    if (r.paidToDateKes != null && r.totalKes != null) {
+      y += 14;
+      doc.roundedRect(L, y, R - L, 78, 8).fill("#eef6f6");
+      doc.fillColor(TEAL).font("Helvetica-Bold").fontSize(9).text("YOUR PROGRAMME FEE", L + 16, y + 12);
+      const cols: [string, string][] = [["Programme fee", money(r.totalKes)], ["Paid to date", money(r.paidToDateKes)], ["Balance remaining", money(r.balanceKes ?? 0)]];
+      cols.forEach(([k, v], i) => {
+        const x = L + 16 + i * 156;
+        doc.fillColor(grey).font("Helvetica").fontSize(9).text(k, x, y + 32);
+        doc.fillColor(ink).font("Helvetica-Bold").fontSize(13).text(v, x, y + 46);
+      });
+      y += 78;
     }
-    doc.fillColor(grey).font("Helvetica").fontSize(9).text("Paeds Resus Limited. This receipt confirms the payment above. Keep it for your records.", 56, y + 24, { width: 484 });
-    doc.text("Questions: paedsresus254@gmail.com | 0706 781 260 | 0710 606 854", 56, y + 52, { width: 484 });
+
+    y += 28;
+    doc.fillColor(grey).font("Helvetica").fontSize(9.5).text("Thank you for learning with Paeds Resus. This receipt confirms the payment above. Please keep it for your records.", L, y, { width: R - L });
+
+    // Footer band.
+    const fy = doc.page.height - 70;
+    doc.rect(0, fy, W, 70).fill(TEAL);
+    doc.rect(0, fy, 120, 4).fill(ORANGE);
+    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(10).text("Paeds Resus Limited", L, fy + 18);
+    doc.font("Helvetica").fontSize(9).text("paedsresus254@gmail.com  |  0706 781 260  |  0710 606 854  |  paedsresus.com", L, fy + 36, { width: R - L });
     doc.end();
   });
 }

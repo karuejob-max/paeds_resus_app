@@ -100,7 +100,7 @@ async function startServer() {
       if (!data) return res.status(404).send("Receipt not found");
       const pdf = await renderReceiptPdf(data);
       res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `attachment; filename="${data.receiptNumber}.pdf"`);
+      res.setHeader("Content-Disposition", `inline; filename="${data.receiptNumber}.pdf"`);
       res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).send(pdf);
     } catch (error) {
