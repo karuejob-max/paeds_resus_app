@@ -34,45 +34,45 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
     ...(instalment ? ([["Paid to date", `${formatKes(r.paidToDateKes!)} of ${formatKes(r.totalKes!)}`], ["Balance", formatKes(r.balanceKes ?? 0)]] as [string, string][]) : []),
   ];
   const rowsHtml = lines
-    .map(([k, v]) => `<tr><td style="padding:8px 0;color:#5b6b7b;font-size:13px;width:140px;vertical-align:top">${esc(k)}</td><td style="padding:8px 0;color:#0f2a43;font-size:14px;font-weight:${k === "Amount" ? 700 : 500}">${esc(v)}</td></tr>`)
+    .map(([k, v]) => `<tr><td style="padding:8px 0;color:#5b6b7b;font-size:13px;width:140px;vertical-align:top">${esc(k)}</td><td style="padding:8px 0;color:#0b3a40;font-size:14px;font-weight:${k === "Amount" ? 700 : 500}">${esc(v)}</td></tr>`)
     .join("");
 
   const isMember = r.program === "nerp" || r.program === "ierp";
   const invite = isMember
-    ? `<h3 style="margin:0 0 6px;color:#0f2a43;font-size:16px">Bring colleagues, unlock more</h3>
+    ? `<h3 style="margin:0 0 6px;color:#0b3a40;font-size:16px">Bring colleagues, unlock more</h3>
        <p style="margin:0 0 10px;color:#33475b;font-size:14px;line-height:1.5">Know a nurse or an intern? When a colleague enrols through your link and pays their first instalment, you move closer to a bonus: <strong>${REFERRALS_FOR_PALS} colleagues unlock PALS</strong>, <strong>${REFERRALS_FOR_NRP} unlock PALS and NRP</strong> (Paeds Resus certificates). You have <strong>${opts.referrals} of ${REFERRALS_FOR_NRP}</strong> so far.</p>
-       <p style="margin:0"><a href="${esc(nurseLink)}" style="color:#0b6e99;font-weight:600">Link for nurses</a> &nbsp;|&nbsp; <a href="${esc(internLink)}" style="color:#0b6e99;font-weight:600">Link for interns</a></p>`
-    : `<h3 style="margin:0 0 6px;color:#0f2a43;font-size:16px">Know a nurse or an intern?</h3>
+       <p style="margin:0"><a href="${esc(nurseLink)}" style="color:#0a5a63;font-weight:600">Link for nurses</a> &nbsp;|&nbsp; <a href="${esc(internLink)}" style="color:#0a5a63;font-weight:600">Link for interns</a></p>`
+    : `<h3 style="margin:0 0 6px;color:#0b3a40;font-size:16px">Know a nurse or an intern?</h3>
        <p style="margin:0 0 10px;color:#33475b;font-size:14px;line-height:1.5">Our Nurses and Interns programmes bring BLS and ACLS together, from KES 2,500 by M-Pesa. If a colleague could use them, share your link.</p>
-       <p style="margin:0"><a href="${esc(nurseLink)}" style="color:#0b6e99;font-weight:600">Link for nurses</a> &nbsp;|&nbsp; <a href="${esc(internLink)}" style="color:#0b6e99;font-weight:600">Link for interns</a></p>`;
+       <p style="margin:0"><a href="${esc(nurseLink)}" style="color:#0a5a63;font-weight:600">Link for nurses</a> &nbsp;|&nbsp; <a href="${esc(internLink)}" style="color:#0a5a63;font-weight:600">Link for interns</a></p>`;
 
   const next = r.program === "ierp"
     ? "Open your IERP page to continue with your learning and evidence."
     : "Open your learning and pick up where you left off.";
 
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Arial,Helvetica,sans-serif">
+  const html = `<!doctype html><html><body style="margin:0;background:#f2f6f6;font-family:Arial,Helvetica,sans-serif">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</span>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f6f9;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f2f6f6;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden">
-<tr><td style="background:#0f2a43;padding:22px 28px"><div style="color:#ffffff;font-size:22px;font-weight:700">Paeds Resus</div><div style="color:#bcd3e6;font-size:12px;margin-top:2px">Hospital Preparedness</div></td></tr>
+<tr><td style="background:#ffffff;padding:22px 28px 14px;border-bottom:4px solid #0a5a63"><img src="https://www.paedsresus.com/paeds-resus-logo-brand.png" alt="Paeds Resus" width="150" style="display:block;border:0;height:auto"></td></tr><tr><td style="background:#f47b20;height:4px;line-height:4px;font-size:0;width:120px">&nbsp;</td></tr>
 <tr><td style="padding:28px 28px 8px">
-<h1 style="margin:0 0 10px;color:#0f2a43;font-size:24px">${isReceipt ? `Your receipt, ${esc(first)}.` : `Thank you, ${esc(first)}.`}</h1>
+<h1 style="margin:0 0 10px;color:#0b3a40;font-size:24px">${isReceipt ? `Your receipt, ${esc(first)}.` : `Thank you, ${esc(first)}.`}</h1>
 <p style="margin:0;color:#33475b;font-size:15px;line-height:1.6">${isReceipt ? "Thank you for learning with us. We should have sent this when you paid, so here is your receipt now. You invested" : "Your payment is confirmed. You just invested"} in being ready for the emergency nobody plans for, and the patient you will never have to explain it to. We do not take that lightly.</p>
 </td></tr>
 <tr><td style="padding:12px 28px">
 <div style="border:1px solid #dbe4ec;border-radius:10px;padding:6px 18px;background:#fafcfe">
-<div style="color:#0b6e99;font-size:12px;font-weight:700;letter-spacing:.06em;padding-top:10px">WHAT YOU PAID FOR</div>
+<div style="color:#0a5a63;font-size:12px;font-weight:700;letter-spacing:.06em;padding-top:10px">WHAT YOU PAID FOR</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rowsHtml}</table>
 </div></td></tr>
 <tr><td style="padding:8px 28px 4px" align="left">
-<a href="${esc(receiptUrl)}" style="display:inline-block;background:#0b6e99;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:8px">Download your receipt (PDF)</a>
-<a href="${esc(learnUrl)}" style="display:inline-block;color:#0b6e99;text-decoration:none;font-weight:700;font-size:14px;padding:12px 14px">Open my learning</a>
+<a href="${esc(receiptUrl)}" style="display:inline-block;background:#0a5a63;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:8px">Download your receipt (PDF)</a>
+<a href="${esc(learnUrl)}" style="display:inline-block;color:#0a5a63;text-decoration:none;font-weight:700;font-size:14px;padding:12px 14px">Open my learning</a>
 <p style="margin:8px 0 0;color:#5b6b7b;font-size:13px">${esc(next)}</p>
 </td></tr>
-<tr><td style="padding:18px 28px"><div style="background:#eef7fb;border-radius:10px;padding:16px 18px">${invite}</div></td></tr>
+<tr><td style="padding:18px 28px"><div style="background:#eef6f6;border-radius:10px;padding:16px 18px">${invite}</div></td></tr>
 <tr><td style="padding:4px 28px 24px"><p style="margin:0;color:#33475b;font-size:14px;line-height:1.6">If anything looks wrong, just reply to this email. A real person reads it.</p>
-<p style="margin:14px 0 0;color:#0f2a43;font-size:14px">With thanks,<br><strong>Job Karue</strong><br>CEO, Paeds Resus Limited</p></td></tr>
-<tr><td style="background:#f3f6f9;padding:14px 28px;color:#7a8896;font-size:11px;line-height:1.5">Paeds Resus Limited | 0706 781 260 | 0710 606 854 | paedsresus254@gmail.com<br>You are receiving this because you made a payment on Paeds Resus. This is a transactional message about your payment.</td></tr>
+<p style="margin:14px 0 0;color:#0b3a40;font-size:14px">With thanks,<br><strong>Job Karue</strong><br>CEO, Paeds Resus Limited</p></td></tr>
+<tr><td style="background:#f2f6f6;padding:14px 28px;color:#7a8896;font-size:11px;line-height:1.5">Paeds Resus Limited | 0706 781 260 | 0710 606 854 | paedsresus254@gmail.com<br>You are receiving this because you made a payment on Paeds Resus. This is a transactional message about your payment.</td></tr>
 </table></td></tr></table></body></html>`;
 
   const textLines = lines.map(([k, v]) => `${k}: ${v}`).join("\n");
