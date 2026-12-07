@@ -1,3 +1,5 @@
+> Note, 7 Dec 2026: individual AHA prices in this older pack (for example ACLS KES 20,000) are out of date. Current self-pay prices are in the admin price list; the standard prices are BLS 7,500, ACLS 17,500, PALS 18,000, NRP 10,000. Use `COMPLETE_FOUR_OFFER_AND_CAMPAIGN.md` for the NERP and IERP offer.
+
 # Paeds Resus Product Marketing Message Pack
 
 **Status:** Working marketing copy for leadership review and channel rollout  

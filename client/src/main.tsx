@@ -75,6 +75,28 @@ const trpcClient = trpc.createClient({
   ],
 });
 
+// Quiet crash record, so a screen that breaks for a user is found even if nobody reports it.
+let crashSignalsSent = 0;
+function sendCrashSignal(message: string) {
+  if (crashSignalsSent >= 5 || typeof window === "undefined") return;
+  crashSignalsSent += 1;
+  void (trpcClient as unknown as { adminIssues: { reportClientCrash: { mutate: (input: { message: string; route: string }) => Promise<unknown> } } })
+    .adminIssues.reportClientCrash.mutate({ message: message.slice(0, 400), route: window.location.pathname.slice(0, 120) })
+    .catch(() => undefined);
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("error", event => {
+    if (!event.message || /ResizeObserver|Script error/i.test(event.message)) return;
+    sendCrashSignal(event.message);
+  });
+  window.addEventListener("unhandledrejection", event => {
+    const reason = event.reason;
+    const message = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "Unhandled promise rejection";
+    if (/Failed to fetch|NetworkError|Load failed|AbortError|TRPCClientError/i.test(message)) return;
+    sendCrashSignal(message);
+  });
+}
+
 // Optional analytics (Umami) — only load when env vars are set
 const analyticsEndpoint = import.meta.env.VITE_ANALYTICS_ENDPOINT;
 const analyticsWebsiteId = import.meta.env.VITE_ANALYTICS_WEBSITE_ID;

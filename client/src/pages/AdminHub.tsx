@@ -107,6 +107,13 @@ export default function AdminHub() {
           action="Review evidence"
         />
         <PriorityCard
+          title="Problems people are hitting"
+          description="Errors, refused actions and crashed screens found automatically, most people affected first."
+          href="/admin/issues"
+          icon={<Shield className="h-5 w-5 text-rose-600" />}
+          action="Open problems"
+        />
+        <PriorityCard
           title="ACLS clinical review"
           description="Read, approve or send back every ACLS scenario, order and question, and see what learners flagged."
           href="/admin/acls-review"
