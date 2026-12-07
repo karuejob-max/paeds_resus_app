@@ -1,6 +1,7 @@
 import { and, desc, eq, ne } from "drizzle-orm";
 import { enrollments } from "../../drizzle/schema";
 import { reconcilePhase2Completion } from "./phase2-completion";
+import { countQualifiedReferrals, referralsNeeded } from "./complete-four-referrals";
 
 /**
  * The Complete Four: NERP and IERP learners get BLS, ACLS, PALS and NRP in one enrolment.
@@ -73,9 +74,18 @@ export function palsBlockReason(c: PalsCompleteness): string | null {
 }
 
 /** Decide whether a Complete Four member may open PALS or NRP now. Returns the blocking reason, or null when open. */
+export function referralBlockReason(programType: CompleteFourCourse, count: number): string | null {
+  const needed = referralsNeeded(programType);
+  if (count >= needed) return null;
+  const unlock = programType === "pals" ? "PALS" : "NRP (with PALS)";
+  return `${unlock} is a bonus you unlock by bringing ${needed} colleagues who enrol and pay their first instalment. You have ${count} of ${needed}.`;
+}
+
 export async function completeFourBlockReason(db: any, userId: number, programType: CompleteFourCourse): Promise<string | null> {
-  if (programType === "pals") return aclsBlockReason(await getAclsCompleteness(db, userId));
-  return palsBlockReason(await getPalsCompleteness(db, userId));
+  const sequence = programType === "pals" ? aclsBlockReason(await getAclsCompleteness(db, userId)) : palsBlockReason(await getPalsCompleteness(db, userId));
+  const referral = referralBlockReason(programType, await countQualifiedReferrals(db, userId));
+  const parts = [sequence, referral].filter(Boolean);
+  return parts.length ? parts.join(" ") : null;
 }
 
 /** Create the PALS/NRP learning record once the learner may open it. Idempotent. */
@@ -92,21 +102,27 @@ export async function ensureCompleteFourEnrollment(db: any, userId: number, prog
   return latestEnrollment(db, userId, programType);
 }
 
-export async function getCompleteFourSteps(db: any, userId: number): Promise<CompleteFourStep[]> {
-  const [bls, acls, pals, nrp] = await Promise.all([
+export async function getCompleteFourSteps(db: any, userId: number): Promise<{ steps: CompleteFourStep[]; referrals: number }> {
+  const [bls, acls, pals, nrp, referrals] = await Promise.all([
     latestEnrollment(db, userId, "bls"),
     getAclsCompleteness(db, userId),
     getPalsCompleteness(db, userId),
     latestEnrollment(db, userId, "nrp"),
+    countQualifiedReferrals(db, userId),
   ]);
   const aclsDone = acls.cognitive && acls.evidence && acls.simulations;
   const palsDone = pals.cognitive && pals.simulations;
-  const nrpRow = nrp;
-  const nrpDone = Boolean(nrpRow?.cognitiveModulesComplete) && (await simulationsComplete(db, userId, "nrp", nrpRow ? Number(nrpRow.id) : null));
-  return [
-    { programType: "bls", state: bls?.cognitiveModulesComplete ? "done" : "open", reason: null },
-    { programType: "acls", state: aclsDone ? "done" : "open", reason: null },
-    { programType: "pals", state: palsDone ? "done" : aclsDone ? "open" : "locked", reason: aclsDone ? null : aclsBlockReason(acls) },
-    { programType: "nrp", state: nrpDone ? "done" : palsDone ? "open" : "locked", reason: palsDone ? null : palsBlockReason(pals) },
-  ];
+  const nrpDone = Boolean(nrp?.cognitiveModulesComplete) && (await simulationsComplete(db, userId, "nrp", nrp ? Number(nrp.id) : null));
+  const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(" ") || null;
+  const palsReason = join(aclsBlockReason(acls), referralBlockReason("pals", referrals));
+  const nrpReason = join(palsBlockReason(pals), referralBlockReason("nrp", referrals));
+  return {
+    referrals,
+    steps: [
+      { programType: "bls", state: bls?.cognitiveModulesComplete ? "done" : "open", reason: null },
+      { programType: "acls", state: aclsDone ? "done" : "open", reason: null },
+      { programType: "pals", state: palsDone ? "done" : palsReason ? "locked" : "open", reason: palsDone ? null : palsReason },
+      { programType: "nrp", state: nrpDone ? "done" : nrpReason ? "locked" : "open", reason: nrpDone ? null : nrpReason },
+    ],
+  };
 }

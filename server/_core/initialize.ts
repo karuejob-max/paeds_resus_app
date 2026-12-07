@@ -76,6 +76,18 @@ export async function runMigrations() {
         KEY platformIssueSignals_status_seen_idx (status, lastSeenAt)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
+    // Complete Four referral ladder. Additive and idempotent.
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS completeFourReferrals (
+        id INT NOT NULL AUTO_INCREMENT,
+        referrerUserId INT NOT NULL,
+        referredUserId INT NOT NULL,
+        createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY completeFourReferrals_referred_uq (referredUserId),
+        KEY completeFourReferrals_referrer_idx (referrerUserId)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
     // Intern placements (rotations). Additive and idempotent.
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS institutionInternPlacements (

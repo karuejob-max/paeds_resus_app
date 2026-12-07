@@ -11138,3 +11138,11 @@ export const platformIssueSignals = mysqlTable("platformIssueSignals", {
   firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
   lastSeenAt: timestamp("lastSeenAt").defaultNow().onUpdateNow().notNull(),
 });
+
+/** Complete Four referral ladder: one row per referred learner (each learner can be referred once). */
+export const completeFourReferrals = mysqlTable("completeFourReferrals", {
+  id: int("id").autoincrement().primaryKey(),
+  referrerUserId: int("referrerUserId").notNull(),
+  referredUserId: int("referredUserId").notNull().unique(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});

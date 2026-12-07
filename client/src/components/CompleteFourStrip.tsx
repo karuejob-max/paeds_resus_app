@@ -2,7 +2,8 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Lock, ArrowRight } from "lucide-react";
+import { CheckCircle2, Lock, ArrowRight, Copy } from "lucide-react";
+import { toast } from "sonner";
 
 const NAMES: Record<string, string> = { bls: "BLS", acls: "ACLS", pals: "PALS", nrp: "NRP" };
 const NOTES: Record<string, string> = {
@@ -28,8 +29,30 @@ export function CompleteFourStrip() {
     <div className="rounded-lg border border-violet-200 bg-white p-4 sm:col-span-2" data-testid="complete-four-strip">
       <p className="text-sm font-semibold text-slate-900">Your Complete Four: BLS, ACLS, PALS and NRP</p>
       <p className="mt-1 text-xs text-slate-600">
-        PALS opens after ACLS is complete. NRP opens after PALS. PALS and NRP certificates are Paeds Resus certificates, not AHA cards.
+        BLS and ACLS are in your programme. Bring colleagues to unlock PALS ({query.data?.forPals} colleagues) and NRP ({query.data?.forNrp} colleagues). PALS opens after ACLS is complete, then NRP. PALS and NRP certificates are Paeds Resus certificates, not AHA cards.
       </p>
+      <div className="mt-3 rounded-md border border-violet-200 bg-violet-50/60 p-3">
+        <p className="text-xs font-semibold text-violet-950">Colleagues who enrolled and paid their first instalment: {query.data?.referrals} of {query.data?.forNrp}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {[
+            { label: "Copy link for nurses", path: "/programs/nerp-acls" },
+            { label: "Copy link for interns", path: "/programs/ierp" },
+          ].map(link => (
+            <Button
+              key={link.path}
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const url = `${window.location.origin}${link.path}?ref=${query.data?.code}`;
+                void navigator.clipboard?.writeText(url).then(() => toast.success("Link copied. Share it with a colleague."), () => toast.error("Could not copy. Long-press the address bar instead."));
+              }}
+            >
+              <Copy className="mr-1 h-3 w-3" />{link.label}
+            </Button>
+          ))}
+        </div>
+      </div>
       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
         {steps.map(step => (
           <li key={step.programType} className="rounded-md border border-slate-200 p-3">
