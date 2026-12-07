@@ -68,7 +68,10 @@ export function useAuth(options?: UseAuthOptions) {
   }, [cachedMe?.id, logoutMutation, meQuery.data?.id, queryClient, utils]);
 
   const hasCachedSession = cachedMe !== undefined;
-  const sessionSettled = meQuery.isFetchedAfterMount;
+  // A page that mounts after another component already fetched a fresh auth.me (every lazy-loaded
+  // page, including /login) never sees isFetchedAfterMount become true, so redirects never fired and
+  // signed-in people were left on the sign-in page. Server data that is not placeholder data is settled.
+  const sessionSettled = meQuery.isFetchedAfterMount || (meQuery.isFetched && !meQuery.isPlaceholderData);
 
   const state = useMemo(() => {
     const effectiveUser = sessionSettled
