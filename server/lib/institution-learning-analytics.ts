@@ -106,7 +106,14 @@ type StaffRow = {
   facilityDepartmentId: number | null;
   assignedCourses: string | null;
   phaseStatus: string | null;
+  designation?: string | null;
 };
+
+/** Rotating interns (NOI / COI / MOI): reported on their own, never counted as a department's permanent seats. */
+export const INTERN_DESIGNATIONS = ["noi", "coi_bsc", "coi_diploma", "moi"] as const;
+export function isRotatingIntern(staff: { designation?: string | null }): boolean {
+  return staff.designation != null && (INTERN_DESIGNATIONS as readonly string[]).includes(staff.designation);
+}
 
 type DepartmentRow = { id: number; departmentName: string };
 
@@ -275,6 +282,7 @@ export function computeInstitutionLearningAnalytics(input: {
     email: string;
     department: string;
     staffRole: string;
+    isIntern: boolean;
     eligibleSessions: number;
     attendedSessions: number;
     attendanceRate: number;
@@ -396,20 +404,21 @@ export function computeInstitutionLearningAnalytics(input: {
       const stats = staffSessions.get(staff.id);
       if (!stats) continue;
       stats.eligible++;
-      expectedAttendanceSeats++;
+      const intern = isRotatingIntern(staff);
+      if (!intern) expectedAttendanceSeats++;
       const email = normalizedEmail(staff.email);
       const attended = (staff.userId != null && eventAttendees.has(`u:${staff.userId}`)) ||
         (email !== "" && eventAttendees.has(`e:${email}`));
       if (attended) {
         stats.attended++;
-        attendedSeats++;
+        if (!intern) attendedSeats++;
         if (event.eventType === "cne") stats.cne++;
         if (
           event.audienceScope === "clinical" ||
           event.audienceScope === "m_and_m"
         )
           stats.clinical++;
-        if (staff.facilityDepartmentId != null) {
+        if (staff.facilityDepartmentId != null && !intern) {
           const dept = departmentSeats.get(staff.facilityDepartmentId);
           if (dept) {
             dept.sessions.add(event.id);
@@ -420,7 +429,7 @@ export function computeInstitutionLearningAnalytics(input: {
             );
           }
         }
-      } else if (staff.facilityDepartmentId != null) {
+      } else if (staff.facilityDepartmentId != null && !intern) {
         const dept = departmentSeats.get(staff.facilityDepartmentId);
         if (dept) {
           dept.sessions.add(event.id);
@@ -520,6 +529,7 @@ export function computeInstitutionLearningAnalytics(input: {
             "Unassigned")
           : (staff.department ?? "Unassigned"),
       staffRole: staff.staffRole,
+      isIntern: isRotatingIntern(staff),
       eligibleSessions: stats.eligible,
       attendedSessions: stats.attended,
       attendanceRate,

@@ -56,6 +56,26 @@ export async function runMigrations() {
       console.log('[Migrations] ✓ retrospectiveRoleClaims.simulationRole already exists, skipping');
     }
 
+    // Intern placements (rotations). Additive and idempotent.
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS institutionInternPlacements (
+        id INT NOT NULL AUTO_INCREMENT,
+        institutionalAccountId INT NOT NULL,
+        staffMemberId INT NOT NULL,
+        departmentId INT NOT NULL,
+        startDate DATE NOT NULL,
+        endDate DATE NOT NULL,
+        supervisorStaffMemberId INT NULL,
+        notes VARCHAR(1000) NULL,
+        cancelledAt TIMESTAMP NULL,
+        createdByUserId INT NOT NULL,
+        createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY institutionInternPlacements_dept_idx (institutionalAccountId, departmentId, startDate),
+        KEY institutionInternPlacements_intern_idx (staffMemberId, startDate)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
     // ILSP contracts and bank-transfer proofs. Additive and idempotent.
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS institutionalIlsContracts (
