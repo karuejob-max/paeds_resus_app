@@ -34,6 +34,8 @@ import {
   facilityDepartments,
 } from "../../drizzle/schema";
 import { assertInstitutionAccess } from "../lib/institution-access";
+import { assertInstitutionScope, departmentNamesForScope } from "../lib/institution-scope";
+import { departmentLabelsMatch } from "../../shared/clinical-departments";
 import { assertIersActivationContinuity, assertInstitutionProductCapability } from "../lib/institution-entitlements";
 import { assertInstitutionProductRole, type InstitutionalProductRoleKey } from "../lib/institution-product-roles";
 import { isMissingTableError } from "../lib/is-missing-db-table";
@@ -1325,14 +1327,17 @@ export const iersRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      const actScope = await assertInstitutionScope(db, ctx.user, input.institutionId, "iers");
+      const actDeptNames = await departmentNamesForScope(db, actScope);
       try {
-        return await db
+        const activationRows = await db
           .select()
           .from(iersActivationEvents)
           .where(eq(iersActivationEvents.institutionalAccountId, input.institutionId))
           .orderBy(desc(iersActivationEvents.triggeredAt))
-          .limit(input.limit);
+          .limit(actDeptNames == null ? input.limit : 500);
+        if (actDeptNames == null) return activationRows;
+        return activationRows.filter(row => actDeptNames.some(name => departmentLabelsMatch(name, row.department))).slice(0, input.limit);
       } catch (error) {
         if (isMissingTableError(error, "iersActivationEvents")) return [];
         throw error;

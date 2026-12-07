@@ -66,12 +66,12 @@ export type Staff360Responsibilities = {
 
 const ROLE_LABELS: Record<string, string> = {
   iers_coordinator: "Institutional IERS Coordinator",
-  iers_chair: "Institutional IERS Chair",
+  iers_chair: "Emergency Readiness Chair",
   iers_governance: "Institutional IERS Governance",
   iers_reviewer: "Institutional IERS Reviewer",
   iers_viewer: "Institutional IERS Viewer",
   iers_responder: "Institutional IERS Responder",
-  cpd_coordinator: "Institutional CPD Coordinator",
+  cpd_coordinator: "CPD Chairperson",
   cpd_education_coordinator: "Institutional CPD Education Coordinator",
   cpd_reviewer: "CPD Reviewer",
   cpd_reporter: "CPD Reporter",

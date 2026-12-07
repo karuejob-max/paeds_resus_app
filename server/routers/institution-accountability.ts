@@ -1,3 +1,4 @@
+import { describeMyRoles } from "../lib/institution-scope";
 import { randomUUID } from "crypto";
 import { courseCodeFor, courseLabel, findCourse } from "../../shared/life-support-courses";
 import { TRPCError } from "@trpc/server";
@@ -639,6 +640,22 @@ export const institutionAccountabilityRouter = router({
           )
         )
       );
+    let ercoRows: Array<{ institutionId: number }> = [];
+    try {
+      ercoRows = await db
+        .select({ institutionId: institutionDepartmentResponseCoordinators.institutionId })
+        .from(institutionDepartmentResponseCoordinators)
+        .where(and(
+          eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
+          or(
+            eq(institutionDepartmentResponseCoordinators.coordinatorUserId, ctx.user.id),
+            eq(institutionDepartmentResponseCoordinators.backupUserId, ctx.user.id),
+            eq(institutionDepartmentResponseCoordinators.deputyUserId, ctx.user.id),
+          ),
+        ));
+    } catch (error) {
+      if (!isMissingTableError(error, "institutionDepartmentResponseCoordinators")) throw error;
+    }
     const credentialScopeRows = await db
       .select({
         institutionId: institutionAccountScopes.institutionalAccountId,
@@ -675,6 +692,7 @@ export const institutionAccountabilityRouter = router({
       ...administeredIds,
       ...headRows.map(row => row.institutionId),
       ...coordinatorRows.map(row => row.institutionId),
+      ...ercoRows.map(row => row.institutionId),
       ...credentialScopeRows.map(row => row.institutionId),
       ...reviewerRows.map(row => row.institutionId),
     ]);
@@ -684,6 +702,7 @@ export const institutionAccountabilityRouter = router({
         ...membershipRows.map(row => row.institutionId),
         ...headRows.map(row => row.institutionId),
         ...coordinatorRows.map(row => row.institutionId),
+        ...ercoRows.map(row => row.institutionId),
       ])
     );
     if (
@@ -701,6 +720,8 @@ export const institutionAccountabilityRouter = router({
         institutions: [],
         productAccess: [],
         roleKeys: [],
+        myRoles: [],
+        scopeKind: "none" as const,
         isInstitutionAdmin: false,
         canViewAccountability: false,
         accountabilityInstitutionIds: [],
@@ -764,12 +785,22 @@ export const institutionAccountabilityRouter = router({
     const first = input?.institutionId != null
       ? institutions.find(row => row.id === input.institutionId) ?? null
       : institutions[0] ?? null;
+    const mine = first ? await describeMyRoles(db, ctx.user, first.id) : null;
+    const scopeKeys = mine
+      ? [
+          ...(mine.scope.head ? ["department_head"] : []),
+          ...(mine.scope.erco ? ["department_erco"] : []),
+          ...(mine.scope.cpdDepartment ? ["cpd_education_coordinator"] : []),
+        ]
+      : [];
     return {
+      myRoles: mine?.roles ?? [],
+      scopeKind: mine?.scope.kind ?? "none",
       institution: first,
       institutions,
       productAccess: productRows,
       roleKeys: first
-        ? activeRoleRows.filter(row => row.institutionalAccountId === first.id).map(row => row.roleKey)
+        ? Array.from(new Set([...activeRoleRows.filter(row => row.institutionalAccountId === first.id).map(row => row.roleKey), ...scopeKeys]))
         : [],
       isInstitutionAdmin: first ? administeredIds.includes(first.id) : false,
       canViewAccountability: first

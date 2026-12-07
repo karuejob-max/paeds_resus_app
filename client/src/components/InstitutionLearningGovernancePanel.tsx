@@ -414,7 +414,7 @@ export default function InstitutionLearningGovernancePanel({
             Assign a coordinator from each department. Institutional CPD
             Coordinators can manage all departments; Departmental Heads can
             manage only their own department. All-facility visibility remains
-            with institutional administrators and the Institutional CPD Coordinator.
+            with institutional administrators and the CPD Chairperson.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -472,7 +472,7 @@ export default function InstitutionLearningGovernancePanel({
               <UserPlus className="mr-2 h-4 w-4" />
               Assign
             </Button>
-            </div> ) : ( <p className="text-sm text-muted-foreground">Coordinator assignments are managed by the Institutional CPD Coordinator, Departmental Head for the relevant department, or an institutional administrator. You only see coordinators for your permitted department(s).</p>)}
+            </div> ) : ( <p className="text-sm text-muted-foreground">Coordinator assignments are managed by the CPD Chairperson, Departmental Head for the relevant department, or an institutional administrator. You only see coordinators for your permitted department(s).</p>)}
           <div className="grid gap-2 md:grid-cols-2">
             {coordinators
               .filter(row => row.assignmentStatus === "active")

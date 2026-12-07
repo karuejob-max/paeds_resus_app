@@ -89,8 +89,8 @@ export async function assertCanManageArea(
     throw new TRPCError({
       code: "FORBIDDEN",
       message: area === "iers"
-        ? "Institutional Emergency Readiness Chair or IERS governance authority is required for this action."
-        : "Institutional CPD Coordinator authority is required for this action.",
+        ? "Emergency Readiness Chair or IERS governance authority is required for this action."
+        : "CPD Chairperson authority is required for this action.",
     });
   }
 

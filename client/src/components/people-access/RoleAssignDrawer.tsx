@@ -19,8 +19,8 @@ import type { RoleSlot, SlotKind } from "@shared/institution-role-register";
 
 const labels: Record<SlotKind, string> = {
   institution_admin: "Institutional administrator",
-  iers_coordinator: "Institutional Emergency Response Coordinator",
-  cpd_coordinator: "Institutional CPD Coordinator",
+  iers_coordinator: "Emergency Readiness Chair",
+  cpd_coordinator: "CPD Chairperson",
   dept_head: "Departmental Head",
   dept_head_deputy: "Deputy Departmental Head",
   erco: "ERCo",

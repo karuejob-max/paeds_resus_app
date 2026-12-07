@@ -199,6 +199,7 @@ export default function InstitutionWorkspace() {
   const isInstitutionAdmin = myInstitution?.isInstitutionAdmin === true;
   const roleKeys = myInstitution?.roleKeys ?? [];
   const { hasIersRole, hasCpdRole, canOperateIers } = deriveInstitutionWorkspaceAccess(isInstitutionAdmin, roleKeys);
+  const hasInstitutionWideIers = isInstitutionAdmin || roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance"].includes(key));
   const canViewAccountability = myInstitution?.canViewAccountability === true;
   const canManageDepartmentRoles = myInstitution?.canManageDepartmentRoles === true && !isInstitutionAdmin;
   const visibleSection = (activeSection === "accountability" && !canViewAccountability) || (activeSection === "reports" && !canViewAccountability) || (activeSection === "connected" && !isInstitutionAdmin) || (activeSection === "team" && !canManageDepartmentRoles) || (activeSection === "iers" && !hasIersRole) || (activeSection === "learning" && !hasCpdRole && !hasIersRole) ? "overview" : activeSection;
@@ -304,6 +305,7 @@ export default function InstitutionWorkspace() {
               institutionName={institutionName}
               roleText={isInstitutionAdmin ? "Administrator" : "Scoped access"}
               scopeText={isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
+              myRoles={myInstitution?.myRoles}
             />
             {availableInstitutions.length > 1 ? (
               <label className="mt-3 flex max-w-md items-center gap-2 text-sm text-muted-foreground">
@@ -354,6 +356,7 @@ export default function InstitutionWorkspace() {
               iersEnabled={iersEnabled}
               cpdEnabled={cpdEnabled}
               canOperateIers={canOperateIers}
+              institutionWideIers={hasInstitutionWideIers}
               canViewAccountability={canViewAccountability}
               canManageDepartmentRoles={canManageDepartmentRoles}
               isInstitutionAdmin={isInstitutionAdmin}
@@ -425,17 +428,19 @@ export default function InstitutionWorkspace() {
                     { key: "erco", state: setupStatus.data?.erco.state, hint: setupStatus.data?.erco.hint, label: "ERCo governance", content: <><h2 className="text-base font-semibold sm:text-lg">ERCo governance</h2><InstitutionErcoGovernancePanel institutionId={institutionId} /></> },
                     { key: "rota", state: setupStatus.data?.rota.state, hint: setupStatus.data?.rota.hint, label: "Duty rota", content: <><h2 className="text-base font-semibold sm:text-lg">Duty rota</h2><DutyRotaPanel institutionId={institutionId} /></> },
                     { key: "roster", state: setupStatus.data?.roster.state, hint: setupStatus.data?.roster.hint, label: "UTL & ERT assignments", content: <><h2 className="text-base font-semibold sm:text-lg">UTL & ERT assignments</h2><ErtRosterPanel institutionId={institutionId} /></> },
-                  ]} />
+                  ].filter(step => hasInstitutionWideIers || step.key === "rota" || step.key === "roster")} />
                 </TabsContent>
                 <TabsContent value="equipment" className="mt-4 min-w-0 space-y-8">
                   <section>
                     <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Crash-cart audit — all staff, regular</h3>
                     <EquipmentAuditPanel institutionId={institutionId} />
                   </section>
+                  {isInstitutionAdmin ? (
                   <section>
                     <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Checklist governance — admin, occasional</h3>
                     <IersReadinessTemplateAdminPanel institutionId={institutionId} />
                   </section>
+                  ) : null}
                 </TabsContent>
                 <TabsContent value="plan"><IersImplementationPlanPanel institutionId={institutionId} /></TabsContent>
                 <TabsContent value="report" className="space-y-6"><InstitutionalQualityBillingPanel institutionId={institutionId} canManageBilling={isInstitutionAdmin} /><InstitutionalQiImprovementPanel institutionId={institutionId} roleKeys={roleKeys} /><IersAdaptiveLearningPanel institutionId={institutionId} /><IersExecutiveReportPanel institutionId={institutionId} onOpenEvidence={() => setIersTab("evidence")} /></TabsContent>
@@ -497,6 +502,7 @@ function InstitutionPortalNavigation({
   iersEnabled,
   cpdEnabled,
   canOperateIers,
+  institutionWideIers,
   canViewAccountability,
   canManageDepartmentRoles,
   isInstitutionAdmin,
@@ -516,6 +522,7 @@ function InstitutionPortalNavigation({
   iersEnabled: boolean;
   cpdEnabled: boolean;
   canOperateIers: boolean;
+  institutionWideIers: boolean;
   canViewAccountability: boolean;
   canManageDepartmentRoles: boolean;
   isInstitutionAdmin: boolean;
@@ -550,8 +557,8 @@ function InstitutionPortalNavigation({
             { label: "Drills & debriefs", value: "drills", kind: "iers" },
             ...(canOperateIers ? [{ label: "Team & shift setup", value: "workforce", kind: "iers" as const }] : []),
             ...(canOperateIers ? [{ label: "Equipment", value: "equipment", kind: "iers" as const }] : []),
-            ...(canOperateIers ? [{ label: "Implementation plan", value: "plan", kind: "iers" as const }] : []),
-            ...(canOperateIers ? [{ label: "Executive snapshot", value: "report", kind: "iers" as const }] : []),
+            ...(institutionWideIers ? [{ label: "Implementation plan", value: "plan", kind: "iers" as const }] : []),
+            ...(institutionWideIers ? [{ label: "Executive snapshot", value: "report", kind: "iers" as const }] : []),
           ]
         : undefined,
     },

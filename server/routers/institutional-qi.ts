@@ -20,6 +20,7 @@ import {
   institutionMemberships,
 } from "../../drizzle/schema";
 import { assertInstitutionAccess, isInstitutionAdmin } from "../lib/institution-access";
+import { assertInstitutionScope, type InstitutionScope } from "../lib/institution-scope";
 import { assertInstitutionProductRole } from "../lib/institution-product-roles";
 import { participationRequirement, type FacilityLevel } from "@shared/institutional-pricing";
 import { canCloseQiReport, canTransitionQiAction, type QiActionStatus } from "../lib/institutional-trust-invariants";
@@ -34,6 +35,15 @@ async function dbOrThrow() {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
   return db;
+}
+
+async function assertReportInScope(db: Awaited<ReturnType<typeof dbOrThrow>>, scope: InstitutionScope, institutionId: number, reportId: number) {
+  if (scope.departmentIds == null) return;
+  const [report] = await db.select({ dept: institutionalQiReports.facilityDepartmentId, createdBy: institutionalQiReports.reporterUserId }).from(institutionalQiReports).where(and(eq(institutionalQiReports.id, reportId), eq(institutionalQiReports.institutionalAccountId, institutionId))).limit(1);
+  if (!report) return; // the procedure's own NOT_FOUND handling applies
+  if (report.dept == null || !scope.departmentIds.includes(report.dept)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This quality report belongs to a department outside your appointed scope." });
+  }
 }
 
 async function assertReviewer(db: Awaited<ReturnType<typeof dbOrThrow>>, user: { id: number; role: string; email: string | null }, institutionId: number) {
@@ -132,7 +142,10 @@ export const institutionalQiRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
+      if (qiScope.departmentIds != null && (!input.facilityDepartmentId || !qiScope.departmentIds.includes(input.facilityDepartmentId))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Choose one of your own departments for this report." });
+      }
       if (input.facilityDepartmentId) await assertDepartmentBelongsToInstitution(db, input.institutionalAccountId, input.facilityDepartmentId);
       const failureModeCodes = await validateFailureModeCodes(db, input.failureModeCodes);
       const now = new Date();
@@ -172,9 +185,10 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), status: z.enum(reportStatuses).optional(), limit: z.number().int().min(1).max(200).default(50) }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
       const predicates = [eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId)];
       if (input.status) predicates.push(eq(institutionalQiReports.status, input.status));
+      if (qiScope.departmentIds != null) predicates.push(inArray(institutionalQiReports.facilityDepartmentId, qiScope.departmentIds.length ? qiScope.departmentIds : [-1]));
       return db.select().from(institutionalQiReports).where(and(...predicates)).orderBy(desc(institutionalQiReports.updatedAt)).limit(input.limit);
     }),
 
@@ -182,7 +196,7 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
       return db.select({ code: kbFailureModes.failureModeCode, domain: kbFailureModes.failureDomain, name: kbFailureModes.failureModeName, description: kbFailureModes.description }).from(kbFailureModes).where(eq(kbFailureModes.isActive, true)).orderBy(kbFailureModes.failureModeCode);
     }),
 
@@ -190,7 +204,8 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), reportId: z.number().int().positive(), limit: z.number().int().min(1).max(200).default(100) }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
+      await assertReportInScope(db, qiScope, input.institutionalAccountId, input.reportId);
       const [report] = await db.select({ id: institutionalQiReports.id }).from(institutionalQiReports).where(and(eq(institutionalQiReports.id, input.reportId), eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId))).limit(1);
       if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "QI report not found." });
       return db.select().from(institutionalQiReportEvents).where(and(eq(institutionalQiReportEvents.institutionalAccountId, input.institutionalAccountId), eq(institutionalQiReportEvents.reportId, input.reportId))).orderBy(desc(institutionalQiReportEvents.occurredAt)).limit(input.limit);
@@ -200,7 +215,8 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), reportId: z.number().int().positive(), actionText: z.string().trim().min(3).max(5000), ownerUserId: z.number().int().positive().optional(), dueAt: z.coerce.date().optional(), priority: z.enum(["low", "medium", "high", "urgent"]).default("medium") }))
     .mutation(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
+      await assertReportInScope(db, qiScope, input.institutionalAccountId, input.reportId);
       const [report] = await db.select({ id: institutionalQiReports.id }).from(institutionalQiReports).where(and(eq(institutionalQiReports.id, input.reportId), eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId))).limit(1);
       if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "QI report not found." });
       if (input.ownerUserId) await assertActiveInstitutionMember(db, input.institutionalAccountId, input.ownerUserId);
@@ -212,7 +228,8 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), reportId: z.number().int().positive().optional(), facilityDepartmentId: z.number().int().positive().optional(), ownerUserId: z.number().int().positive().optional(), status: z.enum(["open", "in_progress", "completed", "cancelled"]).optional(), overdue: z.boolean().optional(), limit: z.number().int().min(1).max(200).default(100) }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
+      if (input.reportId) await assertReportInScope(db, qiScope, input.institutionalAccountId, input.reportId);
       const now = new Date();
       const predicates = [eq(institutionalQiActions.institutionalAccountId, input.institutionalAccountId)];
       if (input.reportId) predicates.push(eq(institutionalQiActions.reportId, input.reportId));
@@ -229,7 +246,7 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), actionId: z.number().int().positive(), status: z.enum(["open", "in_progress", "completed", "cancelled"]), evidenceUrl: z.string().trim().url().max(2000).optional().nullable(), reason: z.string().trim().min(3).max(2000) }))
     .mutation(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
       const [action] = await db.select().from(institutionalQiActions).where(and(eq(institutionalQiActions.id, input.actionId), eq(institutionalQiActions.institutionalAccountId, input.institutionalAccountId))).limit(1);
       if (!action) throw new TRPCError({ code: "NOT_FOUND", message: "QI action not found." });
       await assertActionUpdateAuthority(db, ctx.user, input.institutionalAccountId, action.ownerUserId);
@@ -246,7 +263,8 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), reportId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
+      await assertReportInScope(db, qiScope, input.institutionalAccountId, input.reportId);
       const [report] = await db.select({ id: institutionalQiReports.id }).from(institutionalQiReports).where(and(eq(institutionalQiReports.id, input.reportId), eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId))).limit(1);
       if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "QI report not found." });
       return db.select({ id: institutionalQiCpdLinks.id, relationshipType: institutionalQiCpdLinks.relationshipType, createdAt: institutionalQiCpdLinks.createdAt, cpdEventId: cpdEvents.id, sessionName: cpdEvents.name, eventDate: cpdEvents.eventDate, eventDateAt: cpdEvents.eventDateAt, audienceScope: cpdEvents.audienceScope }).from(institutionalQiCpdLinks).innerJoin(cpdEvents, eq(cpdEvents.id, institutionalQiCpdLinks.cpdEventId)).where(and(eq(institutionalQiCpdLinks.institutionalAccountId, input.institutionalAccountId), eq(institutionalQiCpdLinks.reportId, input.reportId))).orderBy(desc(institutionalQiCpdLinks.createdAt));
@@ -291,7 +309,8 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), reportId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
+      await assertReportInScope(db, qiScope, input.institutionalAccountId, input.reportId);
       const [report] = await db.select({ id: institutionalQiReports.id, baselineMeasure: institutionalQiReports.baselineMeasure, numerator: institutionalQiReports.numerator, denominator: institutionalQiReports.denominator, targetMeasure: institutionalQiReports.targetMeasure, dataSource: institutionalQiReports.dataSource, failureModeCodes: institutionalQiReports.failureModeCodes }).from(institutionalQiReports).where(and(eq(institutionalQiReports.id, input.reportId), eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId))).limit(1);
       if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "QI report not found." });
       const reviews = await db.select({ reviewDate: institutionalQiEffectivenessReviews.reviewDate, outcome: institutionalQiEffectivenessReviews.outcome, measureValue: institutionalQiEffectivenessReviews.measureValue, followUpRequired: institutionalQiEffectivenessReviews.followUpRequired }).from(institutionalQiEffectivenessReviews).where(and(eq(institutionalQiEffectivenessReviews.reportId, input.reportId), eq(institutionalQiEffectivenessReviews.institutionalAccountId, input.institutionalAccountId))).orderBy(desc(institutionalQiEffectivenessReviews.reviewDate));
@@ -302,7 +321,8 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), reportId: z.number().int().positive(), nextStatus: z.enum(reportStatuses), reason: z.string().trim().min(3).max(2000) }))
     .mutation(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
+      await assertReportInScope(db, qiScope, input.institutionalAccountId, input.reportId);
       const [report] = await db.select().from(institutionalQiReports).where(and(eq(institutionalQiReports.id, input.reportId), eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId))).limit(1);
       if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "QI report not found." });
       if (["triaged", "action_planned", "in_progress", "effectiveness_review", "closed"].includes(input.nextStatus)) await assertReviewer(db, ctx.user, input.institutionalAccountId);
@@ -338,7 +358,7 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), facilityLevel: z.enum(["level_4", "level_5", "level_6"]), quarterStart: z.coerce.date().optional(), quarterEnd: z.coerce.date().optional() }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
       const end = input.quarterEnd ?? new Date();
       const start = input.quarterStart ?? new Date(end.getTime() - 90 * 24 * 60 * 60 * 1000);
       const [closed] = await db.select({ count: sql<number>`count(distinct ${institutionalQiReports.id})` }).from(institutionalQiReports).innerJoin(institutionalQiEffectivenessReviews, eq(institutionalQiEffectivenessReviews.reportId, institutionalQiReports.id)).where(and(eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId), eq(institutionalQiReports.status, "closed"), gte(institutionalQiReports.closedAt, start), lt(institutionalQiReports.closedAt, end)));
@@ -353,7 +373,7 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive(), format: z.enum(["json", "csv"]).default("json"), confidentialityScope: z.enum(["institution_only", "aggregate_only"]).default("institution_only"), status: z.enum(reportStatuses).optional(), limit: z.number().int().min(1).max(500).default(200) }))
     .mutation(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
       const predicates = [eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId)];
       if (input.status) predicates.push(eq(institutionalQiReports.status, input.status));
       const reports = await db.select().from(institutionalQiReports).where(and(...predicates)).orderBy(desc(institutionalQiReports.updatedAt)).limit(input.limit);
@@ -368,7 +388,7 @@ export const institutionalQiRouter = router({
     .input(z.object({ institutionalAccountId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await dbOrThrow();
-      await assertInstitutionAccess(db, ctx.user, input.institutionalAccountId);
+      const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
       const [policy] = await db.select().from(institutionalQiRetentionPolicies).where(eq(institutionalQiRetentionPolicies.institutionalAccountId, input.institutionalAccountId)).limit(1);
       return policy ?? { institutionalAccountId: input.institutionalAccountId, retentionDays: 2555, autoDeleteEnabled: false, configured: false };
     }),
