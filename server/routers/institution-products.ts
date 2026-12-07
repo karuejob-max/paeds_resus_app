@@ -40,6 +40,7 @@ import { queueRenewalNotifications } from "../lib/institution-renewal-notificati
 import { getMpesaService } from "../services/mpesa";
 import { assertInstitutionAccountScope, INSTITUTION_ACCOUNT_SCOPE_DEFINITIONS, isKnownInstitutionAccountScope, type InstitutionAccountScopeKey, type InstitutionAccountScopeStatus } from "../lib/institution-account-scopes";
 import { assertCanManageProductRoles } from "../lib/institution-role-authority";
+import { notifyProductRole } from "../lib/role-appointment-notices";
 
 const PRODUCT_KEYS: InstitutionalProductKey[] = ["iers", "cpd_portal", "connected_services"];
 const LIFECYCLE_PRODUCT_KEYS = ["iers", "cpd_portal"] as const;
@@ -501,6 +502,11 @@ export const institutionProductsRouter = router({
         reason: "Product role granted or reactivated by an authorized institutional product-role owner.",
         metadata: JSON.stringify({ invitedEmail, userId: input.userId ?? null, roleKey: input.roleKey }),
       });
+      try {
+        await notifyProductRole(db, { institutionId: input.institutionId, roleKey: input.roleKey, userId: input.userId ?? null, email: invitedEmail, status: "invited" });
+      } catch (error) {
+        console.error("[ProductRole] appointment notice failed", error instanceof Error ? error.message : error);
+      }
       return { success: true as const, productKey, roleKey: input.roleKey as InstitutionalProductRoleKey, invitedEmail };
     }),
 
@@ -516,7 +522,7 @@ export const institutionProductsRouter = router({
       const db = await requireDb();
       await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
       const [role] = await db
-        .select({ id: institutionProductRoles.id, productId: institutionProductRoles.productId, roleKey: institutionProductRoles.roleKey, grantedByUserId: institutionProductRoles.grantedByUserId })
+        .select({ id: institutionProductRoles.id, productId: institutionProductRoles.productId, roleKey: institutionProductRoles.roleKey, grantedByUserId: institutionProductRoles.grantedByUserId, userId: institutionProductRoles.userId, invitedEmail: institutionProductRoles.invitedEmail })
         .from(institutionProductRoles)
         .where(and(eq(institutionProductRoles.id, input.roleId), eq(institutionProductRoles.institutionalAccountId, input.institutionId)))
         .limit(1);
@@ -550,6 +556,13 @@ export const institutionProductsRouter = router({
         reason: input.reason,
         metadata: JSON.stringify({ roleId: input.roleId, roleStatus: input.roleStatus }),
       });
+      if (input.roleStatus === "active") {
+        try {
+          await notifyProductRole(db, { institutionId: input.institutionId, roleKey: role.roleKey, userId: role.userId, email: role.invitedEmail, status: "active" });
+        } catch (error) {
+          console.error("[ProductRole] activation notice failed", error instanceof Error ? error.message : error);
+        }
+      }
       return { success: true as const, roleStatus: input.roleStatus };
     }),
 
