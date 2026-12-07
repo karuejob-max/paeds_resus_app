@@ -398,8 +398,11 @@ export default function InstitutionWorkspace() {
               roleKeys={roleKeys}
               canViewAccountability={canViewAccountability}
               hasCpdRole={hasCpdRole}
+              myRoles={myInstitution?.myRoles}
+              onOpenTeam={canManageDepartmentRoles ? () => setSection("team") : undefined}
               onOpenLearning={() => setSection("learning")}
-              onOpenReadiness={() => { setSection("iers"); setIersTab("report"); }}
+              onOpenReadiness={() => { setSection("iers"); setIersTab("command"); }}
+              onOpenQuality={() => { setSection("iers"); setIersTab("report"); }}
               onOpenAdministration={() => setSection("administration")}
               onOpenAccountability={() => setSection("accountability")}
             />
@@ -443,7 +446,7 @@ export default function InstitutionWorkspace() {
                   ) : null}
                 </TabsContent>
                 <TabsContent value="plan"><IersImplementationPlanPanel institutionId={institutionId} /></TabsContent>
-                <TabsContent value="report" className="space-y-6"><InstitutionalQualityBillingPanel institutionId={institutionId} canManageBilling={isInstitutionAdmin} /><InstitutionalQiImprovementPanel institutionId={institutionId} roleKeys={roleKeys} /><IersAdaptiveLearningPanel institutionId={institutionId} /><IersExecutiveReportPanel institutionId={institutionId} onOpenEvidence={() => setIersTab("evidence")} /></TabsContent>
+                <TabsContent value="report" className="space-y-6">{hasInstitutionWideIers ? <InstitutionalQualityBillingPanel institutionId={institutionId} canManageBilling={isInstitutionAdmin} /> : null}<InstitutionalQiImprovementPanel institutionId={institutionId} roleKeys={roleKeys} />{hasInstitutionWideIers ? <><IersAdaptiveLearningPanel institutionId={institutionId} /><IersExecutiveReportPanel institutionId={institutionId} onOpenEvidence={() => setIersTab("evidence")} /></> : null}</TabsContent>
               </Tabs>
             ) : (
               <ProductLockedState product="IERS" status={productStatus.iers} onAdministration={() => setActiveSection("administration")} />
@@ -451,7 +454,7 @@ export default function InstitutionWorkspace() {
           </TabsContent>
 
           <TabsContent value="learning">
-            {iersEnabled || cpdEnabled ?                           <InstitutionLearningOperationsPanel institutionId={institutionId} iersEnabled={iersEnabled} cpdEnabled={cpdEnabled} isInstitutionAdmin={isInstitutionAdmin} controlledActiveTab={activeLearningTab} onLearningTabChange={setLearningTab} hideNavigation onOpenReadiness={() => { setSection("iers"); setIersTab("report"); }} /> : <ProductLockedState product="Learning" status={productStatus.cpd_portal} onAdministration={() => setSection("administration")} />}
+            {iersEnabled || cpdEnabled ?                           <InstitutionLearningOperationsPanel institutionId={institutionId} iersEnabled={iersEnabled} cpdEnabled={cpdEnabled} isInstitutionAdmin={isInstitutionAdmin} controlledActiveTab={activeLearningTab} onLearningTabChange={setLearningTab} hideNavigation onOpenReadiness={() => { setSection("iers"); setIersTab("command"); }} /> : <ProductLockedState product="Learning" status={productStatus.cpd_portal} onAdministration={() => setSection("administration")} />}
           </TabsContent>
 
           {canViewAccountability ? <TabsContent value="reports" className="space-y-6">
@@ -558,7 +561,7 @@ function InstitutionPortalNavigation({
             ...(canOperateIers ? [{ label: "Team & shift setup", value: "workforce", kind: "iers" as const }] : []),
             ...(canOperateIers ? [{ label: "Equipment", value: "equipment", kind: "iers" as const }] : []),
             ...(institutionWideIers ? [{ label: "Implementation plan", value: "plan", kind: "iers" as const }] : []),
-            ...(institutionWideIers ? [{ label: "Executive snapshot", value: "report", kind: "iers" as const }] : []),
+            ...(canOperateIers ? [{ label: institutionWideIers ? "Executive snapshot" : "Quality improvement", value: "report", kind: "iers" as const }] : []),
           ]
         : undefined,
     },

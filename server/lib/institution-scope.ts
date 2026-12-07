@@ -96,9 +96,12 @@ export async function assertInstitutionScope(db: AppDb, user: ScopeUser, institu
   const scope = await resolveInstitutionScope(db, user, institutionId);
   if (scopeAllows(scope, need)) return scope;
   const belongs = scope.kind !== "none" || (await hasInstitutionRelationship(db, user, institutionId));
+  const waiting = belongs && scope.kind === "none" ? (await describeMyRoles(db, user, institutionId)).roles.some(role => role.pending) : false;
   throw new TRPCError({
     code: "FORBIDDEN",
-    message: belongs
+    message: waiting
+      ? "You have an appointment waiting for your answer. Accept it from the banner at the top of Today or the institution Home, then try again."
+      : belongs
       ? "Your appointed role does not include this. Ask an institution administrator if you expected access."
       : "You are not linked to this institution. Ask an institution administrator to add you.",
   });
