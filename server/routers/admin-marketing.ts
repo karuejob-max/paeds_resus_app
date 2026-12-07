@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { users } from "../../drizzle/schema";
 import { listHeadsUpRecipients, sendHeadsUp } from "../lib/complete-four-headsup";
+import { listReceiptBackfill, runReceiptBackfill } from "../lib/payment-thanks";
 import { claimReferral, referralCodeForUser } from "../lib/complete-four-referrals";
 import { adminProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -50,6 +51,15 @@ export const adminMarketingRouter = router({
     if (!db) return { sent: 0, failed: 0, remaining: 0 };
     return sendHeadsUp(db, 200);
   }),
+
+  /** Earlier payers who never received a receipt email (one per learner). */
+  receiptBackfillPreview: adminProcedure.query(async () => {
+    const db = await getDb();
+    if (!db) return { waiting: 0 };
+    return { waiting: (await listReceiptBackfill(db)).length };
+  }),
+
+  sendReceiptBackfill: adminProcedure.mutation(async () => runReceiptBackfill(40)),
 
   /** For colleagues invited before links existed: credit a referrer by email. The referred person must still have paid. */
   creditReferral: adminProcedure

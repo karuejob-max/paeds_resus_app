@@ -18,6 +18,11 @@ function HeadsUpCard() {
     onSuccess: r => { toast.success(`Sent ${r.sent}. Failed ${r.failed}. Still waiting ${r.remaining}.`); void preview.refetch(); },
     onError: e => toast.error(e.message),
   });
+  const rbPreview = trpc.adminMarketing.receiptBackfillPreview.useQuery();
+  const rbSend = trpc.adminMarketing.sendReceiptBackfill.useMutation({
+    onSuccess: r => { toast.success(`Sent ${r.sent}. Skipped ${r.skipped}. Failed ${r.failed}. Still waiting ${r.remaining}.`); void rbPreview.refetch(); },
+    onError: e => toast.error(e.message),
+  });
   const credit = trpc.adminMarketing.creditReferral.useMutation({
     onSuccess: r => toast.message(`Result: ${r.result}`),
     onError: e => toast.error(e.message),
@@ -36,6 +41,13 @@ function HeadsUpCard() {
           <Button type="button" size="sm" disabled={!preview.data?.waiting || send.isPending} onClick={() => send.mutate()}>
             {send.isPending ? "Sending…" : "Send heads-up"}
           </Button>
+        </div>
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm font-medium">Receipts for earlier payers</p>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm">{rbPreview.data ? `${rbPreview.data.waiting} learners without a receipt email` : "Checking…"}</span>
+            <Button type="button" size="sm" disabled={!rbPreview.data?.waiting || rbSend.isPending} onClick={() => rbSend.mutate()}>{rbSend.isPending ? "Sending…" : "Send receipts (40 at a time)"}</Button>
+          </div>
         </div>
         <div className="space-y-2 border-t pt-3">
           <p className="text-sm font-medium">Credit a colleague invited before links existed</p>

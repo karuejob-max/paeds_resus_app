@@ -1,4 +1,4 @@
-import { and, eq, gte, or } from "drizzle-orm";
+import { and, eq, gte, lt } from "drizzle-orm";
 import { ierpPayments, paymentThanks, payments } from "../../drizzle/schema";
 import { sendEmail } from "../email";
 import { getDb } from "../db";
@@ -12,7 +12,8 @@ function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code: string; referrals: number }) {
+export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code: string; referrals: number; variant?: "thanks" | "receipt" }) {
+  const isReceipt = opts.variant === "receipt";
   const base = opts.baseUrl.replace(/\/$/, "");
   const first = (r.learnerName || "").trim().split(/\s+/)[0] || "there";
   const receiptUrl = `${base}/api/receipt/${signReceiptToken(r.source, r.paymentId)}`;
@@ -21,7 +22,7 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
   const internLink = `${base}/programs/ierp?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-ierp`;
   const when = r.paidAt.toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "long", timeStyle: "short" });
   const instalment = r.paidToDateKes != null && r.totalKes != null;
-  const subject = `Thank you, ${first}. We received your ${formatKes(r.amountKes)}`;
+  const subject = isReceipt ? `Your receipt, ${first}: ${r.title}` : `Thank you, ${first}. We received your ${formatKes(r.amountKes)}`;
   const preheader = `Your payment for ${r.title} is confirmed. Your receipt is inside.`;
 
   const lines: [string, string][] = [
@@ -55,8 +56,8 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
 <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden">
 <tr><td style="background:#0f2a43;padding:22px 28px"><div style="color:#ffffff;font-size:22px;font-weight:700">Paeds Resus</div><div style="color:#bcd3e6;font-size:12px;margin-top:2px">Hospital Preparedness</div></td></tr>
 <tr><td style="padding:28px 28px 8px">
-<h1 style="margin:0 0 10px;color:#0f2a43;font-size:24px">Thank you, ${esc(first)}.</h1>
-<p style="margin:0;color:#33475b;font-size:15px;line-height:1.6">Your payment is confirmed. You just invested in being ready for the emergency nobody plans for, and the patient you will never have to explain it to. We do not take that lightly.</p>
+<h1 style="margin:0 0 10px;color:#0f2a43;font-size:24px">${isReceipt ? `Your receipt, ${esc(first)}.` : `Thank you, ${esc(first)}.`}</h1>
+<p style="margin:0;color:#33475b;font-size:15px;line-height:1.6">${isReceipt ? "Thank you for learning with us. We should have sent this when you paid, so here is your receipt now. You invested" : "Your payment is confirmed. You just invested"} in being ready for the emergency nobody plans for, and the patient you will never have to explain it to. We do not take that lightly.</p>
 </td></tr>
 <tr><td style="padding:12px 28px">
 <div style="border:1px solid #dbe4ec;border-radius:10px;padding:6px 18px;background:#fafcfe">
@@ -75,11 +76,11 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
 </table></td></tr></table></body></html>`;
 
   const textLines = lines.map(([k, v]) => `${k}: ${v}`).join("\n");
-  const text = `Thank you, ${first}.\n\nYour payment is confirmed.\n\nWHAT YOU PAID FOR\n${textLines}\n\nDownload your receipt (PDF): ${receiptUrl}\nOpen my learning: ${learnUrl}\n\n${isMember ? `Bring colleagues, unlock more: ${REFERRALS_FOR_PALS} colleagues who enrol and pay their first instalment unlock PALS, ${REFERRALS_FOR_NRP} unlock PALS and NRP. You have ${opts.referrals} of ${REFERRALS_FOR_NRP}.` : "Know a nurse or an intern? Share your link."}\nNurses: ${nurseLink}\nInterns: ${internLink}\n\nIf anything looks wrong, reply to this email.\n\nWith thanks,\nJob Karue, CEO, Paeds Resus Limited`;
+  const text = `${isReceipt ? `Your receipt, ${first}.\n\nThank you for learning with us. Here is the receipt for your payment.` : `Thank you, ${first}.\n\nYour payment is confirmed.`}\n\nWHAT YOU PAID FOR\n${textLines}\n\nDownload your receipt (PDF): ${receiptUrl}\nOpen my learning: ${learnUrl}\n\n${isMember ? `Bring colleagues, unlock more: ${REFERRALS_FOR_PALS} colleagues who enrol and pay their first instalment unlock PALS, ${REFERRALS_FOR_NRP} unlock PALS and NRP. You have ${opts.referrals} of ${REFERRALS_FOR_NRP}.` : "Know a nurse or an intern? Share your link."}\nNurses: ${nurseLink}\nInterns: ${internLink}\n\nIf anything looks wrong, reply to this email.\n\nWith thanks,\nJob Karue, CEO, Paeds Resus Limited`;
   return { subject, html, text, receiptUrl };
 }
 
-async function thankOne(db: any, source: ReceiptSource, paymentId: number, baseUrl: string): Promise<"sent" | "skipped" | "failed"> {
+async function thankOne(db: any, source: ReceiptSource, paymentId: number, baseUrl: string, variant: "thanks" | "receipt" = "thanks"): Promise<"sent" | "skipped" | "failed"> {
   const data = await loadReceiptData(db, source, paymentId);
   if (!data || !data.email?.trim()) return "skipped";
   // Claim first so the same payment can never be emailed twice, even across overlapping runs.
@@ -89,7 +90,7 @@ async function thankOne(db: any, source: ReceiptSource, paymentId: number, baseU
     return "skipped";
   }
   const referrals = data.program === "nerp" || data.program === "ierp" ? await countQualifiedReferrals(db, data.userId) : 0;
-  const mail = buildThankYouEmail(data, { baseUrl, code: referralCodeForUser(data.userId), referrals });
+  const mail = buildThankYouEmail(data, { baseUrl, code: referralCodeForUser(data.userId), referrals, variant });
   const result = await sendEmail({ to: data.email.trim(), subject: mail.subject, htmlBody: mail.html, textBody: mail.text });
   if (!result.success) {
     await db.delete(paymentThanks).where(and(eq(paymentThanks.source, source), eq(paymentThanks.paymentId, paymentId)));
@@ -123,5 +124,50 @@ export async function runPaymentThanks(): Promise<{ sent: number; failed: number
       out.failed++;
     }
   }
+  return out;
+}
+
+const BACKFILL_DAYS = 150;
+
+/** One receipt per learner, for their latest unthanked payment older than the live window. */
+export async function listReceiptBackfill(db: any): Promise<{ source: ReceiptSource; id: number; userId: number }[]> {
+  const from = new Date(Date.now() - BACKFILL_DAYS * 86_400_000);
+  const to = new Date(Date.now() - WINDOW_HOURS * 3_600_000);
+  const [pay, ierp, done] = await Promise.all([
+    db.select({ id: payments.id, userId: payments.userId, at: payments.updatedAt }).from(payments).where(and(eq(payments.status, "completed"), gte(payments.updatedAt, from), lt(payments.updatedAt, to))).limit(2000),
+    db.select({ id: ierpPayments.id, userId: ierpPayments.userId, at: ierpPayments.updatedAt }).from(ierpPayments).where(and(eq(ierpPayments.status, "completed"), gte(ierpPayments.updatedAt, from), lt(ierpPayments.updatedAt, to))).limit(2000),
+    db.select({ source: paymentThanks.source, paymentId: paymentThanks.paymentId, userId: paymentThanks.userId }).from(paymentThanks),
+  ]);
+  const thankedPay = new Set(done.map((d: any) => `${d.source}:${d.paymentId}`));
+  const thankedUsers = new Set(done.map((d: any) => Number(d.userId)));
+  const latest = new Map<number, { source: ReceiptSource; id: number; userId: number; at: number }>();
+  for (const [source, rows] of [["payments", pay], ["ierp", ierp]] as const) {
+    for (const p of rows as any[]) {
+      const uid = Number(p.userId);
+      if (!uid || thankedUsers.has(uid) || thankedPay.has(`${source}:${p.id}`)) continue;
+      const at = new Date(p.at).getTime();
+      const cur = latest.get(uid);
+      if (!cur || at > cur.at) latest.set(uid, { source, id: Number(p.id), userId: uid, at });
+    }
+  }
+  return [...latest.values()];
+}
+
+/** Sends the receipt email to earlier payers. Receipt data excludes institutional and free payments, so those are skipped. */
+export async function runReceiptBackfill(limit = 40): Promise<{ sent: number; failed: number; skipped: number; remaining: number }> {
+  const db = await getDb();
+  if (!db) return { sent: 0, failed: 0, skipped: 0, remaining: 0 };
+  const baseUrl = process.env.APP_BASE_URL?.trim() || "https://www.paedsresus.com";
+  const todo = await listReceiptBackfill(db);
+  const out = { sent: 0, failed: 0, skipped: 0, remaining: 0 };
+  for (const t of todo.slice(0, limit)) {
+    try {
+      out[await thankOne(db, t.source, t.id, baseUrl, "receipt")]++;
+    } catch (error) {
+      console.error("[ReceiptBackfill] failed", t, error instanceof Error ? error.message : error);
+      out.failed++;
+    }
+  }
+  out.remaining = Math.max(0, todo.length - out.sent - out.skipped - out.failed);
   return out;
 }
