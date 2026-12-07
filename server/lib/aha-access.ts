@@ -29,12 +29,14 @@ import {
 import { hasConfirmedNerpPayment } from "./nerp-offer";
 import { hasPaidIlsProgramEnrollment } from "./ilsp-provider-path";
 import { hasCompletedBundlePayment } from "./aha-bundle";
+import { completeFourBlockReason, ensureCompleteFourEnrollment } from "./complete-four";
 
 export type AhaAccessPathway =
   | "nerp"
   | "ierp"
   | "ilsp"
   | "independent"
+  | "complete_four"
   | "admin_grant";
 
 export type AhaAccessDecision =
@@ -203,6 +205,23 @@ export async function hasVerifiedNckLicence(db: AhaAccessDb, userId: number, now
       ),
     );
   return rows.some((row) => isCurrentNckLicence(row, now));
+}
+
+/** NERP (confirmed payment, licence acceptable) or IERP (first instalment paid, intern profile ready). */
+export async function isCompleteFourMember(db: AhaAccessDb, userId: number, now: Date = new Date()): Promise<boolean> {
+  if (await hasNerpPathway(db, userId)) {
+    const state = await getNerpCredentialStateForAccess(db, userId, now);
+    if (canStartNerpWithCredential(state)) return true;
+  }
+  return hasActiveIerpMember(db, userId);
+}
+
+async function hasActiveIerpMember(db: AhaAccessDb, userId: number): Promise<boolean> {
+  const ierpPayment = await getIerpPaymentAccessForUser(db, userId);
+  if (!ierpPayment || ierpPayment.cognitiveAccessLocked) return false;
+  const profile = await getIerpInternProfile(db, userId);
+  const state = getIerpInternProfileState(profile);
+  return state !== "rejected" && state !== "revoked" && isIerpInternProfileReady(profile);
 }
 
 async function hasNerpPathway(db: AhaAccessDb, userId: number): Promise<boolean> {
@@ -421,7 +440,7 @@ export async function getAhaAccessDecision(
 
   if (await hasNerpPathway(db, userId)) {
     const nerpCredentialState = await getNerpCredentialStateForAccess(db, userId, now);
-    if (canStartNerpWithCredential(nerpCredentialState)) {
+    if ((programType === "bls" || programType === "acls") && canStartNerpWithCredential(nerpCredentialState)) {
       return allowed(
         "nerp",
         nerpCredentialState === "pending_review"
@@ -452,6 +471,16 @@ export async function getAhaAccessDecision(
   // BLS + ACLS combo: paid once up front. ACLS still needs the BLS cognitive modules (checked above).
   if ((programType === "bls" || programType === "acls") && (await hasCompletedBundlePayment(db, userId))) {
     return allowed("independent", `Access granted through the ${INDEPENDENT_AHA_PATHWAY_LABEL} BLS + ACLS combo.`);
+  }
+
+  // The Complete Four: NERP and IERP members also get PALS then NRP, opened in sequence.
+  if (programType === "pals" || programType === "nrp") {
+    if (await isCompleteFourMember(db, userId, now)) {
+      const reason = await completeFourBlockReason(db, userId, programType);
+      if (reason) return blocked(reason);
+      await ensureCompleteFourEnrollment(db, userId, programType);
+      return allowed("complete_four", `Access granted through your Complete Four enrolment (${programType.toUpperCase()}).`);
+    }
   }
 
   const label = AHA_PROGRAM_LABELS[programType];

@@ -1,7 +1,9 @@
 # The Complete Four: NERP and IERP now include PALS and NRP
 
 Owner: Claude (head of marketing and branding). Drafted 7 Dec 2026 from Job Karue's decision that everyone who enrols in NERP or IERP also gets PALS and NRP access and a Paeds Resus certification for both, on top of what was already offered.
-Status: **copy and plan ready; do not publish the offer until the build in section 5 is live.** An advertised benefit that the platform cannot grant is a trust failure, which we have promised not to commit.
+Status: **BUILT and live from 7 Dec 2026 (PR after #1602); offer may be published.** Owner decisions 7 Dec: PALS and NRP certificates need Phase 1 and Phase 2 (online, self-paced simulations on the portal), not instructor-led Phase 3; PALS opens only after ACLS is complete (learning, verified AHA eLearning evidence, ACLS simulations); NRP opens only after PALS Phase 1 and 2; existing NERP and IERP learners get the same offer.
+
+Original note: An advertised benefit that the platform cannot grant is a trust failure, which we have promised not to commit.
 
 ## 1. The idea in one line
 **One enrolment. The four life-support courses every emergency team relies on: BLS, ACLS, PALS and NRP.**
