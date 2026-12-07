@@ -107,6 +107,13 @@ export default function AdminHub() {
           action="Review evidence"
         />
         <PriorityCard
+          title="Monday numbers"
+          description="Real signups, instalments and colleague links this week, with a draft post that only states true counts."
+          href="/admin/weekly"
+          icon={<Shield className="h-5 w-5 text-emerald-600" />}
+          action="See this week"
+        />
+        <PriorityCard
           title="Problems people are hitting"
           description="Errors, refused actions and crashed screens found automatically, most people affected first."
           href="/admin/issues"
