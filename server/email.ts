@@ -1,6 +1,17 @@
 import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
 import { ENV } from "./_core/env";
 
+const DEFAULT_SES_FROM_NAME = "Paeds Resus";
+
+export function getSesSource(): string {
+  const fromEmail = process.env.SES_FROM_EMAIL?.trim() || "noreply@paedsresus.com";
+  const fromName =
+    (process.env.SES_FROM_NAME?.trim() || DEFAULT_SES_FROM_NAME).replace(/[\r\n]+/g, " ").trim() ||
+    DEFAULT_SES_FROM_NAME;
+  const safeFromName = fromName.replace(/["\\]/g, "");
+  return `"${safeFromName}" <${fromEmail}>`;
+}
+
 // Initialize AWS SES client
 const sesClient = new SESClient({
   region: process.env.AWS_REGION || "us-east-1",
@@ -38,7 +49,7 @@ export async function sendEmail({
   configurationSetName,
   tags,
 }: EmailParams): Promise<SesSendResult> {
-  const from = process.env.SES_FROM_EMAIL?.trim() || "noreply@paedsresus.com";
+  const from = getSesSource();
   const region = process.env.AWS_REGION?.trim() || "us-east-1";
   if (!process.env.AWS_ACCESS_KEY_ID?.trim() || !process.env.AWS_SECRET_ACCESS_KEY?.trim()) {
     const error = "AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY missing";
