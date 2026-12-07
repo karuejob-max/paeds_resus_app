@@ -1,3 +1,4 @@
+import { runRoleAppointmentEmails } from "./lib/role-appointment-notices";
 import { runInstalmentReminders } from "./lib/instalment-reminders";
 import { runReferrerThanks, runWeeklyRally } from "./lib/referral-engine";
 import cron, { ScheduledTask } from "node-cron";
@@ -116,6 +117,7 @@ export function initializeScheduler() {
   schedulePaymentThanks();
   scheduleInstalmentReminders();
   scheduleReferralEngine();
+  scheduleRoleAppointmentEmails();
   scheduleNextStepNudges();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
@@ -267,6 +269,18 @@ function schedulePaymentThanks() {
       if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] Payment thank-yous: sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
     } catch (error) {
       console.error("[Scheduler] Payment thank-yous failed:", error);
+    }
+  });
+}
+
+/** Email people when they are appointed to an institutional role, with a link to accept (every 5 minutes). */
+function scheduleRoleAppointmentEmails() {
+  cron.schedule("*/5 * * * *", async () => {
+    try {
+      const r = await runRoleAppointmentEmails();
+      if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] Role appointment emails: sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+    } catch (error) {
+      console.error("[Scheduler] Role appointment emails failed:", error);
     }
   });
 }
