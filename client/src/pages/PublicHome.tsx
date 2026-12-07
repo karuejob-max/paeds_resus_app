@@ -223,12 +223,12 @@ export default function PublicHome() {
             </div>
             <Card className="flex flex-col p-6">
               <h3 className="text-xl font-bold">NERP for nurses</h3>
-              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 in total, payable in instalments from KES 2,500. The Complete Four: BLS, ACLS, PALS and NRP in one enrolment. ACLS carries the AHA eCard; BLS, PALS and NRP carry Paeds Resus certificates. PALS opens after ACLS, then NRP. Start by uploading your nursing licence; an expired one is accepted.</p>
+              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 in total, payable in instalments from KES 2,500. Includes AHA ACLS certification and Paeds Resus BLS certification. Start by uploading your nursing licence; an expired one is accepted.</p>
               <Button asChild className="mt-auto self-start"><Link href="/programs/nerp-acls">See the nurse pathway</Link></Button>
             </Card>
             <Card className="flex flex-col p-6">
               <h3 className="text-xl font-bold">IERP for interns</h3>
-              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 standard fee, payable in instalments from KES 2,500. The Complete Four: BLS, ACLS, PALS and NRP, with role-based team simulations and practical progression during internship. PALS and NRP carry Paeds Resus certificates.</p>
+              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 standard fee, payable in instalments from KES 2,500. Coursework, role-based team simulations and practical progression during internship.</p>
               <Button asChild className="mt-auto self-start"><Link href="/programs/ierp">See the intern pathway</Link></Button>
             </Card>
           </section>

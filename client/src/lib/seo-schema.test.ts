@@ -153,7 +153,7 @@ describe("public discovery copy boundaries", () => {
     expect(llms).toContain("The offer runs through the intern's internship year as stated on their offer letter");
     expect(llms).toContain("the current cohort started on 1 July 2026");
     expect(llms).toContain("A first instalment (from KES 2,500) opens Phase 1 online cognitive coursework and Phase 2 online team simulation booking for every intern");
-    expect(llms).toContain("Complete Four: BLS, ACLS, PALS and NRP");
+    expect(llms).toContain("AHA ACLS certification and Paeds Resus BLS certification");
     expect(llms).toContain("Fellowship micro-courses are free and distinct from paid life-support courses");
     expect(llms).not.toContain("catalogue pricing applies");
   });
