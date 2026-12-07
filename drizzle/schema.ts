@@ -11096,3 +11096,28 @@ export const institutionalPaymentProofs = mysqlTable(
   table => ({ orderIdx: index("institutionalPaymentProofs_order_idx").on(table.orderId) })
 );
 export type InstitutionalPaymentProof = typeof institutionalPaymentProofs.$inferSelect;
+
+
+/** Where a rotating intern is placed, and when. One row per rotation. */
+export const institutionInternPlacements = mysqlTable(
+  "institutionInternPlacements",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionalAccountId: int("institutionalAccountId").notNull(),
+    staffMemberId: int("staffMemberId").notNull(),
+    departmentId: int("departmentId").notNull(),
+    startDate: date("startDate", { mode: "string" }).notNull(),
+    endDate: date("endDate", { mode: "string" }).notNull(),
+    supervisorStaffMemberId: int("supervisorStaffMemberId"),
+    notes: varchar("notes", { length: 1000 }),
+    cancelledAt: timestamp("cancelledAt"),
+    createdByUserId: int("createdByUserId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    byDepartment: index("institutionInternPlacements_dept_idx").on(table.institutionalAccountId, table.departmentId, table.startDate),
+    byIntern: index("institutionInternPlacements_intern_idx").on(table.staffMemberId, table.startDate),
+  })
+);
+export type InstitutionInternPlacement = typeof institutionInternPlacements.$inferSelect;

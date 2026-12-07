@@ -79,6 +79,7 @@ import { referralProgramRouter, recordReferral } from "./routers/referral-progra
 import { institutionRouter } from "./routers/institution";
 import { institutionStaff360Router } from "./routers/institution-staff-360";
 import { institutionAdminsRouter } from "./routers/institution-admins";
+import { institutionInternsRouter } from "./routers/institution-interns";
 import { institutionRecoveryRouter } from "./routers/institution-recovery";
 import { institutionVerificationRouter } from "./routers/institution-verification";
 import { institutionBrandingRouter } from "./routers/institution-branding";
@@ -586,6 +587,7 @@ export const appRouter = router({
   institutionalLifeSupport: institutionalLifeSupportRouter,
   ilsContracts: ilsContractsRouter,
   institutionAdmins: institutionAdminsRouter,
+  institutionInterns: institutionInternsRouter,
   institutionRecovery: institutionRecoveryRouter,
   institutionVerification: institutionVerificationRouter,
   institutionBranding: institutionBrandingRouter,

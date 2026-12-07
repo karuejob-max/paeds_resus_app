@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { CheckCircle2, CircleDashed, Clock3, UserPlus, Users, XCircle } from "lucide-react";
 
 type Holder = { userId: number; name: string; status: "pending_acceptance" | "active" | "declined" | "ended" } | null;
@@ -159,6 +160,9 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
           </Card>
         );
       })}
+      {board.data.departments.map(department => (
+        <InternPlacementsPanel key={`interns-${department.departmentId}`} institutionId={institutionId} departmentId={department.departmentId} canPlace />
+      ))}
     </div>
   );
 }

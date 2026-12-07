@@ -20,6 +20,8 @@ import { Progress } from "@/components/ui/progress";
 import { InstitutionOrientationActionCentre } from "@/components/OrientationActionCentre";
 import { InstitutionTrialBanner } from "@/components/InstitutionTrialBanner";
 import { OnDutyTodayCard } from "@/components/DutyRotaPanel";
+import { RoleHelpCard } from "@/components/RoleHelpCard";
+import type { MyRoleLine } from "@/components/MyRolesStrip";
 import { IlspProgrammeCard } from "@/components/IlspProgrammeCard";
 import { InstitutionPerformanceSnapshot } from "@/components/InstitutionPerformanceSnapshot";
 
@@ -27,6 +29,7 @@ export default function InstitutionHomePanel({
   institutionId,
   onOpenLearning,
   onOpenReadiness,
+  onOpenQuality,
   onOpenAdministration,
   iersEnabled,
   onOpenAccountability,
@@ -34,10 +37,13 @@ export default function InstitutionHomePanel({
   roleKeys,
   canViewAccountability,
   hasCpdRole,
+  myRoles,
+  onOpenTeam,
 }: {
   institutionId: number;
   onOpenLearning: () => void;
   onOpenReadiness: () => void;
+  onOpenQuality?: () => void;
   onOpenAdministration: () => void;
   iersEnabled: boolean;
   onOpenAccountability: () => void;
@@ -45,6 +51,8 @@ export default function InstitutionHomePanel({
   roleKeys: string[];
   canViewAccountability: boolean;
   hasCpdRole: boolean;
+  myRoles?: MyRoleLine[];
+  onOpenTeam?: () => void;
 }) {
   const {
     data: stats,
@@ -90,7 +98,7 @@ export default function InstitutionHomePanel({
       ? {
           label: "Review high-severity quality reports",
           detail: `${qiReports.filter(report => ["severe", "critical"].includes(report.severity) && report.status !== "closed").length} report(s) need governed review or action tracking.`,
-          action: onOpenReadiness,
+          action: onOpenQuality ?? onOpenReadiness,
           actionLabel: "Open QI review",
           icon: AlertTriangle,
         }
@@ -134,6 +142,7 @@ export default function InstitutionHomePanel({
 
   return (
     <div className="space-y-6">
+      {!isInstitutionAdmin ? <RoleHelpCard roles={myRoles} onOpenTeam={onOpenTeam} onOpenReadiness={onOpenReadiness} onOpenLearning={onOpenLearning} onOpenQuality={onOpenQuality} /> : null}
       {isInstitutionAdmin ? (
         <InstitutionTrialBanner institutionId={institutionId} onOpenAdministration={onOpenAdministration} />
       ) : null}
