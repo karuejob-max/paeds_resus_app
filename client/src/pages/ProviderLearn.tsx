@@ -164,7 +164,7 @@ export default function ProviderLearn() {
             <CardTitle className="flex items-center gap-2 text-base"><BookOpen className="h-5 w-5 text-orange-700" />Life Support Training</CardTitle>
             <CardDescription>Life Support certification pathways for providers and interns, separate from the Fellowship.</CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
             <CompleteFourStrip />
             {nerpJourney ? (
               <div className="sm:col-span-2">
