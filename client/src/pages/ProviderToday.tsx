@@ -13,6 +13,7 @@ import { ContextHeader } from "@/components/ContextHeader";
 import IersNotificationSetup from "@/components/IersNotificationSetup";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { LeaveProgramLink } from "@/components/LeaveProgramLink";
+import { MyRolesStrip } from "@/components/MyRolesStrip";
 import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -348,6 +349,10 @@ export default function ProviderToday() {
     (membership) => membership.membershipStatus === "active",
   );
   const primaryMembership = activeMemberships[0];
+  const myWorkspaceQuery = trpc.institutionAccountability.getMyWorkspace.useQuery(
+    { institutionId: primaryMembership?.institutionalAccountId },
+    { enabled: isAuthenticated && Boolean(primaryMembership), staleTime: 60_000, retry: 1 },
+  );
   const pendingMembership = (membershipsQuery.data ?? []).find((membership) => membership.isPendingInvite);
   const activeActivations = activationsQuery.data ?? [];
   const teams = displayTeams;
@@ -473,6 +478,8 @@ export default function ProviderToday() {
           scope={activeMemberships.length === 1 ? (primaryMembership?.staffRole && primaryMembership.staffRole !== "other" ? primaryMembership.staffRole.replaceAll("_", " ") : null) : "Confirm scope before institution-sensitive actions"}
           status={isRefreshing ? "Refreshing" : activeMemberships.length > 1 ? "Multiple institutions" : primaryMembership ? "Current workplace" : "No workplace linked"}
         />
+
+        {activeMemberships.length === 1 ? <MyRolesStrip roles={myWorkspaceQuery.data?.myRoles} className="-mt-2 px-1" /> : null}
 
         <ProviderOrientationActionCentre
           attention={attention}
