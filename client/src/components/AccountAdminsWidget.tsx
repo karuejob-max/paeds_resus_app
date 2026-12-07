@@ -99,8 +99,8 @@ export function AccountAdminsWidget({
           )}
 
           <div className="overflow-x-auto border rounded-lg mb-6">
-            <table className="w-full text-sm text-left">
-              <thead>
+            <table className="block w-full text-sm text-left sm:table">
+              <thead className="hidden sm:table-header-group">
                 <tr className="border-b bg-slate-50">
                   <th className="py-2 px-3 font-semibold">Name</th>
                   <th className="py-2 px-3 font-semibold">Email</th>
@@ -110,19 +110,19 @@ export function AccountAdminsWidget({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="block sm:table-row-group">
                 {admins.map(admin => (
-                  <tr key={admin.userId} className="border-b last:border-0">
-                    <td className="py-2 px-3">{admin.name}</td>
-                    <td className="py-2 px-3">{admin.email}</td>
-                    <td className="py-2 px-3">
+                  <tr key={admin.userId} className="block border-b p-3 last:border-0 sm:table-row sm:p-0">
+                    <td className="block break-words px-0 py-1 sm:table-cell sm:px-3 sm:py-2">{admin.name}</td>
+                    <td className="block break-words px-0 py-1 sm:table-cell sm:px-3 sm:py-2">{admin.email}</td>
+                    <td className="block break-words px-0 py-1 sm:table-cell sm:px-3 sm:py-2">
                       <Badge variant="outline">
                         {admin.isOriginalOwner
                           ? "Founding administrator"
                           : "Administrator"}
                       </Badge>
                     </td>
-                    <td className="py-2 px-3 text-right">
+                    <td className="block px-0 py-1 sm:table-cell sm:px-3 sm:py-2 sm:text-right">
                       {admin.userId !== user?.id && (
                         <Button
                           size="sm"
@@ -145,11 +145,11 @@ export function AccountAdminsWidget({
                 {pendingInvites.map(invite => (
                   <tr
                     key={`invite-${invite.id}`}
-                    className="border-b last:border-0 bg-slate-50/50"
+                    className="block border-b bg-slate-50/50 p-3 last:border-0 sm:table-row sm:p-0"
                   >
-                    <td className="py-2 px-3">{invite.invitedName || "—"}</td>
-                    <td className="py-2 px-3">{invite.invitedEmail}</td>
-                    <td className="py-2 px-3">
+                    <td className="block break-words px-0 py-1 sm:table-cell sm:px-3 sm:py-2">{invite.invitedName || "—"}</td>
+                    <td className="block break-words px-0 py-1 sm:table-cell sm:px-3 sm:py-2">{invite.invitedEmail}</td>
+                    <td className="block break-words px-0 py-1 sm:table-cell sm:px-3 sm:py-2">
                       <Badge
                         variant="outline"
                         className="border-amber-300 text-amber-700"
@@ -157,7 +157,7 @@ export function AccountAdminsWidget({
                         {invite.expired ? "Expired — invite again" : "Invited — awaiting acceptance"}
                       </Badge>
                     </td>
-                    <td className="py-2 px-3 text-right">
+                    <td className="block px-0 py-1 sm:table-cell sm:px-3 sm:py-2 sm:text-right">
                       <Button
                         size="sm"
                         variant="outline"
