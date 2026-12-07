@@ -1,4 +1,8 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { users } from "../../drizzle/schema";
+import { listHeadsUpRecipients, sendHeadsUp } from "../lib/complete-four-headsup";
+import { claimReferral, referralCodeForUser } from "../lib/complete-four-referrals";
 import { adminProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 
@@ -32,4 +36,30 @@ export const adminMarketingRouter = router({
     const [thisWeek, lastWeek] = await Promise.all([windowCounts(db, weekAgo, now), windowCounts(db, twoWeeksAgo, weekAgo)]);
     return { thisWeek, lastWeek, from: weekAgo.toISOString(), to: now.toISOString() };
   }),
+
+  /** How many NERP and IERP learners have not yet had the colleague-bonus heads-up. */
+  headsUpPreview: adminProcedure.query(async () => {
+    const db = await getDb();
+    if (!db) return { waiting: 0 };
+    return { waiting: (await listHeadsUpRecipients(db)).length };
+  }),
+
+  /** Sends the heads-up (email plus in-app note) to everyone waiting. Each person receives it once. */
+  sendHeadsUp: adminProcedure.mutation(async () => {
+    const db = await getDb();
+    if (!db) return { sent: 0, failed: 0, remaining: 0 };
+    return sendHeadsUp(db, 200);
+  }),
+
+  /** For colleagues invited before links existed: credit a referrer by email. The referred person must still have paid. */
+  creditReferral: adminProcedure
+    .input(z.object({ referrerEmail: z.string().email(), referredEmail: z.string().email() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { result: "invalid" as const };
+      const [referrer] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.referrerEmail.trim())).limit(1);
+      const [referred] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.referredEmail.trim())).limit(1);
+      if (!referrer || !referred) return { result: "not_found" as const };
+      return { result: await claimReferral(db, Number(referred.id), referralCodeForUser(Number(referrer.id)), { allowAlreadyPaid: true }) };
+    }),
 });

@@ -90,6 +90,24 @@ async function startServer() {
   app.get("/api/live", (_req, res) => {
     res.status(200).type("application/json").send(JSON.stringify({ ok: true }));
   });
+  app.get("/api/receipt/:token", async (req, res) => {
+    try {
+      const { verifyReceiptToken, loadReceiptData, renderReceiptPdf } = await import("../lib/payment-receipts");
+      const parsed = verifyReceiptToken(req.params.token);
+      const db = await getDb();
+      if (!parsed || !db) return res.status(404).send("Receipt not found");
+      const data = await loadReceiptData(db, parsed.source, parsed.paymentId);
+      if (!data) return res.status(404).send("Receipt not found");
+      const pdf = await renderReceiptPdf(data);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${data.receiptNumber}.pdf"`);
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).send(pdf);
+    } catch (error) {
+      console.error("[Receipt] failed", error instanceof Error ? error.message : error);
+      return res.status(500).send("Could not create receipt");
+    }
+  });
   app.get("/api/health", (_req, res) => {
     res.status(200).type("application/json").send(JSON.stringify({ ok: true, status: "live" }));
   });

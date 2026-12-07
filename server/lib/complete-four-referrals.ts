@@ -60,13 +60,13 @@ export async function countQualifiedReferrals(db: any, referrerUserId: number): 
 export type ClaimResult = "claimed" | "invalid" | "self" | "already_referred" | "already_paid";
 
 /** Records who brought this learner. Only works before the learner's own first payment, and only once. */
-export async function claimReferral(db: any, referredUserId: number, code: string): Promise<ClaimResult> {
+export async function claimReferral(db: any, referredUserId: number, code: string, opts: { allowAlreadyPaid?: boolean } = {}): Promise<ClaimResult> {
   const referrerUserId = userIdFromReferralCode(code);
   if (!referrerUserId) return "invalid";
   if (referrerUserId === referredUserId) return "self";
   const existing = await db.select({ id: completeFourReferrals.id }).from(completeFourReferrals).where(eq(completeFourReferrals.referredUserId, referredUserId)).limit(1);
   if (existing.length) return "already_referred";
-  if (await hasPaidFirstInstalment(db, referredUserId)) return "already_paid";
+  if (!opts.allowAlreadyPaid && (await hasPaidFirstInstalment(db, referredUserId))) return "already_paid";
   await db.insert(completeFourReferrals).values({ referrerUserId, referredUserId });
   return "claimed";
 }

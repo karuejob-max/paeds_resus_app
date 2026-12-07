@@ -88,6 +88,18 @@ export async function runMigrations() {
         KEY completeFourReferrals_referrer_idx (referrerUserId)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
+    // One thank-you email per completed payment. Additive and idempotent.
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS paymentThanks (
+        id INT NOT NULL AUTO_INCREMENT,
+        source ENUM('payments','ierp') NOT NULL,
+        paymentId INT NOT NULL,
+        userId INT NOT NULL,
+        sentAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY paymentThanks_payment_uq (source, paymentId)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
     // Intern placements (rotations). Additive and idempotent.
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS institutionInternPlacements (
