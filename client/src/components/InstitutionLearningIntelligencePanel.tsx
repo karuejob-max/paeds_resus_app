@@ -310,6 +310,7 @@ export default function InstitutionLearningIntelligencePanel({
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
           <TabsTrigger value="departments">Departments</TabsTrigger>
           <TabsTrigger value="individuals">Individuals</TabsTrigger>
+          <TabsTrigger value="interns">Interns</TabsTrigger>
           <TabsTrigger value="courses">Life-support courses</TabsTrigger>
           <TabsTrigger value="targets">Targets</TabsTrigger>
         </TabsList>
@@ -347,7 +348,42 @@ export default function InstitutionLearningIntelligencePanel({
               "Status",
             ]}
           >
-            {data.individuals.map(row => (
+            {data.individuals.filter(row => !row.isIntern).map(row => (
+              <tr key={row.staffId} className="border-b last:border-0">
+                <td className="px-3 py-3">
+                  <div className="font-medium">{row.fullName}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {row.email}
+                  </div>
+                </td>
+                <td className="px-3 py-3">{row.department}</td>
+                <td className="px-3 py-3">
+                  {row.attendedSessions}/{row.eligibleSessions} (
+                  {row.attendanceRate}%)
+                </td>
+                <td className="px-3 py-3">{row.cneAttended}</td>
+                <td className="px-3 py-3">{row.clinicalAttended}</td>
+                <td className="px-3 py-3">
+                  <Badge variant={statusVariant(row.status)}>
+                    {statusLabel(row.status)}
+                  </Badge>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        </TabsContent>
+        <TabsContent value="interns" className="mt-4">
+          <DataTable
+            headers={[
+              "Person",
+              "Department",
+              "Attendance",
+              "CNE",
+              "Clinical",
+              "Status",
+            ]}
+          >
+            {data.individuals.filter(row => row.isIntern).map(row => (
               <tr key={row.staffId} className="border-b last:border-0">
                 <td className="px-3 py-3">
                   <div className="font-medium">{row.fullName}</div>

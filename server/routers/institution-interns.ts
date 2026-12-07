@@ -4,9 +4,8 @@ import { z } from "zod";
 import { facilityDepartments, institutionInternPlacements, institutionalStaffMembers } from "../../drizzle/schema";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { INTERN_DESIGNATIONS } from "../lib/institution-learning-analytics";
 import { assertInstitutionScope, type InstitutionScope } from "../lib/institution-scope";
-import { placementState, placementsOverlap, validatePlacementDates } from "../lib/intern-placements";
+import { INTERN_DESIGNATIONS, placementState, placementsOverlap, validatePlacementDates } from "../lib/intern-placements";
 
 async function dbOrThrow() {
   const db = await getDb();

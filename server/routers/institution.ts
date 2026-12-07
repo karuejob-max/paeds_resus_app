@@ -79,6 +79,7 @@ import { asDateOnly, derivePoleRotationDepartmentId, isoWeekMonday, mondayForDat
 import { classifyShiftInterval } from "../lib/iers-shift-current";
 import { assertInstitutionProductRole } from "../lib/institution-product-roles";
 import { assertInstitutionScope, departmentNamesForScope } from "../lib/institution-scope";
+import { INTERN_DESIGNATIONS, isRotatingIntern } from "../lib/intern-placements";
 import { assertCanManageArea, assertCanManageDepartmentHead } from "../lib/institution-role-authority";
 import { assertCurrentClinicalLicence } from "../lib/professional-credential-safety";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
@@ -2791,6 +2792,7 @@ export const institutionRouter = router({
         return {
           ...row,
           ...(staffScope.kind === "admin" ? {} : { totalPaidAmount: null, phase1ProofUrl: null, staffPhone: null }),
+          isIntern: isRotatingIntern(row as { designation?: string | null }),
           department: row.department ? canonicalizeDepartmentLabel(row.department) : row.department,
           membershipId: membership?.id ?? null,
           membershipStatus: membership?.membershipStatus ?? null,
@@ -2852,6 +2854,7 @@ export const institutionRouter = router({
         .where(and(
           eq(institutionalStaffMembers.institutionalAccountId, input.institutionId),
           isNull(institutionalStaffMembers.removedAt),
+          or(isNull(institutionalStaffMembers.designation), notInArray(institutionalStaffMembers.designation, [...INTERN_DESIGNATIONS])),
           or(
             eq(institutionalStaffMembers.facilityDepartmentId, department.id),
             sql`${institutionalStaffMembers.facilityDepartmentId} IS NULL AND LOWER(TRIM(${institutionalStaffMembers.department})) = LOWER(TRIM(${department.departmentName}))`,
@@ -5267,7 +5270,7 @@ export const institutionRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      const moveScope = await assertInstitutionScope(db, ctx.user, input.institutionId, "any");
 
       const [department] = await db
         .select({ id: facilityDepartments.id, departmentName: facilityDepartments.departmentName })
@@ -5289,6 +5292,13 @@ export const institutionRouter = router({
         ))
         .limit(1);
       if (!staff) throw new TRPCError({ code: "NOT_FOUND", message: "Institution staff member not found." });
+      // Administrators and chairs may move anyone. A Head or Deputy may fix a wrong department for someone
+      // moving into, or out of, a department they lead. Every move is logged with the reason.
+      const movesWithinMyDepartments = moveScope.head && moveScope.departmentIds != null &&
+        (moveScope.departmentIds.includes(department.id) || (staff.facilityDepartmentId != null && moveScope.departmentIds.includes(staff.facilityDepartmentId)));
+      if (moveScope.kind !== "admin" && moveScope.kind !== "chair" && !movesWithinMyDepartments) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "You can move people into or out of a department you lead as Head or Deputy. For anyone else, ask an administrator." });
+      }
       if (staff.removedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "This person has already been retired from the institution." });
       // A previous profile edit can leave the canonical FK correct while the
       // denormalized department label is stale (for example Theatre displayed
@@ -5339,7 +5349,7 @@ export const institutionRouter = router({
         await tx.insert(institutionalActionLogs).values({
           institutionalAccountId: input.institutionId,
           createdByUserId: ctx.user.id,
-          gapIdentified: `${staff.staffName} department membership was reallocated by an administrator.`,
+          gapIdentified: `${staff.staffName} department membership was reallocated${moveScope.kind === "admin" ? " by an administrator" : " by a department leader"}.`,
           systemChange: "DEPARTMENT_REALLOCATION",
           status: "completed",
           notes: JSON.stringify({

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { DepartmentStaffPanel } from "@/components/DepartmentStaffPanel";
 import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { CheckCircle2, CircleDashed, Clock3, UserPlus, Users, XCircle } from "lucide-react";
 
@@ -160,6 +161,9 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
           </Card>
         );
       })}
+      {board.data.departments.map(department => (
+        <DepartmentStaffPanel key={`staff-${department.departmentId}`} institutionId={institutionId} departmentId={department.departmentId} departmentName={department.departmentName} />
+      ))}
       {board.data.departments.map(department => (
         <InternPlacementsPanel key={`interns-${department.departmentId}`} institutionId={institutionId} departmentId={department.departmentId} canPlace />
       ))}
