@@ -174,7 +174,7 @@ export default function ProviderLearn() {
             ) : showNerpOffer ? (
               <div className="rounded-lg border border-orange-200 bg-white p-3">
                 <p className="text-sm font-semibold text-slate-900">Nurse Emergency Readiness Program (NERP)</p>
-                <p className="mt-1 text-xs leading-5 text-slate-600">Lipa Mdogo Mdogo ACLS: KES 2,500 per month for six payments, with the Complete Four: BLS, ACLS, PALS and NRP.</p>
+                <p className="mt-1 text-xs leading-5 text-slate-600">Lipa Mdogo Mdogo ACLS: KES 2,500 per month for six payments, with Paeds Resus BLS included.</p>
                 <Button type="button" variant="link" className="mt-1 h-auto px-0 text-xs text-orange-800" onClick={() => setLocation("/programs/nerp-acls")}>
                   View NERP <ArrowRight className="ml-1 h-3.5 w-3.5" />
                 </Button>

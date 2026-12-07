@@ -93,7 +93,7 @@ export const PUBLIC_RESOURCES: PublicResource[] = [
     publishedAt: "2026-12-05",
     body: [
       "Nurses are the backbone of health care in Kenya, and in many emergencies a nurse is the first responder. A good emergency-readiness pathway for nurses should combine structured learning, practice with a team, practical assessment and clear evidence of progress, not a single online quiz.",
-      "NERP, the Nurses Emergency Readiness Program, is designed this way. It costs KES 15,000 in total, with instalments from KES 2,500, and includes the Complete Four: BLS, ACLS, PALS and NRP. ACLS carries the AHA eCard; BLS, PALS and NRP carry Paeds Resus certificates. Learners progress from BLS to ACLS, then PALS and NRP, with team simulations and practical sessions along the way.",
+      "NERP, the Nurses Emergency Readiness Program, is designed this way. It costs KES 15,000 in total, with instalments from KES 2,500, and includes AHA ACLS certification and Paeds Resus BLS certification. Learners progress from BLS to ACLS, with team simulations and practical sessions along the way.",
       "To begin, you upload your nursing licence. An expired licence is accepted to show that you are a nurse, and we send the usual reminders to renew it. Then you pay in instalments and start the coursework.",
       "Check your employer and licensing body requirements before you enrol. Certificates support your readiness and record; they do not replace local clinical governance or supervision.",
     ],
@@ -108,7 +108,7 @@ export const PUBLIC_RESOURCES: PublicResource[] = [
     publishedAt: "2026-12-05",
     body: [
       "Internship is often when a doctor first carries real responsibility in an emergency. Preparing early, with named roles and repeated team practice, makes that first code less frightening and care more reliable.",
-      "IERP, the Interns Emergency Readiness Program, builds a practical pathway: online coursework, role-based team simulations and practical progression with evidence gates. The standard fee is KES 15,000, payable in instalments from KES 2,500, and the pathway includes the Complete Four: BLS, ACLS, PALS and NRP. ACLS carries the AHA eCard; BLS, PALS and NRP carry Paeds Resus certificates.",
+      "IERP, the Interns Emergency Readiness Program, builds a practical pathway: online coursework, role-based team simulations and practical progression with evidence gates. The standard fee is KES 15,000, payable in instalments from KES 2,500, and the pathway includes AHA ACLS certification and Paeds Resus BLS certification.",
       "Start with your profile and upload the letters and documents asked for. Then work through the coursework and book team simulations with colleagues, because practising your role beside others is where confidence grows.",
       "Always follow your hospital protocols and supervision. Readiness training supports you; it does not replace senior judgement.",
     ],
