@@ -73,6 +73,7 @@ const LIFE_SUPPORT_TYPES = [
 
 const ACCOUNTABILITY_REVIEWER_ROLES = [
   "iers_chair",
+  "iers_deputy_chair",
   "iers_coordinator",
   "iers_reviewer",
   "iers_governance",
@@ -802,7 +803,7 @@ export const institutionAccountabilityRouter = router({
       institutions,
       productAccess: productRows,
       roleKeys: first
-        ? Array.from(new Set([...activeRoleRows.filter(row => row.institutionalAccountId === first.id).map(row => row.roleKey), ...scopeKeys]))
+        ? Array.from(new Set([...activeRoleRows.filter(row => row.institutionalAccountId === first.id).flatMap(row => row.roleKey === "iers_deputy_chair" ? [row.roleKey, "iers_chair"] : row.roleKey === "cpd_deputy_coordinator" ? [row.roleKey, "cpd_coordinator"] : [row.roleKey]), ...scopeKeys]))
         : [],
       isInstitutionAdmin: first ? administeredIds.includes(first.id) : false,
       canViewAccountability: first

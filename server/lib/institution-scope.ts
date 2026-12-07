@@ -1,10 +1,11 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
   facilityDepartments,
   institutionDepartmentHeads,
   institutionDepartmentResponseCoordinators,
   institutionEducationCoordinators,
+  institutionProductRoles,
 } from "../../drizzle/schema";
 import type { User } from "../../drizzle/schema";
 import { hasInstitutionRelationship, isInstitutionAdmin, type AppDb } from "./institution-access";
@@ -132,6 +133,23 @@ export async function describeMyRoles(db: AppDb, user: ScopeUser, institutionId:
   if (scope.kind === "admin") roles.push({ key: "institution_admin", label: "Institution Administrator", scope: "Whole institution" });
   if (scope.iersChair) roles.push({ key: "iers_chair", label: "Emergency Readiness Chair", scope: "Whole institution" });
   if (scope.cpdChair) roles.push({ key: "cpd_chair", label: "CPD Chairperson", scope: "Whole institution" });
+  const deputyRows = await db
+    .select({ id: institutionProductRoles.id, roleKey: institutionProductRoles.roleKey, roleStatus: institutionProductRoles.roleStatus })
+    .from(institutionProductRoles)
+    .where(and(
+      eq(institutionProductRoles.institutionalAccountId, institutionId),
+      inArray(institutionProductRoles.roleKey, ["iers_deputy_chair", "cpd_deputy_coordinator"]),
+      inArray(institutionProductRoles.roleStatus, ["invited", "active"]),
+      or(eq(institutionProductRoles.userId, user.id), user.email ? eq(institutionProductRoles.invitedEmail, user.email.trim().toLowerCase()) : sql`1 = 0`),
+    ));
+  for (const r of deputyRows) {
+    roles.push({
+      key: `${r.roleKey}-${r.id}`,
+      label: r.roleKey === "iers_deputy_chair" ? "Deputy Emergency Readiness Chair" : "Deputy CPD Chairperson",
+      scope: "Whole institution",
+      pending: r.roleStatus === "invited",
+    });
+  }
   const names = new Map<number, string>();
   const ids = scope.departmentIds ?? [];
   if (ids.length) {
