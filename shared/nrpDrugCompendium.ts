@@ -61,7 +61,7 @@ export const NRP_DRUGS: NRPDrug[] = [
     minDose: 0.01,
     frequency: 'Every 3-5 minutes',
     administrationTime: 'Rapid push',
-    flush: '3 mL normal saline (2025 AHA/AAP)',
+    flush: '0.5-1 mL normal saline',
     monitoring: [
       'Heart rate response within 60 seconds',
       'Continuous cardiac monitoring',

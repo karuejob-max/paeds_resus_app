@@ -76,8 +76,8 @@ export function PeopleNeedsAttention({
   const attentionSlots = (() => {
     const labels: Record<RoleSlot["kind"], string> = {
       institution_admin: "Institutional administrator",
-      iers_coordinator: "Emergency Readiness Chair",
-      cpd_coordinator: "CPD Chairperson",
+      iers_coordinator: "Institutional ERCo",
+      cpd_coordinator: "Institutional CPD Coordinator",
       dept_head: "Departmental Head",
       dept_head_deputy: "Deputy Departmental Head",
       erco: "ERCo",

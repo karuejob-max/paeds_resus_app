@@ -1,21 +1,10 @@
 import { TRPCError } from "@trpc/server";
-import { eq, and, or, ne, isNull } from "drizzle-orm";
-import {
-  institutionalAccounts,
-  institutionalAccountAdmins,
-  institutionMemberships,
-  institutionalStaffMembers,
-  institutionProductRoles,
-  institutionDepartmentHeads,
-  institutionEducationCoordinators,
-  institutionDepartmentResponseCoordinators,
-} from "../../drizzle/schema";
+import { eq, and } from "drizzle-orm";
+import { institutionalAccounts, institutionalAccountAdmins } from "../../drizzle/schema";
 import type { User } from "../../drizzle/schema";
 import { getDb } from "../db";
 
-const INSTITUTION_FORBIDDEN =
-  "This action is for institution administrators. Your appointed role does not include it. If you expected access, ask an institution administrator to check your role.";
-const INSTITUTION_NOT_LINKED = "You are not linked to this institution. Ask an institution administrator to add you.";
+const INSTITUTION_FORBIDDEN = "You do not have access to this institution";
 /** North Star §6.1: "A minimum of two named admin contacts must always be registered." */
 export const MINIMUM_INSTITUTION_ADMINS = 2;
 
@@ -151,82 +140,4 @@ export async function assertRemovalKeepsMinimumAdmins(
       message: `An institution must always have at least ${MINIMUM_INSTITUTION_ADMINS} admin contacts. Invite a replacement before removing this one.`,
     });
   }
-}
-
-
-/**
- * True when the user has ANY live relationship with the institution: an active
- * membership, a staff-roster link, an active or pending departmental
- * appointment (head, deputy, ERCo, CPD coordinator) or an active/invited product role.
- * This proves "belongs here" only. It never proves authority for an action.
- */
-export async function hasInstitutionRelationship(
-  db: AppDb,
-  user: Pick<User, "id" | "email">,
-  institutionId: number
-): Promise<boolean> {
-  const email = user.email?.trim().toLowerCase() || null;
-  const [member, staff, roles, head, edu, erco] = await Promise.all([
-    db.select({ id: institutionMemberships.id }).from(institutionMemberships)
-      .where(and(eq(institutionMemberships.institutionalAccountId, institutionId), eq(institutionMemberships.userId, user.id), eq(institutionMemberships.membershipStatus, "active"))).limit(1),
-    db.select({ id: institutionalStaffMembers.id }).from(institutionalStaffMembers)
-      .where(and(eq(institutionalStaffMembers.institutionalAccountId, institutionId), eq(institutionalStaffMembers.userId, user.id), isNull(institutionalStaffMembers.removedAt))).limit(1),
-    db.select({ id: institutionProductRoles.id }).from(institutionProductRoles)
-      .where(and(
-        eq(institutionProductRoles.institutionalAccountId, institutionId),
-        or(eq(institutionProductRoles.roleStatus, "active"), eq(institutionProductRoles.roleStatus, "invited")),
-        email ? or(eq(institutionProductRoles.userId, user.id), eq(institutionProductRoles.invitedEmail, email)) : eq(institutionProductRoles.userId, user.id),
-      )).limit(1),
-    db.select({ id: institutionDepartmentHeads.id }).from(institutionDepartmentHeads)
-      .where(and(
-        eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
-        or(
-          and(eq(institutionDepartmentHeads.userId, user.id), ne(institutionDepartmentHeads.assignmentStatus, "ended")),
-          and(eq(institutionDepartmentHeads.deputyUserId, user.id), ne(institutionDepartmentHeads.deputyAssignmentStatus, "ended")),
-        ),
-      )).limit(1),
-    db.select({ id: institutionEducationCoordinators.id }).from(institutionEducationCoordinators)
-      .where(and(
-        eq(institutionEducationCoordinators.institutionalAccountId, institutionId),
-        or(
-          and(eq(institutionEducationCoordinators.userId, user.id), ne(institutionEducationCoordinators.assignmentStatus, "ended")),
-          and(eq(institutionEducationCoordinators.deputyUserId, user.id), ne(institutionEducationCoordinators.deputyAssignmentStatus, "ended")),
-        ),
-      )).limit(1),
-    db.select({ id: institutionDepartmentResponseCoordinators.id }).from(institutionDepartmentResponseCoordinators)
-      .where(and(
-        eq(institutionDepartmentResponseCoordinators.institutionId, institutionId),
-        ne(institutionDepartmentResponseCoordinators.assignmentStatus, "ended"),
-        or(
-          eq(institutionDepartmentResponseCoordinators.coordinatorUserId, user.id),
-          eq(institutionDepartmentResponseCoordinators.backupUserId, user.id),
-          eq(institutionDepartmentResponseCoordinators.deputyUserId, user.id),
-        ),
-      )).limit(1),
-  ]);
-  return [member, staff, roles, head, edu, erco].some(rows => rows.length > 0);
-}
-
-/**
- * First gate for endpoints whose REAL authorization is a later role check
- * (assertCanManageArea, assertInstitutionProductRole, department-scoped helpers).
- * assertInstitutionAccess is administrator-only, so using it first rejected every
- * Departmental Head, ERCo and CPD coordinator with a misleading "no access" error
- * before their own role was ever consulted. This gate only confirms the person
- * belongs to the institution; the endpoint's own role check stays authoritative.
- */
-export async function assertInstitutionScopedAccess(
-  db: AppDb,
-  user: User,
-  institutionId: number
-): Promise<void> {
-  const exists = await db
-    .select({ id: institutionalAccounts.id })
-    .from(institutionalAccounts)
-    .where(eq(institutionalAccounts.id, institutionId))
-    .limit(1);
-  if (!exists.length) throw new TRPCError({ code: "NOT_FOUND", message: "Institution not found" });
-  if (user.role === "admin" || (await isInstitutionAdmin(db, user.id, institutionId))) return;
-  if (await hasInstitutionRelationship(db, user, institutionId)) return;
-  throw new TRPCError({ code: "FORBIDDEN", message: INSTITUTION_NOT_LINKED });
 }

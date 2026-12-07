@@ -145,16 +145,6 @@ export function MoreSheet({ open, onOpenChange, ctx }: Props) {
             </div>
           )}
 
-          <div className="px-2 pb-2 pt-1">
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh this page
-            </button>
-          </div>
-
           <nav aria-label="Menu">
             {flatLinks.length > 0 && (
               <div className="flex flex-col gap-0.5 pb-2">

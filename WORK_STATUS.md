@@ -19,35 +19,3 @@ Added annual calendar-year report support across the server period contract, Dri
 ## 2026-11-20 — PR 5: scheduled closed-period generation
 
 Added application-native scheduled generation for previous closed monthly, quarterly, and annual whole-institution periods at 06:30 EAT on the first day of each month. Generation reuses the immutable unique key, skips without inserting when required sources are unavailable, and stores automated reports with `generatedByUserId = NULL` rather than attributing them to a human. Added idempotent migration `0196`, deterministic rollover tests, and scheduler registration. Merged in PR #1275 at `e1ce1848` after CI/gate passed. Production migrations and authorised UI smoke testing remain open.
-
-## 2026-12-05 — Intern terms wording, licence-on-rota reminders, AHA eCard dates
-
-Intern offer wording now follows the internship year on the offer letter (current cohort started 1 July 2026). Added `db:report-intern-cohort` to flag commencement dates that differ, and a daily 07:25 EAT reminder to rota nurses without an uploaded licence. AHA BLS/ACLS/PALS/NRP submissions now require the eCard issue date; the valid-until date is derived as issue + 2 years (server-enforced) and drives renewal reminders; verifiers see a date-consistency check beside the dates.
-
-## 2026-12-05 — Reviewer enters AHA eCard issue date (grandfathering)
-
-Earlier AHA submissions without an issue date (for example eCard-only uploads) are grandfathered: the verifier enters the issue date shown on the eCard in the verify dialog, valid-until is recalculated (+2 years) for BLS/ACLS/PALS/NRP, and both are saved with the verification. No change for submissions that already have matching dates.
-
-## 2026-12-05 — IERP: pay while the letter is under review
-
-Submitting the intern profile now creates the IERP programme record automatically and scrolls to the payment box, so interns no longer have to find a second "Create programme record" step before they can pay. The "paused" button for unpaid interns now says "Pay KES 2,500 to start learning" instead of "review status", and the under-review banner says payment does not wait for verification.
-
-## 2026-12-05 — IERP: one payment rule for every intern
-
-Removed the August–November pay-later window (kept behind `IERP_DEFERRED_WINDOW_ENABLED = false`). The first confirmed instalment (from KES 2,500) opens cognitive learning and Phase 2 booking for every intern; the full fee is needed before Phase 3; the offer runs for the internship year on the placement letter. Updated enrolment page, intern profile hint, programme rules, llms.txt and its generator, and tests. Legal Terms of Use not edited (needs owner sign-off and a version bump).
-
-## 2026-12-05 — IERP first-instalment reminders and December housekeeping script
-
-Daily 07:40 EAT reminder (each person at most every 5 days) to active IERP interns with no first payment, linking to the payment box and saying verification need not finish first. `db:housekeeping-2026-12` (dry run by default, `--apply` to write): closes the two previous-cohort interns who paid outside the platform (payment not required, enrolment withdrawn, profile closed) and ends UTL duties whose shift date passed unanswered.
-
-## 2026-12-05 — Standard prices: BLS 7,500, ACLS 17,500, PALS 18,000; Black November extended
-
-Owner-confirmed: standard BLS KES 7,500, ACLS KES 17,500, PALS KES 18,000. Black November offer (BLS 5,500, ACLS 15,000) extended to 31 December 2026. Updated built-in defaults, public copy (cohort tier now equals standard), llms.txt and its generator, and tests. Live checkout reads the Pricing admin page: standard prices and the extended offer must be set there too.
-
-## 2026-12-05 — Terms of Use 1.5.0: single IERP payment rule
-
-IERP clause rewritten (first instalment from KES 2,500 opens access for every intern, no wait for letter verification, internship-year duration, full balance before Phase 3). Version bumped to 1.5.0 with a change summary; users will be asked to accept the updated terms. Full-text legal doc brought in line (it still described the pre-1.4.0 rule).
-
-## 2026-12-05 — Legacy URL redirects (Search Console soft 404s)
-
-Five old-site URLs that Google reports as soft 404s (/articles-1, /join-us, /ecg, an old devices resource, an old PALS article) now 301-redirect to the closest live page. After deploy, use "Validate fix" on the Soft 404 report in Search Console.

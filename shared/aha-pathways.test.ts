@@ -15,9 +15,9 @@ describe("AHA Direct", () => {
 
   it("uses the published individual prices", () => {
     expect(INDEPENDENT_AHA_PRICES_KES).toEqual({
-      bls: 7_500,
-      acls: 17_500,
-      pals: 18_000,
+      bls: 10_000,
+      acls: 20_000,
+      pals: 20_000,
       heartsaver: 5_000,
       nrp: 10_000,
       instructor: 25_000,
@@ -27,7 +27,7 @@ describe("AHA Direct", () => {
   it("resolves labels and prices only for supported AHA programmes", () => {
     expect(AHA_PROGRAM_LABELS.pals).toBe("PALS");
     expect(AHA_PROGRAM_LABELS.nrp).toBe("NRP");
-    expect(getIndependentAhaPriceKes("acls")).toBe(17_500);
+    expect(getIndependentAhaPriceKes("acls")).toBe(20_000);
     expect(getIndependentAhaPriceKes("fellowship")).toBeNull();
     expect(isAhaProgramType("instructor")).toBe(true);
     expect(isAhaProgramType("fellowship")).toBe(false);

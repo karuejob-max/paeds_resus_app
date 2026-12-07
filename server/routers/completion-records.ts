@@ -53,7 +53,6 @@ export const completionRecordsRouter = router({
       phase2CompletedAt: z.coerce.date().optional(),
       phase3Completed: z.boolean(),
       phase3CompletedAt: z.coerce.date().optional(),
-      megacodeScore: z.number().int().min(0).max(100).optional(),
       evidenceReference: z.string().trim().max(2000).optional(),
       notes: z.string().trim().max(4000).optional(),
     }))
@@ -75,7 +74,6 @@ export const completionRecordsRouter = router({
           courseProgramType: input.courseProgramType,
           phase2Completed: input.phase2Completed,
           phase3Completed: input.phase3Completed,
-          megacodeScore: input.megacodeScore ?? null,
           evidenceReference: input.evidenceReference ?? null,
         },
       });

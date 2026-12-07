@@ -9,6 +9,7 @@ import {
   NERP_INSTALLMENT,
   NERP_INSTALLMENT_COUNT,
   NERP_TOTAL_PRICE,
+  COHORT_LABEL,
   formatIerpValueLine,
   formatIlspPriceLine,
   formatNerpValueLine,
@@ -21,14 +22,13 @@ describe("public marketing copy", () => {
       resolve(process.cwd(), "client/public/llms.txt"),
       "utf8"
     );
-    expect(llms).toContain("Black November offer, extended to 31 December 2026: KES 5,500");
-    expect(llms).toContain("Standard price: KES 17,500");
+    expect(llms).toContain(`for ${COHORT_LABEL}`);
     expect(llms).toContain("one optional KES 18,000 add-on requests both AHA BLS and AHA ACLS certification");
     expect(llms).toContain("combined ILSP-plus-AHA-add-on total is KES 25,000 per provider");
   });
 
   it("states the IERP standard fee, included certificates, and enrolment cutoff", () => {
-    const copy = formatIerpValueLine(new Date("2026-11-15T09:00:00+03:00"));
+    const copy = formatIerpValueLine();
 
     expect(copy).toContain(`Standard fee: ${formatKes(IERP_FULL_PRICE)}`);
     expect(copy).toContain(
@@ -37,13 +37,6 @@ describe("public marketing copy", () => {
     expect(copy).toContain(`Enrolment cutoff: ${IERP_ENROLLMENT_CUTOFF}`);
     expect(copy).toContain("not a payment deadline");
     expect(copy).not.toMatch(/save|one-time|offer deadline/i);
-  });
-
-  it("stops showing the enrolment cutoff once it has passed", () => {
-    const copy = formatIerpValueLine(new Date("2026-12-05T09:00:00+03:00"));
-    expect(copy).toContain(`Standard fee: ${formatKes(IERP_FULL_PRICE)}`);
-    expect(copy).not.toContain("cutoff");
-    expect(copy).toContain("instalments from KES 2,500");
   });
 
   it("states the confirmed ILSP price and bundled AHA top-up on the training page", () => {

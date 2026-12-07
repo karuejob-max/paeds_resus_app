@@ -101,7 +101,7 @@ export async function computeRolePlan(db: Db, input: RolePlanRequest) {
         ));
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
-      const { eligible: licensed, provisional, expired: licenceExpired } = await utlEligibleLicences(db, userIds);
+      const { eligible: licensed, provisional } = await utlEligibleLicences(db, userIds);
       const heads = await departmentHeadIds(db, input.institutionId);
       const inChargeByDept = new Map<number, Set<number>>();
       for (const id of deptIds) inChargeByDept.set(id, inChargeUserIds(scheduled.filter(r => r.departmentId === id), heads.get(id) ?? new Set()));
@@ -119,14 +119,13 @@ export async function computeRolePlan(db: Db, input: RolePlanRequest) {
         uploaded.some(c => c.userId === userId && c.credentialType.includes(family) && stillValid(c.expiresAt, date));
       const entries: RoleScheduleEntry[] = nurses.map(r => ({
         date: r.date, departmentId: r.departmentId,
-        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), licenceProvisional: provisional.has(r.userId!), licenceExpired: licenceExpired.has(r.userId!), inCharge: inChargeByDept.get(r.departmentId)?.has(r.userId!) ?? false, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
+        candidate: { userId: r.userId!, name: r.staffName || r.rawName, bls: holds(r.userId!, "bls", r.date), acls: holds(r.userId!, "acls", r.date), licenceVerified: licensed.has(r.userId!), licenceProvisional: provisional.has(r.userId!), inCharge: inChargeByDept.get(r.departmentId)?.has(r.userId!) ?? false, startTime: r.startTime, endTime: r.endTime, endDayOffset: r.endDayOffset ? 1 : 0 } satisfies UtlCandidate,
       }));
 
       const assigned = await db.select({ date: shiftUtlRosters.shiftDate, departmentId: shiftUtlRosters.departmentId, userId: shiftUtlRosters.utlUserId, status: shiftUtlRosters.assignmentStatus })
         .from(shiftUtlRosters)
         .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), inArray(shiftUtlRosters.departmentId, deptIds), eq(shiftUtlRosters.shiftType, input.period), gte(shiftUtlRosters.shiftDate, new Date(`${replayFrom}T00:00:00Z`)), lte(shiftUtlRosters.shiftDate, new Date(`${last}T00:00:00Z`))));
-      // Unaccepted duties held by an in-charge are re-planned (the in-charge leads only when nobody else is eligible); accepted ones stay.
-      const assignedUtl = assigned.filter(a => !["declined", "ended", "unassigned"].includes(a.status) && !(a.status === "pending_acceptance" && inChargeByDept.get(a.departmentId)?.has(a.userId))).map(a => ({ date: a.date.toISOString().slice(0, 10), departmentId: a.departmentId, userId: a.userId }));
+      const assignedUtl = assigned.filter(a => !["declined", "ended", "unassigned"].includes(a.status)).map(a => ({ date: a.date.toISOString().slice(0, 10), departmentId: a.departmentId, userId: a.userId }));
 
       let performedRoles: Array<{ userId: number; roleKey: string; count: number }> = [];
       if (userIds.length) {

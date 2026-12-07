@@ -40,9 +40,6 @@ const SECOND_ADMIN_EMAIL = (
   .trim()
   .toLowerCase();
 const QA_PASSWORD = process.env.QA_TEST_PASSWORD;
-// Without QA_TEST_PASSWORD the seed keeps every existing QA account's password and gives any newly created account a random,
-// unknown one. Set QA_TEST_PASSWORD only when you intend to reset all QA passwords.
-const KEEP_EXISTING_PASSWORDS = !QA_PASSWORD;
 
 const SAMPLE_ACCOUNTS = [
   {
@@ -116,7 +113,7 @@ async function ensureQaUser(
         openId: `email:${account.email}`,
         name: account.name,
         loginMethod: "email",
-        ...(KEEP_EXISTING_PASSWORDS ? {} : { passwordHash }),
+        passwordHash,
         userType: "individual",
         providerType: account.providerType,
         role: "user",
@@ -150,9 +147,7 @@ async function ensureQaLicence(
   userId: number,
   providerType: string,
   verifiedByUserId: number,
-  expiresAt = new Date("2027-12-31T23:59:59.000Z"),
-  // NERP only accepts a Nursing Council of Kenya licence with a number and evidence file. Only the QA nurse gets that shape.
-  nckShape = false
+  expiresAt = new Date("2027-12-31T23:59:59.000Z")
 ) {
   const [existing] = await db
     .select({ id: professionalCredentials.id })
@@ -168,8 +163,7 @@ async function ensureQaLicence(
     .limit(1);
   const values = {
     sourceType: "regulatory" as const,
-    issuer: nckShape ? "Nursing Council of Kenya (QA fixture, non-clinical test data)" : "QA fixture regulator (non-clinical test data)",
-    ...(nckShape ? { evidenceKey: "qa-fixture/nck-licence-placeholder.pdf" } : {}),
+    issuer: "QA fixture regulator (non-clinical test data)",
     jurisdiction: "KE",
     cadre: providerType,
     credentialNumber: `QA-${institutionId}-${userId}`,
@@ -362,11 +356,7 @@ async function ensureLeadershipFixtures(
 async function main() {
   const db = await getDb();
   if (!db) throw new Error("Database connection failed");
-  const passwordHash = await bcrypt.hash(
-    KEEP_EXISTING_PASSWORDS ? `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}Aa1` : requirePassword(),
-    10
-  );
-  if (KEEP_EXISTING_PASSWORDS) console.log("QA_TEST_PASSWORD not set: existing QA account passwords are left unchanged.");
+  const passwordHash = await bcrypt.hash(requirePassword(), 10);
 
   const primary = await findUser(db, PRIMARY_ADMIN_EMAIL);
   const second = await findUser(db, SECOND_ADMIN_EMAIL);
@@ -503,7 +493,7 @@ async function main() {
       : account.key === "doctor"
         ? new Date("2026-01-31T23:59:59.000Z") // expired
         : undefined;
-    await ensureQaLicence(db, institution.id, sampleUsers.get(account.key)!, account.providerType, primary.id, expiry, account.key === "nurse");
+    await ensureQaLicence(db, institution.id, sampleUsers.get(account.key)!, account.providerType, primary.id, expiry);
   }
   const coordinatorStaffId = await ensureStaff(
     db,

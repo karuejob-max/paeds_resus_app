@@ -3,7 +3,7 @@ import type { AdultAclsEvent, AdultAclsState } from "./adult-acls-simulation-wor
 /** Formative team-skill indicators derived from what the learner actually did. They are not part of the score. */
 export type TeamSkill = { id: "awareness" | "prioritising" | "decisiveness" | "safety" | "listening"; label: string; rating: "strong" | "developing" | "needs_work"; evidence: string; tip: string };
 
-const NOISE = new Set(["time_advanced", "rehearsal_ended", "end_rehearsal", "deterioration_alert"]);
+const NOISE = new Set(["time_advanced", "rehearsal_ended", "end_rehearsal"]);
 const isAssess = (e: AdultAclsEvent) => e.type === "assessment" || e.type === "cause_assessment" || e.type === "reassessment";
 const CPR_WINDOW_SECONDS = 15;
 
@@ -30,14 +30,11 @@ export function buildTeamSkills(state: Pick<AdultAclsState, "events" | "patient"
   });
 
   // Prioritising: in arrest, high-quality CPR starts almost at once.
-  const cprStamp = events.find((e) => e.type === "cpr")?.timestamp;
-  // The clock starts when the leader finds no pulse, not at the start of the case: scene safety, stimulation, calling for help and the breathing check come first.
-  const pulseStamp = events.find((e) => e.code === "assessment.pulse")?.timestamp ?? 0;
-  const cprAt = cprStamp === undefined ? undefined : Math.max(0, Math.round((cprStamp - pulseStamp) * 10) / 10);
+  const cprAt = events.find((e) => e.type === "cpr")?.timestamp;
   if (arrested) out.push({
     id: "prioritising", label: "Prioritising",
     rating: cprAt === undefined ? "needs_work" : cprAt <= CPR_WINDOW_SECONDS ? "strong" : "developing",
-    evidence: cprAt === undefined ? "CPR was not started." : `CPR started ${cprAt}s after the pulse check${cprAt <= CPR_WINDOW_SECONDS ? "." : `; aim for under ${CPR_WINDOW_SECONDS}s.`}`,
+    evidence: cprAt === undefined ? "CPR was not started." : `CPR started at ${cprAt}s${cprAt <= CPR_WINDOW_SECONDS ? "." : `; aim for under ${CPR_WINDOW_SECONDS}s.`}`,
     tip: "In a pulseless patient the first job is compressions. Everything else can run around them.",
   });
 

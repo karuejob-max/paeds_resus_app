@@ -53,14 +53,6 @@ export function AccountAdminsWidget({
     onError: err => toast.error(err.message),
   });
 
-  const revokeMutation = trpc.institutionAdmins.revokeInvite.useMutation({
-    onSuccess: () => {
-      toast.success("Invitation withdrawn");
-      void utils.institutionAdmins.list.invalidate({ institutionId });
-    },
-    onError: err => toast.error(err.message),
-  });
-
   if (isLoading)
     return (
       <p className="text-sm text-slate-500 py-4 text-center">
@@ -157,17 +149,7 @@ export function AccountAdminsWidget({
                         {invite.expired ? "Expired — invite again" : "Invited — awaiting acceptance"}
                       </Badge>
                     </td>
-                    <td className="py-2 px-3 text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="border-red-200 text-red-600 hover:bg-red-50"
-                        onClick={() => revokeMutation.mutate({ institutionId, inviteId: invite.id })}
-                        disabled={revokeMutation.isPending}
-                      >
-                        Withdraw invitation
-                      </Button>
-                    </td>
+                    <td className="py-2 px-3" />
                   </tr>
                 ))}
                 {admins.length === 0 && pendingInvites.length === 0 && (

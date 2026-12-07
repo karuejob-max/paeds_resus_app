@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postShockStory, treatmentStory, reassessStory, assessStory, afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
+import { afterFirstChecks, failureStory, firstActionLabel, openingStory, pulseStory, stimulateStory, whoFrom, FIRST_ACTIONS, ASSESS_PHRASES } from "./acls-narrative";
 
 const f = whoFrom({ name: "Akinyi", sex: "female" });
 const m = whoFrom({ name: "Omar", sex: "male" });
@@ -21,42 +21,5 @@ describe("story voice", () => {
   });
   it("has a plain-language phrase for every assessment", () => {
     for (const k of ["breathing", "pulse", "spo2", "rhythm", "neck_veins", "bleeding", "trachea", "breath_sounds"]) expect(ASSESS_PHRASES[k]).toBeTruthy();
-  });
-});
-
-describe("treatment and finding wording", () => {
-  it("tells treatments as actions, without saying whether they worked", () => {
-    for (const l of ["Start CPR", "Give oxygen", "Defibrillate", "Epinephrine", "Treat hyperkalaemia", "Atropine"]) {
-      expect(treatmentStory(f, l)).not.toMatch(/works|worked|improv|recover|correct|wrong|ROSC|cardiac arrest/i);
-    }
-  });
-  it("turns terse cues into things seen, felt or heard", () => {
-    const st = (target: string, v: string) => assessStory(f, target, { observations: { [target]: v }, patient: {} } as never);
-    expect(st("trachea", "Deviated away from the right chest")).toBe("You feel where the windpipe sits. Deviated away from the right chest.");
-    expect(st("airway_history", "Missed dialysis this week.")).toBe("The nurse tells you: “Missed dialysis this week.”");
-    expect(st("neck_veins", "distended")).toContain("You look at her neck. Distended.");
-  });
-
-  it("reads the ECG back to the learner by case", () => {
-    expect(treatmentStory(f, "Obtain 12-lead ECG", "acs-to-vf")).toContain("ST elevation");
-    expect(treatmentStory(f, "Obtain 12-lead ECG", "stable-wide-complex-tachycardia")).toContain("wide-complex");
-    expect(treatmentStory(f, "Obtain 12-lead ECG")).toContain("handed to you");
-  });
-
-  it("tells the leader what a pause to reassess shows, without naming a rhythm or cause", () => {
-    const a = reassessStory(f, true);
-    expect(a).toContain("Akinyi");
-    expect(a).toContain("no pulse");
-    expect(a).not.toMatch(/asystole|fibrillation|arrest|tamponade|pneumothorax/i);
-    expect(reassessStory(f, true, null, false)).toContain("epinephrine yet");
-    expect(reassessStory(f, true, null, true)).not.toContain("epinephrine");
-    expect(reassessStory(f, false)).toContain("only judge by how she looks");
-    expect(reassessStory(f, false, { heartRate: 112, systolicBp: 96, diastolicBp: 58, spo2: 93 })).toContain("heart rate 112, blood pressure 96/58, saturation 93 percent");
-  });
-
-  it("narrates the rhythm check after a shock without naming the rhythm", () => {
-    const x = postShockStory(f);
-    expect(x).toContain("Akinyi");
-    expect(x).not.toMatch(/fibrillation|asystole|tachycardia|arrest/i);
   });
 });

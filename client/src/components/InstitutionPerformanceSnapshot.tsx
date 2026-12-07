@@ -190,9 +190,6 @@ export function InstitutionPerformanceSnapshot({
   const licenceRisk = summary.licensedExpired + summary.licensedMissing;
   const lifeSupportRisk = summary.lifeSupportExpired + summary.lifeSupportMissing;
   const qualityUnavailable = qiQuery.isError;
-  // Department-scoped roles (Departmental Heads and the like) are intentionally refused whole-institution
-  // reports. That is a boundary, not an outage, so it is not shown as "unavailable".
-  const institutionWideOnly = sourceQuery.error?.data?.code === "FORBIDDEN" || reportHistoryQuery.error?.data?.code === "FORBIDDEN";
   const attentionItems = sourceQuery.data?.attention ?? [];
   const openAction = (action: string) => {
     if (action === "accountability") onOpenAccountability();
@@ -239,7 +236,7 @@ export function InstitutionPerformanceSnapshot({
           <Card className="bg-background/80">
             <CardHeader className="pb-3"><CardTitle className="text-base">Attention queue</CardTitle><CardDescription>Explicit records needing review, not an inferred hospital score.</CardDescription></CardHeader>
             <CardContent className="space-y-3 text-sm">
-              {sourceQuery.isError && institutionWideOnly ? <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">The institution-wide action queue is for institution-wide roles. Use Accountability, Learning or Readiness for your department.</p> : sourceQuery.isError ? <p className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-100">The actionable source is unavailable. Open the relevant lane directly; no action is inferred while the queue is unavailable.</p> : attentionItems.length ? attentionItems.map(item => <ActionableAttentionRow key={item.id} item={item} onOpen={() => openAction(item.action)} />) : <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-100"><p className="font-medium">No actionable records returned</p><p className="mt-1">This means no matching records were found in the connected sources, not that institutional competence or safety has been established.</p></div>}
+              {sourceQuery.isError ? <p className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-100">The actionable source is unavailable. Open the relevant lane directly; no action is inferred while the queue is unavailable.</p> : attentionItems.length ? attentionItems.map(item => <ActionableAttentionRow key={item.id} item={item} onOpen={() => openAction(item.action)} />) : <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-100"><p className="font-medium">No actionable records returned</p><p className="mt-1">This means no matching records were found in the connected sources, not that institutional competence or safety has been established.</p></div>}
               {!sourceQuery.isError && !attentionItems.length && (licenceRisk > 0 || lifeSupportRisk > 0 || !qualityUnavailable && (openQualityReports.length > 0 || highSeverityReports.length > 0)) ? <p className="text-xs text-muted-foreground">Some legacy summary signals remain available below; open Accountability, Learning, or Readiness for their authoritative detail.</p> : null}
               <div className="border-t pt-3 text-xs text-muted-foreground">CPD presenting: {summary.cpdSessionsPresented} lead · {summary.cpdSessionsCoPresented} co-presented. Attendance and presenting are separate measures.</div>
             </CardContent>
@@ -251,13 +248,13 @@ export function InstitutionPerformanceSnapshot({
             <span>Data quality: {summary.cpdDataQualityStatus}; identity match {summary.cpdIdentityMatchRate == null ? "not available" : `${summary.cpdIdentityMatchRate}%`}; unresolved CPD records {summary.cpdUnresolvedIdentityRecords}.</span>
             <div className="mt-2 flex flex-wrap gap-2" aria-label="Performance source status">
               {sourceRows.map(row => <Badge key={row.label} variant={row.status === "unavailable" ? "destructive" : row.status === "empty" ? "outline" : "secondary"}>{row.label}: {row.status}</Badge>)}
-              {sourceQuery.isError && !institutionWideOnly ? <Badge variant="destructive">performance source contract unavailable</Badge> : null}
+              {sourceQuery.isError ? <Badge variant="destructive">performance source contract unavailable</Badge> : null}
             </div>
           </div>
           <span>Source period: {data.learning.period.periodStart} to {data.learning.period.periodEnd} (EAT calendar convention).</span>
         </div>
 
-        {!institutionWideOnly && <Card className="bg-background/80">
+        <Card className="bg-background/80">
           <CardHeader className="pb-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
@@ -296,7 +293,7 @@ export function InstitutionPerformanceSnapshot({
               </div> : null}
             </> : <p className="text-xs text-muted-foreground">No preserved executive reports yet. Generate the first monthly, quarterly, or annual snapshot to start a governed history; no trend is shown before two comparable reports exist.</p>}
           </CardContent>
-        </Card>}
+        </Card>
       </CardContent>
     </Card>
   );

@@ -874,14 +874,6 @@ export async function signOffPracticalSkills(
     };
   }
 
-  // BLS: competence is recorded only by the practical skills checklist; a sign-off needs a passing one on file.
-  if (enrollment.programType === "bls") {
-    const [row] = await db.execute(sql`SELECT id FROM bls_skills_assessments WHERE enrollment_id = ${enrollmentId} AND passed = 1 LIMIT 1`) as unknown as [unknown[]];
-    if (!row?.length) {
-      return { success: false, certificateIssued: false, error: "Complete the BLS skills checklist for this learner first. Every skill must be marked done." };
-    }
-  }
-
   // Per-course competency (CEO decision, 2026-07-21): being a generally
   // approved instructor is not enough — they must be specifically
   // qualified for THIS course (i.e., have completed it themselves).

@@ -53,17 +53,6 @@ async function requireAdultAclsReviewer(ctx: { user: { id: number } }) {
   return db;
 }
 
-/** Phase 2 simulations open only when Phase 1 is complete: coursework done and, for ACLS/PALS/NRP, AHA eLearning evidence verified. */
-async function assertPhase1Complete(db: any, user: { id: number; role?: string | null }, enrollmentId: number) {
-  if (user.role === "admin") return;
-  const [row] = await db.select({ programType: enrollments.programType, cognitive: enrollments.cognitiveModulesComplete, proofVerifiedAt: enrollments.elearningProofVerifiedAt })
-    .from(enrollments).where(and(eq(enrollments.id, enrollmentId), eq(enrollments.userId, user.id))).limit(1);
-  if (!row || !["acls", "pals", "nrp"].includes(row.programType)) return;
-  if (!row.cognitive || !row.proofVerifiedAt) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Phase 2 simulations open when Phase 1 is complete: finish the coursework and have your AHA eLearning certificates verified." });
-  }
-}
-
 async function fetchEligibleEnrollments(userId: number) {
   const db = await getDb();
   if (!db) return [];
@@ -73,7 +62,6 @@ async function fetchEligibleEnrollments(userId: number) {
       programType: enrollments.programType,
       cognitiveModulesComplete: enrollments.cognitiveModulesComplete,
       paymentStatus: enrollments.paymentStatus,
-      proofVerifiedAt: enrollments.elearningProofVerifiedAt,
     })
     .from(enrollments)
     .where(
@@ -82,15 +70,11 @@ async function fetchEligibleEnrollments(userId: number) {
         sql`${enrollments.programType} IN ('bls', 'acls', 'pals', 'heartsaver', 'nrp')`
       )
     );
-  const [account] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
-  const isAdmin = account?.role === "admin";
   return rows.filter(
     (r) =>
-      (r.paymentStatus === "completed" ||
-        r.paymentStatus === "partial" ||
-        r.cognitiveModulesComplete) &&
-      // Phase 2 opens only when Phase 1 is complete: for ACLS/PALS/NRP that includes verified AHA eLearning evidence.
-      (isAdmin || !["acls", "pals", "nrp"].includes(r.programType) || Boolean(r.cognitiveModulesComplete && r.proofVerifiedAt))
+      r.paymentStatus === "completed" ||
+      r.paymentStatus === "partial" ||
+      r.cognitiveModulesComplete
   );
 }
 
@@ -171,7 +155,6 @@ export const practiceLabRouter = router({
       const [enrollment] = await db.select({ id: enrollments.id, userId: enrollments.userId, programType: enrollments.programType })
         .from(enrollments).where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user.id))).limit(1);
       if (!enrollment || enrollment.programType !== "acls") throw new TRPCError({ code: "FORBIDDEN", message: "An Adult ACLS enrollment is required for this simulation" });
-      await assertPhase1Complete(db, ctx.user, enrollment.id);
       await db.update(simulationWorldSessions).set({ status: "abandoned", authorityState: "invalidated" }).where(and(
         eq(simulationWorldSessions.userId, ctx.user.id),
         eq(simulationWorldSessions.enrollmentId, input.enrollmentId),
@@ -247,40 +230,6 @@ export const practiceLabRouter = router({
       return { success: true, invalidated: session.status === "active" };
     }),
 
-  /** Admin-only: the admin's own recent ACLS runs, so old test runs can be found and deleted. */
-  listOwnAdultAclsTestRuns: adminProcedure.query(async ({ ctx }) => {
-    const db = await getDb();
-    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-    return db.select({ id: simulationWorldSessions.id, scenarioId: simulationWorldSessions.scenarioId, status: simulationWorldSessions.status, startedAt: simulationWorldSessions.startedAt, completedAt: simulationWorldSessions.completedAt })
-      .from(simulationWorldSessions)
-      .where(and(eq(simulationWorldSessions.userId, ctx.user.id), eq(simulationWorldSessions.programType, "acls")))
-      .orderBy(desc(simulationWorldSessions.startedAt)).limit(30);
-  }),
-
-  /** Admin-only: remove one of the admin's own saved ACLS test runs (session, receipts, evidence and Phase 2 ledger row). Accepted evidence is never deleted. */
-  deleteOwnAdultAclsTestRun: adminProcedure
-    .input(z.object({ sessionId: z.number(), sessionNonce: z.string().length(64).optional() }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [session] = await db.select().from(simulationWorldSessions)
-        .where(and(eq(simulationWorldSessions.id, input.sessionId), eq(simulationWorldSessions.userId, ctx.user.id), eq(simulationWorldSessions.programType, "acls")))
-        .limit(1);
-      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Test run not found on your account" });
-      const [evidence] = await db.select({ id: simulationWorldEvidence.id, evidenceStatus: simulationWorldEvidence.evidenceStatus }).from(simulationWorldEvidence).where(eq(simulationWorldEvidence.sessionId, session.id)).limit(1);
-      if (evidence?.evidenceStatus === "accepted") throw new TRPCError({ code: "BAD_REQUEST", message: "Accepted evidence cannot be deleted" });
-      const [attempt] = await db.select({ id: ahaPracticeLabAttempts.id, evidenceStatus: ahaPracticeLabAttempts.evidenceStatus }).from(ahaPracticeLabAttempts)
-        .where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.enrollmentId, session.enrollmentId), eq(ahaPracticeLabAttempts.trackId, "adult_acls_world"), eq(ahaPracticeLabAttempts.scenarioId, session.scenarioId), eq(ahaPracticeLabAttempts.evidenceStatus, "review_required"), gte(ahaPracticeLabAttempts.createdAt, session.startedAt)))
-        .orderBy(desc(ahaPracticeLabAttempts.createdAt)).limit(1);
-      if (attempt) await db.delete(ahaPracticeLabAttempts).where(eq(ahaPracticeLabAttempts.id, attempt.id));
-      await db.delete(simulationWorldEvidence).where(eq(simulationWorldEvidence.sessionId, session.id));
-      await db.delete(simulationWorldCommandReceipts).where(eq(simulationWorldCommandReceipts.sessionId, session.id));
-      await db.delete(simulationWorldSessions).where(eq(simulationWorldSessions.id, session.id));
-      await reconcilePhase2Completion(db, { userId: ctx.user.id, enrollmentId: session.enrollmentId, programType: "acls", source: "deleteOwnAdultAclsTestRun" });
-      await createAuditLog({ userId: ctx.user.id, action: "acls_test_run_deleted", details: { sessionId: session.id, scenarioId: session.scenarioId, ledgerRowRemoved: Boolean(attempt) } });
-      return { success: true, ledgerRowRemoved: Boolean(attempt) };
-    }),
-
   receiveAdultAclsCommand: protectedProcedure
     .input(z.object({ sessionId: z.number(), sessionNonce: z.string().length(64), sequence: z.number().int().nonnegative(), commandJson: z.record(z.string(), z.unknown()) }))
     .mutation(async ({ ctx, input }) => {
@@ -307,12 +256,7 @@ export const practiceLabRouter = router({
       const elapsedMs = Math.round(nextState.elapsedSeconds * 1000);
       const canonicalEvents = nextState.events.slice(stored.events.length);
       const receiptHash = createHash("sha256").update(`${session.sessionNonce}|${input.sequence}|adult_acls|${JSON.stringify(input.commandJson)}|${elapsedMs}|${JSON.stringify(canonicalEvents)}`).digest("hex").slice(0, 32);
-      try {
-        await db.insert(simulationWorldCommandReceipts).values({ sessionId: session.id, sequence: input.sequence, commandType: String(command.type ?? "unknown"), commandJson: input.commandJson, serverElapsedMs: elapsedMs, receiptHash, canonicalEventsJson: canonicalEvents, authoritativeStateJson: nextState });
-      } catch (error) {
-        if (/duplicate|ER_DUP_ENTRY|unique/i.test(String((error as { cause?: { message?: string } })?.cause?.message ?? (error as Error)?.message ?? ""))) throw new TRPCError({ code: "CONFLICT", message: `Expected command sequence ${input.sequence + 1}` });
-        throw error;
-      }
+      await db.insert(simulationWorldCommandReceipts).values({ sessionId: session.id, sequence: input.sequence, commandType: String(command.type ?? "unknown"), commandJson: input.commandJson, serverElapsedMs: elapsedMs, receiptHash, canonicalEventsJson: canonicalEvents, authoritativeStateJson: nextState });
       await db.update(simulationWorldSessions).set({ lastReceiptAt: new Date(), authoritativeStateJson: nextState, authorityState: "connected" }).where(eq(simulationWorldSessions.id, session.id));
       return { accepted: true, sequence: input.sequence, serverElapsedMs: elapsedMs, receiptHash, authorityState: "connected" as const, authoritativeState: nextState, syntheticTrainingOnly: true };
     }),
@@ -353,7 +297,6 @@ export const practiceLabRouter = router({
       const [enrollment] = await db.select({ id: enrollments.id, userId: enrollments.userId, programType: enrollments.programType })
         .from(enrollments).where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user.id))).limit(1);
       if (!enrollment || enrollment.programType !== "nrp") throw new TRPCError({ code: "FORBIDDEN", message: "An NRP enrollment is required for this simulation" });
-      await assertPhase1Complete(db, ctx.user, enrollment.id);
       const sessionNonce = randomBytes(32).toString("hex");
       const authoritativeState = createNrpSimulation(input.scenarioId, input.role);
       const [created] = await db.insert(simulationWorldSessions).values({ userId: ctx.user.id, enrollmentId: input.enrollmentId, programType: "nrp", scenarioId: input.scenarioId, role: input.role, sessionNonce, engineVersion: NRP_WORLD_VERSION, scenarioVersion: NRP_SCENARIO_VERSION, assessmentVersion: "training-only", authorityState: "connected", authoritativeStateJson: authoritativeState }).$returningId();

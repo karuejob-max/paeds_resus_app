@@ -14,20 +14,9 @@ describe("ACLS public authority resource", () => {
     ].join(" ");
 
     expect(text).toContain("ACLS training in Kenya");
-    expect(text).toContain("KES 17,500 per person");
-    expect(text).toContain("Black November offer");
+    expect(text).toContain("KES 20,000 per person");
+    expect(text).toContain("KES 17,500 per person for cohorts of 7 or more");
     expect(text).toContain("practical megacode session");
     expect(text).not.toContain("Consolata Hospital Mathari");
-  });
-});
-
-describe("Hospital preparedness resources", () => {
-  it("has the preparedness guides with approved prices and safe wording", () => {
-    const text = PUBLIC_RESOURCES.map(r => [r.title, ...r.body].join(" ")).join(" ");
-    expect(PUBLIC_RESOURCES.some(r => r.slug === "hospital-preparedness-kenya")).toBe(true);
-    expect(text).toContain("KES 15,000 in total, with instalments from KES 2,500");
-    expect(text).toContain("An expired licence is accepted");
-    expect(text).not.toMatch(/guarantee/i);
-    expect(new Set(PUBLIC_RESOURCES.map(r => r.slug)).size).toBe(PUBLIC_RESOURCES.length);
   });
 });

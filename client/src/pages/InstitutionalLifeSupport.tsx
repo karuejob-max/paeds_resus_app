@@ -43,144 +43,6 @@ import { getIlsPilotAcceptanceGaps } from "@shared/ils-operations";
 
 const kes = (amount: number) => `KES ${amount.toLocaleString()}`;
 
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read the file"));
-    reader.readAsDataURL(file);
-  });
-}
-const UPLOAD_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-function checkUpload(file: File | null): string | null {
-  if (!file) return null;
-  if (!UPLOAD_TYPES.includes(file.type)) return "Use a PDF, JPG or PNG file.";
-  if (file.size > 5 * 1024 * 1024) return "The file must be 5 MB or smaller.";
-  return null;
-}
-
-function BankInvoiceActions({ orderId }: { orderId: number }) {
-  const [reference, setReference] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [sent, setSent] = useState(false);
-  const [err, setErr] = useState("");
-  const report = trpc.institutionalLifeSupport.reportBankTransferPaid.useMutation({
-    onSuccess: () => {
-      setSent(true);
-      setErr("");
-    },
-    onError: e => setErr(e.message),
-  });
-  const submit = async () => {
-    const problem = checkUpload(file);
-    if (problem) return setErr(problem);
-    try {
-      const upload = file
-        ? { fileName: file.name, contentType: file.type as "application/pdf" | "image/jpeg" | "image/png", fileBase64: await readFileAsBase64(file) }
-        : {};
-      report.mutate({ orderId, bankReference: reference.trim(), ...upload });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Upload failed");
-    }
-  };
-  return (
-    <div className="mt-2 space-y-2 rounded-md border border-teal-200 bg-teal-50/60 p-2 text-xs">
-      <a
-        href={`/api/ils-invoice/${orderId}.pdf`}
-        target="_blank"
-        rel="noreferrer"
-        className="font-semibold text-teal-800 underline"
-      >
-        Download invoice (PDF, includes bank details)
-      </a>
-      {sent ? (
-        <p className="text-emerald-700">
-          Thank you. We will match your transfer and activate your providers, usually within one working day.
-        </p>
-      ) : (
-        <div className="space-y-2">
-          <input
-            value={reference}
-            onChange={e => setReference(e.target.value)}
-            placeholder="Bank reference after you pay"
-            className="w-full rounded border px-2 py-1"
-          />
-          <label className="block text-muted-foreground">
-            Proof of payment (bank slip or screenshot, PDF/JPG/PNG, up to 5 MB)
-            <input
-              type="file"
-              accept="application/pdf,image/jpeg,image/png"
-              onChange={e => setFile(e.target.files?.[0] ?? null)}
-              className="mt-1 block w-full"
-            />
-          </label>
-          <Button size="sm" variant="outline" disabled={report.isPending || reference.trim().length < 3} onClick={() => void submit()}>
-            {report.isPending ? "Sending…" : "I have paid"}
-          </Button>
-        </div>
-      )}
-      {err && <p className="text-red-700">{err}</p>}
-    </div>
-  );
-}
-
-function IlsAgreementCard({ institutionId }: { institutionId: number }) {
-  const status = trpc.ilsContracts.getStatus.useQuery({ institutionId });
-  const request = trpc.ilsContracts.request.useMutation({ onSuccess: () => void status.refetch() });
-  const upload = trpc.ilsContracts.uploadSigned.useMutation({ onSuccess: () => { setDone(true); setErr(""); void status.refetch(); }, onError: e => setErr(e.message) });
-  const [signerName, setSignerName] = useState("");
-  const [signerTitle, setSignerTitle] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [err, setErr] = useState("");
-  const [done, setDone] = useState(false);
-  const contract = status.data?.contract;
-  const state = status.data?.approved ? "approved" : contract?.status ?? "none";
-  const send = async () => {
-    if (!contract || !file) return;
-    const problem = checkUpload(file);
-    if (problem) return setErr(problem);
-    try {
-      upload.mutate({ contractId: contract.id, signerName: signerName.trim(), signerTitle: signerTitle.trim(), fileName: file.name, contentType: file.type as "application/pdf" | "image/jpeg" | "image/png", fileBase64: await readFileAsBase64(file) });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Upload failed");
-    }
-  };
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>2b. Paeds Resus agreement</CardTitle>
-        <CardDescription>Sign the agreement once, before your first order. Download it, sign and stamp it, then upload the signed copy. We review it and you can then pay.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        {status.isLoading ? (
-          <p className="text-muted-foreground">Loading…</p>
-        ) : state === "approved" ? (
-          <p className="font-medium text-emerald-700">Agreement {contract?.number} is approved. You can place orders below.</p>
-        ) : state === "none" || !contract ? (
-          <Button onClick={() => request.mutate({ institutionId })} disabled={request.isPending}>Generate our agreement</Button>
-        ) : state === "signed_uploaded" ? (
-          <p className="text-amber-700">Signed copy received ({contract.signedFileName}). Paeds Resus is reviewing it, usually within one working day. You will get an email.</p>
-        ) : (
-          <div className="space-y-3">
-            {state === "rejected" && <p className="rounded border border-red-200 bg-red-50 p-2 text-red-800">Please fix and re-upload: {contract.reviewNote}</p>}
-            <a href={`/api/ils-contract/${contract.id}.pdf`} target="_blank" rel="noreferrer" className="font-semibold text-teal-800 underline">Download agreement {contract.number} (PDF)</a>
-            <div className="grid gap-2 md:grid-cols-2">
-              <input value={signerName} onChange={e => setSignerName(e.target.value)} placeholder="Signatory full name" className="rounded border px-2 py-1.5" />
-              <input value={signerTitle} onChange={e => setSignerTitle(e.target.value)} placeholder="Signatory title (e.g. Medical Superintendent)" className="rounded border px-2 py-1.5" />
-            </div>
-            <label className="block text-muted-foreground">Signed copy (scan or clear photo, PDF/JPG/PNG, up to 5 MB)
-              <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={e => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full" />
-            </label>
-            <Button onClick={() => void send()} disabled={upload.isPending || !file || signerName.trim().length < 2 || signerTitle.trim().length < 2}>{upload.isPending ? "Uploading…" : "Upload signed agreement"}</Button>
-            {done && <p className="text-emerald-700">Uploaded.</p>}
-            {err && <p className="text-red-700">{err}</p>}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 export default function InstitutionalLifeSupport() {
   const { user, isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
@@ -264,7 +126,6 @@ export default function InstitutionalLifeSupport() {
       enabled: isAuthenticated && !isInstitutionUser,
     });
   const [phoneNumber, setPhoneNumber] = useState(user?.phone ?? "");
-  const [orderPaymentMethod, setOrderPaymentMethod] = useState<"mpesa" | "bank_transfer">("mpesa");
   const [trainingDate, setTrainingDate] = useState("");
   const [selectedStaffIds, setSelectedStaffIds] = useState<number[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(
@@ -366,9 +227,7 @@ export default function InstitutionalLifeSupport() {
     trpc.institutionalLifeSupport.createInstitutionOrder.useMutation({
       onSuccess: result => {
         setMessage(
-          "bankTransfer" in result && result.bankTransfer
-            ? `Order placed for ${result.providerCount} provider(s), ${kes(result.totalAmountKes)}. Your invoice with our Equity Bank details is under "Institutional Life Support orders" below: download it, pay by bank transfer, then tell us the bank reference. Your providers are activated as soon as we confirm the transfer. Questions: 0706 781 260 or paedsresus254@gmail.com.`
-            : `M-Pesa prompt sent for ${kes(result.totalAmountKes)} for ${result.providerCount} provider(s).`
+          `M-Pesa prompt sent for ${kes(result.totalAmountKes)} for ${result.providerCount} provider(s).`
         );
         setSelectedStaffIds([]);
         void ordersQuery.refetch();
@@ -994,7 +853,6 @@ export default function InstitutionalLifeSupport() {
                   </CardContent>
                 </Card>
               )}
-              {institutionId ? <IlsAgreementCard institutionId={institutionId} /> : null}
               <Card>
                 <CardHeader>
                   <CardTitle>3. Enroll linked providers</CardTitle>
@@ -1002,10 +860,7 @@ export default function InstitutionalLifeSupport() {
                     Select active roster members who already have Paeds Resus
                     accounts. The institution pays{" "}
                     {kes(providerPriceKes)} per provider in one
-                    auditable order, by M-Pesa or bank transfer. Staff appear
-                    here once they have accepted your invitation: upload your
-                    staff list in the staff roster first so everyone receives
-                    an invitation to join Paeds Resus.
+                    auditable M-Pesa order.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
@@ -1061,13 +916,10 @@ export default function InstitutionalLifeSupport() {
                       existing Paeds Resus accounts first.
                     </p>
                   )}
-                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
-                    You do not need a hands-on date to pay. Your providers start the online coursework as soon as payment is confirmed. We schedule hands-on sessions afterwards, cohort by cohort, as groups of providers finish their coursework.
-                  </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <Label htmlFor="trainingDate">
-                        Preferred hands-on date (optional)
+                        Preferred training date *
                       </Label>
                       <Input
                         id="trainingDate"
@@ -1076,34 +928,16 @@ export default function InstitutionalLifeSupport() {
                         onChange={event => setTrainingDate(event.target.value)}
                       />
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="institutionPaymentMethod">How will you pay? *</Label>
-                      <select
-                        id="institutionPaymentMethod"
-                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                        value={orderPaymentMethod}
-                        onChange={event => setOrderPaymentMethod(event.target.value as "mpesa" | "bank_transfer")}
-                      >
-                        <option value="mpesa">M-Pesa (a prompt is sent to your phone)</option>
-                        <option value="bank_transfer">Bank transfer (best for large orders; we send the invoice)</option>
-                      </select>
-                      {orderPaymentMethod === "mpesa" ? (
-                        <>
-                          <Label htmlFor="institutionPaymentPhone">
-                            M-Pesa number for this order *
-                          </Label>
-                          <Input
-                            id="institutionPaymentPhone"
-                            value={phoneNumber}
-                            onChange={event => setPhoneNumber(event.target.value)}
-                            placeholder="0712 345 678"
-                          />
-                        </>
-                      ) : (
-                        <p className="text-xs text-muted-foreground">
-                          Your order is placed now and we send the invoice and bank details. Providers are activated when the transfer is confirmed.
-                        </p>
-                      )}
+                    <div>
+                      <Label htmlFor="institutionPaymentPhone">
+                        M-Pesa number for this order *
+                      </Label>
+                      <Input
+                        id="institutionPaymentPhone"
+                        value={phoneNumber}
+                        onChange={event => setPhoneNumber(event.target.value)}
+                        placeholder="0712 345 678"
+                      />
                     </div>
                   </div>
                   <label className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950/20 dark:text-blue-100">
@@ -1163,9 +997,11 @@ export default function InstitutionalLifeSupport() {
                     <Button
                       disabled={
                         !institutionId ||
-                        (orderPaymentMethod === "mpesa" && !phoneNumber) ||
+                        !trainingDate ||
+                        !phoneNumber ||
                         !selectedProviderCount ||
-                        (Boolean(selectedSessionId) && selectedSession?.sessionStatus !== "confirmed") ||
+                        !selectedSessionId ||
+                        selectedSession?.sessionStatus !== "confirmed" ||
                         !claimsAcknowledged ||
                         !rosterConfirmed ||
                         !trialTermsAcknowledged ||
@@ -1176,21 +1012,18 @@ export default function InstitutionalLifeSupport() {
                         createOrder.mutate({
                           institutionId: institutionId!,
                           staffMemberIds: selectedStaffIds,
-                          trainingDate: trainingDate ? new Date(`${trainingDate}T12:00:00Z`) : undefined,
-                          deliverySessionId: selectedSession?.sessionStatus === "confirmed" ? selectedSession.id : undefined,
+                          trainingDate: new Date(`${trainingDate}T12:00:00Z`),
+                          deliverySessionId: selectedSessionId!,
                           claimsAcknowledged: true,
                           rosterConfirmed: true,
                           trialTermsAcknowledged: true,
-                          phoneNumber: orderPaymentMethod === "mpesa" ? phoneNumber : "",
-                          paymentMethod: orderPaymentMethod,
+                          phoneNumber,
                         });
                       }}
                     >
                       {createOrder.isPending
-                        ? "Placing order…"
-                        : orderPaymentMethod === "mpesa"
-                          ? "Create cohort order and send payment prompt"
-                          : "Place cohort order (pay by bank transfer)"}
+                        ? "Starting payment…"
+                        : "Create cohort order and send payment prompt"}
                     </Button>
                   </div>
                 </CardContent>
@@ -1227,9 +1060,6 @@ export default function InstitutionalLifeSupport() {
                               {order.paymentReceiptReference ||
                                 "pending payment"}
                             </p>
-                            {order.paymentStatus === "pending" && (
-                              <BankInvoiceActions orderId={order.id} />
-                            )}
                             {!!order.providers?.length && (
                               <div className="mt-2 space-y-2">
                                 {order.providers.map(provider => {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Crown, Scale, Users } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { InChargeCheck, DeclineChallenges, RotaDiscrepancies, UnansweredRoles } from "@/components/ErtGovernancePanels";
+import { InChargeCheck, DeclineChallenges, RotaDiscrepancies } from "@/components/ErtGovernancePanels";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -41,16 +41,15 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Fair turns for everyone. Every nurse gets a turn as her ward's UTL, whatever BLS/ACLS she holds; the nurse listed first on the rota goes last in each cycle. The ERT of the day is every ward's UTL in the pole; the week's leading ward provides the ERT leader (ERTL). Everyone else rotates through the response roles so nobody is stuck in one. This is a proposal: your ERCo approves and each nurse accepts.
+        Fair turns for everyone. Every licensed nurse gets a turn as her ward's UTL, whatever BLS/ACLS she holds; the nurse listed first on the rota goes last in each cycle. The ERT of the day is every ward's UTL in the pole; the week's leading ward provides the ERT leader (ERTL). Everyone else rotates through the response roles so nobody is stuck in one. This is a proposal: your ERCo approves and each nurse accepts.
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 p-3 text-xs">
-        <span className="min-w-0 flex-1">Step 1: every nurse is asked to add her nursing licence. A missing licence never stops her taking a turn. Step 2 (optional): she adds an AHA eCard or Paeds Resus Provider certificate, which carries the same weight, so we can measure outcomes.</span>
+        <span className="min-w-0 flex-1">Step 1: every nurse proves her nursing licence. Step 2 (optional): she adds an AHA eCard or Paeds Resus Provider certificate, which carries the same weight, so we can measure outcomes.</span>
         <Button type="button" size="sm" variant="outline" disabled={prompts.isPending} onClick={() => prompts.mutate({ institutionId })}>{prompts.isPending ? "Sending…" : "Remind nurses"}</Button>
       </div>
       <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Updates by itself: when a ward publishes or re-publishes its rota, and again every night, the platform gives the coming two weeks' UTL duties to whoever the fair rotation names (they accept or decline as usual) and releases duties of nurses the rota no longer has working. <Button type="button" size="sm" variant="outline" className="ml-2 h-7" disabled={syncNow.isPending} onClick={() => syncNow.mutate({ institutionId })}>{syncNow.isPending ? "Updating…" : "Update now"}</Button></p>
       <RotaDiscrepancies institutionId={institutionId} />
       <InChargeCheck institutionId={institutionId} />
-      <UnansweredRoles institutionId={institutionId} />
       <DeclineChallenges institutionId={institutionId} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="ert-start" className="text-xs">Week starting</Label><Input id="ert-start" type="date" value={startDate} onChange={e => e.target.value && setStartDate(e.target.value)} /></div>
@@ -81,7 +80,7 @@ export default function ErtRotationPlan({ institutionId }: { institutionId: numb
                   <ul className="mt-2 divide-y text-sm">
                     {day.team.map(t => (
                       <li key={`${t.roleKey}-${t.person.userId}`} className="grid grid-cols-[1fr_auto] items-start gap-x-3 gap-y-0.5 py-1.5">
-                        <span className="min-w-0 break-words font-medium">{t.roleKey === "team_leader" ? <Crown className="mr-1 inline h-3.5 w-3.5 text-amber-600" aria-hidden /> : null}{t.person.name}{t.person.licenceProvisional ? <span className="ml-1 text-xs font-normal text-amber-800">(licence awaiting review)</span> : null}{t.person.licenceExpired ? <span className="ml-1 text-xs font-normal text-amber-800">(licence expired: renew)</span> : null}{t.person.acls ? <span className="ml-1.5 text-xs font-normal text-teal-700">ACLS</span> : t.person.bls ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">BLS</span> : null}</span>
+                        <span className="min-w-0 break-words font-medium">{t.roleKey === "team_leader" ? <Crown className="mr-1 inline h-3.5 w-3.5 text-amber-600" aria-hidden /> : null}{t.person.name}{t.person.licenceProvisional ? <span className="ml-1 text-xs font-normal text-amber-800">(licence awaiting review)</span> : null}{t.person.acls ? <span className="ml-1.5 text-xs font-normal text-teal-700">ACLS</span> : t.person.bls ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">BLS</span> : null}</span>
                         <span className="text-right text-xs text-muted-foreground">{t.roleLabel}</span>
                         {t.note ? <span className="col-span-2 text-xs text-amber-800">{t.note}</span> : null}
                       </li>

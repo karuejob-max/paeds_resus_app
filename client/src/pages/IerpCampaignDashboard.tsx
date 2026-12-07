@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { AlertCircle, CheckCircle2, Eye, FileText, MailCheck, PauseCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,29 +12,16 @@ export default function IerpCampaignDashboard() {
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
-  const utils = trpc.useUtils();
-  const [openingLetterId, setOpeningLetterId] = useState<number | null>(null);
-  const [letterLinks, setLetterLinks] = useState<Record<number, string>>({});
-  /** Opens the private letter in a new tab. The tab is opened on the click itself so phone and desktop pop-up blockers allow it. */
-  const openLetter = async (profileId: number) => {
-    setOpeningLetterId(profileId);
-    const tab = window.open("", "_blank");
-    try {
-      const file = await utils.ierp.getInternProfileEvidenceUrl.fetch({ profileId });
-      setLetterLinks((m) => ({ ...m, [profileId]: file.url }));
-      if (tab) { tab.location.href = file.url; } else { toast.message("Your browser blocked the new tab. Use the \"Open letter\" link next to the name."); }
-    } catch (e) {
-      tab?.close();
-      toast.error(`The letter could not be opened: ${e instanceof Error ? e.message : "please try again"}`);
-    } finally {
-      setOpeningLetterId(null);
-    }
-  };
+  const [selectedInternProfileId, setSelectedInternProfileId] = useState<number | null>(null);
   const [internReviewReason, setInternReviewReason] = useState("");
   const [revokeConfirmation, setRevokeConfirmation] = useState("");
   const REVOKE_PHRASE = "REVOKE IERP VERIFICATION";
   const { data: safety } = trpc.ierpCampaigns.getSafetyStatus.useQuery(undefined, { retry: false });
   const { data: internProfiles, refetch: refetchInternProfiles } = trpc.ierp.listInternProfiles.useQuery(undefined, { retry: false });
+  const internEvidence = trpc.ierp.getInternProfileEvidenceUrl.useQuery(
+    { profileId: selectedInternProfileId ?? 0 },
+    { enabled: selectedInternProfileId !== null, retry: false },
+  );
   const { data: campaigns, refetch: refetchCampaigns } = trpc.ierpCampaigns.list.useQuery(undefined, { retry: false });
   const preview = trpc.ierpCampaigns.previewAudience.useQuery(
     { campaignId: selectedCampaignId ?? 0 },
@@ -62,13 +48,12 @@ export default function IerpCampaignDashboard() {
     },
     onError: (error) => toast.error(error.message),
   });
-  const focus = useDeepLinkFocus(internProfiles !== undefined);
   const pendingInternProfiles = internProfiles?.filter((profile) => profile.status === "pending") ?? [];
   const newlyVerifiedInternProfiles = internProfiles?.filter((profile) => profile.status === "verified") ?? [];
   const rejectedInternProfiles = internProfiles?.filter((profile) => profile.status === "rejected" || profile.status === "revoked") ?? [];
 
   const renderInternProfile = (profile: NonNullable<typeof internProfiles>[number], reviewable: boolean) => (
-    <div key={profile.id} id={`focus-internprofile-${profile.id}`} className={`rounded-lg border p-3 ${profile.status === "verified" ? "border-emerald-200 bg-emerald-50/60" : ""} ${focus === `internprofile-${profile.id}` ? FOCUS_RING : ""}`}>
+    <div key={profile.id} className={`rounded-lg border p-3 ${profile.status === "verified" ? "border-emerald-200 bg-emerald-50/60" : ""}`}>
       <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
         <div className="text-sm">
           <p className="font-medium">{profile.userName ?? "Unnamed learner"} {profile.userEmail ? `· ${profile.userEmail}` : ""}</p>
@@ -78,8 +63,7 @@ export default function IerpCampaignDashboard() {
           {profile.reviewReason && profile.status !== "pending" ? <p className="mt-1 text-xs text-muted-foreground">Review note: {profile.reviewReason}</p> : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => void openLetter(profile.id)} disabled={!profile.evidenceAvailable || openingLetterId === profile.id}>{openingLetterId === profile.id ? "Opening…" : "View letter"}</Button>
-          {letterLinks[profile.id] ? <a className="self-center text-xs font-medium text-indigo-700 underline" href={letterLinks[profile.id]} target="_blank" rel="noreferrer">Open letter</a> : null}
+          <Button size="sm" variant="outline" onClick={() => setSelectedInternProfileId(profile.id)} disabled={!profile.evidenceAvailable}>View letter</Button>
           {reviewable ? <>
             <Button size="sm" variant="outline" onClick={() => reviewInternProfile.mutate({ profileId: profile.id, decision: "verified", reason: internReviewReason.trim() || "MoH deployment/posting evidence reviewed and accepted." })} disabled={reviewInternProfile.isPending}><CheckCircle2 className="mr-1 h-4 w-4" />Verify</Button>
             <Button size="sm" variant="outline" onClick={() => reviewInternProfile.mutate({ profileId: profile.id, decision: "rejected", reason: internReviewReason.trim() || "Please correct and resubmit the intern evidence." })} disabled={reviewInternProfile.isPending}>Reject</Button>
@@ -161,6 +145,7 @@ export default function IerpCampaignDashboard() {
           {rejectedInternProfiles.length ? <section className="space-y-3 border-t pt-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-red-800">Rejected or revoked</h3><span className="text-xs text-muted-foreground">{rejectedInternProfiles.length}</span></div>{rejectedInternProfiles.map((profile) => renderInternProfile(profile, false))}</section> : null}
           <Input value={internReviewReason} onChange={(event) => setInternReviewReason(event.target.value)} placeholder="Review reason (required for a correction decision)" />
           {newlyVerifiedInternProfiles.length ? <div className="rounded-md border border-red-200 bg-red-50 p-3"><p className="text-sm font-medium text-red-900">Correct a mistaken verification</p><p className="mt-1 text-xs text-red-800">Type <strong>{REVOKE_PHRASE}</strong> before the Revoke verification button becomes active.</p><Input className="mt-2" value={revokeConfirmation} onChange={(event) => setRevokeConfirmation(event.target.value)} placeholder={REVOKE_PHRASE} aria-label="IERP revoke verification confirmation" /></div> : null}
+          {internEvidence.data ? <a className="inline-block text-sm font-medium text-indigo-700 underline" href={internEvidence.data.url} target="_blank" rel="noreferrer">Open selected private letter</a> : null}
         </CardContent>
       </Card>
 

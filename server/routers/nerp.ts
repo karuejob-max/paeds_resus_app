@@ -124,18 +124,7 @@ async function getLatestNerpCredentialForUser(db: any, userId: number) {
 function nerpCredentialBlockMessage(
   state: ReturnType<typeof getNerpCredentialState>,
   reviewReason?: string | null,
-  credential?: { issuer?: string | null; jurisdiction?: string | null; credentialNumber?: string | null; evidenceKey?: string | null } | null,
 ) {
-  if (state === "needs_update" && credential) {
-    // Say exactly what is wrong so a nurse who "already uploaded" knows what to change.
-    const identity = `${credential.issuer ?? ""} ${credential.jurisdiction ?? ""}`.toLowerCase();
-    const isNck = identity.includes("nck") || identity.includes("nursing council of kenya");
-    const fixes: string[] = [];
-    if (!isNck) fixes.push(`add your Nursing Council of Kenya licence (the licence on file is from "${credential.issuer?.trim() || "an unnamed issuer"}", which NERP does not accept)`);
-    if (!credential.credentialNumber?.trim()) fixes.push("add your licence number");
-    if (!credential.evidenceKey) fixes.push("upload a photo or PDF of the licence");
-    if (fixes.length) return `To start NERP, ${fixes.join(", ")}. You can do this in Professional Credentials.`;
-  }
   if (state === "rejected") {
     return `Your Nursing Council of Kenya licence submission was rejected.${reviewReason ? ` Review reason: ${reviewReason}` : " Review Professional Credentials for the correction required."}`;
   }
@@ -143,7 +132,7 @@ function nerpCredentialBlockMessage(
     return `Your Nursing Council of Kenya licence is revoked.${reviewReason ? ` Review reason: ${reviewReason}` : " Review Professional Credentials before continuing."}`;
   }
   if (state === "expired") {
-    return "Your Nursing Council of Kenya licence has expired. You can continue; please renew it in Professional Credentials.";
+    return "Your Nursing Council of Kenya licence is expired. Update Professional Credentials before continuing.";
   }
   if (state === "pending_review") {
     return "Your Nursing Council of Kenya licence is submitted and under review. You may begin the NERP payment and coursework while review is pending; access will stop if the submission is rejected or revoked.";
@@ -372,8 +361,8 @@ export const nerpRouter = router({
       .limit(1);
     const hasIerpInternProfile = Boolean(internProfiles[0]);
     const message = !eligible && hasIerpInternProfile
-      ? `${nerpCredentialBlockMessage(credentialState, latestCredential?.reviewReason, latestCredential)} Your submitted IERP intern profile is separate and does not qualify as an NERP nursing licence. Use Professional Credentials to submit the NCK licence record for NERP.`
-      : nerpCredentialBlockMessage(credentialState, latestCredential?.reviewReason, latestCredential);
+      ? `${nerpCredentialBlockMessage(credentialState, latestCredential?.reviewReason)} Your submitted IERP intern profile is separate and does not qualify as an NERP nursing licence. Use Professional Credentials to submit the NCK licence record for NERP.`
+      : nerpCredentialBlockMessage(credentialState, latestCredential?.reviewReason);
     return {
       eligible,
       verificationState: credentialState,
@@ -482,7 +471,7 @@ export const nerpRouter = router({
     if (!canStartNerpWithCredential(credentialState)) {
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: nerpCredentialBlockMessage(credentialState, credential?.reviewReason, credential),
+        message: nerpCredentialBlockMessage(credentialState, credential?.reviewReason),
       });
     }
     const { offer, children } = await ensureOfferForUser(db, ctx.user.id);
@@ -508,7 +497,7 @@ export const nerpRouter = router({
     if (!canStartNerpWithCredential(credentialState)) {
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: nerpCredentialBlockMessage(credentialState, credential?.reviewReason, credential),
+        message: nerpCredentialBlockMessage(credentialState, credential?.reviewReason),
       });
     }
     const { offer, children } = await ensureOfferForUser(db, ctx.user.id);
@@ -546,7 +535,7 @@ export const nerpRouter = router({
     if (!canStartNerpWithCredential(credentialState)) {
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: nerpCredentialBlockMessage(credentialState, credential?.reviewReason, credential),
+        message: nerpCredentialBlockMessage(credentialState, credential?.reviewReason),
       });
     }
     const { offer, children } = await ensureOfferForUser(db, ctx.user.id);

@@ -89,13 +89,12 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
       "Part 9 Adult ALS 2025: defibrillation and high-quality CPR are the highest-value actions in VF/pVT.",
       "2025: in shockable rhythms, epinephrine 1 mg is reasonable after initial defibrillation attempts fail (COR 2a).",
       "2025: amiodarone or lidocaine may be considered for refractory VF/pVT (COR 2b).",
-      "Shockable algorithm: shock, resume CPR at once, epinephrine, shock, first antiarrhythmic dose, shock, second antiarrhythmic dose, shock; the simulation returns circulation only after this whole sequence.",
     ],
-    requiredEvents: [{ type: "cpr" }, { type: "defibrillation" }, { type: "medication", code: "medication.epinephrine" }, { type: "medication", code: "medication.antiarrhythmic_effect" }, { type: "medication", code: "medication.antiarrhythmic_second_dose" }],
+    requiredEvents: [{ type: "cpr" }, { type: "defibrillation" }],
     requiresPostRoscCare: true,
     requiresRhythmAssessment: true,
     poorChoices: [{ type: "medication", code: "medication.epinephrine", beforeEventType: "defibrillation", reason: "In a shockable rhythm, 2025 AHA guidance is to defibrillate first and give epinephrine after initial shocks fail." }],
-    honestPath: [assess("rhythm"), { type: "start_cpr" }, { type: "defibrillate" }, { type: "give_epinephrine" }, { type: "defibrillate" }, { type: "give_antiarrhythmic" }, { type: "defibrillate" }, { type: "give_antiarrhythmic" }, { type: "defibrillate" }, ...POST_ROSC_CARE, END],
+    honestPath: [assess("rhythm"), { type: "start_cpr" }, { type: "defibrillate" }, ...POST_ROSC_CARE, END],
     mustNotPassPaths: [{ label: "epinephrine before any shock", path: [assess("rhythm"), { type: "start_cpr" }, { type: "give_epinephrine" }, { type: "defibrillate" }, ...POST_ROSC_CARE, END] }],
   },
   {
@@ -173,27 +172,8 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     ],
     requiredEvents: [{ type: "medication", code: "medication.bradycardia_response" }],
     requiresRhythmAssessment: true,
-    poorChoices: [
-      { type: "chronotrope", code: "chronotrope.poor_choice", reason: "Atropine is first-line for symptomatic bradycardia; an infusion is the escalation if atropine fails." },
-      { type: "pacing", beforeEventType: "medication", reason: "Pacing came before atropine. In sinus bradycardia atropine is first-line; pacing is the escalation when atropine fails, or the first step in high-grade AV block." },
-    ],
     honestPath: [assess("rhythm"), { type: "give_atropine" }, REASSESS, END],
     mustNotPassPaths: [{ label: "pacing first, skipping atropine", path: [assess("rhythm"), { type: "pace" }, REASSESS, END] }],
-  },
-  {
-    id: "bradycardia-no-pacer",
-    family: "bradycardia",
-    guidelines: [
-      "2025 Adult Bradycardia With a Pulse: atropine 1 mg IV first, repeat every 3 to 5 min to a maximum of 3 mg.",
-      "If atropine is ineffective: transcutaneous pacing and/or a dopamine (5-20 mcg/kg/min) or epinephrine (2-10 mcg/min) infusion; use the infusion when pacing is not available.",
-    ],
-    requiredEvents: [{ type: "medication", code: "medication.atropine_ineffective" }, { type: "chronotrope", code: "chronotrope.infusion" }],
-    requiresRhythmAssessment: true,
-    honestPath: [assess("rhythm"), { type: "give_atropine" }, { type: "give_chronotrope", agent: "epinephrine" }, REASSESS, END],
-    mustNotPassPaths: [
-      { label: "reassessing and ending after atropine alone", path: [assess("rhythm"), { type: "give_atropine" }, REASSESS, END] },
-      { label: "trying to pace with no pacer, then ending", path: [assess("rhythm"), { type: "give_atropine" }, { type: "pace" }, REASSESS, END] },
-    ],
   },
   {
     id: "high-grade-av-block",
@@ -202,7 +182,7 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
       "2025: atropine is first-line for symptomatic bradycardia, but it is unlikely to work in Mobitz II / third-degree (infranodal) block.",
       "Transcutaneous pacing, or dopamine/epinephrine infusion, is the escalation; do not delay pacing to give atropine.",
     ],
-    requiredEvents: [{ type: "pacing", unlessEventType: "chronotrope" }],
+    requiredEvents: [{ type: "pacing" }],
     requiresRhythmAssessment: true,
     poorChoices: [{ type: "medication", code: "medication.atropine_high_grade_poor", reason: "Atropine is unlikely to work in high-grade AV block and risks delaying pacing." }],
     honestPath: [assess("rhythm"), { type: "pace" }, REASSESS, END],
@@ -290,40 +270,6 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     honestPath: [assess("blood_pressure"), { type: "support_perfusion" }, ...repeat({ type: "give_oxygen" }, 5), ...repeat({ type: "assist_ventilation" }, 3), REASSESS, END],
   },
 ];
-
-/** Plain-language names for required events, used to tell a learner exactly what was missing after the run. */
-const REQUIREMENT_LABELS: Readonly<Record<string, string>> = {
-  cpr: "Start CPR",
-  defibrillation: "Deliver a shock",
-  "medication.epinephrine": "Give epinephrine",
-  "medication.antiarrhythmic_effect": "Give the first antiarrhythmic dose (amiodarone 300 mg)",
-  "medication.antiarrhythmic_second_dose": "Give the second antiarrhythmic dose (amiodarone 150 mg)",
-  "medication.bradycardia_response": "Give atropine for the slow, unstable rhythm",
-  "medication.atropine_ineffective": "Try atropine 1 mg first",
-  "chronotrope.infusion": "Start an epinephrine or dopamine infusion to raise the rate",
-  pacing: "Start transcutaneous pacing",
-  "medication.adenosine": "Give adenosine",
-  "medication.adenosine_6mg": "Give adenosine 6 mg first",
-  "medication.adenosine_12mg": "Give adenosine 12 mg if the rhythm persists",
-  "medication.antiarrhythmic_infusion": "Start an antiarrhythmic infusion",
-  vagal: "Try a vagal manoeuvre first",
-  ecg: "Obtain the 12-lead ECG",
-  synchronization: "Synchronise the defibrillator",
-  cardioversion: "Deliver synchronized cardioversion",
-  acs_medication: "Give aspirin",
-  reperfusion: "Activate reperfusion (cath lab / senior escalation)",
-  cause_assessment: "Look for the cause (examine or ask) before treating it",
-  cause_treatment: "Treat the reversible cause",
-  oxygen: "Give oxygen",
-  ventilation: "Support ventilation",
-  assessment: "Assess the patient",
-  reassessment: "Reassess after treating",
-  perfusion_support: "Support perfusion",
-  medication: "Give the indicated medication",
-};
-export function describeRequirement(requirement: AdultAclsEventRequirement): string {
-  return (requirement.code && REQUIREMENT_LABELS[requirement.code]) || REQUIREMENT_LABELS[requirement.type] || requirement.type.replaceAll("_", " ");
-}
 
 export function getAdultAclsCaseDefinition(id: AdultAclsScenarioId): AdultAclsCaseDefinition {
   const definition = ADULT_ACLS_CASE_DEFINITIONS.find((item) => item.id === id);

@@ -8,7 +8,6 @@ import { useScrollToTop } from "@/hooks/useScrollToTop";
 import { getLoginUrl } from "@/const";
 import { TRAINING_LANDING_CONFIGS, getTrainingPrice } from "@/lib/training-landing-content";
 import { formatPrice } from "@/const/pricing";
-import { useLivePrices } from "@/hooks/useLivePrices";
 import { AhaCourseDurationLines } from "@/components/AhaCourseDurationLines";
 import { buildJsonLdGraph, buildOrganizationJsonLd } from "@/lib/seo-schema";
 import { ArrowRight, GraduationCap } from "lucide-react";
@@ -17,7 +16,6 @@ const MICRO_COURSE_NOTE =
   "Condition-focused micro-courses (e.g. Septic Shock, Seriously Ill Child) complement AHA certification and support the Paeds Resus Fellowship Pillar A — browse the full catalog after signing in.";
 
 export default function TrainingHub() {
-  const { priceFor } = useLivePrices();
   useScrollToTop();
   usePageMeta({
     title: "Emergency Care and AHA-Aligned Training Kenya | Paeds Resus",
@@ -49,8 +47,7 @@ export default function TrainingHub() {
         <div className="max-w-4xl mx-auto px-4 pb-12 space-y-8">
           <div className="grid sm:grid-cols-2 gap-4">
             {Object.values(TRAINING_LANDING_CONFIGS).map((course) => {
-              const basePrice = getTrainingPrice(course.slug);
-              const live = course.priceCourseId && basePrice != null && basePrice > 0 ? priceFor(course.priceCourseId, basePrice) : null;
+              const price = getTrainingPrice(course.slug);
               return (
                 <Card key={course.slug} className="hover:shadow-md transition-shadow">
                   <CardHeader>
@@ -68,14 +65,9 @@ export default function TrainingHub() {
                           ? "AHA-aligned Advanced Cardiovascular Life Support training for clinicians, with online learning and practical megacode sign-off."
                           : `${course.subtitle.slice(0, 100)}…`}
                       <AhaCourseDurationLines programType={course.slug} className="mt-2" />
-                      {live && (
+                      {price != null && price > 0 && (
                         <span className="block mt-2 font-medium text-foreground">
-                          {formatPrice(live.price)}
-                          {live.offerLabel && (
-                            <span className="ml-2 font-normal text-emerald-700">
-                              {live.offerLabel} · was <span className="line-through">{formatPrice(live.standard)}</span>
-                            </span>
-                          )}
+                          From {formatPrice(price)}
                         </span>
                       )}
                     </CardDescription>

@@ -149,11 +149,7 @@ export default function InstitutionLearningGovernancePanel({
   );
   const { data: presenterMatches = [] } = trpc.cpd.searchPresenters.useQuery(
     { institutionId, query: debouncedPresenterSearch },
-    { enabled: Boolean(institutionId), staleTime: 15_000 },
-  );
-  const { data: staffWithoutAccount = [] } = trpc.cpd.presentersWithoutAccount.useQuery(
-    { institutionId },
-    { enabled: Boolean(institutionId), staleTime: 60_000, retry: false },
+    { enabled: debouncedPresenterSearch.length >= 2, staleTime: 15_000 },
   );
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedPresenterSearch(presenterSearch.trim()), 300);
@@ -414,7 +410,7 @@ export default function InstitutionLearningGovernancePanel({
             Assign a coordinator from each department. Institutional CPD
             Coordinators can manage all departments; Departmental Heads can
             manage only their own department. All-facility visibility remains
-            with institutional administrators and the CPD Chairperson.
+            with institutional administrators and the Institutional CPD Coordinator.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -472,7 +468,7 @@ export default function InstitutionLearningGovernancePanel({
               <UserPlus className="mr-2 h-4 w-4" />
               Assign
             </Button>
-            </div> ) : ( <p className="text-sm text-muted-foreground">Coordinator assignments are managed by the CPD Chairperson, Departmental Head for the relevant department, or an institutional administrator. You only see coordinators for your permitted department(s).</p>)}
+            </div> ) : ( <p className="text-sm text-muted-foreground">Coordinator assignments are managed by the Institutional CPD Coordinator, Departmental Head for the relevant department, or an institutional administrator. You only see coordinators for your permitted department(s).</p>)}
           <div className="grid gap-2 md:grid-cols-2">
             {coordinators
               .filter(row => row.assignmentStatus === "active")
@@ -612,17 +608,12 @@ export default function InstitutionLearningGovernancePanel({
                 onChange={setPresenterUserId}
                 options={presenterOptions.map(({ value, label, description, searchText }) => ({ value, label, description, searchText }))}
                 onSearchChange={setPresenterSearch}
-                placeholder="Choose from your department or type a name"
+                placeholder="Type to search any Paeds Resus account"
                 searchPlaceholder="Search name or email..."
                 emptyText="No matching Paeds Resus account found."
                 clearable
                 searchAlwaysVisible
               />
-              {staffWithoutAccount.length > 0 ? (
-                <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                  Not listed because they have no Paeds Resus account yet: {staffWithoutAccount.slice(0, 6).map(s => s.name).join(", ")}{staffWithoutAccount.length > 6 ? ` and ${staffWithoutAccount.length - 6} more` : ""}. Ask them to register with the same email they use on your staff list, then they will appear here.
-                </p>
-              ) : null}
               {selectedPresenter ? (
                 <div className="mt-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
                   <div className="flex items-start justify-between gap-2">

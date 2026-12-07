@@ -32,7 +32,7 @@ import {
   safeTruthGovernancePolicies,
   safeTruthGovernancePolicyEvents,
 } from "../../drizzle/schema";
-import { assertInstitutionAccess, assertInstitutionScopedAccess } from "../lib/institution-access";
+import { assertInstitutionAccess } from "../lib/institution-access";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { assertInstitutionProductCapability, type InstitutionalProductKey, type ProductSubscriptionStatus } from "../lib/institution-entitlements";
 import { assertInstitutionProductRole, isKnownProductRole, PRODUCT_ROLE_DEFINITIONS, type InstitutionalProductRoleKey, type InstitutionalProductRoleStatus } from "../lib/institution-product-roles";
@@ -187,7 +187,7 @@ export const institutionProductsRouter = router({
     .input(z.object({ institutionId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "connected_services", ["connected_services_viewer", "connected_services_manager"]);
       try {
         const services = await db.select().from(institutionConnectedServices).where(
@@ -207,7 +207,7 @@ export const institutionProductsRouter = router({
     .input(z.object({ institutionId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "connected_services", ["connected_services_viewer", "connected_services_manager"]);
       try {
         const [policy] = await db.select().from(safeTruthGovernancePolicies).where(eq(safeTruthGovernancePolicies.policyKey, "safe_truth_public_submission")).limit(1);
@@ -391,7 +391,7 @@ export const institutionProductsRouter = router({
     .input(z.object({ institutionId: z.number().int().positive(), productKey: z.string().optional() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       if (input.productKey) {
         const productKey = validProductKey(input.productKey);
         if (productKey === "iers" || productKey === "cpd_portal") {
@@ -448,7 +448,7 @@ export const institutionProductsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const productKey = validProductKey(input.productKey);
       if (productKey !== "iers" && productKey !== "cpd_portal") {
         await assertInstitutionAccountScope(db, ctx.user, input.institutionId, ["account_admin"], { allowInstitutionAdmin: true });
@@ -514,7 +514,7 @@ export const institutionProductsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const [role] = await db
         .select({ id: institutionProductRoles.id, productId: institutionProductRoles.productId, roleKey: institutionProductRoles.roleKey, grantedByUserId: institutionProductRoles.grantedByUserId })
         .from(institutionProductRoles)
@@ -832,7 +832,7 @@ export const institutionProductsRouter = router({
     .input(z.object({ institutionId: z.number().int().positive(), productKey: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const productKey = validLifecycleProductKey(input.productKey);
       await assertInstitutionAccountScope(db, ctx.user, input.institutionId, ["account_admin", "finance_officer", "accreditation_reviewer", "report_viewer"], { allowInstitutionAdmin: true });
       const rows: Array<Record<string, unknown>> = [];

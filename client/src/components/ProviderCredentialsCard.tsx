@@ -12,7 +12,6 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Clock, Download, FileLock2, U
 import { toast } from "sonner";
 import { SearchableDropdown } from "./CadreProgressiveSelector";
 import { LIFE_SUPPORT_COURSES, findCourse, suggestedExpiry } from "@shared/life-support-courses";
-import { ahaExpiryFromIssue, isAhaCredentialType } from "@shared/aha-ecard";
 import {
   getDefaultLicensingBody,
   getCountryName,
@@ -191,25 +190,16 @@ export function ProviderCredentialsCard() {
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [showForm, setShowForm] = useState<boolean | null>(null);
-  const [justSubmitted, setJustSubmitted] = useState(false);
-  const expiredSubmitted = Boolean(expiresAt && new Date(`${expiresAt}T23:59:59`) < new Date());
-  // Where to send the person once their licence is in (for example back to the NERP payment). Same-site paths only.
-  const returnTo = useMemo(() => {
-    if (typeof window === "undefined") return null;
-    const raw = new URLSearchParams(window.location.search).get("returnTo");
-    return raw && /^\/(?!\/)[A-Za-z0-9/_\-?=&%.]*$/.test(raw) ? raw : null;
-  }, []);
 
   const submitCredential = trpc.institutionAccountability.submitCredential.useMutation({
     onSuccess: async () => {
-      toast.success(expiredSubmitted ? "Received. This licence has expired, so please renew it soon. You can carry on meanwhile." : "Submitted. You will be notified when it has been reviewed.");
+      toast.success("Submitted. You will be notified when it has been reviewed.");
       setMessage("");
       setEvidenceFile(null);
       setCredentialNumber("");
       setIssuedAt("");
       setExpiresAt("");
       setShowForm(false);
-      setJustSubmitted(true);
       await credentialsQuery.refetch();
     },
     onError: error => setMessage(error.message),
@@ -225,7 +215,6 @@ export function ProviderCredentialsCard() {
 
   const countryOptions = useMemo(() => PROFESSIONAL_COUNTRIES.map(country => ({ value: country.code, label: country.name })), []);
   const isRegulatory = credentialType === "regulatory_license";
-  const isAhaType = !isRegulatory && isAhaCredentialType(findCourse(courseCode)?.credentialType);
   // The date first licensed never changes at renewal: carry it over from the licence already on record (still editable).
   const knownFirstLicensed = useMemo(() => {
     const dates = (credentialsQuery.data ?? []).filter(row => row.credentialType === "regulatory_license" && row.issuedAt).map(row => new Date(row.issuedAt as string | Date).toISOString().slice(0, 10)).sort();
@@ -295,8 +284,7 @@ export function ProviderCredentialsCard() {
 
   function changeIssueDate(value: string) {
     setIssuedAt(value);
-    if (isAhaType && /^\d{4}-\d{2}-\d{2}$/.test(value)) setExpiresAt(ahaExpiryFromIssue(value));
-    else if (!isRegulatory && !expiryTouched) setExpiresAt(suggestedExpiry(findCourse(courseCode), value) ?? "");
+    if (!isRegulatory && !expiryTouched) setExpiresAt(suggestedExpiry(findCourse(courseCode), value) ?? "");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -324,8 +312,7 @@ export function ProviderCredentialsCard() {
       setMessage("The date first licensed cannot be in the future.");
       return;
     }
-    // An expired licence is still accepted: it shows the person is a nurse. They are reminded to renew. Certificates must be current.
-    if (!isRegulatory && expiresAt && new Date(`${expiresAt}T23:59:59`) < new Date()) {
+    if (expiresAt && new Date(`${expiresAt}T23:59:59`) < new Date()) {
       setMessage("That licence has already expired. Submit the renewed licence instead.");
       return;
     }
@@ -372,12 +359,6 @@ export function ProviderCredentialsCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        {returnTo && (justSubmitted || licence) ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
-            <span className="font-medium">{justSubmitted ? "Licence received. You can carry on now." : "Your licence is on file. You can carry on."}</span>
-            <a href={returnTo} className="inline-flex min-h-10 items-center rounded-md bg-emerald-700 px-4 font-semibold text-white">Continue to your programme</a>
-          </div>
-        ) : null}
         {identityBlocked ? null : <LicenceStatusBanner licence={licence} renewalPending={renewalPending} />}
 
         {identityBlocked ? (
@@ -428,13 +409,6 @@ export function ProviderCredentialsCard() {
                 ) : null}
               </label>
             ) : null}
-
-            <label className="flex min-h-14 cursor-pointer flex-wrap items-center gap-2 rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 p-3 text-sm">
-              <Upload className="h-5 w-5 text-primary" />
-              <span className="flex-1 font-medium">{evidenceFile ? "Photo added" : `Start here: take or choose a photo of your ${isRegulatory ? "licence" : "certificate"} *`}</span>
-              <input className="max-w-[240px] text-xs" type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setEvidenceFile(event.target.files?.[0] ?? null)} />
-              <span className="w-full text-xs text-muted-foreground">{evidenceFile?.name ?? "PDF, JPG or PNG. A clear phone photo is fine; large photos are shrunk for you."}</span>
-            </label>
 
             <div className="grid gap-4 md:grid-cols-2">
               {isRegulatory ? (
@@ -490,12 +464,18 @@ export function ProviderCredentialsCard() {
                 {isRegulatory ? <span className="block text-xs text-muted-foreground">Not the latest renewal. If you cannot find it, use the earliest date on your documents. A reviewer can correct it.</span> : null}
               </label>
               <label className="space-y-1 text-sm">
-                <span className="font-medium">{isAhaType ? "Valid until (calculated)" : "Valid until *"}</span>
-                {isAhaType ? <span className="block text-xs text-muted-foreground">AHA eCards are valid for 2 years from the issue date, so this is worked out for you and used for your renewal reminders. Check the issue date matches your eCard.</span> : null}
-                <input className="w-full rounded-md border bg-background px-3 py-2 read-only:bg-muted/50" type="date" value={expiresAt} readOnly={isAhaType} onChange={event => { if (isAhaType) return; setExpiresAt(event.target.value); setExpiryTouched(true); }} />
+                <span className="font-medium">Valid until *</span>
+                <input className="w-full rounded-md border bg-background px-3 py-2" type="date" value={expiresAt} onChange={event => { setExpiresAt(event.target.value); setExpiryTouched(true); }} />
                 {!isRegulatory && findCourse(courseCode)?.validityMonths ? <span className="block text-xs text-muted-foreground">Filled in from the usual {findCourse(courseCode)!.validityMonths}-month validity. Check it matches your certificate.</span> : !isRegulatory ? <span className="block text-xs text-muted-foreground">Copy the expiry date printed on your certificate.</span> : null}
               </label>
             </div>
+
+            <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-md border border-dashed p-3 text-sm">
+              <Upload className="h-4 w-4" />
+              <span className="flex-1">Photo or PDF of your {isRegulatory ? "licence" : "certificate"} *</span>
+              <input className="max-w-[240px] text-xs" type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setEvidenceFile(event.target.files?.[0] ?? null)} />
+              <span className="w-full text-xs text-muted-foreground">{evidenceFile?.name ?? "PDF, JPG or PNG, up to 5 MB. A clear phone photo is fine."}</span>
+            </label>
 
             {message ? (
               <p className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">

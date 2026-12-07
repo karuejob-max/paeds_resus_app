@@ -16,7 +16,7 @@ import {
 
 describe("Adult ACLS Simulation World V1 safety contract", () => {
   it("contains the thirteen adult scenario families (Wave 1 added)", () => {
-    expect(ADULT_ACLS_SCENARIOS).toHaveLength(18);
+    expect(ADULT_ACLS_SCENARIOS).toHaveLength(17);
     expect(ADULT_ACLS_SCENARIOS.every((scenario) => scenario.initial.hidden)).toBe(true);
   });
 
@@ -77,26 +77,6 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     }
   });
 
-  it("teaches the shockable cycle: no return of circulation before the third shock and epinephrine", () => {
-    let state = createAdultAclsSimulation("vf-pulseless-vt");
-    for (const c of [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "defibrillate" }] as const) state = reduceAdultAclsSimulation(state, c as never);
-    expect(state.patient.phase).toBe("cardiac_arrest");
-    expect(state.environment.cprActive).toBe(true);
-    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
-    expect(state.patient.phase).toBe("cardiac_arrest");
-    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
-    expect(state.patient.phase).toBe("cardiac_arrest"); // three shocks, but no epinephrine or antiarrhythmic yet
-    state = reduceAdultAclsSimulation(state, { type: "give_epinephrine" });
-    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
-    expect(state.patient.phase).toBe("cardiac_arrest"); // four shocks and epinephrine, still no antiarrhythmic
-    state = reduceAdultAclsSimulation(state, { type: "give_antiarrhythmic" });
-    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
-    expect(state.patient.phase).toBe("cardiac_arrest"); // only the first antiarrhythmic dose
-    state = reduceAdultAclsSimulation(state, { type: "give_antiarrhythmic" });
-    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
-    expect(state.patient.phase).toBe("rosc");
-  });
-
   it("does not make defibrillation automatic ROSC", () => {
     let state = createAdultAclsSimulation("vf-pulseless-vt");
     state.patient.hidden.probabilityOfRosc = 0.05;
@@ -108,9 +88,7 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
   it("requires synchronisation and a pulse for cardioversion", () => {
     const state = createAdultAclsSimulation("unstable-tachycardia");
     const unsafe = reduceAdultAclsSimulation(state, { type: "synchronized_cardioversion" });
-    expect(unsafe.criticalFailures).toHaveLength(0); // refused and explained: no shock was delivered
-    expect(unsafe.events.at(-1)?.type).toBe("not_done");
-    expect(unsafe.patient.rhythm).toBe("ventricular_tachycardia");
+    expect(unsafe.criticalFailures).toHaveLength(1);
     const synchronised = { ...state, environment: { ...state.environment, synchronized: true } };
     const converted = reduceAdultAclsSimulation(synchronised, { type: "synchronized_cardioversion" });
     expect(converted.patient.rhythm).toBe("sinus_rhythm");
@@ -128,8 +106,7 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     const unstable = createAdultAclsSimulation("unstable-bradycardia");
     const blocked = reduceAdultAclsSimulation(unstable, { type: "end_rehearsal" });
     expect(blocked.patient.phase).not.toBe("ended");
-    expect(blocked.criticalFailures).toHaveLength(0);
-    expect(blocked.events.at(-1)?.type).toBe("not_done");
+    expect(blocked.criticalFailures).toHaveLength(1);
 
     let stable = createAdultAclsSimulation("stable-narrow-tachycardia");
     stable = reduceAdultAclsSimulation(stable, { type: "give_adenosine" });
@@ -153,8 +130,7 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     state = reduceAdultAclsSimulation(state, { type: "assess", target: "rhythm" });
     expect(getAdultAclsNextAction(state)?.label).toBe("Atropine");
     const unsafePacing = reduceAdultAclsSimulation(createAdultAclsSimulation("unstable-bradycardia"), { type: "pace" });
-    expect(unsafePacing.criticalFailures).toHaveLength(0);
-    expect(unsafePacing.events.at(-1)?.type).toBe("not_done");
+    expect(unsafePacing.criticalFailures).toHaveLength(1);
   });
 
   it("treats atropine-first high-grade AV block as poor but not critical, then requires pacing", () => {
@@ -191,7 +167,8 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     state = reduceAdultAclsSimulation(state, { type: "start_cpr" });
     expect(state.patient.hidden.coronaryPerfusion).toBeLessThanOrEqual(perfusionAfterFirstCpr);
     expect(state.events.at(-1)?.type).toBe("repeated_action");
-    for (const command of [{ type: "defibrillate" }, { type: "give_epinephrine" }, { type: "defibrillate" }, { type: "give_antiarrhythmic" }, { type: "defibrillate" }, { type: "give_antiarrhythmic" }, { type: "defibrillate" }, { type: "reassess" }] as const) state = reduceAdultAclsSimulation(state, command);
+    state = reduceAdultAclsSimulation(state, { type: "defibrillate" });
+    state = reduceAdultAclsSimulation(state, { type: "reassess" });
     for (let i = 0; i < 5; i++) state = reduceAdultAclsSimulation(state, { type: "give_oxygen" });
     for (let i = 0; i < 3; i++) state = reduceAdultAclsSimulation(state, { type: "assist_ventilation" });
     state = reduceAdultAclsSimulation(state, { type: "support_perfusion" });
@@ -271,17 +248,14 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
 
   it("rejects an incorrect reversible cause", () => {
     const state = reduceAdultAclsSimulation(createAdultAclsSimulation("pea"), { type: "treat_reversible_cause", cause: "tension_pneumothorax" });
-    expect(state.criticalFailures).toHaveLength(0);
-    expect(state.events.at(-1)?.type).toBe("not_done"); // the order slip is explained, not punished
-    const wrongCause = ([{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "assess", target: "breath_sounds" }, { type: "treat_reversible_cause", cause: "tension_pneumothorax" }] as AdultAclsCommand[]).reduce((st, c) => reduceAdultAclsSimulation(st, c), createAdultAclsSimulation("pea"));
-    expect(wrongCause.criticalFailures).toHaveLength(1);
+    expect(state.criticalFailures).toHaveLength(1);
   });
 
   it.each([
     ["unstable-bradycardia", [{ type: "assess", target: "rhythm" }, { type: "give_atropine" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["stable-narrow-tachycardia", [{ type: "assess", target: "rhythm" }, { type: "give_adenosine" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["unstable-tachycardia", [{ type: "assess", target: "rhythm" }, { type: "prepare_synchronized_cardioversion" }, { type: "synchronized_cardioversion" }, { type: "support_perfusion" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "assist_ventilation" }, { type: "reassess" }, { type: "end_rehearsal" }]],
-    ["vf-pulseless-vt", [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "defibrillate" }, { type: "give_epinephrine" }, { type: "defibrillate" }, { type: "give_antiarrhythmic" }, { type: "defibrillate" }, { type: "give_antiarrhythmic" }, { type: "defibrillate" }, { type: "reassess" }, ...Array(6).fill({ type: "give_oxygen" }), ...Array(4).fill({ type: "assist_ventilation" }), { type: "support_perfusion" }, { type: "reassess" }, { type: "end_rehearsal" }]],
+    ["vf-pulseless-vt", [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "defibrillate" }, { type: "reassess" }, ...Array(6).fill({ type: "give_oxygen" }), ...Array(4).fill({ type: "assist_ventilation" }), { type: "support_perfusion" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["acs-to-vf", [{ type: "assess", target: "pulse" }, { type: "obtain_ecg" }, { type: "give_aspirin" }, { type: "activate_reperfusion" }, { type: "reassess" }, { type: "end_rehearsal" }]],
     ["hypoxia-to-arrest", [{ type: "assess", target: "breathing" }, ...Array(8).fill({ type: "give_oxygen" }), ...Array(8).fill({ type: "assist_ventilation" }), { type: "reassess" }, { type: "end_rehearsal" }]],
     ["rosc-post-arrest", [{ type: "assess", target: "blood_pressure" }, { type: "support_perfusion" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "give_oxygen" }, { type: "assist_ventilation" }, { type: "assist_ventilation" }, { type: "assist_ventilation" }, { type: "reassess" }, { type: "end_rehearsal" }]],
@@ -329,12 +303,10 @@ describe("Adult ACLS gate-integrity follow-up (v1.3.0)", () => {
   const run = (id: AdultAclsScenarioId, commands: AdultAclsCommand[]) =>
     commands.reduce((state, command) => reduceAdultAclsSimulation(state, command), createAdultAclsSimulation(id));
 
-  it("explains, without penalty, that pacing or atropine need a rhythm assessment first", () => {
+  it("treats pacing or atropine before a rhythm assessment as a critical failure", () => {
     for (const command of [{ type: "pace" }, { type: "give_atropine" }] as AdultAclsCommand[]) {
       const state = run("unstable-bradycardia", [command]);
-      expect(state.criticalFailures).toHaveLength(0);
-      expect(state.events.at(-1)?.type).toBe("not_done");
-      expect(state.events.some((event) => event.type === "medication" || event.type === "pacing")).toBe(false);
+      expect(state.criticalFailures.length).toBeGreaterThan(0);
     }
   });
 
@@ -348,8 +320,7 @@ describe("Adult ACLS gate-integrity follow-up (v1.3.0)", () => {
       { type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "give_epinephrine" },
       { type: "assess", target: "trachea" }, { type: "treat_reversible_cause", cause: "hypovolaemia" },
     ]);
-    expect(irrelevant.criticalFailures).toHaveLength(0);
-    expect(irrelevant.events.at(-1)?.description).toContain("relevant to the selected cause");
+    expect(irrelevant.criticalFailures.join(" ")).toContain("relevant to the selected cause");
     const relevant = run("pea", [
       { type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "give_epinephrine" },
       { type: "assess", target: "airway_history" }, { type: "treat_reversible_cause", cause: "hypovolaemia" },
@@ -368,8 +339,7 @@ describe("Adult ACLS gate-integrity follow-up (v1.3.0)", () => {
 
   it("requires the ECG before reperfusion activation", () => {
     const state = run("acs-to-vf", [{ type: "assess", target: "pulse" }, { type: "activate_reperfusion" }]);
-    expect(state.criticalFailures).toHaveLength(0);
-    expect(state.events.at(-1)?.description).toContain("ECG");
+    expect(state.criticalFailures.join(" ")).toContain("ECG");
   });
 
   it("escalates an unmanaged ACS to VF arrest and still passes on the honest, timely path", () => {
@@ -458,22 +428,5 @@ describe("Adult ACLS Wave 1 cases (2025 AHA tachyarrhythmia algorithm)", () => {
     const skipped = run("refractory-svt", [{ type: "assess", target: "rhythm" }, { type: "vagal_manoeuvre" }, { type: "give_adenosine", dose: 12 }]);
     expect(skipped.criticalFailures).toHaveLength(0);
     expect(skipped.events.some((event) => event.description.includes("poor choice"))).toBe(true);
-  });
-
-  it("lets a patient who arrests from untreated bradycardia be resuscitated with CPR, epinephrine and reassessment", () => {
-    let state = createAdultAclsSimulation("unstable-bradycardia");
-    for (let i = 0; i < 200 && state.patient.phase !== "cardiac_arrest"; i++) state = advanceAdultAclsSimulation(state, 5);
-    expect(state.patient.phase).toBe("cardiac_arrest");
-    for (const c of [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "give_epinephrine" }, { type: "reassess" }] as const) state = reduceAdultAclsSimulation(state, c as never);
-    expect(["rosc", "post_rosc"]).toContain(state.patient.phase);
-  });
-
-  it("accepts treating prolonged hypoxia in the hypoxia-to-arrest case", () => {
-    let state = createAdultAclsSimulation("hypoxia-to-arrest");
-    for (let i = 0; i < 200 && state.patient.phase !== "cardiac_arrest"; i++) state = advanceAdultAclsSimulation(state, 5);
-    expect(state.patient.phase).toBe("cardiac_arrest");
-    for (const c of [{ type: "assess", target: "rhythm" }, { type: "assess", target: "airway_history" }] as const) state = reduceAdultAclsSimulation(state, c as never);
-    state = reduceAdultAclsSimulation(state, { type: "treat_reversible_cause", cause: "prolonged_hypoxia" } as never);
-    expect(state.events.some((e) => e.type === "cause_treatment")).toBe(true);
   });
 });

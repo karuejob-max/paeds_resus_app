@@ -226,7 +226,7 @@ describe("Hospital Workflow E2E Tests", () => {
   describe("Phase 3: Enrollment & Payment", () => {
     it("should process M-Pesa payment", async () => {
       const result = await appRouter.createCaller(createTestContext(1, "user")).mpesa.initiatePayment({
-        amount: 7500,
+        amount: 10000,
         phoneNumber: "254712345678",
         courseId: "bls",
         courseName: "Basic Life Support",

@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { fixLinks } from "@/lib/fix-links";
 import { DECLINE_CATEGORIES } from "@shared/ert-role-decline";
@@ -39,35 +38,6 @@ export function DeclineChallenges({ institutionId }: { institutionId: number }) 
       <ul className="mt-1 space-y-0.5">{Object.entries(d.byCategory).map(([k, v]) => <li key={k}>{label[k] ?? k}: <strong>{v}</strong></li>)}</ul>
       {Object.keys(d.skillGapsByRole).length ? <p className="mt-2">Skills to work on: {Object.entries(d.skillGapsByRole).map(([k, v]) => `${roleLabel[k] ?? k} (${v})`).join(", ")}</p> : null}
       <p className="mt-1">Open skill follow-ups: <strong>{d.openSkillFollowups}</strong>{d.overdueSkillFollowups ? <span className="text-amber-800"> · {d.overdueSkillFollowups} overdue</span> : null}</p>
-    </div>
-  );
-}
-
-/** Nurses who have not answered a role. Reminders go out by email and SMS on their own; here the in-charge can nudge in person on WhatsApp. */
-export function UnansweredRoles({ institutionId }: { institutionId: number }) {
-  const utils = trpc.useUtils();
-  const q = trpc.iersShiftTeam.unansweredRoles.useQuery({ institutionId }, { staleTime: 60_000, retry: 1 });
-  const remind = trpc.iersShiftTeam.remindRole.useMutation({
-    onSuccess: r => { toast.success(r.sent ? `Reminder sent (${r.channels.join(" + ") || "no channel on file"}).` : "Nothing to send."); void utils.iersShiftTeam.unansweredRoles.invalidate(); },
-    onError: e => toast.error(e.message),
-  });
-  if (q.isLoading || q.error || !q.data?.length) return null;
-  return (
-    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950" id="unanswered-roles">
-      <p className="font-medium">Waiting for an answer ({q.data.length})</p>
-      <p className="mt-1">Nurses get an email and an SMS when a role is assigned, and reminders after one and three days. A quick word on WhatsApp usually settles it.</p>
-      <ul className="mt-2 space-y-1.5">
-        {q.data.map(r => (
-          <li key={r.assignmentId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-medium">{r.name || "Unnamed nurse"}</span>
-            <span>{r.role} · {r.shiftType} {r.shiftDate}</span>
-            <span>{r.daysWaiting === 0 ? "today" : `${r.daysWaiting}d waiting`}</span>
-            {!r.hasLicence ? <span className="rounded bg-red-100 px-1.5 text-red-900">No licence on file</span> : null}
-            {r.whatsappUrl ? <a className="underline" href={r.whatsappUrl} target="_blank" rel="noreferrer">WhatsApp</a> : <span className="text-amber-800">No phone</span>}
-            <button type="button" className="underline disabled:opacity-50" disabled={remind.isPending} onClick={() => remind.mutate({ institutionId, assignmentId: r.assignmentId })}>Send reminder now</button>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

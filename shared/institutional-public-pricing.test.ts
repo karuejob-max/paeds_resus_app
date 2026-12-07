@@ -22,7 +22,7 @@ describe("institutional public pricing display", () => {
       IERS_STANDARD_KES_BY_LEVEL.level_5,
       IERS_STANDARD_KES_BY_LEVEL.level_6,
     ]);
-    expect(formatIersPublicPriceLine()).toContain("Level 4: KES 200,000 per year");
+    expect(formatIersPublicPriceLine()).toContain("Level 4: KES 200,000");
     expect(formatIersPublicPriceLine()).toContain("Level 6: KES 600,000");
   });
 
@@ -30,7 +30,7 @@ describe("institutional public pricing display", () => {
     expect(ICPD_PUBLIC_TIERS.map(item => item.amountKesPerStaff)).toEqual(
       ICPD_STANDARD_KES_PER_STAFF.map(item => item.kes)
     );
-    expect(formatIcpdPublicPriceLine()).toContain("1–100 staff: KES 1,000/staff per year");
+    expect(formatIcpdPublicPriceLine()).toContain("1–100 staff: KES 1,000/staff");
   });
 
   it("states ILSP list price and institution-paid effective rate", () => {

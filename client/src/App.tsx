@@ -1,5 +1,3 @@
-import { LifeSupportTabs } from "@/components/LifeSupportTabs";
-import { PullToRefresh } from "@/components/PullToRefresh";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch, useLocation } from "wouter";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
@@ -14,7 +12,6 @@ import PlatformOfflineStatus from "./components/PlatformOfflineStatus";
 import PWAInstallBanner from "./components/PWAInstallBanner";
 import PaedsAIAssistant from "./components/PaedsAIAssistant";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { AttributionCapture } from "@/components/AttributionCapture";
 import { useUserRole, type UserRole } from "@/hooks/useUserRole";
 import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
 import { buildLoginUrl, getCurrentAppPath } from "@/lib/authRedirect";
@@ -84,7 +81,6 @@ const IerpEnrollment = lazy(() => import("./pages/IerpEnrollment"));
 const IerpCampaignDashboard = lazy(() => import("./pages/IerpCampaignDashboard"));
 const ForProviders = lazy(() => import("./pages/ForProviders"));
 const ForInstitutions = lazy(() => import("./pages/ForInstitutions"));
-const HospitalPreparedness = lazy(() => import("./pages/HospitalPreparedness"));
 const IlspPublic = lazy(() => import("./pages/IlspPublic"));
 const ForParents = lazy(() => import("./pages/ForParents"));
 const AHACoursesPublic = lazy(() => import("./pages/AHACoursesPublic"));
@@ -106,8 +102,6 @@ if (typeof window !== "undefined" && window.location.pathname === "/home") {
 }
 const ProviderMyShift = lazy(() => import("./pages/ProviderMyShift"));
 const ProviderMyDuties = lazy(() => import("./pages/ProviderMyDuties"));
-const UtlDutyAccept = lazy(() => import("./pages/UtlDutyAccept"));
-const ReportEvent = lazy(() => import("./pages/ReportEvent"));
 const ProviderLearn = lazy(() => import("./pages/ProviderLearn"));
 const LearningGuide = lazy(() => import("./pages/LearningGuide"));
 const ProviderRecords = lazy(() => import("./pages/ProviderRecords"));
@@ -156,11 +150,6 @@ const CapstoneGradingPanel = lazy(() => import('./pages/CapstoneGradingPanel'));
 const AHABookSession = lazy(() => import("./pages/AHABookSession"));
 const AHAPracticeLab = lazy(() => import("./pages/AHAPracticeLab"));
 const SimulationHub = lazy(() => import("./pages/SimulationHub"));
-const BlsPractice = lazy(() => import("./pages/BlsPractice"));
-const PalsPractice = lazy(() => import("./pages/PalsPractice"));
-const NrpPractice = lazy(() => import("./pages/NrpPractice"));
-const Invite = lazy(() => import("./pages/Invite"));
-const MyYear = lazy(() => import("./pages/MyYear"));
 const KaizenDashboard = lazy(() => import("./pages/KaizenDashboard"));
 const ResusGated = lazy(() => import("./pages/ResusGated"));
 const JoinSession = lazy(() => import("./pages/JoinSession"));
@@ -171,7 +160,6 @@ const NerpPathwayEntry = lazy(() => import("./pages/NerpPathwayEntry"));
 const NerpCheckout = lazy(() => import("./pages/NerpCheckout"));
 const AdminNerpVerification = lazy(() => import("./pages/AdminNerpVerification"));
 const AdminCredentialVerification = lazy(() => import("./pages/AdminCredentialVerification"));
-const AdminFinalExam = lazy(() => import("./pages/AdminFinalExam"));
 const AdminAhaProofReview = lazy(() => import("./pages/AdminAhaProofReview"));
 const AdminCompletionRecords = lazy(() => import("./pages/AdminCompletionRecords"));
 const AdminAclsReview = lazy(() => import("./pages/AdminAclsReview"));
@@ -267,11 +255,6 @@ function Router() {
               <ProviderMyDuties />
             </RoleGate>
           )}</Route>
-          <Route path="/utl-duty">{() => (
-            <RoleGate allowed={["provider", "institution"]}>
-              <UtlDutyAccept />
-            </RoleGate>
-          )}</Route>
           <Route path="/my-shift">{() => (
             <RoleGate allowed={["provider"]}>
               <ProviderMyShift />
@@ -307,11 +290,6 @@ function Router() {
               entry point changes. */}
           <Route path="/parent-safe-truth">{() => <Redirect to="/safe-truth" />}</Route>
           <Route path="/safe-truth" component={SafeTruthV1} />
-          <Route path="/report-event">{() => (
-            <RoleGate allowed={["provider"]}>
-              <ReportEvent />
-            </RoleGate>
-          )}</Route>
           <Route path="/care-signal">{() => (
             <RoleGate allowed={["provider"]}>
               <CareSignal />
@@ -447,7 +425,6 @@ function Router() {
           )}</Route>
           <Route path="/admin/nerp-verification">{() => (
             <AdminGate>
-              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminNerpVerification />
             </AdminGate>
           )}</Route>
@@ -459,31 +436,21 @@ function Router() {
           <Route path="/institution/credential-review"><AdminCredentialVerification /></Route>
           <Route path="/admin/aha-proof-review">{() => (
             <AdminGate>
-              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAhaProofReview />
-            </AdminGate>
-          )}</Route>
-          <Route path="/admin/final-exam">{() => (
-            <AdminGate>
-              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
-              <AdminFinalExam />
             </AdminGate>
           )}</Route>
           <Route path="/admin/completion-records">{() => (
             <AdminGate>
-              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminCompletionRecords />
             </AdminGate>
           )}</Route>
           <Route path="/admin/acls-review">{() => (
             <AdultAclsReviewerGate>
-              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAclsReview />
             </AdultAclsReviewerGate>
           )}</Route>
           <Route path="/admin/acls-progress">{() => (
             <AdminGate>
-              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAclsProgress />
             </AdminGate>
           )}</Route>
@@ -504,7 +471,6 @@ function Router() {
           )}</Route>
           <Route path="/admin/ierp-campaigns">{() => (
             <AdminGate>
-              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <IerpCampaignDashboard />
             </AdminGate>
           )}</Route>
@@ -575,7 +541,6 @@ function Router() {
           <Route path="/ierp/enroll">{() => <Redirect to="/programs/ierp/enroll" />}</Route>
           <Route path="/for-providers" component={ForProviders} />
           <Route path="/for-institutions" component={ForInstitutions} />
-          <Route path="/hospital-preparedness" component={HospitalPreparedness} />
           <Route path="/ilsp" component={IlspPublic} />
           <Route path="/for-parents" component={ForParents} />
           <Route path="/hospital-admin-dashboard">{() => <RoleGate allowed={["institution"]}><Redirect to="/institution" /></RoleGate>}</Route>
@@ -827,31 +792,6 @@ function Router() {
               <SimulationHub />
             </RoleGate>
           )}</Route>
-          <Route path="/my-year">{() => (
-            <RoleGate allowed={["provider"]} preferredRole="provider">
-              <MyYear />
-            </RoleGate>
-          )}</Route>
-          <Route path="/invite">{() => (
-            <RoleGate allowed={["provider"]} preferredRole="provider">
-              <Invite />
-            </RoleGate>
-          )}</Route>
-          <Route path="/bls-practice">{() => (
-            <RoleGate allowed={["provider"]} preferredRole="provider">
-              <BlsPractice />
-            </RoleGate>
-          )}</Route>
-          <Route path="/pals-practice">{() => (
-            <RoleGate allowed={["provider"]} preferredRole="provider">
-              <PalsPractice />
-            </RoleGate>
-          )}</Route>
-          <Route path="/nrp-practice">{() => (
-            <RoleGate allowed={["provider"]} preferredRole="provider">
-              <NrpPractice />
-            </RoleGate>
-          )}</Route>
           <Route path="/aha-book-session">{() => (
             <RoleGate allowed={["provider"]}>
               <AHABookSession />
@@ -920,8 +860,6 @@ function App() {
           <ReasonDialogHost />
           <NameConfirmationGate />
           <CredentialCheckGate />
-          <AttributionCapture />
-          <PullToRefresh />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

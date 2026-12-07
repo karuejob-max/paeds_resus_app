@@ -1,9 +1,4 @@
 import { z } from "zod";
-import { emitOwnerAlert } from "../lib/owner-alerts";
-import { ilsInvoiceNumber } from "../lib/ils-invoice";
-import { assertIlsContractApproved, decodeUpload, safeName, ALLOWED_UPLOAD_TYPES } from "./ils-contracts";
-import { randomUUID } from "crypto";
-import { storageGet, storagePut } from "../storage";
 import {
   and,
   asc,
@@ -24,7 +19,6 @@ import {
   enrollments,
   ilsCredentialRequests,
   institutionalAccounts,
-  institutionalPaymentProofs,
   institutionalStaffMembers,
   institutionalTrainingOrderProviders,
   institutionalTrainingOrders,
@@ -198,57 +192,6 @@ export const institutionalLifeSupportRouter = router({
       .where(and(eq(institutionalTrainingOrders.paymentStatus, "pending"), inArray(institutionalTrainingOrders.orderStatus, ["ready_for_payment", "payment_pending"])))
       .orderBy(desc(institutionalTrainingOrders.createdAt));
   }),
-
-  /** Hospital reports a bank transfer, optionally with proof of payment (PDF/JPG/PNG up to 5 MB); alerts the owner to confirm. */
-  reportBankTransferPaid: protectedProcedure
-    .input(z.object({
-      orderId: z.number().int().positive(),
-      bankReference: z.string().trim().min(3).max(120),
-      note: z.string().trim().max(500).optional(),
-      fileName: z.string().trim().min(1).max(255).optional(),
-      contentType: z.enum(ALLOWED_UPLOAD_TYPES).optional(),
-      fileBase64: z.string().min(10).optional(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [order] = await db.select().from(institutionalTrainingOrders).where(eq(institutionalTrainingOrders.id, input.orderId)).limit(1);
-      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
-      await assertInstitutionAccess(db, ctx.user, order.institutionalAccountId);
-      if (order.paymentStatus !== "pending") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This order is already settled." });
-      let fileKey: string | null = null;
-      let fileName: string | null = null;
-      if (input.fileBase64 && input.fileName && input.contentType) {
-        const stored = await storagePut(`ils-payment-proofs/${order.institutionalAccountId}/${randomUUID()}-${safeName(input.fileName)}`, decodeUpload(input.fileBase64), input.contentType);
-        fileKey = stored.key;
-        fileName = safeName(input.fileName);
-      }
-      await db.insert(institutionalPaymentProofs).values({ orderId: order.id, institutionalAccountId: order.institutionalAccountId, uploadedByUserId: ctx.user.id, bankReference: input.bankReference, note: input.note ?? null, fileKey, fileName });
-      const [account] = await db.select({ companyName: institutionalAccounts.companyName }).from(institutionalAccounts).where(eq(institutionalAccounts.id, order.institutionalAccountId)).limit(1);
-      try {
-        await emitOwnerAlert(db, {
-          event: "payment",
-          dedupeKey: `ils-bank-paid-${order.id}-${input.bankReference}`,
-          title: "Bank transfer reported by a hospital",
-          body: `${account?.companyName ?? "An institution"} says it paid ${ilsInvoiceNumber(order.id, order.createdAt)} (KES ${order.totalAmountKes.toLocaleString("en-KE")}). Bank reference: ${input.bankReference}.${fileKey ? " Proof of payment attached." : ""}${input.note ? ` Note: ${input.note}` : ""} Check your Equity statement, then confirm under Institutional payments.`,
-          actionUrl: "/admin/institutional-payments",
-        });
-      } catch (error) {
-        console.warn("[ils] bank-paid owner alert failed:", error instanceof Error ? error.message : error);
-      }
-      return { success: true as const };
-    }),
-
-  /** Admin: proofs of payment reported for an order, with short-lived download links. */
-  getPaymentProofs: protectedProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
-    .query(async ({ ctx, input }) => {
-      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only Paeds Resus administrators can view payment proofs." });
-      const db = await getDb();
-      if (!db) return [];
-      const rows = await db.select().from(institutionalPaymentProofs).where(eq(institutionalPaymentProofs.orderId, input.orderId)).orderBy(desc(institutionalPaymentProofs.id));
-      return Promise.all(rows.map(async r => ({ id: r.id, bankReference: r.bankReference, note: r.note, fileName: r.fileName, createdAt: r.createdAt, url: r.fileKey ? (await storageGet(r.fileKey)).url : null })));
-    }),
 
   confirmManualIlsPayment: protectedProcedure
     .input(z.object({
@@ -2018,17 +1961,13 @@ export const institutionalLifeSupportRouter = router({
       z.object({
         institutionId: z.number().int().positive(),
         staffMemberIds: z.array(z.number().int().positive()).min(1).max(200),
-        /** Optional: hands-on sessions are scheduled later, per cohort, as providers finish the online coursework. */
-        trainingDate: z.coerce.date().optional(),
-        deliverySessionId: z.number().int().positive().optional(),
+        trainingDate: z.coerce.date(),
+        deliverySessionId: z.number().int().positive(),
         claimsAcknowledged: z.literal(true),
         rosterConfirmed: z.literal(true),
         /** The institution has read that IERS/ICPD are free for 6 months and paid afterwards. */
         trialTermsAcknowledged: z.literal(true),
-        /** M-Pesa number for the prompt. Not needed when paying by bank transfer. */
-        phoneNumber: z.string().max(32).default(""),
-        /** Large cohort orders can exceed M-Pesa limits: bank transfer creates the order and Paeds Resus confirms it when the transfer arrives. */
-        paymentMethod: z.enum(["mpesa", "bank_transfer"]).default("mpesa"),
+        phoneNumber: z.string().min(1).max(32),
         departmentId: z.number().int().positive().optional(),
       })
     )
@@ -2041,44 +1980,38 @@ export const institutionalLifeSupportRouter = router({
         });
       const authority = await resolveIlsAuthority(db, ctx.user, input.institutionId);
       const departmentId = assertIlsDepartmentSelection(authority, input.departmentId);
-      await assertIlsContractApproved(db, ctx.user, input.institutionId);
-      if (input.paymentMethod === "mpesa" && !validatePhoneNumber(input.phoneNumber))
+      if (!validatePhoneNumber(input.phoneNumber))
         throw new TRPCError({
           code: "BAD_REQUEST",
           message:
             "Enter a valid M-Pesa phone number for the institution training payment.",
         });
-      if (input.trainingDate && input.trainingDate.getTime() < Date.now())
+      if (input.trainingDate.getTime() < Date.now())
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Choose a future ILS training date.",
         });
-      // Pay first: no delivery session is needed to order. The online coursework opens on payment; hands-on sessions are
-      // scheduled later for each cohort as it completes the coursework. A session, if one is chosen, is still validated and reserved.
-      const [deliverySession] = input.deliverySessionId
-        ? await db
-            .select()
-            .from(ilsDeliverySessions)
-            .where(
-              and(
-                eq(ilsDeliverySessions.id, input.deliverySessionId),
-                eq(ilsDeliverySessions.institutionalAccountId, input.institutionId)
-              )
-            )
-            .limit(1)
-        : [undefined];
-      if (input.deliverySessionId && !deliverySession)
+      const [deliverySession] = await db
+        .select()
+        .from(ilsDeliverySessions)
+        .where(
+          and(
+            eq(ilsDeliverySessions.id, input.deliverySessionId),
+            eq(ilsDeliverySessions.institutionalAccountId, input.institutionId)
+          )
+        )
+        .limit(1);
+      if (!deliverySession)
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Select a valid ILS delivery session.",
         });
-      if (deliverySession && deliverySession.sessionStatus !== "confirmed")
+      if (deliverySession.sessionStatus !== "confirmed")
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
           message:
-            "The chosen delivery session is not confirmed yet. Leave the session blank to pay now and schedule hands-on later.",
+            "The delivery session must be confirmed before the institution can pay.",
         });
-      const orderTrainingDate = input.trainingDate ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
       const course = await getIlsCourse(db);
       const staffRows = await db
         .select()
@@ -2152,7 +2085,7 @@ export const institutionalLifeSupportRouter = router({
         institutionEntitlement?.benefitType === "free"
           ? institutionEntitlement
           : null;
-      const reservation = !deliverySession ? null : await db
+      const reservation = await db
         .update(ilsDeliverySessions)
         .set({
           reservedCount: sql`${ilsDeliverySessions.reservedCount} + ${providerCount}`,
@@ -2166,7 +2099,6 @@ export const institutionalLifeSupportRouter = router({
           )
         );
       if (
-        reservation &&
         !Number(
           (reservation as any)?.[0]?.affectedRows ??
             (reservation as any)?.affectedRows ??
@@ -2188,16 +2120,16 @@ export const institutionalLifeSupportRouter = router({
         totalAmountKes,
         originalTotalAmountKes,
         entitlementId: appliedEntitlement?.id ?? null,
-        trainingDate: orderTrainingDate,
+        trainingDate: input.trainingDate,
         paymentStatus: "pending",
         orderStatus: "payment_pending",
         coordinatorUserId: ctx.user.id,
-        deliverySessionId: deliverySession?.id ?? null,
-        capacityConfirmed: Boolean(deliverySession),
-        instructorConfirmed: deliverySession?.instructorConfirmed ?? false,
-        venueConfirmed: deliverySession?.venueConfirmed ?? false,
-        equipmentConfirmed: deliverySession?.equipmentConfirmed ?? false,
-        practicalDateConfirmed: deliverySession?.practicalDateConfirmed ?? false,
+        deliverySessionId: deliverySession.id,
+        capacityConfirmed: true,
+        instructorConfirmed: deliverySession.instructorConfirmed,
+        venueConfirmed: deliverySession.venueConfirmed,
+        equipmentConfirmed: deliverySession.equipmentConfirmed,
+        practicalDateConfirmed: deliverySession.practicalDateConfirmed,
         claimsAcknowledged: input.claimsAcknowledged,
         rosterConfirmed: input.rosterConfirmed,
         readinessConfirmedAt: new Date(),
@@ -2246,7 +2178,7 @@ export const institutionalLifeSupportRouter = router({
             userId: staff.userId!,
             courseId: course.id,
             programType: PAEDS_RESUS_ILS_PROGRAM_TYPE,
-            trainingDate: orderTrainingDate,
+            trainingDate: input.trainingDate,
             paymentStatus: "pending",
             amountPaid: 0,
             cognitiveModulesComplete: false,
@@ -2290,32 +2222,6 @@ export const institutionalLifeSupportRouter = router({
           redeemedByUserId: ctx.user.id,
         });
         if (!applied) throw new TRPCError({ code: "CONFLICT", message: "The institution entitlement is no longer available. Refresh and try again." });
-      }
-      if (input.paymentMethod === "bank_transfer" && totalAmountKes > 0) {
-        // No M-Pesa prompt and no payment row yet: the order waits as "payment pending" until a platform admin confirms the
-        // transfer (confirmManualIlsPayment), which records the payment and activates the providers.
-        await db.insert(ilsReminderEvents).values({
-          enrollmentId: firstEnrollmentId,
-          orderId,
-          userId: ctx.user.id,
-          reminderType: "payment",
-          channel: "email",
-          dueAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
-          status: "queued",
-        });
-        const [account] = await db.select({ companyName: institutionalAccounts.companyName }).from(institutionalAccounts).where(eq(institutionalAccounts.id, input.institutionId)).limit(1);
-        try {
-          await emitOwnerAlert(db, {
-            event: "payment",
-            dedupeKey: `ils-bank-order-${orderId}`,
-            title: "ILSP order waiting for bank transfer",
-            body: `${account?.companyName ?? "An institution"} placed an ILSP order for ${providerCount} provider(s), KES ${totalAmountKes.toLocaleString("en-KE")}, to pay by bank transfer. Send the invoice and bank details, then confirm it under Institutional payments when the money arrives.`,
-            actionUrl: "/admin/institutional-payments",
-          });
-        } catch (error) {
-          console.warn("[ils] bank-transfer owner alert failed:", error instanceof Error ? error.message : error);
-        }
-        return { success: true, orderId, paymentId: null, providerCount, totalAmountKes, originalTotalAmountKes, bankTransfer: true as const };
       }
       await db.insert(payments).values({
         enrollmentId: firstEnrollmentId,

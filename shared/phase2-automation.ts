@@ -1,7 +1,4 @@
-import { ADULT_ACLS_CHANGED_SINCE, ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
-import { BLS_WORLD_VERSION } from "./bls-simulation-world";
-import { PALS_WORLD_VERSION } from "./pals-simulation-world";
-import { NRP_SITUATIONS_VERSION } from "./nrp-situations";
+import { ADULT_ACLS_COMPATIBLE_VERSIONS, ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0, ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 export type Phase2Attempt = {
@@ -39,20 +36,17 @@ export type Phase2AutomationStatus = {
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v13-pals-nrp-2026-12-05";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v10-acls-special-2026-12-02";
 /** True when stored evidence is on the current version, or on a compatible earlier version for a scenario that did not change since. */
 export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, scenarioVersion: string | undefined): boolean {
   const current = PHASE2_SCENARIO_VERSIONS[trackId];
   if (!current) return true;
   if (scenarioVersion === current) return true;
-  return trackId === "adult_acls_world" && !!scenarioVersion && ADULT_ACLS_COMPATIBLE_VERSIONS.includes(scenarioVersion) && !(ADULT_ACLS_CHANGED_SINCE[scenarioVersion] ?? []).includes(scenarioId);
+  return trackId === "adult_acls_world" && !!scenarioVersion && ADULT_ACLS_COMPATIBLE_VERSIONS.includes(scenarioVersion) && !ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0.includes(scenarioId);
 }
 export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   // Derived from the engine so the two can never drift (a drift silently rejects every new attempt).
   adult_acls_world: ADULT_ACLS_SCENARIO_VERSION,
-  bls_world: BLS_WORLD_VERSION,
-  pals_world: PALS_WORLD_VERSION,
-  nrp_situations: NRP_SITUATIONS_VERSION,
 };
 
 /**
@@ -60,7 +54,7 @@ export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
  * that can display a mastery card. Until NRP/PALS replay authority is signed
  * off, their saved practice evidence must not unlock a hands-on booking.
  */
-export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls", "bls", "pals", "nrp"] as const;
+export const AUTOMATED_PHASE3_PROGRAM_TYPES = ["acls"] as const;
 
 export type AutomatedPhase3ProgramType = (typeof AUTOMATED_PHASE3_PROGRAM_TYPES)[number];
 
@@ -69,40 +63,28 @@ export function supportsAutomatedPhase3Gate(programType: string): programType is
 }
 
 const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
-  // BLS Phase 2 is live (owner decision 2026-12-04): all four groups must be cleared before hands-on booking.
-  bls: [
-    { id: "adult-arrest-aed", label: "Adult cardiac arrest with an AED", trackIds: ["bls_world"], scenarioIds: ["adult-witnessed-collapse"], minimumScore: 70, requiredAttempts: 1 },
-    { id: "child-infant-arrest", label: "Child and infant cardiac arrest", trackIds: ["bls_world"], scenarioIds: ["child-two-rescuer-arrest", "infant-lone-rescuer-arrest"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "choking", label: "Choking in an adult and an infant", trackIds: ["bls_world"], scenarioIds: ["adult-choking", "infant-choking"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "special-situations", label: "Special situations (any two: pregnancy, opioid overdose, drowning)", trackIds: ["bls_world"], scenarioIds: ["pregnant-woman-arrest", "opioid-overdose", "drowning-child"], minimumScore: 70, requiredAttempts: 2 },
-  ],
+  // BLS simulations remain available as formative practice, but BLS has no
+  // Phase 2 gate in the canonical Life Support pathway.
+  bls: [],
   // CPR-GPS currently submits a client event log without server receipts. Keep
   // Heartsaver closed rather than allow that log to satisfy an automated gate.
   heartsaver: [],
-  // PALS Phase 2 is live (owner instruction 2026-12-05): every situation below must be cleared (70+, no harmful action).
   pals: [
-    { id: "breathing-problems", label: "Breathing problems (severe wheeze, stridor)", trackIds: ["pals_world"], scenarioIds: ["severe-asthma", "croup-stridor"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "shock", label: "Shock (septic, fluid loss, heart failure, anaphylaxis)", trackIds: ["pals_world"], scenarioIds: ["septic-shock", "hypovolaemic-shock", "cardiogenic-shock", "anaphylaxis"], minimumScore: 70, requiredAttempts: 4 },
-    { id: "rhythm-with-pulse", label: "Slow and fast heart rhythms with a pulse", trackIds: ["pals_world"], scenarioIds: ["bradycardia-poor-perfusion", "svt-stable", "svt-unstable"], minimumScore: 70, requiredAttempts: 3 },
-    { id: "cardiac-arrest", label: "Cardiac arrest (shockable and non-shockable)", trackIds: ["pals_world"], scenarioIds: ["vf-pvt-arrest", "asystole-pea-arrest"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "after-arrest", label: "Care after the pulse returns", trackIds: ["pals_world"], scenarioIds: ["post-rosc-care"], minimumScore: 70, requiredAttempts: 1 },
+    { id: "assessment", label: "Paediatric assessment and deterioration", trackIds: ["abcde"], minimumScore: 70, requiredAttempts: 1 },
+    { id: "rhythm-action", label: "Rhythm and shock decision-making", trackIds: ["shock_no_shock", "rhythm_recognition"], minimumScore: 70, requiredAttempts: 1 },
   ],
   // Competency, not a count: every adult ACLS scenario must be cleared (70+, no critical error) in Standard mode.
   acls: [
-    { id: "rhythm-action", label: "Rhythm and stability decisions (all 7 Rhythm Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "bradycardia-no-pacer", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"], minimumScore: 70, requiredAttempts: 7 },
+    { id: "rhythm-action", label: "Rhythm and stability decisions (all 6 Rhythm Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"], minimumScore: 70, requiredAttempts: 6 },
     { id: "arrest-sequence", label: "Cardiac arrest and reversible causes (all 4 Arrest Room scenarios)", trackIds: ["adult_acls_world"], scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"], minimumScore: 70, requiredAttempts: 4 },
     { id: "post-rosc", label: "After the arrest (ROSC, ACS to VF, hypoxia to arrest)", trackIds: ["adult_acls_world"], scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest"], minimumScore: 70, requiredAttempts: 3 },
     { id: "special-circumstances", label: "Special circumstances (tamponade, hyperkalaemia, hypothermia, pulmonary embolism)", trackIds: ["adult_acls_world"], scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"], minimumScore: 70, requiredAttempts: 4 },
     // One cleared drill in each of the six code-team roles. Synthetic attempts are built from acls_role_drills (scenarioId = role).
     { id: "team-roles", label: "Code-team roles (airway, two compressors, monitor/defibrillator, IV/IO meds, scribe)", trackIds: ["acls_role_drill"], minimumScore: 70, requiredAttempts: 6 },
   ],
-  // NRP Phase 2 is live (owner instruction 2026-12-05): every situation below must be cleared (70+, no harmful action).
-  // The earlier command-based newborn rehearsals stay available as practice in the hub.
   nrp: [
-    { id: "preparation-routine", label: "Preparing for a birth and routine newborn care", trackIds: ["nrp_situations"], scenarioIds: ["prebirth-high-risk", "term-vigorous-baby"], minimumScore: 70, requiredAttempts: 2 },
-    { id: "ventilation", label: "First minute and ventilation (apnoea, corrective steps, meconium, preterm)", trackIds: ["nrp_situations"], scenarioIds: ["term-apnoeic-initial-steps", "ppv-not-working", "meconium-non-vigorous", "preterm-29-weeks"], minimumScore: 70, requiredAttempts: 4 },
-    { id: "escalation", label: "Compressions, epinephrine and volume", trackIds: ["nrp_situations"], scenarioIds: ["brady-compressions", "epinephrine-case", "hypovolaemia-pale-baby"], minimumScore: 70, requiredAttempts: 3 },
-    { id: "after-resuscitation", label: "Care after resuscitation", trackIds: ["nrp_situations"], scenarioIds: ["post-resuscitation-care"], minimumScore: 70, requiredAttempts: 1 },
+    { id: "initial-steps", label: "Initial newborn steps and ventilation", trackIds: ["nrp_world"], minimumScore: 70, requiredAttempts: 2 },
+    { id: "bradycardia", label: "Persistent newborn bradycardia escalation", trackIds: ["nrp_world"], scenarioIds: ["newborn-persistent-bradycardia"], minimumScore: 70, requiredAttempts: 1 },
   ],
 };
 

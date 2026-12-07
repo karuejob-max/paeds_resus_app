@@ -9,7 +9,6 @@ import { getAhaContinueRoute, getAhaPathwayPortalRoute, type AhaProgramType } fr
 import { AHA_COURSE_ORDER } from "@/const/aha-course-metadata";
 import { AHA_HUB_STALE_MS } from "@/const/aha-hub-query";
 import { AhaHubProviderCourseCard } from "@/components/AhaHubProviderCourseCard";
-import { FinalExamCard } from "@/components/FinalExamCard";
 import { AclsElearningProofCard } from "@/components/AclsElearningProofCard";
 import { AssessmentPolicyBanner } from "@/components/AssessmentPolicyBanner";
 import { buildAhaHubEnrollmentMap } from "@/lib/pick-aha-hub-enrollment";
@@ -203,18 +202,6 @@ export default function AHACourses() {
           </Button>
         </div>
 
-        {!enrollmentsPending && !(ahaEnrollments ?? []).length && (
-          <Card className="mb-4 border-2 border-primary/30 bg-primary/5">
-            <CardHeader>
-              <CardTitle>Start here: BLS or ACLS</CardTitle>
-              <CardDescription>Most learners begin with Basic Life Support, then Advanced Cardiovascular Life Support.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-3">
-              <Button variant="cta" onClick={() => setLocation("/enroll?courseId=bls")}>Enrol in BLS</Button>
-              <Button variant="outline" onClick={() => setLocation("/enroll?courseId=acls")}>Enrol in ACLS</Button>
-            </CardContent>
-          </Card>
-        )}
         <AssessmentPolicyBanner track="aha" />
 
         {(showSimulationHint || anyEnrolled) && (
@@ -268,7 +255,7 @@ export default function AHACourses() {
           </Card>
         )}
 
-        {!ierpSummary && (["acls", "pals", "nrp"] as const).map(programType => { const enrollment = enrollmentByProgram.get(programType); return enrollment?.cognitiveModulesComplete ? <div key={programType} className="space-y-4"><AclsElearningProofCard programType={programType} /><FinalExamCard programType={programType} /></div> : null; })}
+        {!ierpSummary && (["acls", "pals", "nrp"] as const).map(programType => { const enrollment = enrollmentByProgram.get(programType); return enrollment?.cognitiveModulesComplete ? <AclsElearningProofCard key={programType} programType={programType} /> : null; })}
 
         {anyCognitiveComplete && (
           <Card className="border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-800">

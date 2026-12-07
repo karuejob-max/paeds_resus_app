@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MyRolesStrip, type MyRoleLine } from "@/components/MyRolesStrip";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, LOGO_MAX_BYTES, accentOrDefault, checkAccent } from "@shared/institution-branding";
 
 /** The institution's name, logo and colour. Anyone in the institution can read it; only administrators change it. */
@@ -13,7 +12,7 @@ export function useInstitutionBrand(institutionId: number | null | undefined) {
 }
 
 /** Big, plain name at the top of the workspace, with the logo and colour once the institution has set them up. */
-export function InstitutionBanner({ institutionId, institutionName, roleText, scopeText, statusText, myRoles }: { institutionId: number | null; institutionName: string; roleText?: string; scopeText?: string; statusText?: string; myRoles?: MyRoleLine[] }) {
+export function InstitutionBanner({ institutionId, institutionName, roleText, scopeText, statusText }: { institutionId: number | null; institutionName: string; roleText?: string; scopeText?: string; statusText?: string }) {
   const brand = useInstitutionBrand(institutionId);
   const accent = accentOrDefault(brand.data?.accent);
   return (
@@ -28,7 +27,6 @@ export function InstitutionBanner({ institutionId, institutionName, roleText, sc
             {roleText ? <span>{brand.data?.verified ? "· " : ""}{roleText}</span> : null}
             {scopeText ? <span>· {scopeText}</span> : null}
           </p>
-          <MyRolesStrip roles={myRoles} className="mt-2" />
         </div>
         {statusText ? <span className="rounded-full border px-3 py-1 text-xs font-medium">{statusText}</span> : null}
       </div>

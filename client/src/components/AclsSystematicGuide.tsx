@@ -10,7 +10,7 @@ import {
 } from "@shared/acls-systematic-approach";
 import {
   ASSESS_PHRASES, FIRST_ACTIONS, STORY_STEP_PROMPT, afterFirstChecks, airwayStory, assessStory, failureStory, firstActionLabel,
-  helpStory, openingStory, perfusionStory, postShockStory, reassessStory, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
+  helpStory, openingStory, perfusionStory, rushedStory, sceneStory, stimulateStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
 import { pendingVoice } from "@shared/acls-team-voices";
 
@@ -40,7 +40,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const w = whoFrom(profile);
   const guided = mode === "guided";
   const obs = state.observations as Record<string, unknown>;
-  const [resumed] = useState(() => state.events.some((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert"));
+  const [resumed] = useState(() => state.events.some((e) => e.type !== "time_advanced"));
   const arrestNow = state.patient.phase === "cardiac_arrest";
   const [stage, setStage] = useState<Stage>(resumed ? (arrestNow ? "cpr" : "airway") : "first");
   const [furthest, setFurthest] = useState(0);
@@ -60,27 +60,6 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // A new line of story lands above the buttons the learner just pressed, so bring it into view.
   useEffect(() => { if (lines.length) lastLineRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [lines.length]);
   const say = (text: string) => setLines((l) => [...l, text]);
-  // The team calls out every meaningful change in the patient (sats, pressure, responsiveness) in the same stream as every other reply.
-  const callouts = useRef(state.events.length);
-  useEffect(() => {
-    const fresh = state.events.slice(callouts.current).filter((e) => e.type === "deterioration_alert").map((e) => e.description);
-    callouts.current = state.events.length;
-    if (fresh.length) setLines((l) => [...l, ...fresh]);
-  }, [state.events.length]);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!busy) { setSlow(false); return; }
-    const t = setTimeout(() => setSlow(true), 15000);
-    return () => clearTimeout(t);
-  }, [busy]);
-  const pendingReassess = useRef(false);
-  useEffect(() => {
-    if (!pendingReassess.current) return;
-    const last = [...state.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert");
-    if (last?.type !== "reassessment") return;
-    pendingReassess.current = false;
-    setLines((l) => [...l, reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? state.patient : null, state.events.some((e) => e.code === "medication.epinephrine"))]);
-  }, [state.events.length]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
 
   // The patient can deteriorate into arrest while the learner is working through the assessment.
@@ -93,21 +72,17 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   }
 
   const rhythmSeen = obs.rhythm !== undefined;
-  const chestExamined = obs.breath_sounds !== undefined || obs.trachea !== undefined;
   const firstChecksDone = obs.breathing !== undefined && obs.pulse !== undefined;
-  const lastEvent = [...state.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert");
+  const lastEvent = [...state.events].reverse().find((e) => e.type !== "time_advanced");
   const newEvents = state.events.length - stageStart;
-  const lastWasRefused = lastEvent?.type === "critical_failure" || lastEvent?.type === "not_done";
-  const refusal = newEvents > 0 && lastWasRefused && lastEvent ? failureStory(w, lastEvent.description) : null;
-  const refusalRef = useRef<HTMLParagraphElement | null>(null);
-  useEffect(() => { if (refusal) refusalRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [refusal, state.events.length]);
-  const coachLine = guided && newEvents > 0 && lastEvent && !lastWasRefused && lastEvent.type !== "assessment" && lastEvent.type !== "cause_assessment" ? lastEvent.description : null;
+  const failed = newEvents > 0 && lastEvent?.type === "critical_failure";
+  const coachLine = guided && newEvents > 0 && lastEvent && lastEvent.type !== "assessment" && lastEvent.type !== "cause_assessment" ? lastEvent.description : null;
 
   const assess = async (a: ApproachAssess) => {
     const next = await act({ type: "assess", target: a.target }) as AdultAclsState | undefined;
     if (next) say(assessStory(w, a.target, next) ?? "");
   };
-  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); if (label === "Defibrillate" && next.patient.phase === "cardiac_arrest") say(postShockStory(w)); };
+  const treat = async (label: string) => { const c = commands.get(label); if (c) await act(c); };
 
   const onFirst = async (a: FirstAction) => {
     setCoach(null);
@@ -122,7 +97,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const assessChoices = (items: readonly ApproachAssess[]) => items.map((a) => <Choice key={a.target + a.label} disabled={busy} done={obs[a.target] !== undefined} onClick={() => void assess(a)}>{ASSESS_PHRASES[a.target] ?? a.label}</Choice>);
   const treatChoices = (labels: readonly string[]) => labels.filter((l) => commands.has(l)).map((l) => <Choice key={l} disabled={busy} onClick={() => void treat(l)}>{l}</Choice>);
 
-  const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert").length;
+  const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced").length;
   const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
   const voice = voiceStages.includes(stage)
     ? pendingVoice({ scenarioId: state.scenarioId, seed, observed: new Set(Object.keys(obs)), handled: new Set(heard), actionsInStage, who: w })
@@ -135,20 +110,10 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     </div>
   </div> : null;
 
-  // Every reply to what the learner just did lands in ONE place, in the order it happened, directly above the next question:
-  // the story, the team's reason for refusing, the coach's note, and a teammate speaking up. Nothing arrives below the buttons.
-  const responses = <>
-    {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
-    {refusal && <Story innerRef={refusalRef}>{refusal}</Story>}
-    {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
-    {coachLine && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
-    {voiceBlock}
-  </>;
-
   const body = (): ReactNode => {
     if (stage === "first") return <>
       <Story>{openingStory(w, profile?.age)}</Story>
-      {responses}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">What do you do?</p>
       <div className="flex flex-wrap gap-2">{FIRST_ACTIONS.map((a) => <Choice key={a} disabled={busy} done={firstDone(a)} onClick={() => void onFirst(a)}>{firstActionLabel(a, w)}</Choice>)}</div>
       {sceneDone && firstChecksDone && <><Story>{afterFirstChecks(w, state.patient.pulse)}</Story><Button type="button" variant="outline" onClick={() => goStage(state.patient.pulse === "absent" ? "cpr" : "airway")}>Continue</Button></>}
@@ -156,21 +121,21 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
     if (stage === "airway") return <>
       <Story>{airwayStory(w, state.patient.mentalStatus)}</Story>
-      {responses}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.airway(w)}</p>
       <div className="flex flex-wrap gap-2">{AIRWAY_ACTIONS.map((a) => <Choice key={a.id} onClick={() => { setLines((l) => [...l, `You ${a.id === "none" ? "leave the airway as it is" : a.label.toLowerCase()}.`]); setCoach(airwayFeedback(state.patient.mentalStatus, a.id as AirwayAction).text); }}>{a.label}</Choice>)}</div>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.airway ?? [])}</div>
     </>;
 
     if (stage === "breathing") return <>
-      {responses}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.breathing(w)}</p>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.breathing ?? [])}</div>
-      <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("breathing", rhythmSeen, chestExamined))}</div>
+      <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("breathing", rhythmSeen))}</div>
     </>;
 
     if (stage === "circulation") return <>
-      {responses}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.circulation(w)}</p>
       <div className="flex flex-wrap gap-2">
         <Choice disabled={busy} onClick={() => { void act({ type: "assess", target: "pulse" }); say(perfusionStory(w, state.patient.pulse)); }}>Feel the hands and check the nail bed</Choice>
@@ -181,13 +146,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     </>;
 
     if (stage === "disability") return <>
-      {responses}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.disability(w)}</p>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.disability ?? [])}</div>
     </>;
 
     if (stage === "cause") return <>
-      {responses}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <Story>{STORY_STEP_PROMPT.cause(w)}</Story>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.cause ?? [])}</div>
       <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("cause", rhythmSeen))}</div>
@@ -196,7 +161,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     // cardiac arrest stages
     const s = stage as ArrestStep;
     return <>
-      {responses}
+      {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
       <Story>{s === "cpr" ? STORY_STEP_PROMPT.cpr(w) : s === "rhythm" ? STORY_STEP_PROMPT.rhythm() : s === "treat" ? STORY_STEP_PROMPT.treat() : STORY_STEP_PROMPT.causes(w)}</Story>
       <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS[s])}</div>
       {rhythmSeen && s !== "cpr" && monitor}
@@ -216,12 +181,14 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
         {(isArrest ? ARREST_STEPS : ABCDE).map((s, i) => <button key={s} type="button" onClick={() => goStage(s)} aria-current={s === stage ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === stage ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"}`} data-i={i}>{isArrest ? ARREST_LABEL[s as ArrestStep] : APPROACH_LABEL[s as ApproachStep]}</button>)}
       </nav>}
       {body()}
-      {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
-      {busy && slow && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">This is taking longer than usual, probably your connection. Your case is saved. If nothing happens in a few seconds, refresh the page and you will return to the same patient.</p>}
+      {voiceBlock}
+      {failed && lastEvent && <Story>{failureStory(w, lastEvent.description)}</Story>}
+      {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
+      {coachLine && !failed && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
       {stage !== "first" && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {(upNextB || upNextA) && <Button type="button" variant="outline" onClick={() => goStage((upNextB ?? upNextA) as Stage)}>{guided ? `Next: ${upNextB ? APPROACH_LABEL[upNextB] : ARREST_LABEL[upNextA as ArrestStep]}` : "Move on"}</Button>}
-        {canBack && stage !== "airway" && stage !== "cpr" && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { pendingReassess.current = true; void act({ type: "reassess" }); }}>Look at {w.name} again</Button>
+        {canBack && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void act({ type: "reassess" })}>Look at {w.name} again</Button>
       </div>}
     </CardContent>
   </Card>;

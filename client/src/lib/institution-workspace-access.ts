@@ -1,7 +1,6 @@
 export type InstitutionWorkspaceAccess = {
   hasDepartmentLeadership: boolean;
   hasDepartmentCpd: boolean;
-  hasDepartmentErco: boolean;
   hasInstitutionCpd: boolean;
   hasInstitutionIers: boolean;
   hasIersRole: boolean;
@@ -15,17 +14,15 @@ export function deriveInstitutionWorkspaceAccess(
 ): InstitutionWorkspaceAccess {
   const hasDepartmentLeadership = roleKeys.some(key => ["department_head", "deputy_department_head"].includes(key));
   const hasDepartmentCpd = roleKeys.some(key => ["cpd_education_coordinator", "deputy_department_cpd_coordinator"].includes(key));
-  const hasDepartmentErco = roleKeys.includes("department_erco");
   const hasInstitutionCpd = roleKeys.some(key => ["cpd_coordinator", "institutional_cpd_coordinator"].includes(key));
   const hasInstitutionIers = roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance", "institutional_erco"].includes(key));
-  const hasIersRole = isInstitutionAdmin || hasInstitutionIers || hasDepartmentLeadership || hasDepartmentErco || roleKeys.some(key => key.startsWith("iers_"));
-  const hasCpdRole = isInstitutionAdmin || hasInstitutionCpd || hasDepartmentCpd || hasDepartmentLeadership || roleKeys.some(key => key.startsWith("cpd_"));
-  const canOperateIers = isInstitutionAdmin || hasInstitutionIers || hasDepartmentLeadership || hasDepartmentErco || roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance"].includes(key));
+  const hasIersRole = isInstitutionAdmin || hasInstitutionIers || roleKeys.some(key => key.startsWith("iers_"));
+  const hasCpdRole = isInstitutionAdmin || hasInstitutionCpd || hasDepartmentCpd || roleKeys.some(key => key.startsWith("cpd_"));
+  const canOperateIers = isInstitutionAdmin || hasInstitutionIers || roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance"].includes(key));
 
   return {
     hasDepartmentLeadership,
     hasDepartmentCpd,
-    hasDepartmentErco,
     hasInstitutionCpd,
     hasInstitutionIers,
     hasIersRole,

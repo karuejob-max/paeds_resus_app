@@ -334,7 +334,7 @@ export const dutyRotaRouter = router({
         ));
       const nurses = scheduled.filter(r => r.userId != null && isRegisteredRnProfile(r));
       const userIds = [...new Set(nurses.map(r => r.userId!))];
-      const { eligible: licensed, provisional, expired: licenceExpired } = await utlEligibleLicences(db, userIds);
+      const { eligible: licensed, provisional } = await utlEligibleLicences(db, userIds);
       const inCharge = inChargeUserIds(scheduled, (await departmentHeadIds(db, input.institutionId)).get(input.departmentId) ?? new Set());
 
       const certs = userIds.length
@@ -373,7 +373,6 @@ export const dutyRotaRouter = router({
           acls: holds(r.userId!, "acls", date),
           licenceVerified: licensed.has(r.userId!),
           licenceProvisional: provisional.has(r.userId!),
-          licenceExpired: licenceExpired.has(r.userId!),
           inCharge: inCharge.has(r.userId!),
           startTime: r.startTime,
           endTime: r.endTime,

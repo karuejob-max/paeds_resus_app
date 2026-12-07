@@ -60,6 +60,13 @@ const final = (courseLabel: string): LifeSupportPhaseDefinition => ({
   recordKind: "credential",
 });
 
+const noPhase2 = (courseLabel: string) => [
+  phase1(courseLabel),
+  { ...phase2(courseLabel), applicable: false },
+  phase3(courseLabel),
+  final(courseLabel),
+] as const;
+
 const withPhase2 = (courseLabel: string) => [
   phase1(courseLabel),
   phase2(courseLabel),
@@ -68,7 +75,7 @@ const withPhase2 = (courseLabel: string) => [
 ] as const;
 
 export const LIFE_SUPPORT_PATHWAYS: Record<LifeSupportCourseKey, LifeSupportPathway> = {
-  bls: { key: "bls", label: "BLS", subtitle: "Basic Life Support", phases: withPhase2("BLS") },
+  bls: { key: "bls", label: "BLS", subtitle: "Basic Life Support", phases: noPhase2("BLS") },
   acls: { key: "acls", label: "ACLS", subtitle: "Advanced Cardiovascular Life Support", phases: withPhase2("ACLS") },
   pals: { key: "pals", label: "PALS", subtitle: "Pediatric Advanced Life Support", phases: withPhase2("PALS") },
   nrp: { key: "nrp", label: "NRP", subtitle: "Neonatal Resuscitation", phases: withPhase2("NRP") },

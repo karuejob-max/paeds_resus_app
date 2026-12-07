@@ -20,8 +20,6 @@ import { Progress } from "@/components/ui/progress";
 import { InstitutionOrientationActionCentre } from "@/components/OrientationActionCentre";
 import { InstitutionTrialBanner } from "@/components/InstitutionTrialBanner";
 import { OnDutyTodayCard } from "@/components/DutyRotaPanel";
-import { RoleHelpCard } from "@/components/RoleHelpCard";
-import type { MyRoleLine } from "@/components/MyRolesStrip";
 import { IlspProgrammeCard } from "@/components/IlspProgrammeCard";
 import { InstitutionPerformanceSnapshot } from "@/components/InstitutionPerformanceSnapshot";
 
@@ -29,7 +27,6 @@ export default function InstitutionHomePanel({
   institutionId,
   onOpenLearning,
   onOpenReadiness,
-  onOpenQuality,
   onOpenAdministration,
   iersEnabled,
   onOpenAccountability,
@@ -37,13 +34,10 @@ export default function InstitutionHomePanel({
   roleKeys,
   canViewAccountability,
   hasCpdRole,
-  myRoles,
-  onOpenTeam,
 }: {
   institutionId: number;
   onOpenLearning: () => void;
   onOpenReadiness: () => void;
-  onOpenQuality?: () => void;
   onOpenAdministration: () => void;
   iersEnabled: boolean;
   onOpenAccountability: () => void;
@@ -51,8 +45,6 @@ export default function InstitutionHomePanel({
   roleKeys: string[];
   canViewAccountability: boolean;
   hasCpdRole: boolean;
-  myRoles?: MyRoleLine[];
-  onOpenTeam?: () => void;
 }) {
   const {
     data: stats,
@@ -88,17 +80,12 @@ export default function InstitutionHomePanel({
   }, [schedules]);
 
   const completionRate = stats?.completionRate ?? 0;
-  // Institution-wide roster, learning and scheduling figures are administrator views. For a department-scoped
-  // role those requests are refused by design, so the tiles are hidden instead of showing zeros or "unavailable".
-  const showInstitutionTiles = isInstitutionAdmin || (!statsError && Boolean(stats));
-  const showScheduleTile = isInstitutionAdmin || (iersEnabled && !schedulesError && Boolean(schedules));
-  const showSignalError = isInstitutionAdmin && (statsError || (iersEnabled && (schedulesError || qiError)));
   const attentionItems = [
     qiReports?.filter(report => ["severe", "critical"].includes(report.severity) && report.status !== "closed").length
       ? {
           label: "Review high-severity quality reports",
           detail: `${qiReports.filter(report => ["severe", "critical"].includes(report.severity) && report.status !== "closed").length} report(s) need governed review or action tracking.`,
-          action: onOpenQuality ?? onOpenReadiness,
+          action: onOpenReadiness,
           actionLabel: "Open QI review",
           icon: AlertTriangle,
         }
@@ -142,7 +129,6 @@ export default function InstitutionHomePanel({
 
   return (
     <div className="space-y-6">
-      {!isInstitutionAdmin ? <RoleHelpCard roles={myRoles} onOpenTeam={onOpenTeam} onOpenReadiness={onOpenReadiness} onOpenLearning={onOpenLearning} onOpenQuality={onOpenQuality} /> : null}
       {isInstitutionAdmin ? (
         <InstitutionTrialBanner institutionId={institutionId} onOpenAdministration={onOpenAdministration} />
       ) : null}
@@ -180,7 +166,7 @@ export default function InstitutionHomePanel({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {showSignalError ? (
+          {statsError || (iersEnabled && (schedulesError || qiError)) ? (
             <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-sm dark:border-amber-900 dark:bg-amber-950/20">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
               <div>
@@ -193,10 +179,6 @@ export default function InstitutionHomePanel({
                 </p>
               </div>
             </div>
-          ) : !isInstitutionAdmin && (statsError || (iersEnabled && (schedulesError || qiError))) ? (
-            <p className="text-sm text-muted-foreground">
-              Your view is limited to your department. Use Accountability, Learning or Readiness for the work assigned to you.
-            </p>
           ) : statsLoading || schedulesLoading || (iersEnabled && qiLoading) ? (
             <p className="text-sm text-muted-foreground">
               Loading current institutional signals…
@@ -246,7 +228,7 @@ export default function InstitutionHomePanel({
       </Card>
 
       <div className="grid gap-4 md:grid-cols-3">
-        {showInstitutionTiles && <Card>
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium">
               Institutional roster
@@ -260,8 +242,8 @@ export default function InstitutionHomePanel({
               staff in the institution roster
             </p>
           </CardContent>
-        </Card>}
-        {showInstitutionTiles && <Card>
+        </Card>
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium">
               Learning completion
@@ -276,8 +258,8 @@ export default function InstitutionHomePanel({
               completed roster learning records; not a competency or emergency authorization score
             </p>
           </CardContent>
-        </Card>}
-        {showScheduleTile && <Card>
+        </Card>
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium">
               Next competency session
@@ -311,7 +293,7 @@ export default function InstitutionHomePanel({
               </p>
             )}
           </CardContent>
-        </Card>}
+        </Card>
       </div>
 
       <Card className="border-dashed">

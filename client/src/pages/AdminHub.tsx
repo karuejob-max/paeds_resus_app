@@ -29,7 +29,6 @@ export default function AdminHub() {
   const { user, isAuthenticated, loading } = useAuth();
   const [, setLocation] = useLocation();
   const isPlatformAdmin = (user as { role?: string } | null)?.role === "admin";
-  const pending = trpc.adminStats.getPendingCounts.useQuery(undefined, { enabled: isPlatformAdmin, retry: false, staleTime: 60_000 });
   const waitingCredentials = trpc.institutionAccountability.listCredentialReviewQueue.useQuery({ status: "pending", limit: 200 }, { enabled: isPlatformAdmin, retry: false, staleTime: 60_000 });
 
   useEffect(() => {
@@ -98,13 +97,6 @@ export default function AdminHub() {
           href="/admin/credential-verification"
           icon={<Shield className="h-5 w-5 text-indigo-600" />}
           action="Open verification"
-        />
-        <PriorityCard
-          title={pending.data ? `Life Support evidence (${pending.data.elearningProof + pending.data.ierpEvidence} waiting)` : "Life Support evidence"}
-          description="eLearning certificates and IERP Phase 1 evidence awaiting verification."
-          href="/admin/aha-proof-review"
-          icon={<Shield className="h-5 w-5 text-amber-600" />}
-          action="Review evidence"
         />
         <PriorityCard
           title="ACLS clinical review"

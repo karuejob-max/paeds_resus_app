@@ -18,10 +18,6 @@ import { queueRenewalNotifications } from "./lib/institution-renewal-notificatio
 import { syncAllErtFromRotas } from "./lib/ert-auto-sync";
 import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
-import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
-import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
-import { runNextStepNudges } from "./lib/next-step-nudges";
-import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
 import { runScheduledInstitutionalPerformanceReports } from "./lib/institution-performance-scheduler";
@@ -107,14 +103,6 @@ export function initializeScheduler() {
 
   // Professional credentials: 3/2/1-month and weekly-overdue reminders.
   scheduleProfessionalCredentialReminders();
-  scheduleUtlDutyReminders();
-  scheduleLicenceRotaReminders();
-  scheduleIerpFirstInstalmentReminders();
-  scheduleNextStepNudges();
-
-  // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
-  scheduleRoleAcceptanceReminders();
-  scheduleShiftReminders();
 
   // Platform ops: email alerts for stale payments, critical errors, backlogs
   scheduleAdminOpsAlerts();
@@ -168,120 +156,6 @@ function scheduleStaleMpesaReconciliation() {
       console.error("[Scheduler] stale M-Pesa reconcile failed:", error);
     }
   });
-}
-
-/** 17:00 Nairobi: tomorrow's shift for everyone on the rota. Every 15 minutes: the short-notice reminder for emergency-team members. */
-function scheduleShiftReminders() {
-  cron.schedule("0 17 * * *", async () => {
-    try {
-      const db = await getDb();
-      if (!db) return;
-      const { runEveningBeforeSweep } = await import("./lib/shift-reminders");
-      const r = await runEveningBeforeSweep(db);
-      if (r.sent > 0) console.log(`[Scheduler] evening shift reminders sent=${r.sent}`);
-    } catch (error) {
-      console.error("[Scheduler] evening shift reminders failed:", error);
-    }
-  }, { timezone: "Africa/Nairobi" });
-  cron.schedule("*/15 * * * *", async () => {
-    try {
-      const db = await getDb();
-      if (!db) return;
-      const { runBeforeStartSweep } = await import("./lib/shift-reminders");
-      const r = await runBeforeStartSweep(db);
-      if (r.sent > 0) console.log(`[Scheduler] before-start shift reminders sent=${r.sent}`);
-    } catch (error) {
-      console.error("[Scheduler] before-start shift reminders failed:", error);
-    }
-  }, { timezone: "Africa/Nairobi" });
-}
-
-/** Daily reminders to nurses with an unanswered UTL / ERTL / ERT role. */
-function scheduleRoleAcceptanceReminders() {
-  cron.schedule(
-    "10 9 * * *",
-    async () => {
-      try {
-        const db = await getDb();
-        if (!db) return;
-        const { runRoleAcceptanceSweep } = await import("./lib/role-outreach");
-        const result = await runRoleAcceptanceSweep(db);
-        if (result.reminded > 0) console.log(`[Scheduler] role acceptance reminders sent=${result.reminded}`);
-      } catch (error) {
-        console.error("[Scheduler] role acceptance reminders failed:", error);
-      }
-    },
-    { timezone: "Africa/Nairobi" },
-  );
-}
-
-/** Daily nudge to rota nurses with no licence on file (each person at most weekly), so the pole can share UTL and ERT turns. */
-function scheduleLicenceRotaReminders() {
-  cron.schedule(
-    "25 7 * * *",
-    async () => {
-      try {
-        const r = await runLicenceRotaReminders();
-        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] licence rota reminders: onRota=${r.onRota} missing=${r.missing} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
-      } catch (error) {
-        console.error("[Scheduler] licence rota reminders failed:", error);
-      }
-      try {
-        const r = await runLicenceUpdateReminders();
-        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] licence update reminders: nurses=${r.nurses} needing=${r.needing} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
-      } catch (error) {
-        console.error("[Scheduler] licence update reminders failed:", error);
-      }
-    },
-    { timezone: "Africa/Nairobi" }
-  );
-}
-
-/** Daily nudge to IERP interns with no first payment (each at most every 5 days). */
-function scheduleNextStepNudges() {
-  cron.schedule(
-    "50 7 * * *",
-    async () => {
-      try {
-        const r = await runNextStepNudges();
-        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] next-step nudges: candidates=${r.candidates} sent=${r.sent} failed=${r.failed} skipped=${r.skipped} noStep=${r.noStep}`);
-      } catch (error) {
-        console.error("[Scheduler] next-step nudges failed:", error);
-      }
-    },
-    { timezone: "Africa/Nairobi" },
-  );
-}
-
-function scheduleIerpFirstInstalmentReminders() {
-  cron.schedule(
-    "40 7 * * *",
-    async () => {
-      try {
-        const r = await runIerpFirstInstalmentReminders();
-        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] IERP first-instalment reminders: locked=${r.locked} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
-      } catch (error) {
-        console.error("[Scheduler] IERP first-instalment reminders failed:", error);
-      }
-    },
-    { timezone: "Africa/Nairobi" }
-  );
-}
-
-/** Daily nudge to people with unanswered future UTL duties (each person at most every 3 days). */
-function scheduleUtlDutyReminders() {
-  cron.schedule(
-    "10 7 * * *",
-    async () => {
-      try {
-        const r = await runUtlDutyReminders();
-        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] UTL duty reminders: people=${r.people} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
-      } catch (error) {
-        console.error("[Scheduler] UTL duty reminders failed:", error);
-      }
-    },
-    { timezone: "Africa/Nairobi" }
-  );
 }
 
 /** Daily professional licence and Life Support credential reminders. */

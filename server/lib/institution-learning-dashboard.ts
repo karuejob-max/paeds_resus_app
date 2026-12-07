@@ -177,7 +177,6 @@ export async function loadInstitutionLearningDashboard(
           facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId,
           assignedCourses: institutionalStaffMembers.assignedCourses,
           phaseStatus: institutionalStaffMembers.phaseStatus,
-          designation: institutionalStaffMembers.designation,
         })
         .from(institutionalStaffMembers)
         .where(
@@ -264,7 +263,6 @@ export async function loadInstitutionLearningDashboard(
         facilityDepartmentId: legacy?.facilityDepartmentId ?? null,
         assignedCourses: legacy?.assignedCourses ?? null,
         phaseStatus: legacy?.phaseStatus ?? null,
-        designation: legacy?.designation ?? null,
       };
     });
   const activeMemberUserIds = new Set(
@@ -282,7 +280,6 @@ export async function loadInstitutionLearningDashboard(
       facilityDepartmentId: row.facilityDepartmentId ?? null,
       assignedCourses: row.assignedCourses ?? null,
       phaseStatus: row.phaseStatus ?? null,
-      designation: row.designation ?? null,
     }));
   const staffInScope = [...activeMemberStaff, ...rosterOnlyStaff]
     .filter(row => {

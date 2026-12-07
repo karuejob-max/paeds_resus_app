@@ -117,13 +117,10 @@ export const STEP_ACTIONS: Partial<Record<ApproachStep, readonly string[]>> = {
 };
 
 /** Rhythm-specific treatments stay hidden until the rhythm has been assessed. */
-export const RHYTHM_GATED_ACTIONS: ReadonlySet<string> = new Set(["Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic", "Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"]);
+export const RHYTHM_GATED_ACTIONS: ReadonlySet<string> = new Set(["Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic"]);
 
-/** Treating a named cause waits until the learner has examined the chest or neck. */
-export const FINDING_GATED_ACTIONS: ReadonlySet<string> = new Set(["Treat tension pneumothorax"]);
-
-export function visibleActions(step: ApproachStep, rhythmAssessed: boolean, chestExamined = false): readonly string[] {
-  return (STEP_ACTIONS[step] ?? []).filter((label) => (rhythmAssessed || !RHYTHM_GATED_ACTIONS.has(label)) && (chestExamined || !FINDING_GATED_ACTIONS.has(label)));
+export function visibleActions(step: ApproachStep, rhythmAssessed: boolean): readonly string[] {
+  return (STEP_ACTIONS[step] ?? []).filter((label) => rhythmAssessed || !RHYTHM_GATED_ACTIONS.has(label));
 }
 
 export function blsDecision(pulse: string | number | undefined, breathingChecked: boolean, pulseChecked: boolean): "wait" | "arrest" | "pulse_present" {

@@ -105,10 +105,6 @@ export function serveStatic(app: Express) {
     );
   }
 
-  // Neutral app shell (the home page prerender overwrites index.html). Used wherever the home page must not flash first.
-  const appShell = fs.existsSync(path.resolve(distPath, "app-shell.html"))
-    ? path.resolve(distPath, "app-shell.html")
-    : path.resolve(distPath, "index.html");
   const prerenderedRoutes = [
     "/",
     "/for-institutions",
@@ -130,7 +126,7 @@ export function serveStatic(app: Express) {
 
   for (const route of prerenderedRoutes) {
     app.get(route, (req, res, next) => {
-      const spaShell = route === "/" ? path.resolve(distPath, "index.html") : appShell;
+      const spaShell = path.resolve(distPath, "index.html");
       if (req.headers.cookie) {
         res.sendFile(spaShell);
         return;
@@ -167,9 +163,9 @@ export function serveStatic(app: Express) {
   app.use("*", (req, res) => {
     const hasSession = Boolean(req.headers.cookie);
     if (!hasSession && !ANONYMOUS_SPA_ROUTES.has(requestPath(req))) {
-      res.status(404).sendFile(appShell);
+      res.status(404).sendFile(path.resolve(distPath, "index.html"));
       return;
     }
-    res.sendFile(requestPath(req) === "/" ? path.resolve(distPath, "index.html") : appShell);
+    res.sendFile(path.resolve(distPath, "index.html"));
   });
 }

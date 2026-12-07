@@ -298,7 +298,6 @@ export function getNavModel(opts: {
     audience: "public",
     primary: [
       RESUS_ITEM,
-      { id: "preparedness", label: "Preparedness", href: "/hospital-preparedness", icon: Landmark },
       { id: "training", label: "Training", href: "/training", icon: GraduationCap },
       { id: "for-providers", label: "Providers", href: "/for-providers", icon: Stethoscope },
       { id: "for-parents", label: "Parents", href: "/for-parents", icon: Baby },

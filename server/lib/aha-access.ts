@@ -115,9 +115,7 @@ export function getNerpCredentialState(
 }
 
 export function canStartNerpWithCredential(state: NerpCredentialState): boolean {
-  // Licence first: a submitted licence proves the learner is a nurse. An expired one still does (the learner is reminded
-  // to renew). Nothing submitted, rejected, revoked or incomplete evidence does not.
-  return state === "pending_review" || state === "verified" || state === "expired";
+  return state === "pending_review" || state === "verified";
 }
 
 export function isActiveGrant(grant: {
@@ -426,12 +424,10 @@ export async function getAhaAccessDecision(
         "nerp",
         nerpCredentialState === "pending_review"
           ? "Access granted through NERP while NCK evidence is under review."
-          : nerpCredentialState === "expired"
-            ? "Access granted through NERP. Your NCK licence has expired: please renew it in Professional Credentials."
-            : "Access granted through the NERP pathway.",
+          : "Access granted through the NERP pathway.",
       );
     }
-    if (nerpCredentialState === "rejected" || nerpCredentialState === "revoked") {
+    if (nerpCredentialState === "rejected" || nerpCredentialState === "revoked" || nerpCredentialState === "expired") {
       return blocked(nerpAccessBlockMessage(nerpCredentialState));
     }
   }

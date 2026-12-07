@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { AclsFlagButton } from "@/components/AclsFlagButton";
 import { AclsLiveMonitor } from "@/components/AclsLiveMonitor";
 import { createAdultAclsSimulation, reduceAdultAclsSimulation, type AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
-import type { TeamRoomRole } from "@shared/acls-team-room";
+import type { AclsDrillRole } from "@shared/acls-role-drills";
 
 type Feedback = { correct: boolean; answer: number; why: string; chosen: number; step: number };
 
@@ -16,7 +16,7 @@ export function AclsTeamRoom({ onClose }: { onClose: () => void }) {
   const catalog = trpc.aclsTeam.catalog.useQuery();
   const [code, setCode] = useState<string | null>(() => { try { return sessionStorage.getItem("acls-team-code"); } catch { return null; } });
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
-  const [scenarioId, setScenarioId] = useState(""); const [role, setRole] = useState<TeamRoomRole | "">(""); const [joinCode, setJoinCode] = useState("");
+  const [scenarioId, setScenarioId] = useState(""); const [role, setRole] = useState<AclsDrillRole | "">(""); const [joinCode, setJoinCode] = useState("");
   const create = trpc.aclsTeam.create.useMutation(); const join = trpc.aclsTeam.join.useMutation();
   const start = trpc.aclsTeam.start.useMutation(); const answer = trpc.aclsTeam.answer.useMutation(); const skip = trpc.aclsTeam.skip.useMutation();
   const [fb, setFb] = useState<Feedback | null>(null);
@@ -43,11 +43,11 @@ export function AclsTeamRoom({ onClose }: { onClose: () => void }) {
     <p className="text-sm text-slate-300">Everyone joins one room on their own phone or laptop. Each person takes a different role. The case moves on when everyone who is called has answered. Roles nobody takes are covered by the simulation.</p>
     {mode === "choose" && <div className="flex flex-wrap gap-2"><Button onClick={() => setMode("create")}>Host a room</Button><Button variant="outline" onClick={() => setMode("join")}>Join with a code</Button><Button variant="ghost" onClick={onClose}>Back</Button></div>}
     {mode === "create" && <div className="space-y-2"><label className="block text-xs text-slate-400">Case<select className="mt-1 block w-full rounded border border-slate-600 bg-slate-800 p-2 text-sm text-white" value={scenarioId} onChange={(e) => setScenarioId(e.target.value)}><option value="">Choose a case</option>{(catalog.data?.scenarios ?? []).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-      <label className="block text-xs text-slate-400">Your role<select className="mt-1 block w-full rounded border border-slate-600 bg-slate-800 p-2 text-sm text-white" value={role} onChange={(e) => setRole(e.target.value as TeamRoomRole)}><option value="">Choose your role</option>{roleOptions.map((r) => <option key={r.role} value={r.role}>{r.title}</option>)}</select></label>
-      <div className="flex gap-2"><Button disabled={!scenarioId || !role || create.isPending} onClick={() => create.mutate({ scenarioId, role: role as TeamRoomRole }, { onSuccess: (r) => remember(r.code), onError: fail })}>Create room</Button><Button variant="ghost" onClick={() => setMode("choose")}>Back</Button></div></div>}
+      <label className="block text-xs text-slate-400">Your role<select className="mt-1 block w-full rounded border border-slate-600 bg-slate-800 p-2 text-sm text-white" value={role} onChange={(e) => setRole(e.target.value as AclsDrillRole)}><option value="">Choose your role</option>{roleOptions.map((r) => <option key={r.role} value={r.role}>{r.title}</option>)}</select></label>
+      <div className="flex gap-2"><Button disabled={!scenarioId || !role || create.isPending} onClick={() => create.mutate({ scenarioId, role: role as AclsDrillRole }, { onSuccess: (r) => remember(r.code), onError: fail })}>Create room</Button><Button variant="ghost" onClick={() => setMode("choose")}>Back</Button></div></div>}
     {mode === "join" && <div className="space-y-2"><label className="block text-xs text-slate-400">Room code<input className="mt-1 block w-full rounded border border-slate-600 bg-slate-800 p-2 font-mono text-lg uppercase tracking-widest text-white" maxLength={8} value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} /></label>
-      <label className="block text-xs text-slate-400">Your role<select className="mt-1 block w-full rounded border border-slate-600 bg-slate-800 p-2 text-sm text-white" value={role} onChange={(e) => setRole(e.target.value as TeamRoomRole)}><option value="">Choose your role</option>{roleOptions.map((r) => <option key={r.role} value={r.role}>{r.title}</option>)}</select></label>
-      <div className="flex gap-2"><Button disabled={joinCode.length < 4 || !role || join.isPending} onClick={() => join.mutate({ code: joinCode, role: role as TeamRoomRole }, { onSuccess: (r) => remember(r.code), onError: fail })}>Join</Button><Button variant="ghost" onClick={() => setMode("choose")}>Back</Button></div></div>}
+      <label className="block text-xs text-slate-400">Your role<select className="mt-1 block w-full rounded border border-slate-600 bg-slate-800 p-2 text-sm text-white" value={role} onChange={(e) => setRole(e.target.value as AclsDrillRole)}><option value="">Choose your role</option>{roleOptions.map((r) => <option key={r.role} value={r.role}>{r.title}</option>)}</select></label>
+      <div className="flex gap-2"><Button disabled={joinCode.length < 4 || !role || join.isPending} onClick={() => join.mutate({ code: joinCode, role: role as AclsDrillRole }, { onSuccess: (r) => remember(r.code), onError: fail })}>Join</Button><Button variant="ghost" onClick={() => setMode("choose")}>Back</Button></div></div>}
     {st.isLoading && code && <p className="text-xs text-slate-400">Connecting…</p>}
   </div>;
 
@@ -73,7 +73,7 @@ export function AclsTeamRoom({ onClose }: { onClose: () => void }) {
     {monitorState && <AclsLiveMonitor state={monitorState} seed={d.code} />}
     <div className={wrap}>
       <p className="text-xs text-slate-400">Order {d.step + 1} of {d.totalSteps} · you are {d.members.find((m) => m.you)?.roleTitle}</p>
-      {d.leaderLine ? <p className="text-base font-semibold">{d.leaderLine}</p> : <p className="text-base font-semibold text-cyan-200">Waiting for the team leader to give the next order…</p>}
+      <p className="text-base font-semibold">{d.leaderLine}</p>
       {q ? <div className="space-y-2"><p className="text-sm text-slate-200">{q.prompt}</p>
         {q.options.map((o, oi) => <button key={oi} type="button" disabled={answer.isPending} className="block min-h-11 w-full rounded-lg border border-slate-600 px-3 py-2 text-left text-sm hover:border-cyan-400" onClick={() => answer.mutate({ code: d.code, step: d.step, choice: oi }, { onSuccess: (r) => setFb({ ...r, chosen: oi, step: d.step }), onError: fail })}>{o}</button>)}
         <AclsFlagButton itemId={q.itemId} label="Flag an error in this question" /></div>

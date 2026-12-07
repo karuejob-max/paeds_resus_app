@@ -1,18 +1,14 @@
-import { describeMyRoles } from "../lib/institution-scope";
 import { randomUUID } from "crypto";
 import { courseCodeFor, courseLabel, findCourse } from "../../shared/life-support-courses";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
-import { INTERN_DESIGNATIONS } from "../lib/intern-placements";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { z } from "zod";
-import { ahaExpiryFromIssue, isAhaCredentialType } from "../../shared/aha-ecard";
 import {
   cpdEvents,
   facilityDepartments,
   institutionDepartmentHeadEvents,
   institutionDepartmentHeads,
-  institutionDepartmentResponseCoordinators,
   institutionHospitalCovers,
   institutionEducationCoordinators,
   institutionalAccounts,
@@ -30,7 +26,7 @@ import {
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
-  assertInstitutionAccess, assertInstitutionScopedAccess,
+  assertInstitutionAccess,
   getAdministeredInstitutionIds,
   isInstitutionAdmin,
   type AppDb,
@@ -39,7 +35,6 @@ import { assertInstitutionAccountScope } from "../lib/institution-account-scopes
 import { assertCanManageDepartmentHead } from "../lib/institution-role-authority";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { evaluateClinicalLicenceRows } from "../lib/professional-credential-safety";
-import { expiredCredentialBlocksVerification } from "../lib/licence-facts";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { loadInstitutionLearningDashboard } from "../lib/institution-learning-dashboard";
 import { storageGet, storagePut } from "../storage";
@@ -457,117 +452,6 @@ export const institutionAccountabilityRouter = router({
       }));
     }),
 
-
-  /**
-   * Departmental role board for the people who appoint inside a department: an accepted
-   * Departmental Head or Deputy (and Nursing Division administrators, who act on every
-   * nursing department). Returns the appointments in each department, whether they are
-   * pending acceptance, and the linked staff who can be appointed. Institution
-   * administrators use the full Role register in Administration instead.
-   */
-  getMyDepartmentRoleBoard: protectedProcedure
-    .input(z.object({ institutionId: z.number().int().positive() }))
-    .query(async ({ ctx, input }) => {
-      const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
-      const admin = ctx.user.role === "admin" || (await isInstitutionAdmin(db, ctx.user.id, input.institutionId));
-      const division = admin ? false : await isNursingDivisionAdministrator(db, ctx.user.id, input.institutionId);
-      const headRows = await db
-        .select({ departmentId: institutionDepartmentHeads.departmentId })
-        .from(institutionDepartmentHeads)
-        .where(and(
-          eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
-          or(
-            and(eq(institutionDepartmentHeads.userId, ctx.user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-            and(eq(institutionDepartmentHeads.deputyUserId, ctx.user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
-          ),
-        ));
-      const headIds = new Set(headRows.map(row => row.departmentId));
-      if (!admin && !division && headIds.size === 0) {
-        return { canManage: false as const, departments: [] as never[] };
-      }
-      const departmentRows = await db
-        .select({ id: facilityDepartments.id, name: facilityDepartments.departmentName, iersReady: facilityDepartments.requiresPole })
-        .from(facilityDepartments)
-        .where(and(
-          eq(facilityDepartments.institutionId, input.institutionId),
-          eq(facilityDepartments.isActive, true),
-          admin || division ? sql`1=1` : inArray(facilityDepartments.id, Array.from(headIds)),
-        ))
-        .orderBy(asc(facilityDepartments.departmentName));
-      if (!departmentRows.length) return { canManage: true as const, departments: [] as never[] };
-      const departmentIds = departmentRows.map(row => row.id);
-
-      const [ercoRows, cpdRows, staffRows] = await Promise.all([
-        db.select().from(institutionDepartmentResponseCoordinators).where(and(
-          eq(institutionDepartmentResponseCoordinators.institutionId, input.institutionId),
-          inArray(institutionDepartmentResponseCoordinators.departmentId, departmentIds),
-          ne(institutionDepartmentResponseCoordinators.assignmentStatus, "ended"),
-        )),
-        db.select().from(institutionEducationCoordinators).where(and(
-          eq(institutionEducationCoordinators.institutionalAccountId, input.institutionId),
-          inArray(institutionEducationCoordinators.departmentId, departmentIds),
-          ne(institutionEducationCoordinators.assignmentStatus, "ended"),
-        )),
-        db
-          .select({
-            userId: institutionalStaffMembers.userId,
-            name: institutionalStaffMembers.staffName,
-            email: institutionalStaffMembers.staffEmail,
-            role: institutionalStaffMembers.staffRole,
-            facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId,
-          })
-          .from(institutionalStaffMembers)
-          .where(and(
-            eq(institutionalStaffMembers.institutionalAccountId, input.institutionId),
-            isNull(institutionalStaffMembers.removedAt),
-            isNotNull(institutionalStaffMembers.userId),
-            or(isNull(institutionalStaffMembers.designation), notInArray(institutionalStaffMembers.designation, [...INTERN_DESIGNATIONS])),
-            inArray(institutionalStaffMembers.facilityDepartmentId, departmentIds),
-          ))
-          .orderBy(asc(institutionalStaffMembers.staffName)),
-      ]);
-      const userIds = Array.from(new Set([
-        ...ercoRows.flatMap(row => [row.coordinatorUserId, row.deputyUserId]),
-        ...cpdRows.flatMap(row => [row.userId, row.deputyUserId]),
-      ].filter((id): id is number => id != null)));
-      const nameRows = userIds.length
-        ? await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, userIds))
-        : [];
-      const nameOf = (id: number | null) => {
-        if (id == null) return null;
-        const row = nameRows.find(user => user.id === id);
-        return row?.name || row?.email || `Account ${id}`;
-      };
-      const holder = (userId: number | null, status: string | null) =>
-        userId == null ? null : { userId, name: nameOf(userId) ?? "Unnamed", status: (status ?? "pending_acceptance") as "pending_acceptance" | "active" | "declined" | "ended" };
-      return {
-        canManage: true as const,
-        departments: departmentRows.map(department => {
-          const erco = ercoRows.find(row => row.departmentId === department.id);
-          const cpd = cpdRows.find(row => row.departmentId === department.id);
-          return {
-            departmentId: department.id,
-            departmentName: department.name,
-            iersReady: Boolean(department.iersReady),
-            erco: erco ? {
-              assignmentId: erco.id,
-              primary: holder(erco.coordinatorUserId, erco.assignmentStatus),
-              deputy: erco.deputyAssignmentStatus === "ended" ? null : holder(erco.deputyUserId, erco.deputyAssignmentStatus),
-            } : null,
-            cpd: cpd ? {
-              assignmentId: cpd.id,
-              primary: holder(cpd.userId, cpd.assignmentStatus),
-              deputy: cpd.deputyAssignmentStatus === "ended" ? null : holder(cpd.deputyUserId, cpd.deputyAssignmentStatus),
-            } : null,
-            staff: staffRows
-              .filter(row => row.facilityDepartmentId === department.id && row.userId != null)
-              .map(row => ({ userId: row.userId as number, name: row.name || row.email || "Unnamed", email: row.email ?? "", role: row.role ?? null })),
-          };
-        }),
-      };
-    }),
-
   /** Workspace entry projection: institution admins and active linked members only. */
   getMyWorkspace: protectedProcedure
     .input(z.object({ institutionId: z.number().int().positive().optional() }).optional())
@@ -642,22 +526,6 @@ export const institutionAccountabilityRouter = router({
           )
         )
       );
-    let ercoRows: Array<{ institutionId: number }> = [];
-    try {
-      ercoRows = await db
-        .select({ institutionId: institutionDepartmentResponseCoordinators.institutionId })
-        .from(institutionDepartmentResponseCoordinators)
-        .where(and(
-          eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
-          or(
-            eq(institutionDepartmentResponseCoordinators.coordinatorUserId, ctx.user.id),
-            eq(institutionDepartmentResponseCoordinators.backupUserId, ctx.user.id),
-            eq(institutionDepartmentResponseCoordinators.deputyUserId, ctx.user.id),
-          ),
-        ));
-    } catch (error) {
-      if (!isMissingTableError(error, "institutionDepartmentResponseCoordinators")) throw error;
-    }
     const credentialScopeRows = await db
       .select({
         institutionId: institutionAccountScopes.institutionalAccountId,
@@ -694,7 +562,6 @@ export const institutionAccountabilityRouter = router({
       ...administeredIds,
       ...headRows.map(row => row.institutionId),
       ...coordinatorRows.map(row => row.institutionId),
-      ...ercoRows.map(row => row.institutionId),
       ...credentialScopeRows.map(row => row.institutionId),
       ...reviewerRows.map(row => row.institutionId),
     ]);
@@ -704,7 +571,6 @@ export const institutionAccountabilityRouter = router({
         ...membershipRows.map(row => row.institutionId),
         ...headRows.map(row => row.institutionId),
         ...coordinatorRows.map(row => row.institutionId),
-        ...ercoRows.map(row => row.institutionId),
       ])
     );
     if (
@@ -722,8 +588,6 @@ export const institutionAccountabilityRouter = router({
         institutions: [],
         productAccess: [],
         roleKeys: [],
-        myRoles: [],
-        scopeKind: "none" as const,
         isInstitutionAdmin: false,
         canViewAccountability: false,
         accountabilityInstitutionIds: [],
@@ -787,28 +651,17 @@ export const institutionAccountabilityRouter = router({
     const first = input?.institutionId != null
       ? institutions.find(row => row.id === input.institutionId) ?? null
       : institutions[0] ?? null;
-    const mine = first ? await describeMyRoles(db, ctx.user, first.id) : null;
-    const scopeKeys = mine
-      ? [
-          ...(mine.scope.head ? ["department_head"] : []),
-          ...(mine.scope.erco ? ["department_erco"] : []),
-          ...(mine.scope.cpdDepartment ? ["cpd_education_coordinator"] : []),
-        ]
-      : [];
     return {
-      myRoles: mine?.roles ?? [],
-      scopeKind: mine?.scope.kind ?? "none",
       institution: first,
       institutions,
       productAccess: productRows,
       roleKeys: first
-        ? Array.from(new Set([...activeRoleRows.filter(row => row.institutionalAccountId === first.id).map(row => row.roleKey), ...scopeKeys]))
+        ? activeRoleRows.filter(row => row.institutionalAccountId === first.id).map(row => row.roleKey)
         : [],
       isInstitutionAdmin: first ? administeredIds.includes(first.id) : false,
       canViewAccountability: first
         ? accountabilityInstitutionIds.has(first.id)
         : false,
-      canManageDepartmentRoles: first ? headRows.some(row => row.institutionId === first.id) : false,
       accountabilityInstitutionIds: Array.from(accountabilityInstitutionIds),
     };
   }),
@@ -866,10 +719,7 @@ export const institutionAccountabilityRouter = router({
       const course = rawInput.courseCode ? findCourse(rawInput.courseCode) : undefined;
       if (rawInput.courseCode && !course) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a course from the list." });
       if (course?.code === "OTHER" && !rawInput.courseName?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the name of the course." });
-      const resolvedInput = course ? { ...rawInput, credentialType: course.credentialType } : rawInput;
-      // AHA eCards are valid for two years from the issue date: the issue date is required and the expiry (which drives reminders) is derived from it.
-      if (isAhaCredentialType(resolvedInput.credentialType) && !resolvedInput.issuedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the issue date shown on your AHA eCard. Your expiry date and renewal reminders are calculated from it." });
-      const input = isAhaCredentialType(resolvedInput.credentialType) && resolvedInput.issuedAt ? { ...resolvedInput, expiresAt: ahaExpiryFromIssue(resolvedInput.issuedAt) } : resolvedInput;
+      const input = course ? { ...rawInput, credentialType: course.credentialType } : rawInput;
       const [user] = await db
         .select({
           providerType: users.providerType,
@@ -1099,24 +949,15 @@ export const institutionAccountabilityRouter = router({
         credentialId: z.number().int().positive(),
         decision: z.enum(["verified", "rejected", "revoked"]),
         reason: z.string().trim().min(3).max(1000),
-        /** Reviewer enters the issue date printed on the eCard (for submissions made before the issue-date rule). Valid-until is recalculated for AHA courses. */
-        correctedIssuedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      const [loaded] = await db
+      const [credential] = await db
         .select()
         .from(professionalCredentials)
         .where(eq(professionalCredentials.id, input.credentialId))
         .limit(1);
-      let credential = loaded;
-      if (credential && input.correctedIssuedAt && input.decision === "verified") {
-        if (new Date(`${input.correctedIssuedAt}T00:00:00Z`) > new Date()) throw new TRPCError({ code: "BAD_REQUEST", message: "The issue date cannot be in the future." });
-        const issuedAt = new Date(`${input.correctedIssuedAt}T00:00:00Z`);
-        const expiresAt = isAhaCredentialType(credential.credentialType) ? new Date(`${ahaExpiryFromIssue(input.correctedIssuedAt)}T00:00:00Z`) : credential.expiresAt;
-        credential = { ...credential, issuedAt, expiresAt };
-      }
       if (!credential)
         throw new TRPCError({
           code: "NOT_FOUND",
@@ -1197,10 +1038,10 @@ export const institutionAccountabilityRouter = router({
           message: "A credential with a future issue date cannot be verified.",
         });
       }
-      if (input.decision === "verified" && expiredCredentialBlocksVerification(credential.credentialType, credential.expiresAt)) {
+      if (input.decision === "verified" && credential.expiresAt && credential.expiresAt <= new Date()) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "An expired certificate cannot be verified. Request the current certificate or record it as rejected. (An expired nursing licence can be verified; the nurse is reminded to renew.)",
+          message: "An expired credential cannot be verified. Request current evidence or record it as rejected.",
         });
       }
       const allowedTransitions: Record<string, string[]> = {
@@ -1224,7 +1065,6 @@ export const institutionAccountabilityRouter = router({
           verifiedByUserId: ctx.user.id,
           verifiedAt: new Date(),
           reviewReason: input.reason,
-          ...(input.correctedIssuedAt && input.decision === "verified" ? { issuedAt: credential.issuedAt, expiresAt: credential.expiresAt } : {}),
           updatedAt: new Date(),
         })
         .where(eq(professionalCredentials.id, credential.id));
@@ -1789,7 +1629,7 @@ export const institutionAccountabilityRouter = router({
     .input(z.object({ institutionId: z.number().int().positive(), userId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertCanManageDepartmentHead(db, ctx.user, input.institutionId);
       const [staff] = await db.select({ userId: institutionalStaffMembers.userId }).from(institutionalStaffMembers)
         .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), eq(institutionalStaffMembers.userId, input.userId), sql`${institutionalStaffMembers.removedAt} IS NULL`)).limit(1);
@@ -1805,7 +1645,7 @@ export const institutionAccountabilityRouter = router({
     .input(z.object({ institutionId: z.number().int().positive(), coverId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertCanManageDepartmentHead(db, ctx.user, input.institutionId);
       await db.update(institutionHospitalCovers).set({ status: "ended", endedAt: new Date() })
         .where(and(eq(institutionHospitalCovers.id, input.coverId), eq(institutionHospitalCovers.institutionId, input.institutionId)));
@@ -1824,7 +1664,7 @@ export const institutionAccountabilityRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertCanManageDepartmentHead(db, ctx.user, input.institutionId, input.departmentId);
       const [department] = await db
         .select({ id: facilityDepartments.id })
@@ -2172,7 +2012,7 @@ export const institutionAccountabilityRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertCanManageDepartmentHead(db, ctx.user, input.institutionId);
       const [assignment] = await db
         .select()

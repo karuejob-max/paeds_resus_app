@@ -1,7 +1,6 @@
 import { protectedProcedure, publicProcedure, adminProcedure, router } from "../_core/trpc";
 import { searchKmhflFacilities } from "./institution-kmhfl-search";
 import { z } from "zod";
-import { SHIFT_NOT_STARTED_MESSAGE, isKnownCrashCartItem, legacyCrashCartFlags, missingCrashCartItems, shiftHasStarted } from "../../shared/shift-readiness";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { sendEmail } from "../email-service";
@@ -71,15 +70,13 @@ import { eq, desc, and, inArray, count, asc, isNotNull, isNull, like, gte, lte, 
 import { processBulkEnrollment, getInstitutionalPricing } from "../institutional-enrollment";
 import { bulkGroupTransactionId, cancelUnpaidEnrollment, MPESA_MAX_TRANSACTION_KES } from "../lib/bulk-payment-group";
 import { initiateSTKPush, validatePhoneNumber, isMpesaConfigured } from "../_core/mpesa";
-import { assertInstitutionAccess, assertInstitutionScopedAccess, getAdministeredInstitutionIds, countInstitutionAdmins, isInstitutionAdmin } from "../lib/institution-access";
+import { assertInstitutionAccess, getAdministeredInstitutionIds, countInstitutionAdmins, isInstitutionAdmin } from "../lib/institution-access";
 import { assertInstitutionAccountScope } from "../lib/institution-account-scopes";
 import { materializeMembershipAndStaff } from "./facility-linking";
 import { assertInstitutionProductCapability, assertWritableProductAccess } from "../lib/institution-entitlements";
 import { asDateOnly, derivePoleRotationDepartmentId, isoWeekMonday, mondayForDate, rotationAnchorForLeadershipWeek } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval } from "../lib/iers-shift-current";
 import { assertInstitutionProductRole } from "../lib/institution-product-roles";
-import { assertInstitutionScope, departmentNamesForScope } from "../lib/institution-scope";
-import { INTERN_DESIGNATIONS, isRotatingIntern } from "../lib/intern-placements";
 import { assertCanManageArea, assertCanManageDepartmentHead } from "../lib/institution-role-authority";
 import { assertCurrentClinicalLicence } from "../lib/professional-credential-safety";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
@@ -2684,8 +2681,7 @@ export const institutionRouter = router({
         });
       }
 
-      const staffScope = await assertInstitutionScope(db, ctx.user, input.institutionId, "any");
-      const scopedDeptNames = await departmentNamesForScope(db, staffScope);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const includeRemoved = input.includeRemoved === true;
       void autoLinkCpdFacilitiesForInstitution(db, input.institutionId).catch((error) => {
         console.warn("[IERS] Background CPD facility-link repair failed", error);
@@ -2782,17 +2778,10 @@ export const institutionRouter = router({
         .where(eq(institutionMemberships.institutionalAccountId, input.institutionId));
       const membershipByStaffId = new Map(memberships.filter((membership) => membership.staffMemberId != null).map((membership) => [membership.staffMemberId as number, membership]));
       const membershipByUserId = new Map(memberships.filter((membership) => membership.userId != null).map((membership) => [membership.userId as number, membership]));
-      const inScope = (row: { department: string | null; facilityDepartmentId: number | null }) =>
-        staffScope.departmentIds == null ||
-        (row.facilityDepartmentId != null && staffScope.departmentIds.includes(row.facilityDepartmentId)) ||
-        (scopedDeptNames ?? []).some((name) => departmentLabelsMatch(name, row.department));
-      const visibleRows = rows.filter(inScope);
-      return visibleRows.map((row) => {
+      return rows.map((row) => {
         const membership = membershipByStaffId.get(row.id) ?? (row.userId != null ? membershipByUserId.get(row.userId) : undefined);
         return {
           ...row,
-          ...(staffScope.kind === "admin" ? {} : { totalPaidAmount: null, phase1ProofUrl: null, staffPhone: null }),
-          isIntern: isRotatingIntern(row as { designation?: string | null }),
           department: row.department ? canonicalizeDepartmentLabel(row.department) : row.department,
           membershipId: membership?.id ?? null,
           membershipStatus: membership?.membershipStatus ?? null,
@@ -2854,7 +2843,6 @@ export const institutionRouter = router({
         .where(and(
           eq(institutionalStaffMembers.institutionalAccountId, input.institutionId),
           isNull(institutionalStaffMembers.removedAt),
-          or(isNull(institutionalStaffMembers.designation), notInArray(institutionalStaffMembers.designation, [...INTERN_DESIGNATIONS])),
           or(
             eq(institutionalStaffMembers.facilityDepartmentId, department.id),
             sql`${institutionalStaffMembers.facilityDepartmentId} IS NULL AND LOWER(TRIM(${institutionalStaffMembers.department})) = LOWER(TRIM(${department.departmentName}))`,
@@ -3167,82 +3155,85 @@ export const institutionRouter = router({
     .input(
       z.object({
         institutionId: z.number(),
-        staff: z
-          .array(
-            z.object({
-              staffName: z.string(),
-              // Validated per row below so one bad address does not reject the whole file.
-              staffEmail: z.string(),
-              staffPhone: z.string().optional(),
-              staffRole: z.enum(["doctor", "nurse", "paramedic", "midwife", "lab_tech", "respiratory_therapist", "support_staff", "other"]),
-              designation: z.enum(["noi", "coi_bsc", "coi_diploma", "moi", "permanent_nurse", "permanent_doctor", "other"]).optional(),
-              department: z.string().optional(),
-              yearsOfExperience: z.number().optional(),
-            })
-          )
-          .max(500, "Upload at most 500 staff at a time."),
+        staff: z.array(
+          z.object({
+            staffName: z.string(),
+            staffEmail: z.string().email(),
+            staffPhone: z.string().optional(),
+            staffRole: z.enum([
+              "doctor",
+              "nurse",
+              "paramedic",
+              "midwife",
+              "lab_tech",
+              "respiratory_therapist",
+              "support_staff",
+              "other",
+            ]),
+            designation: z.enum([
+              "noi",
+              "coi_bsc",
+              "coi_diploma",
+              "moi",
+              "permanent_nurse",
+              "permanent_doctor",
+              "other",
+            ]).optional(),
+            department: z.string().optional(),
+            yearsOfExperience: z.number().optional(),
+          })
+        ),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Database connection failed",
+        });
       }
 
       await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
-      const imported: { staffEmail: string; staffId: number; note?: string }[] = [];
+      const imported: { staffEmail: string; staffId: number }[] = [];
       const errors: { staffEmail: string; error: string }[] = [];
-      const seen = new Set<string>();
-      const emailOk = z.string().email();
 
       for (const staff of input.staff) {
-        const email = staff.staffEmail.trim().toLowerCase();
         try {
-          if (!emailOk.safeParse(email).success) throw new Error("This is not a valid email address.");
-          if (staff.staffName.trim().length < 2) throw new Error("Name is missing.");
-          if (seen.has(email)) throw new Error("This email appears more than once in the file.");
-          seen.add(email);
-
-          const [existing] = await db
-            .select({ id: institutionalStaffMembers.id, userId: institutionalStaffMembers.userId, removedAt: institutionalStaffMembers.removedAt })
-            .from(institutionalStaffMembers)
-            .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), eq(institutionalStaffMembers.staffEmail, email)))
-            .limit(1);
-          if (existing?.removedAt) throw new Error("This person was removed from your roster earlier. Add them from the roster screen instead.");
-          if (existing?.userId) throw new Error("Already on your roster and linked to a Paeds Resus account.");
-
-          let staffId: number;
-          let note: string | undefined;
-          if (existing) {
-            staffId = existing.id;
-            note = "Already on your roster. Invitation sent again.";
-          } else {
-            const result = await db.insert(institutionalStaffMembers).values({
-              institutionalAccountId: input.institutionId,
-              staffName: staff.staffName.trim(),
-              staffEmail: email,
-              staffPhone: staff.staffPhone || null,
-              staffRole: staff.staffRole,
-              designation: staff.designation || "other",
-              department: staff.department || null,
-              yearsOfExperience: staff.yearsOfExperience || 0,
-              enrollmentStatus: "pending",
-              facilityLinkStatus: "pending", // linked only after the person accepts the invitation
-            });
-            staffId = Number((result as unknown as { insertId: number }).insertId);
-            if (!Number.isFinite(staffId) || staffId <= 0) throw new Error("Could not record the staff member.");
+          const result = await db.insert(institutionalStaffMembers).values({
+            institutionalAccountId: input.institutionId,
+            staffName: staff.staffName,
+            staffEmail: staff.staffEmail,
+            staffPhone: staff.staffPhone || null,
+            staffRole: staff.staffRole,
+            designation: staff.designation || "other",
+            department: staff.department || null,
+            yearsOfExperience: staff.yearsOfExperience || 0,
+            enrollmentStatus: "pending",
+            facilityLinkStatus: "pending", // linked only after the person accepts the invitation
+          });
+          const staffId = Number((result as unknown as { insertId: number }).insertId);
+          if (!Number.isFinite(staffId) || staffId <= 0) {
+            throw new Error("Could not record the staff member.");
           }
           await ensureProviderMembershipForStaff(db, {
             institutionId: input.institutionId,
             staffMemberId: staffId,
-            email,
-            staffName: staff.staffName.trim(),
+            email: staff.staffEmail,
+            staffName: staff.staffName,
             actor: ctx.user,
           });
-          imported.push({ staffEmail: email, staffId, note });
+
+          imported.push({
+            staffEmail: staff.staffEmail,
+            staffId,
+          });
         } catch (error) {
-          errors.push({ staffEmail: email || staff.staffEmail, error: (error as Error).message });
+          errors.push({
+            staffEmail: staff.staffEmail,
+            error: (error as Error).message,
+          });
         }
       }
 
@@ -3250,7 +3241,7 @@ export const institutionRouter = router({
         success: true,
         imported: imported.length,
         errors: errors.length,
-        message: `Invited ${imported.length} staff member${imported.length === 1 ? "" : "s"}${errors.length ? `; ${errors.length} row${errors.length === 1 ? "" : "s"} need attention` : ""}`,
+        message: `Imported ${imported.length} staff members; institution access invitations were sent`,
         data: { imported, errors },
       };
     }),
@@ -3306,7 +3297,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       const instructorUser = alias(users, "instructorUser");
@@ -3357,7 +3348,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
 
@@ -3432,7 +3423,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3548,7 +3539,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3703,7 +3694,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3735,7 +3726,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       await assertTrainingScheduleForInstitution(db, input.institutionId, input.trainingScheduleId);
@@ -3773,7 +3764,7 @@ export const institutionRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       const conditions = [eq(iersCompetencyRecords.institutionalAccountId, input.institutionId)];
@@ -3809,7 +3800,7 @@ export const institutionRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const access = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.governance.review");
       assertWritableProductAccess(access);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", ["iers_reviewer", "iers_governance"]);
@@ -3865,7 +3856,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -3946,7 +3937,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const competencyAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.competency_training.operate");
       assertWritableProductAccess(competencyAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_OPERATE_ROLES);
@@ -4534,7 +4525,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       await assertInstitutionAccountScope(db, ctx.user, input.institutionId, ["qi_reviewer", "accreditation_reviewer", "report_viewer"], { allowInstitutionAdmin: true });
@@ -4567,7 +4558,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const actionAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.actions.operate");
       assertWritableProductAccess(actionAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_ACTION_ROLES);
@@ -4620,7 +4611,7 @@ export const institutionRouter = router({
           message: "Database connection failed",
         });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const actionAccess = await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.actions.operate");
       assertWritableProductAccess(actionAccess);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_ACTION_ROLES);
@@ -4732,7 +4723,7 @@ export const institutionRouter = router({
       if (!db) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       }
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.governance.review");
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_READ_ROLES);
       await assertInstitutionAccountScope(db, ctx.user, input.institutionId, ["qi_reviewer", "accreditation_reviewer", "report_viewer"], { allowInstitutionAdmin: true });
@@ -5004,7 +4995,7 @@ export const institutionRouter = router({
         });
       }
 
-      await assertInstitutionScope(db, ctx.user, input.institutionId, "any");
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
       return await getCohortProgressStats(db, input.institutionId);
     }),
@@ -5270,7 +5261,7 @@ export const institutionRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      const moveScope = await assertInstitutionScope(db, ctx.user, input.institutionId, "any");
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
       const [department] = await db
         .select({ id: facilityDepartments.id, departmentName: facilityDepartments.departmentName })
@@ -5292,13 +5283,6 @@ export const institutionRouter = router({
         ))
         .limit(1);
       if (!staff) throw new TRPCError({ code: "NOT_FOUND", message: "Institution staff member not found." });
-      // Administrators and chairs may move anyone. A Head or Deputy may fix a wrong department for someone
-      // moving into, or out of, a department they lead. Every move is logged with the reason.
-      const movesWithinMyDepartments = moveScope.head && moveScope.departmentIds != null &&
-        (moveScope.departmentIds.includes(department.id) || (staff.facilityDepartmentId != null && moveScope.departmentIds.includes(staff.facilityDepartmentId)));
-      if (moveScope.kind !== "admin" && moveScope.kind !== "chair" && !movesWithinMyDepartments) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "You can move people into or out of a department you lead as Head or Deputy. For anyone else, ask an administrator." });
-      }
       if (staff.removedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "This person has already been retired from the institution." });
       // A previous profile edit can leave the canonical FK correct while the
       // denormalized department label is stale (for example Theatre displayed
@@ -5349,7 +5333,7 @@ export const institutionRouter = router({
         await tx.insert(institutionalActionLogs).values({
           institutionalAccountId: input.institutionId,
           createdByUserId: ctx.user.id,
-          gapIdentified: `${staff.staffName} department membership was reallocated${moveScope.kind === "admin" ? " by an administrator" : " by a department leader"}.`,
+          gapIdentified: `${staff.staffName} department membership was reallocated by an administrator.`,
           systemChange: "DEPARTMENT_REALLOCATION",
           status: "completed",
           notes: JSON.stringify({
@@ -6317,7 +6301,7 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const access = await assertIersInstitutionReadAccess(db, ctx.user, input.institutionId);
       const departmentIds = "departmentIds" in access ? access.departmentIds : null;
       try {
@@ -6339,7 +6323,7 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const access = await assertIersInstitutionReadAccess(db, ctx.user, input.institutionId);
       const departmentIds = "departmentIds" in access ? access.departmentIds : null;
       try {
@@ -6631,7 +6615,7 @@ export const institutionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertCanManageArea(db, ctx.user, input.institutionId, "iers", input.departmentId);
 
       const validation = validateDepartmentErcoAssignment(input);
@@ -6913,7 +6897,7 @@ export const institutionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       const [assignment] = await db
         .select({ id: institutionDepartmentResponseCoordinators.id, departmentId: institutionDepartmentResponseCoordinators.departmentId, deputyUserId: institutionDepartmentResponseCoordinators.deputyUserId, deputyAssignmentStatus: institutionDepartmentResponseCoordinators.deputyAssignmentStatus })
         .from(institutionDepartmentResponseCoordinators)
@@ -6952,7 +6936,7 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertIersPoleRotaReadAccess(db, ctx.user, input.institutionId, input.poleId);
 
       const [rotationRows, rotationAnchorDate] = await Promise.all([
@@ -7155,7 +7139,7 @@ export const institutionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
       await assertInstitutionProductRole(db, ctx.user, input.institutionId, "iers", IERS_DEPARTMENT_GOVERNANCE_ROLES);
       if (new Date(input.endDate) < new Date(input.startDate)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "ERTL rotation end date cannot be before its start date." });
@@ -7810,16 +7794,14 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const eqScope = await assertInstitutionScope(db, ctx.user, input.institutionId, "iers");
-      const eqDepts = await departmentNamesForScope(db, eqScope);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
-      const eqRows = await db
+      return db
         .select()
         .from(equipmentAuditLogs)
         .where(eq(equipmentAuditLogs.institutionId, input.institutionId))
         .orderBy(desc(equipmentAuditLogs.auditDate))
-        .limit(eqDepts == null ? input.limit : 500);
-      return eqDepts == null ? eqRows : eqRows.filter((row) => eqDepts.some((name) => departmentLabelsMatch(name, row.department))).slice(0, input.limit);
+        .limit(input.limit);
     }),
 
   submitEquipmentAuditLog: protectedProcedure
@@ -7835,17 +7817,11 @@ export const institutionRouter = router({
       hasPaedsDefibPads: z.boolean(),
       hasPaedsSuction: z.boolean(),
       deficitsFound: z.string().optional(),
-      /** Codes of every crash-cart item ticked as present (see CRASH_CART_SECTIONS). Anything not ticked is recorded as missing. */
-      presentItems: z.array(z.string().max(64)).max(200).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const eqSubmitScope = await assertInstitutionScope(db, ctx.user, input.institutionId, "iers");
-      const eqSubmitDepts = await departmentNamesForScope(db, eqSubmitScope);
-      if (eqSubmitDepts != null && !eqSubmitDepts.some((name) => departmentLabelsMatch(name, input.department))) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "You can record equipment audits for your own department only." });
-      }
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
       if (input.shiftRosterId != null) {
         const [roster] = await db
@@ -7856,8 +7832,6 @@ export const institutionRouter = router({
             assignmentStatus: shiftUtlRosters.assignmentStatus,
             status: shiftUtlRosters.status,
             acceptedAt: shiftUtlRosters.acceptedAt,
-            shiftDate: shiftUtlRosters.shiftDate,
-            shiftStartTime: shiftUtlRosters.shiftStartTime,
           })
           .from(shiftUtlRosters)
           .where(and(
@@ -7868,9 +7842,6 @@ export const institutionRouter = router({
           .limit(1);
         if (!roster) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Only the assigned UTL/ERTL can submit this shift crash-cart check." });
-        }
-        if (!shiftHasStarted(Date.now(), roster.shiftDate, roster.shiftStartTime)) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: SHIFT_NOT_STARTED_MESSAGE });
         }
         await assertActiveProviderDutyAccess(db, ctx.user, input.institutionId);
         assertProviderDutyDecision({
@@ -7887,32 +7858,22 @@ export const institutionRouter = router({
         });
       }
 
-      // Detailed check: the ticked items are the truth; the six legacy flags are derived so older reports keep working.
-      const presentItems = input.presentItems?.filter(isKnownCrashCartItem);
-      const missingItems = presentItems ? missingCrashCartItems(presentItems) : [];
-      const flags = presentItems ? legacyCrashCartFlags(presentItems) : {
-        cartSealIntact: input.cartSealIntact, hasPaedsAirways: input.hasPaedsAirways, hasPaedsBvm: input.hasPaedsBvm,
-        hasIoNeedles: input.hasIoNeedles, hasPaedsDefibPads: input.hasPaedsDefibPads, hasPaedsSuction: input.hasPaedsSuction,
-      };
-      const missingBySection = missingItems.reduce<Record<string, string[]>>((acc, item) => {
-        (acc[item.section] ??= []).push(`${item.critical ? "[CRITICAL] " : ""}${item.label}`);
-        return acc;
-      }, {});
-      const missingText = Object.entries(missingBySection).map(([section, labels]) => `${section}: ${labels.join(", ")}`).join(" | ");
-      const deficitsText = [missingText ? `Missing - ${missingText}` : null, input.deficitsFound?.trim() || null].filter(Boolean).join(" | ") || undefined;
-
       const [result] = await db.insert(equipmentAuditLogs).values({
         institutionId: input.institutionId,
         department: input.department,
         auditedByUserId: ctx.user.id,
         auditType: input.auditType,
-        ...flags,
-        deficitsFound: deficitsText,
-        itemsJson: presentItems ? JSON.stringify({ present: presentItems, missing: missingItems }) : null,
+        cartSealIntact: input.cartSealIntact,
+        hasPaedsAirways: input.hasPaedsAirways,
+        hasPaedsBvm: input.hasPaedsBvm,
+        hasIoNeedles: input.hasIoNeedles,
+        hasPaedsDefibPads: input.hasPaedsDefibPads,
+        hasPaedsSuction: input.hasPaedsSuction,
+        deficitsFound: input.deficitsFound,
       });
 
-      const hasDeficit = Object.values(flags).some((ok) => !ok) || missingItems.length > 0 || Boolean(input.deficitsFound);
-      const deficitList = presentItems ? (deficitsText ?? "") : [
+      const hasDeficit = !input.cartSealIntact || !input.hasPaedsAirways || !input.hasPaedsBvm || !input.hasIoNeedles || !input.hasPaedsDefibPads || !input.hasPaedsSuction || Boolean(input.deficitsFound);
+      const deficitList = [
         !input.cartSealIntact ? "Crash cart seal broken" : null,
         !input.hasPaedsAirways ? "Paediatric oral airways missing" : null,
         !input.hasPaedsBvm ? "Paediatric bag-valve-mask missing" : null,
@@ -7966,17 +7927,16 @@ export const institutionRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const alertScope = await assertInstitutionScope(db, ctx.user, input.institutionId, "iers");
-      const alertDepts = await departmentNamesForScope(db, alertScope);
+      await assertInstitutionAccess(db, ctx.user, input.institutionId);
 
       const logs = await db
         .select()
         .from(equipmentAuditLogs)
         .where(eq(equipmentAuditLogs.institutionId, input.institutionId))
         .orderBy(desc(equipmentAuditLogs.auditDate))
-        .limit(alertDepts == null ? 20 : 300);
+        .limit(20);
 
-      const openDeficits = logs.filter((l) => alertDepts == null || alertDepts.some((name) => departmentLabelsMatch(name, l.department))).filter(
+      const openDeficits = logs.filter(
         (l) => !l.cartSealIntact || !l.hasPaedsAirways || !l.hasPaedsBvm || !l.hasIoNeedles || !l.hasPaedsDefibPads || !l.hasPaedsSuction || !!l.deficitsFound
       );
 

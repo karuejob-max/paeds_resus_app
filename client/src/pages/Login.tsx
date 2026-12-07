@@ -93,20 +93,10 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Welcome back</CardTitle>
-          <CardDescription>Sign in to continue to your Paeds Resus account.</CardDescription>
+          <CardTitle>Sign in</CardTitle>
+          <CardDescription>Enter your email and password to continue</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="mb-6 rounded-lg border border-primary/25 bg-primary/5 p-4">
-            <p className="font-medium">New to Paeds Resus?</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Create a free account to access courses, ResusGPS and your learning records.
-            </p>
-            <Button asChild variant="outline" className="mt-3 w-full">
-              <Link href="/register">Create an account</Link>
-            </Button>
-          </div>
-
           <form onSubmit={handleSubmit} className="space-y-4" aria-label="Sign in form">
             {error && (
               <Alert variant="destructive">
@@ -163,9 +153,9 @@ export default function Login() {
               </Link>
             </p>
             <p className="text-center text-sm text-muted-foreground">
-              Already have an account? Sign in above. New here?{" "}
+              Don&apos;t have an account?{" "}
               <Link href="/register" className="text-primary underline">
-                Create an account
+                Sign up
               </Link>
             </p>
           </form>

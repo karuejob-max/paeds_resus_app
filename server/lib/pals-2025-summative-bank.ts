@@ -1,10 +1,6 @@
 /**
- * Canonical PALS 2025 summative question bank (course-level exam, 25 unique stems).
- * Aligned with the 2025 AHA/AAP Guidelines for CPR and ECC (Part 6 Pediatric BLS, Part 8 Pediatric ALS).
+ * Canonical PALS 2025 summative question bank (course-level exam).
  * correctAnswer values are option *indices* at authoring time; seed encodes to option text.
- *
- * Content version 2 (audited 2025-12-05). Replaced items that taught superseded or incorrect points:
- * "CPR coach is a 2025 addition", "20 mL/kg standard bolus", the cuffed-tube rationale, and the "Rule of 60" item.
  */
 export const PALS_2025_SUMMATIVE_QUIZ_TITLE = "PALS Summative Exam";
 
@@ -15,28 +11,17 @@ export type PalsSummativeQuestionSeed = {
   explanation: string;
 };
 
-/** Module 6 §2: reversible causes (H's and T's), 2025 AHA/AAP. */
-export const PALS_MODULE6_PEA_SECTION2_HTML = `<h2>Reversible Causes: the H's and T's</h2>
-<p>Asystole and pulseless electrical activity (PEA) are not shockable. The priority is high-quality CPR, <strong>epinephrine as early as possible</strong>, and an active search for a reversible cause while CPR continues.</p>
+/** Module 6 §2 — PEA/Asystole H's and T's (PALS 2020/2025). */
+export const PALS_MODULE6_PEA_SECTION2_HTML = `<h2>Asystole and Pulseless Electrical Activity (PEA)</h2>
+<p>These rhythms are not amenable to defibrillation. The priority is high-quality CPR and early administration of Epinephrine.</p>
 <div class="clinical-note">
-  <strong>Epinephrine 0.01 mg/kg IV/IO</strong> (0.1 mL/kg of 0.1 mg/mL), repeated every 3 to 5 minutes. Most paediatric arrests are asphyxial, so ventilation and oxygenation are central.
+  <strong>2025 Mandate:</strong> Administer Epinephrine 0.01 mg/kg IV/IO as soon as possible after starting CPR for non-shockable rhythms. Repeat every 3-5 minutes.
 </div>
-<table>
-  <thead><tr><th>Cause</th><th>Clues</th><th>Treatment</th></tr></thead>
-  <tbody>
-    <tr><td><strong>Hypoxia</strong></td><td>Preceding respiratory failure, cyanosis, bradycardia</td><td>Open airway, effective ventilation with oxygen</td></tr>
-    <tr><td><strong>Hypovolemia</strong></td><td>Bleeding, diarrhoea, burns, sepsis</td><td>Fluid or blood in aliquots with reassessment; stop bleeding</td></tr>
-    <tr><td><strong>Hydrogen ion (acidosis)</strong></td><td>Prolonged arrest, sepsis, DKA</td><td>Ventilation; treat cause; bicarbonate only for specific indications</td></tr>
-    <tr><td><strong>Hypoglycemia</strong></td><td>Infants, sepsis, poor intake, insulin</td><td>Check glucose at once; dextrose 0.5 to 1 g/kg</td></tr>
-    <tr><td><strong>Hypo-/Hyperkalemia and other electrolytes</strong></td><td>Renal failure, crush injury, diuretics; peaked T waves or wide QRS</td><td>Calcium for hyperkalaemia, bicarbonate, insulin and glucose, salbutamol</td></tr>
-    <tr><td><strong>Hypothermia</strong></td><td>Cold exposure, drowning</td><td>Rewarm; continue CPR</td></tr>
-    <tr><td><strong>Tension pneumothorax</strong></td><td>Trauma, ventilation, absent breath sounds on one side</td><td>Needle decompression then chest drain</td></tr>
-    <tr><td><strong>Tamponade (cardiac)</strong></td><td>Trauma, post-cardiac surgery</td><td>Pericardiocentesis</td></tr>
-    <tr><td><strong>Toxins</strong></td><td>Opioids, calcium-channel blockers, local anaesthetic, sodium-channel blockers</td><td>Antidotes (naloxone, calcium, lipid emulsion, bicarbonate); poison centre advice</td></tr>
-    <tr><td><strong>Thrombosis</strong> (pulmonary or coronary)</td><td>Central line, congenital heart disease, thrombophilia</td><td>Expert advice, thrombolysis, ECPR where available</td></tr>
-  </tbody>
-</table>
-<p>Use point-of-care ultrasound only if it does not interrupt compressions for more than 10 seconds.</p>`;
+<p>Simultaneously, actively search for and treat reversible causes (H's and T's).</p>
+<ul>
+  <li><strong>H's:</strong> Hypovolemia, Hypoxia, Hydrogen ion (acidosis), Hypo-/Hyperkalemia, Hypothermia, <strong>Hypoglycemia</strong>.</li>
+  <li><strong>T's:</strong> Tension pneumothorax, Tamponade (cardiac), Toxins, Thrombosis (coronary or pulmonary).</li>
+</ul>`;
 
 export const PALS_2025_SUMMATIVE_QUESTIONS: PalsSummativeQuestionSeed[] = [
   {
@@ -45,198 +30,218 @@ export const PALS_2025_SUMMATIVE_QUESTIONS: PalsSummativeQuestionSeed[] = [
     options: ["Appearance", "Work of Breathing", "Circulation to the Skin", "Disability"],
     correctAnswer: 0,
     explanation:
-      "Appearance (tone, interactiveness, consolability, look/gaze, speech/cry) reflects brain perfusion and oxygenation and is assessed from the doorway before touching the child.",
+      "Appearance (TICLS) reflects mental status, muscle tone, and interactiveness — the neurological/perfusion impression on first look.",
   },
   {
     question:
-      "A 3-year-old is lethargic, breathing quickly with grunting, and has pale mottled skin. All three sides of the triangle are abnormal. What does this indicate?",
-    options: ["Cardiopulmonary failure needing immediate resuscitation", "A primary CNS problem", "Mild respiratory distress", "Compensated shock"],
-    correctAnswer: 0,
-    explanation:
-      "When appearance, breathing and circulation are all abnormal the child is in cardiopulmonary failure and needs immediate intervention.",
-  },
-  {
-    question:
-      "What is the correct compression-to-ventilation ratio for 2-rescuer paediatric CPR (infant or child before puberty) when an advanced airway is NOT in place?",
+      "What is the correct compression-to-ventilation ratio for 2-rescuer pediatric CPR when an advanced airway is NOT in place?",
     options: ["30:2", "15:2", "10:1", "Continuous compressions with 1 breath every 6 seconds"],
     correctAnswer: 1,
-    explanation:
-      "Two rescuers use 15:2 for infants and children; a single rescuer uses 30:2.",
+    explanation: "For infants and children, the 2-rescuer ratio is 15:2. The 30:2 ratio is for single rescuers.",
   },
   {
     question:
-      "In the 2025 guidelines, what arterial diastolic blood pressure should CPR aim for when invasive monitoring is available?",
-    options: ["At least 20 mmHg in all ages", "At least 25 mmHg in infants and 30 mmHg in children", "At least 40 mmHg in infants", "At least 50 mmHg in children"],
+      "In the 2025 PALS guidelines, what is the target Diastolic Blood Pressure (DBP) during CPR for an infant?",
+    options: ["At least 20 mmHg", "At least 25 mmHg", "At least 30 mmHg", "At least 40 mmHg"],
     correctAnswer: 1,
     explanation:
-      "Diastolic pressure reflects coronary perfusion; the targets are 25 mmHg in infants and 30 mmHg in children.",
+      "2025 guidelines recommend targeting a DBP of at least 25 mmHg in infants and 30 mmHg in children to ensure adequate coronary perfusion.",
   },
   {
     question:
-      "Which statement about endotracheal tubes in infants and children is consistent with the 2025 guidelines?",
-    options: ["Cuffed tubes are reasonable and, with correct sizing and cuff-pressure monitoring, are preferred when expertise is available", "Uncuffed tubes are mandatory below 8 years", "Tubes are never needed in arrest", "Cuff pressure should be kept above 50 cm H₂O"],
-    correctAnswer: 0,
-    explanation:
-      "Cuffed tubes reduce leak and re-intubation. Choose the correct size and monitor the cuff pressure.",
-  },
-  {
-    question:
-      "A 4-year-old with septic shock has received two 20 mL/kg crystalloid aliquots with persistent poor perfusion and cold extremities. What is the next step?",
-    options: ["Start an epinephrine or norepinephrine infusion, chosen to the clinical picture", "A third bolus of 40 mL/kg", "Dopamine only", "Wait for blood cultures"],
-    correctAnswer: 0,
-    explanation:
-      "For fluid-refractory septic shock epinephrine or norepinephrine are recommended as first-line vasoactive drugs.",
-  },
-  {
-    question:
-      "A child in asystole has had CPR started and IO access obtained. When should epinephrine be given?",
-    options: ["As soon as possible, then every 3 to 5 minutes", "After the second rhythm check", "After 10 minutes of CPR", "Only if the ETCO₂ is above 20 mmHg"],
-    correctAnswer: 0,
-    explanation:
-      "For non-shockable rhythms epinephrine is given as early as possible.",
-  },
-  {
-    question:
-      "A child in VF has received a 2 J/kg shock and 2 minutes of CPR with VF persisting. What energy is recommended for the next shock?",
-    options: ["2 J/kg", "4 J/kg", "6 J/kg", "1 J/kg"],
+      "Which of the following is a preferred method for airway management in pediatric resuscitation according to 2025 updates?",
+    options: [
+      "Uncuffed endotracheal tubes",
+      "Cuffed endotracheal tubes",
+      "Laryngeal Mask Airway (LMA) as first-line",
+      "Esophageal-tracheal Combitube",
+    ],
     correctAnswer: 1,
     explanation:
-      "The second shock is 4 J/kg, with epinephrine after it; later shocks are at least 4 J/kg up to 10 J/kg or the adult dose.",
+      "Cuffed ET tubes are preferred in the 2025 updates as they allow for better titration of PEEP and more accurate tidal volume delivery.",
   },
   {
     question:
-      "In shock-refractory VF or pulseless VT, which statement about antiarrhythmic drugs is correct?",
-    options: ["Amiodarone 5 mg/kg or lidocaine 1 mg/kg may be given", "Calcium is the first-line antiarrhythmic", "Adenosine 0.1 mg/kg is first-line", "No drug is ever recommended"],
-    correctAnswer: 0,
-    explanation:
-      "Amiodarone 5 mg/kg or lidocaine 1 mg/kg are options after unsuccessful defibrillation and epinephrine.",
-  },
-  {
-    question:
-      "A 6-month-old is bradycardic at 50/min, floppy and cyanosed after a choking episode. What is the correct first intervention?",
-    options: ["Open the airway and ventilate with oxygen", "Give atropine before anything else", "Synchronised cardioversion", "Give adenosine"],
-    correctAnswer: 0,
-    explanation:
-      "Paediatric bradycardia is usually caused by hypoxia. Oxygenation and ventilation come first; start CPR if the rate stays below 60/min with poor perfusion.",
-  },
-  {
-    question:
-      "What is the primary aim of temperature management after ROSC in a comatose child?",
-    options: ["Prevent fever, using either normothermia or mild hypothermia for several days", "Keep the child as hot as possible", "Rewarm to 39 °C", "Temperature is not important"],
-    correctAnswer: 0,
-    explanation:
-      "Fever must be avoided. Either normothermia or hypothermia for 2 to 5 days may be used.",
-  },
-  {
-    question:
-      "Which statement best describes the 2025 AHA Chain of Survival?",
-    options: ["One universal chain for adult and paediatric, in-hospital and out-of-hospital cardiac arrest", "Four separate chains", "A chain for adults only", "A chain with no recovery link"],
-    correctAnswer: 0,
-    explanation:
-      "The 2025 guidelines use a single six-link chain: recognition and activation, high-quality CPR, defibrillation, advanced resuscitation, post-arrest care, recovery.",
-  },
-  {
-    question:
-      "Which team member's role is to monitor CPR quality and give real-time feedback on rate, depth and recoil?",
-    options: ["CPR coach or the team leader using feedback devices", "Pharmacist", "Family member", "Security officer"],
-    correctAnswer: 0,
-    explanation:
-      "Real-time feedback by a coach or device improves compression quality; the team leader coordinates and ensures it is happening.",
-  },
-  {
-    question:
-      "What compression depth is recommended for an infant in cardiac arrest?",
-    options: ["About 2 cm", "About 4 cm (at least one-third of chest depth)", "About 6 cm", "As deep as possible"],
+      "What is the first-line medication for a child in fluid-refractory septic shock according to 2025 guidelines?",
+    options: ["Dopamine", "Epinephrine or Norepinephrine", "Milrinone", "Vasopressin"],
     correctAnswer: 1,
     explanation:
-      "Compress at least one-third of the AP diameter: about 4 cm (1.5 inches) in infants and 5 cm (2 inches) in children.",
+      "2025 guidelines prioritize Epinephrine or Norepinephrine over Dopamine for fluid-refractory septic shock.",
+  },
+  {
+    question: "For a non-shockable rhythm (Asystole/PEA), when should Epinephrine be administered?",
+    options: [
+      "After 2 minutes of CPR",
+      "As soon as IV/IO access is obtained",
+      "Only after the first rhythm check",
+      "After 3 cycles of CPR",
+    ],
+    correctAnswer: 1,
+    explanation: "Early administration of Epinephrine (ASAP) is a key 2025 update for non-shockable rhythms.",
+  },
+  {
+    question: "What is the recommended energy dose for the second shock in pediatric VF/pVT?",
+    options: ["2 J/kg", "4 J/kg", "6 J/kg", "10 J/kg"],
+    correctAnswer: 1,
+    explanation:
+      "The initial shock is 2 J/kg, and the second shock is 4 J/kg. Subsequent shocks should be at least 4 J/kg.",
   },
   {
     question:
-      "A 5-year-old has a pulse but is breathing inadequately and needs rescue breaths. What rate is recommended?",
-    options: ["1 breath every 2 to 3 seconds (20 to 30 per minute)", "1 breath every 6 seconds", "40 per minute", "Continuous insufflation"],
+      "Which medication can be repeated up to 3 times for refractory VF/pVT in the 2025 guidelines?",
+    options: ["Epinephrine", "Amiodarone", "Lidocaine", "Magnesium Sulfate"],
+    correctAnswer: 1,
+    explanation: "Amiodarone 5 mg/kg can be repeated up to 3 doses for refractory shockable rhythms.",
+  },
+  {
+    question: "What is the 'Rule of 60' in pediatric bradycardia?",
+    options: [
+      "Start CPR if HR < 60 with poor perfusion despite oxygenation",
+      "Give Epinephrine if HR < 60 regardless of symptoms",
+      "HR < 60 is normal in athletic teenagers",
+      "Synchronized cardioversion for HR < 60",
+    ],
     correctAnswer: 0,
     explanation:
-      "For infants and children with a pulse receiving breaths, a rate of 20 to 30 per minute is recommended.",
+      "CPR should be initiated if the HR is < 60 bpm with signs of poor perfusion despite adequate ventilation and oxygenation.",
+  },
+  {
+    question: "What is the primary goal of temperature management after ROSC in the 2025 guidelines?",
+    options: [
+      "Induce deep hypothermia (30°C)",
+      "Prevent fever (> 37.5°C)",
+      "Maintain temperature at exactly 37.0°C",
+      "Allow permissive hyperthermia",
+    ],
+    correctAnswer: 1,
+    explanation: "Preventing fever (> 37.5°C) is critical for neurological recovery after cardiac arrest.",
+  },
+  {
+    question: "Which statement best describes the 2025 AHA Chain of Survival?",
+    options: [
+      "There are separate chains for IHCA and OHCA",
+      "Adult and Pediatric chains remain distinct",
+      "A single, unified chain applies to all ages and settings",
+      "The chain no longer includes the Recovery link"
+    ],
+    correctAnswer: 2,
+    explanation: "The 2025 guidelines unified the chain to simplify the framework and emphasize consistent high-quality care across all scenarios.",
   },
   {
     question:
-      "What is the maximum single dose of amiodarone in paediatric cardiac arrest?",
+      "Which role is responsible for monitoring CPR quality and providing real-time feedback on compression depth and rate?",
+    options: ["Team Leader", "CPR Coach", "Timer/Recorder", "Airway Manager"],
+    correctAnswer: 1,
+    explanation:
+      "The CPR Coach (often combined with the Monitor/Defibrillator role) is a 2025 addition focused on ensuring high-quality CPR.",
+  },
+  {
+    question: "What is the correct depth of chest compressions for an infant?",
+    options: [
+      "At least 1 inch",
+      "At least 1.5 inches (4 cm)",
+      "At least 2 inches (5 cm)",
+      "At least 2.4 inches (6 cm)",
+    ],
+    correctAnswer: 1,
+    explanation:
+      "Compression depth for infants should be at least one-third of the AP diameter of the chest, which is approximately 1.5 inches.",
+  },
+  {
+    question:
+      "In a child with a pulse but inadequate breathing, what is the correct rescue breathing rate?",
+    options: ["10-12 breaths/min", "12-20 breaths/min", "20-30 breaths/min", "30-40 breaths/min"],
+    correctAnswer: 2,
+    explanation:
+      "2025 guidelines recommend 1 breath every 2-3 seconds (20-30 breaths/min) for pediatric rescue breathing.",
+  },
+  {
+    question: "What is the maximum single dose of Amiodarone for a pediatric patient?",
     options: ["150 mg", "300 mg", "450 mg", "600 mg"],
     correctAnswer: 1,
-    explanation:
-      "A single bolus is 5 mg/kg up to 300 mg; repeat doses (up to two) are limited to 150 mg.",
+    explanation: "The initial bolus of Amiodarone is 5 mg/kg, up to a maximum of 300 mg.",
   },
   {
-    question:
-      "A 2-year-old has stable regular narrow-complex tachycardia at 240/min with a fixed rate and no P waves. Vagal manoeuvres fail. Which drug is used first?",
-    options: ["Adenosine 0.1 mg/kg rapid push (maximum 6 mg)", "Amiodarone infusion", "Verapamil", "Atropine"],
+    question: "Which medication is used first for stable SVT that does not respond to vagal maneuvers?",
+    options: ["Adenosine", "Amiodarone", "Procainamide", "Verapamil"],
     correctAnswer: 0,
-    explanation:
-      "Adenosine is first-line, with a rapid flush, then 0.2 mg/kg (maximum 12 mg) if needed.",
+    explanation: "Adenosine is the first-line medication for stable SVT in children.",
+  },
+  {
+    question: "What is the initial energy dose for synchronized cardioversion in unstable SVT?",
+    options: ["0.1 to 0.5 J/kg", "0.5 to 1 J/kg", "2 J/kg", "4 J/kg"],
+    correctAnswer: 1,
+    explanation: "Synchronized cardioversion starts at 0.5 to 1 J/kg.",
+  },
+  {
+    question: "During post-arrest care, what is the target oxygen saturation (SpO2) range?",
+    options: ["90-94%", "94-99%", "100%", "88-92%"],
+    correctAnswer: 1,
+    explanation: "Oxygen should be titrated to maintain SpO2 between 94% and 99% to avoid hyperoxia.",
   },
   {
     question:
-      "What are the recommended energy doses for synchronised cardioversion of unstable SVT with a pulse?",
-    options: ["0.1 J/kg then 0.2 J/kg", "0.5 to 1 J/kg, then 2 J/kg", "4 J/kg then 10 J/kg", "Fixed 200 J"],
+      "A 5-year-old child is unresponsive and not breathing. You cannot feel a pulse. What is your first action?",
+    options: [
+      "Give 2 rescue breaths",
+      "Start chest compressions",
+      "Call for help/AED",
+      "Check for a pulse again",
+    ],
     correctAnswer: 1,
     explanation:
-      "Start with 0.5 to 1 J/kg and increase to 2 J/kg if unsuccessful.",
+      "If a child is unresponsive and has no pulse (or you are unsure), start CPR immediately beginning with compressions.",
   },
   {
-    question:
-      "After ROSC, what SpO₂ range should be targeted?",
-    options: ["90 to 94%", "94 to 99%", "100% always", "85 to 90%"],
+    question: "Which of the following is a sign of 'upper airway obstruction' in a child?",
+    options: ["Wheezing", "Stridor", "Crackles", "Grunting"],
     correctAnswer: 1,
     explanation:
-      "Titrate oxygen to 94% to 99% and avoid hyperoxia and hypoxaemia.",
+      "Stridor is a high-pitched sound heard on inspiration, typical of upper airway obstruction (e.g., croup, foreign body).",
+  },
+  {
+    question: "What is the recommended fluid bolus volume for a child in hypovolemic shock?",
+    options: ["5 mL/kg", "10 mL/kg", "20 mL/kg", "50 mL/kg"],
+    correctAnswer: 2,
+    explanation:
+      "The standard fluid bolus for hypovolemic or distributive shock is 20 mL/kg of isotonic crystalloid.",
+  },
+  {
+    question: "In the 2025 guidelines, which medication is newly highlighted for refractory SVT?",
+    options: ["IV Sotalol", "Oral Digoxin", "IV Metoprolol", "IV Diltiazem"],
+    correctAnswer: 0,
+    explanation: "IV Sotalol is mentioned in the 2025 updates as an option for refractory SVT.",
   },
   {
     question:
-      "A child collapses and is unresponsive with no normal breathing. You cannot feel a pulse within 10 seconds. What is your first action?",
-    options: ["Start chest compressions with breaths and call for help and a defibrillator", "Wait for the ambulance", "Give fluid", "Do a head-to-toe examination"],
-    correctAnswer: 0,
+      "Which 'H' refers to a low blood sugar level that must be checked during pediatric arrest?",
+    options: ["Hypovolemia", "Hypoxia", "Hypoglycemia", "Hydrogen ion (acidosis)"],
+    correctAnswer: 2,
+    explanation: "Hypoglycemia is a critical reversible cause of arrest in infants and children.",
+  },
+  {
+    question: "What does 'Closed-Loop Communication' mean?",
+    options: [
+      "Talking only to the Team Leader",
+      "Confirming that an order was received and completed",
+      "Using hand signals instead of speaking",
+      "Keeping the room quiet",
+    ],
+    correctAnswer: 1,
     explanation:
-      "Start CPR at once and attach a monitor or defibrillator as soon as possible.",
+      "Closed-loop communication involves repeating an order back to the leader and confirming when the task is done.",
   },
   {
     question:
-      "Which sign is typical of upper airway obstruction?",
-    options: ["Inspiratory stridor", "Expiratory wheeze", "Fine crackles", "Grunting"],
-    correctAnswer: 0,
+      "In the 2025 PALS guidelines, what is the preferred method for confirming and monitoring endotracheal tube placement?",
+    options: [
+      "Clinical assessment only",
+      "Chest X-ray",
+      "Continuous waveform capnography",
+      "Pulse oximetry alone",
+    ],
+    correctAnswer: 2,
     explanation:
-      "Stridor, especially inspiratory, points to the upper airway; wheeze indicates lower airway obstruction, and grunting or crackles suggest lung tissue disease.",
-  },
-  {
-    question:
-      "In septic shock, how should crystalloid fluid be given according to the 2025 guidelines?",
-    options: ["10 or 20 mL/kg aliquots with reassessment after each", "A fixed 60 mL/kg in 15 minutes", "Only colloid", "None, under any circumstance"],
-    correctAnswer: 0,
-    explanation:
-      "Give isotonic crystalloid in 10 or 20 mL/kg aliquots and reassess perfusion and signs of overload after each.",
-  },
-  {
-    question:
-      "A 7-year-old with severe choking is conscious but cannot cough, cry or speak. What is recommended?",
-    options: ["Alternating 5 back blows and 5 abdominal thrusts until relieved or unresponsive", "Blind finger sweeps", "Chest compressions only", "Wait and watch"],
-    correctAnswer: 0,
-    explanation:
-      "The 2025 guidelines use alternating back blows and abdominal thrusts for children; infants receive back blows and chest thrusts.",
-  },
-  {
-    question:
-      "In a 2025 PALS post-arrest team, which action is part of multimodal neuroprognostication?",
-    options: ["Combining examination, EEG, imaging, evoked potentials and biomarkers, after sedation effects have cleared", "Using one pupil examination at ROSC", "Using CPR duration alone", "Using the ETCO₂ alone"],
-    correctAnswer: 0,
-    explanation:
-      "Outcome prediction must use several modalities, interpreted by experienced clinicians after confounders are excluded.",
-  },
-  {
-    question:
-      "Which of the following is a reversible cause (an 'H') that must be checked in every paediatric arrest?",
-    options: ["Hypoglycemia", "Happiness", "Hypertension", "Hyperphagia"],
-    correctAnswer: 0,
-    explanation:
-      "Hypoglycemia, along with hypoxia, hypovolaemia, hydrogen ion (acidosis), potassium abnormalities and hypothermia, is a reversible cause.",
+      "Continuous waveform capnography is the gold standard for confirming and monitoring ETT placement during resuscitation.",
   },
 ];

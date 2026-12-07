@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { inAppNotifications } from "../../drizzle/schema";
-import { adminLink } from "../../shared/admin-links";
 import { sendEmail } from "../email";
 import { getAdminPaymentLedger } from "./unified-payment-admin-ledger";
 
@@ -77,37 +76,21 @@ export async function runOwnerAlertSweep(db: any): Promise<{ enrolments: number;
       event: "enrolment", dedupeKey: `enrol:${r.ledgerId}`, baseline,
       title: `New enrolment: ${r.userName || r.userEmail || "a learner"}`,
       body: `${r.userName || r.userEmail || "A learner"} enrolled in ${r.programLabel}. Fee ${kes(r.totalDueKes)}, paid ${kes(r.totalPaidKes)}.`,
-      actionUrl: `/admin/users?userId=${r.userId}`,
+      actionUrl: "/admin",
     })) out.enrolments++;
     if (Number(r.totalPaidKes) > 0) {
       const text = paymentAlertText(r);
-      if (await emitOwnerAlert(db, { event: "payment", dedupeKey: `paid:${r.ledgerId}:${Math.round(Number(r.totalPaidKes))}`, baseline, title: text.title, body: text.body, actionUrl: `/admin/users?userId=${r.userId}` })) out.payments++;
+      if (await emitOwnerAlert(db, { event: "payment", dedupeKey: `paid:${r.ledgerId}:${Math.round(Number(r.totalPaidKes))}`, baseline, title: text.title, body: text.body, actionUrl: "/admin" })) out.payments++;
     }
   }
   const [creds] = await db.execute(sql`SELECT c.id, c.credentialType, u.name FROM professionalCredentials c JOIN users u ON u.id = c.userId WHERE c.status = 'pending'`);
   for (const c of creds as Row[]) {
-    if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `cred:${c.id}`, baseline, title: `Credential to review: ${c.name || "a learner"}`, body: `${c.name || "A learner"} submitted a ${String(c.credentialType).replace(/_/g, " ")} for review.`, actionUrl: adminLink("/admin/credential-verification", `credential-${c.id}`) })) out.reviews++;
+    if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `cred:${c.id}`, baseline, title: `Credential to review: ${c.name || "a learner"}`, body: `${c.name || "A learner"} submitted a ${String(c.credentialType).replace(/_/g, " ")} for review.`, actionUrl: "/admin" })) out.reviews++;
   }
-  try {
-    const [proofs] = await db.execute(sql`SELECT e.id, e.programType, u.name FROM enrollments e JOIN users u ON u.id = e.userId WHERE e.elearningProofSubmittedAt IS NOT NULL AND e.elearningProofVerifiedAt IS NULL AND e.elearningProofRejectedAt IS NULL AND e.programType IN ('acls','pals','nrp')`);
-    for (const e of proofs as Row[]) {
-      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `elproof:${e.id}`, baseline, title: `eLearning proof to review: ${e.name || "a learner"}`, body: `${e.name || "A learner"} uploaded ${String(e.programType).toUpperCase()} eLearning evidence for verification.`, actionUrl: adminLink("/admin/aha-proof-review", `enrollment-${e.id}`) })) out.reviews++;
-    }
-    const [ierp] = await db.execute(sql`SELECT ev.programEnrollmentId AS id, MAX(u.name) AS name FROM ierpPhase1Evidence ev JOIN users u ON u.id = ev.userId WHERE ev.status = 'submitted' GROUP BY ev.programEnrollmentId`);
-    for (const e of ierp as Row[]) {
-      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `ierpev:${e.id}`, baseline, title: `IERP evidence to review: ${e.name || "an intern"}`, body: `${e.name || "An intern"} submitted Phase 1 evidence for IERP verification.`, actionUrl: adminLink("/admin/aha-proof-review", `ierp-${e.id}`) })) out.reviews++;
-    }
-  } catch (error) { console.warn("[owner-alerts] proof scan failed:", error instanceof Error ? error.message : error); }
-  try {
-    const [exams] = await db.execute(sql`SELECT f.id, f.program_type AS programType, u.name FROM final_exam_records f JOIN users u ON u.id = f.user_id WHERE f.status = 'submitted'`);
-    for (const e of exams as Row[]) {
-      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `finalexam:${e.id}`, baseline, title: `Final exam result to review: ${e.name || "a learner"}`, body: `${e.name || "A learner"} recorded a ${String(e.programType).toUpperCase()} final exam result.`, actionUrl: adminLink("/admin/final-exam", `exam-${e.id}`) })) out.reviews++;
-    }
-  } catch (error) { console.warn("[owner-alerts] final exam scan failed:", error instanceof Error ? error.message : error); }
   try {
     const [profiles] = await db.execute(sql`SELECT p.id, u.name FROM ierpInternProfiles p JOIN users u ON u.id = p.userId WHERE p.status = 'pending'`);
     for (const p of profiles as Row[]) {
-      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `internprofile:${p.id}`, baseline, title: `Intern posting letter to review: ${p.name || "an intern"}`, body: `${p.name || "An intern"} submitted their MoH/NCK posting letter for IERP verification.`, actionUrl: adminLink("/admin/ierp-campaigns", `internprofile-${p.id}`) })) out.reviews++;
+      if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `internprofile:${p.id}`, baseline, title: `Intern posting letter to review: ${p.name || "an intern"}`, body: `${p.name || "An intern"} submitted their MoH/NCK posting letter for IERP verification.`, actionUrl: "/admin" })) out.reviews++;
     }
   } catch (error) { console.warn("[owner-alerts] intern profile scan failed:", error instanceof Error ? error.message : error); }
   return out;

@@ -7,10 +7,9 @@
  *  - Each week one department of the pole is the LEADING department (the platform already rotates this
  *    automatically, department by department). That department's UTL for the day is the ERTL / scene
  *    commander, so a nurse becomes ERTL when her department's week comes round and she is its UTL.
- *  - Licence first: every nurse with a licence on file (verified, awaiting review or expired) gets a turn, whatever BLS/ACLS proof she holds
- *    (that is recorded for measurement only). A nurse with no licence on file waits until she adds one.
+ *  - Every licensed nurse gets a turn, whatever BLS/ACLS proof she holds (that is recorded for measurement only).
  *  - UTL: inside each department the turn goes to the nurse with the fewest turns so far; the in-charge
- *    (department head or deputy, else first on the rota) leads only when nobody else eligible is on that shift. Being ERTL counts as three turns.
+ *    (first on the rota) goes last in each cycle. Being ERTL counts as three turns.
  *  - Only departments that run a night shift lead the ERT in turn (the caller decides that in leadingDepartmentOfWeek).
  *  - If the leading department has nobody eligible that day, the ERT member who has led least stands in.
  *  - Everyone else gets an ERT role by rotation: the role they have PERFORMED fewest times (declared after

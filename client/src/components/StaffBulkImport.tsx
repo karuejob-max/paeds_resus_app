@@ -19,26 +19,8 @@ interface StaffRow {
 interface ImportResult {
   staffEmail: string;
   staffId?: number;
-  note?: string;
   error?: string;
 }
-
-const ROLE_SYNONYMS: Record<string, StaffRow["staffRole"]> = {
-  nurse: "nurse", "registered nurse": "nurse", "enrolled nurse": "nurse", "nursing officer": "nurse", rn: "nurse", "nurse in charge": "nurse",
-  doctor: "doctor", "medical officer": "doctor", mo: "doctor", clinician: "doctor", consultant: "doctor", paediatrician: "doctor", pediatrician: "doctor",
-  paramedic: "paramedic", "emergency medical technician": "paramedic", emt: "paramedic",
-  midwife: "midwife", lab_tech: "lab_tech", "lab tech": "lab_tech", "lab technologist": "lab_tech", "laboratory technologist": "lab_tech",
-  respiratory_therapist: "respiratory_therapist", "respiratory therapist": "respiratory_therapist",
-  support_staff: "support_staff", support: "support_staff", cleaner: "support_staff", security: "support_staff", driver: "support_staff", admin: "support_staff", administrator: "support_staff", receptionist: "support_staff", "non-clinical": "support_staff",
-  other: "other", "clinical officer": "other", co: "other",
-};
-const HEADER_ALIASES: Record<string, string> = {
-  staffname: "staffName", name: "staffName", fullname: "staffName", "full name": "staffName",
-  staffemail: "staffEmail", email: "staffEmail", "email address": "staffEmail",
-  staffphone: "staffPhone", phone: "staffPhone", mobile: "staffPhone", telephone: "staffPhone",
-  staffrole: "staffRole", role: "staffRole", cadre: "staffRole", position: "staffRole", jobtitle: "staffRole", "job title": "staffRole",
-  designation: "designation", department: "department", ward: "department", yearsofexperience: "yearsOfExperience", experience: "yearsOfExperience",
-};
 
 export default function StaffBulkImport({ institutionId }: { institutionId: number }) {
   const [file, setFile] = useState<File | null>(null);
@@ -51,9 +33,7 @@ export default function StaffBulkImport({ institutionId }: { institutionId: numb
 
   const bulkImportMutation = trpc.institution.bulkImportStaff.useMutation({
     onSuccess: (data) => {
-      const ok = ((data.data?.imported as unknown as ImportResult[]) || []).map((r) => ({ ...r }));
-      const failed = ((data.data?.errors as unknown as ImportResult[]) || []).map((r) => ({ ...r }));
-      setResults([...failed, ...ok]);
+      setResults((data.data?.imported as unknown as ImportResult[]) || []);
       setShowResults(true);
       setIsProcessing(false);
       setProgress(100);
@@ -127,10 +107,6 @@ export default function StaffBulkImport({ institutionId }: { institutionId: numb
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
-      transformHeader: (h: string) => {
-        const key = h.replace(/^\uFEFF/, "").trim().toLowerCase();
-        return HEADER_ALIASES[key] ?? h.replace(/^\uFEFF/, "").trim();
-      },
       complete: async (results: any) => {
         try {
           setProgress(30);
@@ -141,12 +117,12 @@ export default function StaffBulkImport({ institutionId }: { institutionId: numb
               staffName: row.staffName.trim(),
               staffEmail: row.staffEmail.trim(),
               staffPhone: row.staffPhone?.trim() || undefined,
-              staffRole: (ROLE_SYNONYMS[(row.staffRole?.trim() || "other").toLowerCase()] ?? (row.staffRole?.trim() || "other").toLowerCase()) as StaffRow["staffRole"],
+              staffRole: (row.staffRole?.trim() || "other").toLowerCase() as "doctor" | "nurse" | "paramedic" | "midwife" | "lab_tech" | "respiratory_therapist" | "support_staff" | "other",
               designation: row.designation?.trim()
                 ? (row.designation.trim().toLowerCase() as "noi" | "coi_bsc" | "coi_diploma" | "moi" | "permanent_nurse" | "permanent_doctor" | "other")
                 : undefined,
               department: row.department?.trim() || undefined,
-              yearsOfExperience: Number.isFinite(parseInt(row.yearsOfExperience))
+              yearsOfExperience: row.yearsOfExperience
                 ? parseInt(row.yearsOfExperience)
                 : undefined,
             }));
@@ -226,7 +202,7 @@ export default function StaffBulkImport({ institutionId }: { institutionId: numb
     });
   };
 
-  const successCount = results.filter((r) => r.staffId && !r.error).length;
+  const successCount = results.filter((r) => r.staffId).length;
   const errorCount = results.filter((r) => r.error).length;
 
   return (
@@ -330,7 +306,7 @@ export default function StaffBulkImport({ institutionId }: { institutionId: numb
               {successCount > 0 ? (
                 <>
                   <CheckCircle2 className="w-5 h-5 text-green-600" />
-                  <span className="text-green-900">Import complete</span>
+                  <span className="text-green-900">Import Complete</span>
                 </>
               ) : (
                 <>
@@ -344,7 +320,7 @@ export default function StaffBulkImport({ institutionId }: { institutionId: numb
             {successCount > 0 && (
               <div className="text-sm text-green-800">
                 <p className="font-medium">
-                  ✓ Invited {successCount} staff member{successCount !== 1 ? "s" : ""}. They get an email and an in-app notice to accept and, if new, create their Paeds Resus account.
+                  ✓ Successfully imported {successCount} staff member{successCount !== 1 ? "s" : ""}
                 </p>
               </div>
             )}

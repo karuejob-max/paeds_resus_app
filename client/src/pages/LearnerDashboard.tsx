@@ -29,8 +29,6 @@ import { CertificateDownloadFeedbackDialog } from "@/components/CertificateDownl
 import { useProviderConversionAnalytics } from "@/hooks/useProviderConversionAnalytics";
 import { getIerpNextAction, getProviderCourseDestination } from "@/lib/providerCourseRoutes";
 import { IerpJourneyCard } from "@/components/IerpJourneyCard";
-import IersNotificationSetup from "@/components/IersNotificationSetup";
-import { MyTrainingJourney } from "@/components/MyTrainingJourney";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { calculateProgramJourney } from "@shared/program-journey";
 
@@ -392,8 +390,6 @@ export default function LearnerDashboard() {
         ) : selectedRole === "provider" ? (
           <div className="grid md:grid-cols-3 gap-6">
             <ActiveAhaPathwayCard />
-            <div className="md:col-span-3"><IersNotificationSetup /></div>
-            {!nerpJourney ? <MyTrainingJourney /> : null}
             {nerpJourney ? (
               <div className="md:col-span-3">
                 <ProgramJourneyCard
@@ -1268,9 +1264,8 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
         <p className="text-sm leading-6 text-slate-600">Your IERP record belongs to your individual intern profile. Follow the route from cognitive learning to evidence, online simulations, and hands-on assessment. Confirmed named simulation roles determine Phase 2 progress; the full programme balance is required before Phase 3.</p>
         {internReviewPending ? (
           <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
-            <p className="font-semibold">Your letter is being reviewed. You do not need to wait to pay.</p>
-            <p className="mt-1 text-xs leading-5">Pay your first instalment (from KES 2,500) now and start learning. If a correction is needed, the reason will appear here.</p>
-            {summary?.payment.cognitiveAccessLocked ? <Button type="button" size="sm" className="mt-2 bg-emerald-700 text-white hover:bg-emerald-800" onClick={() => document.getElementById("ierp-payment")?.scrollIntoView({ behavior: "smooth", block: "center" })}>Pay my first instalment</Button> : null}
+            <p className="font-semibold">Your intern evidence is under review</p>
+            <p className="mt-1 text-xs leading-5">Your MoH deployment/posting letter was submitted. You can continue to the next available learning step; if a correction is needed, the reason will appear here.</p>
           </div>
         ) : null}
         {internReviewBlocked ? (
@@ -1313,11 +1308,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
           </p>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {internReviewBlocked || !!summary?.payment.cognitiveAccessLocked ? (
-              internReviewBlocked ? (
               <Button size="sm" className="bg-slate-950 text-white" disabled>Learning access paused — review status</Button>
-            ) : (
-              <Button size="sm" className="bg-emerald-700 text-white hover:bg-emerald-800" onClick={() => document.getElementById("ierp-payment")?.scrollIntoView({ behavior: "smooth", block: "center" })}>Pay KES 2,500 to start learning</Button>
-            )
             ) : !blsEnrollment?.cognitiveModulesComplete ? (
               <Button asChild size="sm" className="bg-slate-950 text-white hover:bg-slate-800">
                 <Link href={`${getProviderCourseDestination("bls", blsEnrollment?.id, "/learner-dashboard", blsEnrollment?.courseId ?? undefined)}&pathway=ierp`}>Start BLS cognitive learning</Link>

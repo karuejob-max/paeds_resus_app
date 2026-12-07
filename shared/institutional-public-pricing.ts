@@ -26,11 +26,11 @@ export const ICPD_PUBLIC_TIERS = ICPD_STANDARD_KES_PER_STAFF.map(tier => ({
 }));
 
 export function formatIersPublicPriceLine(): string {
-  return IERS_PUBLIC_PRICES.map(item => `${item.level}: ${formatKes(item.amountKes)} per year`).join("; ");
+  return IERS_PUBLIC_PRICES.map(item => `${item.level}: ${formatKes(item.amountKes)}`).join("; ");
 }
 
 export function formatIcpdPublicPriceLine(): string {
-  return ICPD_PUBLIC_TIERS.map(tier => `${tier.label}: ${formatKes(tier.amountKesPerStaff)}/staff per year`).join("; ");
+  return ICPD_PUBLIC_TIERS.map(tier => `${tier.label}: ${formatKes(tier.amountKesPerStaff)}/staff`).join("; ");
 }
 
 export function formatIlspPublicPriceLine(): string {

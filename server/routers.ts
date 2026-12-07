@@ -68,19 +68,13 @@ import { emailRouter } from "./routers/email";
 import { parentSafeTruthRouter } from "./routers/parent-safetruth";
 import { safeTruthV1Router } from "./routers/safe-truth-v1";
 import { adminStatsRouter } from "./routers/admin-stats";
-import { finalExamRouter } from "./routers/final-exam";
-import { trainingJourneyRouter } from "./routers/training-journey";
 import { adminTeamRouter } from "./routers/admin-team";
 import { facilitiesRouter } from "./routers/facilities";
 import { facilityLinkingRouter } from "./routers/facility-linking";
 import { referralsRouter } from "./routers/referrals";
-import { myYearRouter } from "./routers/my-year";
-import { referralProgramRouter, recordReferral } from "./routers/referral-program";
 import { institutionRouter } from "./routers/institution";
 import { institutionStaff360Router } from "./routers/institution-staff-360";
 import { institutionAdminsRouter } from "./routers/institution-admins";
-import { institutionInternsRouter } from "./routers/institution-interns";
-import { institutionDepartmentStaffRouter } from "./routers/institution-department-staff";
 import { institutionRecoveryRouter } from "./routers/institution-recovery";
 import { institutionVerificationRouter } from "./routers/institution-verification";
 import { institutionBrandingRouter } from "./routers/institution-branding";
@@ -107,7 +101,6 @@ import { institutionalQiRouter } from "./routers/institutional-qi";
 import { institutionalBillingRouter } from "./routers/institutional-billing";
 import { institutionalNotificationsRouter } from "./routers/institutional-notifications";
 import { institutionalLifeSupportRouter } from "./routers/institutional-life-support";
-import { ilsContractsRouter } from "./routers/ils-contracts";
 import { productionSecurityRouter } from "./routers/production-security";
 import { predictiveAnalyticsRouter } from "./routers/predictive-analytics";
 import { localizationRouter } from "./routers/localization";
@@ -161,7 +154,6 @@ import { adminNotifications } from "./routers/admin-notifications";
 import { ownerAlertsRouter } from "./routers/owner-alerts";
 import { aclsDrillsRouter } from "./routers/acls-drills";
 import { aclsTeamRouter } from "./routers/acls-team";
-import { acquisitionRouter } from "./routers/acquisition";
 import { aclsReviewRouter } from "./routers/acls-review";
 import { institutionDepartmentReconciliation } from "./routers/institution-department-reconciliation";
 import { facilityBenchmarking } from "./routers/facility-benchmarking";
@@ -181,9 +173,6 @@ import { nerpRouter } from "./routers/nerp";
 import { nerpCampaignsRouter } from "./routers/nerp-campaigns";
 import { promotionalCampaignsRouter } from "./routers/promotional-campaigns";
 import { practiceLabRouter } from "./routers/practice-lab";
-import { blsPracticeRouter } from "./routers/bls-practice";
-import { palsPracticeRouter } from "./routers/pals-practice";
-import { nrpPracticeRouter } from "./routers/nrp-practice";
 import { fpkbRouter } from "./routers/fpkb";
 
 export const appRouter = router({
@@ -221,7 +210,6 @@ export const appRouter = router({
         userType: z.enum(["individual", "institutional"]),
         phoneMode: z.enum(["ke", "intl"]).optional(),
         phoneValue: z.string().max(64).optional(),
-        referralCode: z.string().max(16).optional(),
         acceptTerms: z.literal(true, { message: "You must accept the Terms of Use" }),
         acceptPrivacy: z.literal(true, { message: "You must accept the Privacy Policy" }),
         acceptResusGpsIntendedUse: z.literal(true, {
@@ -279,7 +267,6 @@ export const appRouter = router({
         if (input.acceptResusGpsIntendedUse) {
           await recordResusGpsAck(userId, LEGAL_DOCUMENT_VERSIONS.resusGpsDisclaimer, consentMeta);
         }
-        await recordReferral(userId, input.referralCode);
         return { success: true };
       }),
     loginWithPassword: publicProcedure
@@ -566,8 +553,6 @@ export const appRouter = router({
   parentSafeTruth: parentSafeTruthRouter,
   safeTruthV1: safeTruthV1Router,
   adminStats: adminStatsRouter,
-  finalExam: finalExamRouter,
-  trainingJourney: trainingJourneyRouter,
   adminTeam: adminTeamRouter,
   adminLearning: adminLearningRouter,
   adminEntitlements: adminEntitlementsRouter,
@@ -578,18 +563,13 @@ export const appRouter = router({
   facilityLinking: facilityLinkingRouter,
   fpkb: fpkbRouter,
   referrals: referralsRouter,
-  referralProgram: referralProgramRouter,
-  myYear: myYearRouter,
   institution: institutionRouter,
   institutionStaff360: institutionStaff360Router,
   institutionProducts: institutionProductsRouter,
   institutionalQi: institutionalQiRouter,
   institutionalBilling: institutionalBillingRouter,
   institutionalLifeSupport: institutionalLifeSupportRouter,
-  ilsContracts: ilsContractsRouter,
   institutionAdmins: institutionAdminsRouter,
-  institutionInterns: institutionInternsRouter,
-  institutionDepartmentStaff: institutionDepartmentStaffRouter,
   institutionRecovery: institutionRecoveryRouter,
   institutionVerification: institutionVerificationRouter,
   institutionBranding: institutionBrandingRouter,
@@ -660,7 +640,6 @@ export const appRouter = router({
   ownerAlerts: ownerAlertsRouter,
   aclsDrills: aclsDrillsRouter,
   aclsTeam: aclsTeamRouter,
-  acquisition: acquisitionRouter,
   aclsReview: aclsReviewRouter,
   institutionDepartmentReconciliation,
   facilityBenchmarking,
@@ -676,9 +655,6 @@ export const appRouter = router({
   contentSafety: contentSafetyRouter,
   adminFeedback: adminFeedbackRouter,
   practiceLab: practiceLabRouter,
-  blsPractice: blsPracticeRouter,
-  palsPractice: palsPracticeRouter,
-  nrpPractice: nrpPracticeRouter,
 });
 
 export type AppRouter = typeof appRouter;

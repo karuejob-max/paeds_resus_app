@@ -12,8 +12,6 @@ import {
 } from "../../drizzle/schema";
 import { encodeQuizCorrectAnswerForStorage } from "../../shared/quiz-answer-contract";
 import { resolveAhaCourseAnchor } from "./resolve-aha-course-anchor";
-import { PALS_MODULES } from "./pals-modules-data";
-import { upgradeCourseContentInPlace, type UpgradeModuleDef } from "./upgrade-course-content";
 import {
   PALS_2025_SUMMATIVE_QUESTIONS,
   PALS_2025_SUMMATIVE_QUIZ_TITLE,
@@ -172,26 +170,6 @@ async function upsertLastModuleSummativeQuiz(db: any, courseId: number): Promise
   return quizId;
 }
 
-/** A summative exam left on an earlier module (when the module count changed) would show twice. */
-async function removeStaleSummativeQuizzes(db: any, courseId: number): Promise<void> {
-  const mods = await db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .orderBy(desc(modules.order));
-  if (mods.length < 2) return;
-  for (const m of mods.slice(1) as { id: number }[]) {
-    const stale = await db
-      .select({ id: quizzes.id })
-      .from(quizzes)
-      .where(and(eq(quizzes.moduleId, m.id), like(quizzes.title, "%Summative%")));
-    for (const q of stale as { id: number }[]) {
-      await db.delete(quizQuestions).where(eq(quizQuestions.quizId, q.id));
-      await db.delete(quizzes).where(eq(quizzes.id, q.id));
-    }
-  }
-}
-
 /** Idempotent: PALS 2025 module content + global summative exam bank. */
 export async function ensurePals2025Content(db: any): Promise<{ courseId: number | null; summativeQuizId: number | null }> {
   const courseId = await resolvePals2025CourseId(db);
@@ -199,17 +177,6 @@ export async function ensurePals2025Content(db: any): Promise<{ courseId: number
 
   await patchModule6PeaSection(db, courseId);
   await removeRedundantSummativeModule(db, courseId);
-
-  // Content version "2025-aha-aap-v2": rewrite module text, sections and knowledge checks in place (ids preserved).
-  // Skipped for courses that have been extended well beyond the standard nine modules.
-  const modCount = await db
-    .select({ n: sql<number>`count(*)`.mapWith(Number) })
-    .from(modules)
-    .where(eq(modules.courseId, courseId));
-  if ((modCount[0]?.n ?? 0) <= PALS_MODULES.length) {
-    await upgradeCourseContentInPlace(db, courseId, PALS_MODULES as unknown as readonly UpgradeModuleDef[]);
-    await removeStaleSummativeQuizzes(db, courseId);
-  }
   const summativeQuizId = await upsertLastModuleSummativeQuiz(db, courseId);
 
   return { courseId, summativeQuizId };

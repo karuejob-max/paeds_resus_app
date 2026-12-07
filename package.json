@@ -159,11 +159,6 @@
     "db:apply-0217": "node scripts/apply-0217-user-name-confirmations.mjs",
     "db:apply-0218": "node scripts/apply-0218-credential-check.mjs",
     "db:apply-0219": "node scripts/apply-0219-nursing-division.mjs",
-    "db:verify-referrals": "node scripts/verify-referrals-table.mjs",
-    "db:report-utl-acceptance": "node scripts/report-utl-acceptance.mjs",
-    "db:report-acquisition": "node scripts/report-acquisition.mjs",
-    "db:report-intern-cohort": "node scripts/report-intern-cohort.mjs",
-    "db:apply-0220": "node scripts/apply-0220-phase2-mastery-bls.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
     "kmhfl:import": "node scripts/import-kmhfl-csv.mjs",
@@ -333,12 +328,11 @@
     "db:verify-0188": "node scripts/verify-0188-aha-precourse-evidence.mjs",
     "db:diagnose-pending-enrolments": "node scripts/diagnose-pending-enrolments.mjs",
     "db:cancel-unpaid-pending-enrolments": "node scripts/cancel-unpaid-pending-enrolments.mjs",
-    "db:apply-0197-to-0220": "pnpm run db:apply-0197 && pnpm run db:apply-0198 && pnpm run db:apply-0199 && pnpm run db:apply-0200 && pnpm run db:apply-0201 && pnpm run db:apply-0202 && pnpm run db:apply-0203 && pnpm run db:apply-0204 && pnpm run db:apply-0205 && pnpm run db:apply-0206 && pnpm run db:apply-0207 && pnpm run db:apply-0208 && pnpm run db:apply-0209 && pnpm run db:apply-0210 && pnpm run db:apply-0211 && pnpm run db:apply-0212 && pnpm run db:apply-0213 && pnpm run db:apply-0214 && pnpm run db:apply-0215 && pnpm run db:apply-0216 && pnpm run db:apply-0217 && pnpm run db:apply-0218 && pnpm run db:apply-0219 && pnpm run db:apply-0220",
+    "db:apply-0197-to-0219": "pnpm run db:apply-0197 && pnpm run db:apply-0198 && pnpm run db:apply-0199 && pnpm run db:apply-0200 && pnpm run db:apply-0201 && pnpm run db:apply-0202 && pnpm run db:apply-0203 && pnpm run db:apply-0204 && pnpm run db:apply-0205 && pnpm run db:apply-0206 && pnpm run db:apply-0207 && pnpm run db:apply-0208 && pnpm run db:apply-0209 && pnpm run db:apply-0210 && pnpm run db:apply-0211 && pnpm run db:apply-0212 && pnpm run db:apply-0213 && pnpm run db:apply-0214 && pnpm run db:apply-0215 && pnpm run db:apply-0216 && pnpm run db:apply-0217 && pnpm run db:apply-0218 && pnpm run db:apply-0219",
     "db:anonymise-patient-names": "node scripts/anonymise-patient-names.mjs",
     "db:apply-0189": "node scripts/apply-0189-institution-accountability-performance.mjs",
     "db:verify-0189": "node scripts/verify-0189-institution-accountability-performance.mjs",
-    "db:reconcile-ierp-sponsored-access": "node scripts/reconcile-ierp-sponsored-access.mjs",
-    "db:housekeeping-2026-12": "node scripts/housekeeping-2026-12.mjs"
+    "db:reconcile-ierp-sponsored-access": "node scripts/reconcile-ierp-sponsored-access.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",

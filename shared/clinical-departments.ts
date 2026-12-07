@@ -392,11 +392,6 @@ export interface PresetDepartmentResolution {
   sub: string;
 }
 
-const LEGACY_PRESET_LABEL_ALIASES: Record<string, string> = {
-  "male surgical ward": "male surgical",
-  "female surgical ward": "female surgical",
-};
-
 /**
  * Resolve either a stored parent/sub label or a legacy single department name
  * to the same preset catalog used by profile and CPD forms.
@@ -404,7 +399,7 @@ const LEGACY_PRESET_LABEL_ALIASES: Record<string, string> = {
 export function resolvePresetDepartment(value: string | null | undefined): PresetDepartmentResolution | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
-  const normalized = LEGACY_PRESET_LABEL_ALIASES[trimmed.toLowerCase()] ?? trimmed.toLowerCase();
+  const normalized = trimmed.toLowerCase();
 
   for (const parent of GLOBAL_DEPARTMENTS) {
     if (parent.name.toLowerCase() === normalized) {

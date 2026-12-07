@@ -3,7 +3,7 @@
 **Document:** TERMS_OF_USE_FULL.md  
 **Version:** 1.3.0  
 **Effective date:** 27 August 2026  
-**Last updated:** 5 December 2026  
+**Last updated:** 27 August 2026  
 **Status:** Counsel review draft — not legal advice  
 **Contracting entity:** Paeds Resus Limited, Nairobi, Kenya  
 
@@ -174,9 +174,9 @@ This section applies to the subsidised, phased, competency-based ACLS/BLS cohort
 Applies if your designation is an intern designation (NOI, Clinical Officer Intern, or Medical Officer Intern).
 
 - The full IERP programme fee is KES 15,000 for the BLS + ACLS pathway.
-- IERP runs for your internship year: one year from the internship start date on your placement letter.
-- Your first confirmed payment (from **KES 2,500**) opens cognitive coursework and Phase 2 booking. This applies to every intern, whatever month you enrol, and you do not need to wait for your posting letter to be verified before paying.
-- IERP can be paid in instalments (Lipa Mdogo Mdogo): KES 15,000 in payments of at least KES 2,500. The full balance is required before Phase 3, which applies to every learner. Progress already recorded is not deleted while access is paused.
+- If you start IERP between **1 August and 30 November**, you may start Phase 1 (online coursework) and Phase 2 (online team simulations) before payment. From **1 December EAT**, the full remaining balance must be paid before you access cognitive coursework or book further Phase 2 sessions.
+- If you start IERP between **1 December and 31 July**, the full KES 15,000 must be paid before you access cognitive coursework or Phase 2.
+- IERP is not a Lipa Mdogo Mdogo plan. The payment action requests the full remaining balance in one payment; any existing partial balance must be settled before payment-gated access resumes. Phase 3 still requires full payment for every learner. Progress already recorded is not deleted while access is paused.
 
 #### 6.4.2 Nurse Cohort Program
 

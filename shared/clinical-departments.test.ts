@@ -18,11 +18,6 @@ describe("shared clinical department catalog", () => {
     expect(departmentLabelsMatch("critical care: icu", "ICU")).toBe(true);
   });
 
-  it("matches the legacy surgical ward label to the canonical surgical department", () => {
-    expect(departmentLabelsMatch("Male Surgical Ward", "Male Surgical")).toBe(true);
-    expect(departmentLabelsMatch("Female Surgical Ward", "Female Surgical")).toBe(true);
-  });
-
   it("preserves a genuinely missing department as a custom exception", () => {
     expect(isPresetDepartment("Paediatric Ward")).toBe(true);
     expect(isPresetDepartment("Paediatric Emergency Transport Hub")).toBe(false);

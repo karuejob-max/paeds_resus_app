@@ -109,53 +109,8 @@ export function assessStory(w: Who, target: string, state: AdultAclsState): stri
     case "blood_pressure": return `The nurse reads out the pressure: ${p.systolicBp} over ${p.diastolicBp}.`;
     case "rhythm": return typeof seen === "string" ? `On the screen: ${seen}.` : `On the screen you see ${p.rhythm.replaceAll("_", " ")}.`;
     case "mental_status": return `${w.name} is ${p.mentalStatus === "alert" ? "awake and talking" : p.mentalStatus === "confused" ? "awake but confused" : p.mentalStatus === "altered" ? "drowsy, responding only to voice or pain" : "completely unresponsive"}.`;
-    case "trachea": return `You feel where the windpipe sits. ${sentence(seen)}`;
-    case "neck_veins": return `You look at ${w.his} neck. ${sentence(seen)}`;
-    case "bleeding": return `You look over ${w.him} and the bed. ${sentence(seen)}`;
-    case "breath_sounds": return `You listen to both sides of the chest. ${sentence(seen)}`;
-    case "airway_history": return `The nurse tells you: “${sentence(seen)}”`;
-    default: return sentence(seen);
+    default: return `${seen}.`;
   }
-}
-
-/** One sentence from a terse cue: capitalised, one full stop. */
-function sentence(v: string | number): string {
-  const t = String(v).trim().replace(/[.\s]+$/, "");
-  return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : "";
-}
-
-/** What the leader's own treatment looks like in the room. The effect is never described, only the action. */
-/** What a 12-lead ECG shows, once the learner has asked for it. */
-export function ecgFinding(scenarioId: string): string {
-  if (scenarioId === "acs-to-vf") return "It shows ST elevation across the anterior leads, with ST depression in the inferior leads.";
-  if (scenarioId.includes("wide-complex")) return "It shows a regular, fast, wide-complex rhythm.";
-  if (scenarioId.includes("narrow")) return "It shows a regular, fast, narrow-complex rhythm.";
-  return "You read it for ST changes, rate and rhythm.";
-}
-
-export function treatmentStory(w: Who, label: string, scenarioId = ""): string {
-  const known: Record<string, string> = {
-    "Start CPR": `You kneel and start compressions, counting out loud. A colleague takes the head and the bag.`,
-    "Give oxygen": `A nurse puts the mask on ${w.name} and turns the oxygen up.`,
-    "Assist ventilation": `The nurse squeezes the bag in time with your counting. ${w.His} chest rises.`,
-    "Support perfusion": `You ask for fluids to run through the line and for ${w.name}'s legs to be raised.`,
-    "Defibrillate": `“Charging. Everybody clear.” The shock is delivered and compressions restart at once.`,
-    "Epinephrine": `The nurse draws up the epinephrine and gives it through the line, then flushes.`,
-    "Antiarrhythmic": `The nurse draws up the antiarrhythmic and gives it through the line, then flushes.`,
-    "Vagal manoeuvre": `You coach ${w.name} through a vagal manoeuvre.`,
-    "Adenosine 6 mg": `The nurse gives 6 mg of adenosine as a fast push followed by a rapid flush.`,
-    "Adenosine 12 mg": `The nurse gives 12 mg of adenosine as a fast push followed by a rapid flush.`,
-    "Atropine": `The nurse gives the atropine through the line.`,
-    "Pace": `The pacing pads go on and the machine starts pacing.`,
-    "Obtain 12-lead ECG": `A 12-lead ECG is run and handed to you. ${ecgFinding(scenarioId)}`,
-    "Give aspirin": `${w.name} is given the aspirin to chew.`,
-    "Activate reperfusion": `You call the cath lab team and give them the story.`,
-    "Prepare synchronized cardioversion": `The defibrillator is switched to synchronised mode and the pads are checked.`,
-    "Synchronized cardioversion": `“Charging, everybody clear.” The synchronised shock is delivered.`,
-  };
-  if (known[label]) return known[label];
-  if (/^Treat /.test(label)) return `You tell the team: “${label.replace(/^Treat /, "Let's treat ")}.” They get on with it.`;
-  return `You ask for: ${label.toLowerCase()}.`;
 }
 
 export const ASSESS_PHRASES: Record<string, string> = {
@@ -178,28 +133,5 @@ export function failureStory(w: Who, message: string): string {
   if (/Assess at least one cue/i.test(message)) return `The nurse hesitates. “Do we know why this happened to ${w.name}? We haven't looked for anything yet.” No one moves until you decide what to check.`;
   if (/does not match/i.test(message)) return `You give the treatment. Nothing about ${w.name} changes, and your team looks at you for what comes next.`;
   if (/only after confirming cardiac arrest/i.test(message)) return `The nurse looks puzzled. “Is that what we should be doing right now?” You wait for the rhythm and pulse to make that clear.`;
-  // Refused actions: say plainly what stopped it, so the learner is never left guessing.
-  if (/already (responded|recovered)/i.test(message)) return `The monitor already shows ${w.name}'s heart rate has come up, so nobody gives or starts anything more. ${message}`;
-  if (/No pacing pads/i.test(message)) return `The nurse checks the trolley. “There is no pacer on this unit; it is being fetched and will be a while.” ${message}`;
-  if (/Assess the rhythm before/i.test(message)) return `Nobody has looked at the rhythm yet, so the team waits for you. ${message}`;
-  if (/12-lead ECG|ECG before/i.test(message)) return `The nurse shakes her head. “We have not got a 12-lead yet.” ${message}`;
-  if (/synchronized mode/i.test(message)) return `The defibrillator is still in its normal, unsynchronised mode, so the shock is not delivered. ${message}`;
-  if (/Both antiarrhythmic doses/i.test(message)) return `The IV nurse shows you the empty ampoules. ${message}`;
-  if (/antiarrhythmic/i.test(message)) return `The IV nurse holds the syringe ready and waits. ${message}`;
-  if (/Rehearsal cannot end/i.test(message)) return `${w.name} is not safe to hand over yet. ${message}`;
-  if (/already active|repeated/i.test(message)) return `That is already being done. ${message}`;
-  return `Your team pauses; that could not be done at this moment. ${message}`;
-}
-
-/** What the leader sees when they pause to look at the patient again. Vitals are read out only once the monitor is on. */
-export type VitalsSnapshot = { heartRate: number; systolicBp: number; diastolicBp: number; spo2: number };
-export function reassessStory(w: Who, arrest: boolean, vitals?: VitalsSnapshot | null, epinephrineGiven = true): string {
-  if (arrest) return `You pause compressions for a few seconds and check. ${w.name} still has no pulse and the rhythm has not changed. You restart compressions.${epinephrineGiven ? "" : ` The nurse asks: “Has ${w.he} had any epinephrine yet?”`}`;
-  if (vitals) return `You take a moment to look at ${w.name} again. The monitor now reads: heart rate ${Math.round(vitals.heartRate)}, blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}, saturation ${Math.round(vitals.spo2)} percent.`;
-  return `You take a moment to look at ${w.name} again. Without the monitor on, you can only judge by how ${w.he} looks and feels.`;
-}
-
-/** After a shock that did not bring the pulse back: the next rhythm check comes after two minutes of CPR. */
-export function postShockStory(w: Who): string {
-  return `Two minutes of compressions go by. You pause for the rhythm check: ${w.name} still has no pulse, and the monitor shows the same rhythm.`;
+  return `Your team pauses and looks at you. That did not seem to help, or it was not the moment for it. What do you want to do next?`;
 }

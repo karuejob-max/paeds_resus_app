@@ -17,7 +17,7 @@ describe("systematic approach", () => {
     expect(visibleActions("circulation", false)).toContain("Support perfusion");
   });
   it("only offers each step its own actions", () => {
-    expect(visibleActions("breathing", true, true)).toEqual(["Give oxygen", "Assist ventilation", "Treat tension pneumothorax"]);
+    expect(visibleActions("breathing", true)).toEqual(["Give oxygen", "Assist ventilation", "Treat tension pneumothorax"]);
     expect(visibleActions("airway", true)).toEqual([]);
     expect(visibleActions("disability", true)).toEqual([]);
   });
@@ -58,12 +58,5 @@ describe("arrest steps", () => {
     expect(visibleArrestActions("treat", false)).toEqual([]);
     expect(visibleArrestActions("treat", true)).toContain("Defibrillate");
     expect(ARREST_ASSESSMENTS.cpr).toEqual([]);
-  });
-
-  it("keeps cause treatments and ACS items out of view until earned", () => {
-    expect(visibleActions("breathing", false)).not.toContain("Treat tension pneumothorax");
-    expect(visibleActions("breathing", false, true)).toContain("Treat tension pneumothorax");
-    expect(visibleActions("circulation", false)).not.toContain("Give aspirin");
-    expect(visibleActions("circulation", true)).toContain("Give aspirin");
   });
 });

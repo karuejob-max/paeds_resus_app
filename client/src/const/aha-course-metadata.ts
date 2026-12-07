@@ -34,17 +34,17 @@ export const AHA_COURSE_HOURS = AHA_RECOMMENDED_TOTAL_HOURS;
  * - BLS: seed-bls.ts — 6 modules, 110 min + formative quizzes → ~1.5 h online
  *   (PSOT historically listed BLS as 6 h total; CEO label is 1 h AHA recommendation.)
  * - ACLS: seed-acls.ts — 6 modules, 135 min + quizzes → ~3.5 h online (remainder ≈ practical)
- * - PALS: pals-modules-data.ts — 9 modules; AHA 16 h total with ~10 h typical online cognitive
+ * - PALS: seed-pals.ts — 6 modules; AHA 16 h total with ~10 h typical online cognitive
  *   portion (module seeds undercount full case/quiz workload vs contact-hour split)
  * - Heartsaver: heartsaver-modules-data.ts — 4 modules, 70 min → ~1 h online
- * - NRP: nrp-modules-data.ts — 7 modules, 335 min + quizzes → ~5 h online (6 h AHA total)
+ * - NRP: nrp-modules-data.ts — 6 modules, 235 min + quizzes → ~3 h online (6 h AHA total)
  */
 export const AHA_COGNITIVE_COURSEWORK_HOURS: Record<AhaProgramType, number> = {
   bls: 1.5,
   acls: 3.5,
   pals: 10,
   heartsaver: 1,
-  nrp: 5,
+  nrp: 3,
   instructor: 7,
 };
 

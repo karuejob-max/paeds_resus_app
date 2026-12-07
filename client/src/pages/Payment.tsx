@@ -14,7 +14,6 @@ import { CheckCircle2, Clock, AlertCircle, CreditCard, Smartphone, Building2 } f
 import { getIndividualCoursesByTrack, individualCourses } from "@/const/pricing";
 import { AhaCourseDurationLines } from "@/components/AhaCourseDurationLines";
 import { trpc } from "@/lib/trpc";
-import { useAuth } from "@/_core/hooks/useAuth";
 import { isAhaProgramSlug, type AhaProgramType } from "@/lib/providerCourseRoutes";
 import { toast } from "sonner";
 import { useProviderConversionAnalytics } from "@/hooks/useProviderConversionAnalytics";
@@ -24,7 +23,6 @@ import { LegalExternalLink } from "@/components/LegalExternalLink";
 
 export default function Payment() {
   useScrollToTop();
-  const { user } = useAuth();
   const searchString = useSearch();
   const params = new URLSearchParams(searchString);
   const urlEnrollmentId = params.get("enrollmentId");
@@ -497,7 +495,6 @@ export default function Payment() {
                     . Paeds Resus Limited processes payment metadata for reconciliation only.
                   </p>
                   <MpesaPaymentForm
-                    initialPhoneNumber={(user as { phone?: string | null } | null | undefined)?.phone ?? ""}
                     courseId={selectedCourseData.id}
                     courseName={selectedCourseData.name}
                     amount={selectedCourseData.price}

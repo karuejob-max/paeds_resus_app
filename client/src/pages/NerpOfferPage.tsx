@@ -1,10 +1,10 @@
-import ShareWithColleague from "@/components/ShareWithColleague";
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowRight,
   CheckCircle2,
   CreditCard,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,7 +91,7 @@ export default function NerpOfferPage() {
         : "/programs/nerp-acls/enroll"
       : verificationPending
         ? NERP_PATHWAY_ENTRY_PATH
-        : "/provider-profile?returnTo=%2Fprograms%2Fnerp-acls";
+        : "/provider-profile";
 
   const checkingLearnerWorkspace = Boolean(
     loading || (user && (eligibility.isLoading || (canStart && enrollment.isLoading))),
@@ -121,21 +121,16 @@ export default function NerpOfferPage() {
         <section className="rounded-3xl border border-brand-orange/20 bg-gradient-to-br from-brand-surface via-background to-orange-50/40 p-6 shadow-sm md:p-10">
           <div className="max-w-3xl space-y-5">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-orange">
-              For Kenyan nurses
+              Paeds Resus learning pathway
             </p>
             <h1 className="text-3xl font-bold tracking-tight md:text-5xl">
-              Your path from BLS to ACLS readiness
+              A guided path from BLS to ACLS readiness
             </h1>
             <p className="text-lg leading-8 text-muted-foreground">
-              The Nursing Emergency Readiness Program is made for nurses. Show your licence, then pay by M-Pesa from KES 2,500 and clear the KES 15,000 total at your own pace. BLS first, then ACLS.
+              Complete the NERP pathway through six manageable monthly payments.
+              Start with BLS cognitive learning when it is incomplete, then
+              continue to the ACLS cognitive pathway.
             </p>
-            {!user && (
-              <ol className="grid gap-2 text-sm sm:grid-cols-3" aria-label="How it works">
-                {["Create a free account or sign in", "Add a photo of your nursing licence (an expired one is fine)", "Pay KES 2,500 by M-Pesa on your phone"].map((t, i) => (
-                  <li key={t} className="flex items-start gap-2 rounded-xl border bg-background/70 p-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-orange text-xs font-bold text-white">{i + 1}</span><span>{t}</span></li>
-                ))}
-              </ol>
-            )}
             <div className="flex flex-wrap gap-3">
               <Button asChild variant="cta" size="lg" disabled={loading || (!!user && (eligibility.isLoading || enrollment.isLoading))}>
                 <Link href={nextHref}>
@@ -151,11 +146,16 @@ export default function NerpOfferPage() {
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
+              <Button asChild variant="outline" size="lg" disabled={loading || (!!user && (eligibility.isLoading || enrollment.isLoading))}>
+                <Link href={nextHref}>
+                  {paymentConfirmed ? "Check your next learning step" : "View first payment and learning steps"}
+                </Link>
+              </Button>
               {user && eligibilityMessage && (eligibility.isError || eligibility.data?.eligible === false) && (
                 <p className="max-w-xl text-sm text-muted-foreground">
                   {eligibilityMessage}
                   {eligibility.data && !eligibility.isError ? (
-                    <>{" "}<Link href="/provider-profile?returnTo=%2Fprograms%2Fnerp-acls#licence" className="font-medium text-primary underline">Open professional credentials</Link></>
+                    <>{" "}<Link href="/provider-profile" className="font-medium text-primary underline">Open professional credentials</Link></>
                   ) : null}
                 </p>
               )}
@@ -202,7 +202,38 @@ export default function NerpOfferPage() {
                 </span>
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
-                Pay by M-Pesa · KES 15,000 total
+                Six payments · KES 15,000 total
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+              <CardTitle className="text-lg">Two linked courses</CardTitle>
+              <CardDescription>
+                One pathway, existing course records
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p><strong className="text-foreground">BLS cognitive first</strong> when your linked record is incomplete.</p>
+                <p><strong className="text-foreground">ACLS cognitive next</strong> after the BLS prerequisite is complete.</p>
+                <Link className="inline-block text-primary hover:underline" href={NERP_PATHWAY_ENTRY_PATH}>
+                  Open the guided pathway entry
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <ShieldCheck className="h-6 w-6 text-blue-600" />
+              <CardTitle className="text-lg">Clear requirements</CardTitle>
+              <CardDescription>No promise without completion</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm leading-6 text-muted-foreground">
+                Certification is subject to completion of the programme’s
+                required cognitive, assessment, and skills requirements.
               </p>
             </CardContent>
           </Card>
@@ -220,7 +251,7 @@ export default function NerpOfferPage() {
             {[
               "BLS cognitive prerequisite checked before ACLS access",
               "Access to the AHA ACLS cognitive pathway after BLS completion",
-              "Pay by M-Pesa: KES 2,500 to start, any amount after that",
+              "Six-month KES 2,500 payment plan",
               "Payment progress and remaining balance in one ledger",
               "Free Paeds Resus BLS Certificate on completion of its requirements",
               "Clear next steps for any practical or skills requirements",
@@ -232,7 +263,6 @@ export default function NerpOfferPage() {
             ))}
           </CardContent>
         </Card>
-        <ShareWithColleague path="/programs/nerp-acls" campaign="nerp-share" message="Nurses: Paeds Resus has an emergency readiness pathway made specially for nurses (NERP), payable in instalments from KES 2,500." />
       </div>
       </div>
     </>

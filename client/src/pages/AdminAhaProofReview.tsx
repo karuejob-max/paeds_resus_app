@@ -1,5 +1,3 @@
-import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
-import { useEvidenceOpener } from "@/lib/open-evidence";
 import { ahaProofMissing, isGrandfatheredAhaProof } from "@shared/aha-proof";
 import { useState } from "react";
 import {
@@ -51,13 +49,14 @@ export function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void 
     { enabled: false, retry: false }
   );
 
-  const focus = useDeepLinkFocus(true);
-  const evidence = useEvidenceOpener();
-  const openEvidence = (query: typeof video) =>
-    evidence.open(async () => (await query.refetch()).data?.url);
+  const openEvidence = async (query: typeof video) => {
+    const result = await query.refetch();
+    if (result.data?.url)
+      window.open(result.data.url, "_blank", "noopener,noreferrer");
+  };
 
   return (
-    <Card id={`focus-enrollment-${row.enrollmentId}`} className={`border-slate-200 ${focus === `enrollment-${row.enrollmentId}` ? FOCUS_RING : ""}`}>
+    <Card className="border-slate-200">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -105,12 +104,6 @@ export function ReviewRow({ row, onRefresh }: { row: any; onRefresh: () => void 
             {labels.precourse_assessment_screenshot}<ExternalLink className="h-4 w-4" />
           </Button>
         </div>
-        {evidence.error && (
-          <p role="alert" className="rounded-md bg-red-50 p-2 text-xs text-red-800">
-            {evidence.error}
-            {evidence.fallbackUrl && <> <a className="font-semibold underline" href={evidence.fallbackUrl} target="_blank" rel="noopener noreferrer">Open the file</a></>}
-          </p>
-        )}
         {!row.verifiedAt && (() => {
           const missing = ahaProofMissing({ ...row, submittedAt: row.submittedAt });
           return missing.length
@@ -187,16 +180,18 @@ function IerpReviewRow({
       onRefresh();
     },
   });
-  const focus = useDeepLinkFocus(true);
-  const evidence = useEvidenceOpener();
-  const openEvidence = (evidenceId: number) =>
-    evidence.open(async () => (await utils.ierp.getPhase1EvidenceDownloadUrl.fetch({ evidenceId })).url);
+  const openEvidence = async (evidenceId: number) => {
+    const result = await utils.ierp.getPhase1EvidenceDownloadUrl.fetch({
+      evidenceId,
+    });
+    if (result.url) window.open(result.url, "_blank", "noopener,noreferrer");
+  };
   const program = rows[0];
   const hasBoth = new Set(rows.map(row => row.documentType)).size === 2;
   const verified = rows.length > 0 && rows.every(row => row.status === "verified");
   const rejected = rows.some(row => row.status === "rejected");
   return (
-    <Card id={`focus-ierp-${program.programEnrollmentId}`} className={`border-slate-200 ${focus === `ierp-${program.programEnrollmentId}` ? FOCUS_RING : ""}`}>
+    <Card className="border-slate-200">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -229,12 +224,6 @@ function IerpReviewRow({
             </Button>
           ))}
         </div>
-        {evidence.error && (
-          <p role="alert" className="rounded-md bg-red-50 p-2 text-xs text-red-800">
-            {evidence.error}
-            {evidence.fallbackUrl && <> <a className="font-semibold underline" href={evidence.fallbackUrl} target="_blank" rel="noopener noreferrer">Open the file</a></>}
-          </p>
-        )}
         {rows.find(row => row.reviewReason)?.reviewReason && (
           <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">
             <strong>Previous reason:</strong>{" "}
@@ -287,7 +276,6 @@ function IerpReviewRow({
 export default function AdminAhaProofReview() {
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
-  const [programme, setProgramme] = useState<string>("all");
   const queue = trpc.courses.getElearningProofReviewQueue.useQuery(
     { search: submittedSearch || undefined, limit: 100 },
     { retry: false }
@@ -302,22 +290,10 @@ export default function AdminAhaProofReview() {
       return groups;
     }, {})
   );
-  const matchesAha = (row: { programType: string }) => programme === "all" || programme === row.programType;
-  const matchesIerp = programme === "all" || programme === "ierp";
-  const pendingAhaRows = (queue.data ?? []).filter(row => !row.verifiedAt && matchesAha(row));
-  const verifiedAhaRows = (queue.data ?? []).filter(row => Boolean(row.verifiedAt) && matchesAha(row));
-  const pendingIerpGroups = ierpGroups.filter(rows => !rows.every(row => row.status === "verified") && matchesIerp);
-  const verifiedIerpGroups = ierpGroups.filter(rows => rows.every(row => row.status === "verified") && matchesIerp);
-  const pendingTotal = pendingAhaRows.length + pendingIerpGroups.length;
-  const allPending = {
-    aha: (queue.data ?? []).filter(row => !row.verifiedAt),
-    ierp: ierpGroups.filter(rows => !rows.every(row => row.status === "verified")),
-  };
-  const programmeOptions = [
-    { id: "all", label: "All", count: allPending.aha.length + allPending.ierp.length },
-    { id: "ierp", label: "IERP", count: allPending.ierp.length },
-    ...Array.from(new Set((queue.data ?? []).map(row => row.programType))).sort().map(type => ({ id: type, label: type.toUpperCase(), count: allPending.aha.filter(row => row.programType === type).length })),
-  ];
+  const pendingAhaRows = (queue.data ?? []).filter(row => !row.verifiedAt);
+  const verifiedAhaRows = (queue.data ?? []).filter(row => Boolean(row.verifiedAt));
+  const pendingIerpGroups = ierpGroups.filter(rows => !rows.every(row => row.status === "verified"));
+  const verifiedIerpGroups = ierpGroups.filter(rows => rows.every(row => row.status === "verified"));
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
@@ -327,16 +303,8 @@ export default function AdminAhaProofReview() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Review private Video Prework and Passed Precourse Self-Assessment
-          certificates for NERP, IERP and independent Life Support courses
-          before Phase 2 booking.
+          certificates before Phase 2 booking.
         </p>
-      </div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by course">
-        {programmeOptions.map(option => (
-          <Button key={option.id} size="sm" variant={programme === option.id ? "default" : "outline"} aria-pressed={programme === option.id} onClick={() => setProgramme(option.id)}>
-            {option.label}{option.count > 0 && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900">{option.count}</span>}
-          </Button>
-        ))}
       </div>
       <Card>
         <CardContent className="flex gap-2 p-4">
@@ -364,7 +332,7 @@ export default function AdminAhaProofReview() {
         </p>
       )}
       <h2 className="pt-4 text-lg font-semibold">
-        Needs review ({pendingTotal}) — NERP, IERP and independent Life Support proof
+        NERP and independent Life Support proof — needs review
       </h2>
       {!queue.isLoading &&
         !queue.error &&
@@ -381,7 +349,7 @@ export default function AdminAhaProofReview() {
             No submitted certificates match this search.
           </p>
         ))}
-      
+      <h2 className="pt-4 text-lg font-semibold">IERP Phase 1 evidence — needs review</h2>
       {ierpQueue.error && (
         <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">
           {ierpQueue.error.message}

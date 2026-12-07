@@ -30,7 +30,7 @@ export function InstitutionTrialBanner({ institutionId, onOpenAdministration }: 
         ))}
       </ul>
       <p className="mt-2 text-xs opacity-90">
-        To continue afterwards, IERS is billed per year by facility level and ICPD per year by your total staff count (clinical and non-clinical).
+        To continue afterwards, IERS is priced by facility level and ICPD by your total staff count (clinical and non-clinical).
         {onOpenAdministration ? (
           <>
             {" "}

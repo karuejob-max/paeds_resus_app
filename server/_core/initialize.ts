@@ -8,16 +8,9 @@ import { eq, like, sql } from "drizzle-orm";
 import { microCourses, moduleSections, quizQuestions } from "../../drizzle/schema";
 import { runSchemaDriftCheck } from "../lib/schema-drift";
 import { DUTY_ROTA_DDL } from "../lib/duty-rota-ddl";
-import { SHIFT_REMINDER_DDL } from "../lib/shift-reminders";
-import { VAPID_DDL, ensureVapidKeys } from "../lib/vapid";
-import { NOTICE_DDL } from "../lib/notice";
-import { ROLE_OUTREACH_DDL } from "../lib/role-outreach";
-import { FINAL_EXAM_DDL } from "../lib/final-exam-ddl";
 import { OWNER_ALERT_DDL } from "../lib/owner-alert-ddl";
 import { ACLS_DRILL_DDL } from "../lib/acls-drill-ddl";
 import { ACLS_TEAM_DDL } from "../lib/acls-team-ddl";
-import { BLS_SKILLS_DDL } from "../lib/bls-skills-ddl";
-import { ACQUISITION_DDL } from "../lib/acquisition-ddl";
 import { ACLS_REVIEW_DDL } from "../lib/acls-review-ddl";
 import { ensureMicroCoursesCatalog, MICRO_COURSE_CATALOG } from "../lib/micro-course-catalog";
 
@@ -56,65 +49,6 @@ export async function runMigrations() {
       console.log('[Migrations] ✓ retrospectiveRoleClaims.simulationRole already exists, skipping');
     }
 
-    // Intern placements (rotations). Additive and idempotent.
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS institutionInternPlacements (
-        id INT NOT NULL AUTO_INCREMENT,
-        institutionalAccountId INT NOT NULL,
-        staffMemberId INT NOT NULL,
-        departmentId INT NOT NULL,
-        startDate DATE NOT NULL,
-        endDate DATE NOT NULL,
-        supervisorStaffMemberId INT NULL,
-        notes VARCHAR(1000) NULL,
-        cancelledAt TIMESTAMP NULL,
-        createdByUserId INT NOT NULL,
-        createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        PRIMARY KEY (id),
-        KEY institutionInternPlacements_dept_idx (institutionalAccountId, departmentId, startDate),
-        KEY institutionInternPlacements_intern_idx (staffMemberId, startDate)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-    // ILSP contracts and bank-transfer proofs. Additive and idempotent.
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS institutionalIlsContracts (
-        id INT NOT NULL AUTO_INCREMENT,
-        institutionalAccountId INT NOT NULL,
-        status ENUM('sent','signed_uploaded','approved','rejected','cancelled') NOT NULL DEFAULT 'sent',
-        termsVersion VARCHAR(40) NOT NULL,
-        requestedByUserId INT NOT NULL,
-        signedFileKey VARCHAR(512) NULL,
-        signedFileName VARCHAR(255) NULL,
-        signedUploadedAt TIMESTAMP NULL,
-        signedUploadedByUserId INT NULL,
-        signerName VARCHAR(255) NULL,
-        signerTitle VARCHAR(255) NULL,
-        reviewedByUserId INT NULL,
-        reviewedAt TIMESTAMP NULL,
-        reviewNote VARCHAR(1000) NULL,
-        createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        PRIMARY KEY (id),
-        KEY institutionalIlsContracts_inst_status_idx (institutionalAccountId, status)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS institutionalPaymentProofs (
-        id INT NOT NULL AUTO_INCREMENT,
-        orderId INT NOT NULL,
-        institutionalAccountId INT NOT NULL,
-        uploadedByUserId INT NOT NULL,
-        bankReference VARCHAR(120) NOT NULL,
-        note VARCHAR(500) NULL,
-        fileKey VARCHAR(512) NULL,
-        fileName VARCHAR(255) NULL,
-        createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (id),
-        KEY institutionalPaymentProofs_order_idx (orderId)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-
     // 0162: SES delivery feedback storage. Additive and idempotent; production was missing it.
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS nerp_promotion_delivery_events (
@@ -136,17 +70,9 @@ export async function runMigrations() {
     // 0207: duty rota tables. Additive and idempotent.
     for (const statement of DUTY_ROTA_DDL) await db.execute(sql.raw(statement));
     // Owner alerts: mute settings + de-duplication ledger. Additive and idempotent.
-    for (const statement of VAPID_DDL) await db.execute(sql.raw(statement));
-    console.log(`[Push] signing keys: ${await ensureVapidKeys(db)}`);
-    for (const statement of SHIFT_REMINDER_DDL) await db.execute(sql.raw(statement));
-    for (const statement of NOTICE_DDL) await db.execute(sql.raw(statement));
-    for (const statement of ROLE_OUTREACH_DDL) await db.execute(sql.raw(statement));
-    for (const statement of FINAL_EXAM_DDL) await db.execute(sql.raw(statement));
     for (const statement of OWNER_ALERT_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_DRILL_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_TEAM_DDL) await db.execute(sql.raw(statement));
-    for (const statement of BLS_SKILLS_DDL) await db.execute(sql.raw(statement));
-    for (const statement of ACQUISITION_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACLS_REVIEW_DDL) await db.execute(sql.raw(statement));
 
     // Generic guard: repair safe additive drift between the Drizzle schema and the live database.

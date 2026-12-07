@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarClock, CheckCircle2, ClipboardCheck, Loader2, MessageSquareWarning, Users } from "lucide-react";
+import { CalendarClock, CheckCircle2, ClipboardCheck, HeartPulse, Loader2, MessageSquareWarning, Users } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -69,7 +69,10 @@ export default function ProviderIersOperationsCard() {
             </div>
           );
         })}
-        <Button type="button" variant="outline" className="w-full" onClick={() => window.location.assign("/report-event")}><MessageSquareWarning className="mr-2 h-4 w-4" /> Report an event or near miss (anonymous)</Button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button type="button" variant="outline" onClick={() => window.location.assign("/code-signal")}><HeartPulse className="mr-2 h-4 w-4" /> Anonymous Code Signal</Button>
+          <Button type="button" variant="outline" onClick={() => window.location.assign("/care-signal")}><MessageSquareWarning className="mr-2 h-4 w-4" /> Anonymous Care Signal</Button>
+        </div>
         <div className="flex items-start gap-2 rounded-md bg-slate-50 p-2.5 text-xs text-slate-600"><CheckCircle2 className="h-4 w-4 text-indigo-700 shrink-0 mt-0.5" /><span>Participation, evidence, actions, activation response, readiness, and role-linked reports are recorded separately so one activity does not falsely prove another.</span></div>
       </CardContent>
     </Card>

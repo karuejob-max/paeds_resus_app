@@ -3,7 +3,6 @@ import {
   certificates,
   enrollments,
   externalTrainingCompletions,
-  phase2MasteryCompletions,
   users,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
@@ -35,14 +34,10 @@ export function canRecordExternalCompletion(user: {
   return user.role === "admin" || Boolean(user.instructorApprovedAt);
 }
 
-/** Courses whose hands-on Phase 3 ends in a scored megacode. */
-export const MEGACODE_PROGRAMS: readonly string[] = ["acls", "pals", "nrp"];
-
 export function validateExternalCompletionInput(input: {
   courseProgramType: ExternalCompletionProgram;
   phase2Completed: boolean;
   phase3Completed: boolean;
-  megacodeScore?: number | null;
 }) {
   const phase2Applicable = requiresLifeSupportPhase(input.courseProgramType, "phase2");
   if (!phase2Applicable && input.phase2Completed) {
@@ -50,9 +45,6 @@ export function validateExternalCompletionInput(input: {
   }
   if (input.phase3Completed && phase2Applicable && !input.phase2Completed) {
     return "Phase 2 must be recorded before Phase 3 for this course.";
-  }
-  if (input.phase3Completed && MEGACODE_PROGRAMS.includes(input.courseProgramType) && (input.megacodeScore == null || !Number.isFinite(input.megacodeScore) || input.megacodeScore < 0 || input.megacodeScore > 100)) {
-    return "Enter the instructor's megacode rubric score (0-100) to record Phase 3.";
   }
   return null;
 }
@@ -157,7 +149,6 @@ export async function recordExternalTrainingCompletion(
     phase2CompletedAt?: Date;
     phase3Completed: boolean;
     phase3CompletedAt?: Date;
-    megacodeScore?: number | null;
     evidenceReference?: string;
     notes?: string;
     recordedByUserId: number;
@@ -189,7 +180,6 @@ export async function recordExternalTrainingCompletion(
     phase2CompletedAt: requiresLifeSupportPhase(input.courseProgramType, "phase2") && input.phase2Completed ? input.phase2CompletedAt ?? now : null,
     phase3Completed: input.phase3Completed,
     phase3CompletedAt: input.phase3Completed ? input.phase3CompletedAt ?? now : null,
-    megacodeScore: input.phase3Completed && MEGACODE_PROGRAMS.includes(input.courseProgramType) ? Math.round(input.megacodeScore ?? 0) : null,
     evidenceReference: input.evidenceReference?.trim() || null,
     notes: input.notes?.trim() || null,
     recordedByUserId: input.recordedByUserId,
@@ -312,31 +302,6 @@ export async function hasActiveExternalPhase3Completion(db: Db, userId: number) 
     .select({ id: externalTrainingCompletions.id })
     .from(externalTrainingCompletions)
     .where(and(eq(externalTrainingCompletions.userId, userId), eq(externalTrainingCompletions.phase3Completed, true), isNull(externalTrainingCompletions.revokedAt)))
-    .limit(1);
-  return Boolean(row);
-}
-
-/** Phase 2 is complete when the automated mastery record is active, or an instructor recorded it off-platform. */
-export async function isPhase2CompleteForCourse(db: Db, userId: number, programType: ExternalCompletionProgram) {
-  const [external] = await db
-    .select({ id: externalTrainingCompletions.id })
-    .from(externalTrainingCompletions)
-    .where(and(eq(externalTrainingCompletions.userId, userId), eq(externalTrainingCompletions.courseProgramType, programType), eq(externalTrainingCompletions.phase2Completed, true), isNull(externalTrainingCompletions.revokedAt)))
-    .limit(1);
-  if (external) return true;
-  const [mastery] = await db
-    .select({ id: phase2MasteryCompletions.id })
-    .from(phase2MasteryCompletions)
-    .where(and(eq(phase2MasteryCompletions.userId, userId), eq(phase2MasteryCompletions.programType, programType as any), isNull(phase2MasteryCompletions.revokedAt)))
-    .limit(1);
-  return Boolean(mastery);
-}
-
-export async function hasExternalPhase3ForCourse(db: Db, userId: number, programType: ExternalCompletionProgram) {
-  const [row] = await db
-    .select({ id: externalTrainingCompletions.id })
-    .from(externalTrainingCompletions)
-    .where(and(eq(externalTrainingCompletions.userId, userId), eq(externalTrainingCompletions.courseProgramType, programType), eq(externalTrainingCompletions.phase3Completed, true), isNull(externalTrainingCompletions.revokedAt)))
     .limit(1);
   return Boolean(row);
 }

@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import webpush from "web-push";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { ENV } from "../_core/env";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { nairobiToday } from "../../shared/duty-rota";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import {
   iersPushDeliveryLog,
@@ -186,29 +185,6 @@ export async function dispatchIersActivationPush(
 const subscriptionInput = iersPushSubscriptionInput;
 
 export const iersNotificationsRouter = router({
-  /** Personal facts used to explain why turning alerts on matters to this nurse. Empty lists on any error. */
-  whyAlerts: protectedProcedure.query(async ({ ctx }) => {
-    const db = (await getDb()) as any;
-    const out = { roles: [] as Array<{ roleKey: string; roleScope: string; status: string; shiftDate: string; shiftType: string }>, nextShift: null as null | { date: string; label: string; startTime: string | null; endTime: string | null } };
-    if (!db) return out;
-    try {
-      const [roles] = await db.execute(sql`
-        SELECT a.role_key AS roleKey, a.role_scope AS roleScope, a.assignment_status AS status, t.shift_date AS shiftDate, t.shift_type AS shiftType
-        FROM iers_shift_role_assignments a JOIN iers_shift_teams t ON t.id = a.team_id
-        WHERE a.provider_user_id = ${ctx.user.id} AND a.assignment_status IN ('pending_acceptance','approved','accepted') AND t.shift_date >= ${nairobiToday()}
-        ORDER BY t.shift_date ASC LIMIT 5`);
-      out.roles = (roles as any[]).map(r => ({ ...r, shiftDate: r.shiftDate instanceof Date ? r.shiftDate.toISOString().slice(0, 10) : String(r.shiftDate).slice(0, 10) }));
-    } catch (error) { if (!isMissingTableError(error)) console.warn("[whyAlerts] roles:", error instanceof Error ? error.message : error); }
-    try {
-      const [rows] = await db.execute(sql`
-        SELECT duty_date AS date, label, start_time AS startTime, end_time AS endTime FROM institution_duty_entries
-        WHERE user_id = ${ctx.user.id} AND kind = 'work' AND duty_date >= ${nairobiToday()} ORDER BY duty_date ASC, start_time ASC LIMIT 1`);
-      const r = (rows as any[])[0];
-      if (r) out.nextShift = { date: String(r.date).slice(0, 10), label: r.label, startTime: r.startTime ?? null, endTime: r.endTime ?? null };
-    } catch (error) { if (!isMissingTableError(error)) console.warn("[whyAlerts] shift:", error instanceof Error ? error.message : error); }
-    return out;
-  }),
-
   getStatus: protectedProcedure.query(async ({ ctx }) => {
     const configured = isIersWebPushConfigured();
     const db = await getDb();

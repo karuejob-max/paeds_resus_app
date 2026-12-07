@@ -21,7 +21,6 @@ import {
   cpdExportAuditLogs,
   institutionalStaffMembers,
   institutionEducationCoordinators,
-  institutionDepartmentHeads,
   institutionMemberships,
   users,
   providerProfiles,
@@ -179,53 +178,24 @@ async function assertCpdInstitutionAccess(
   } catch (error) {
     const code = error instanceof TRPCError ? error.code : undefined;
     if (code !== "FORBIDDEN") throw error;
-    let role: Awaited<ReturnType<typeof assertInstitutionProductRole>> | null = null;
-    let roleError: unknown = null;
-    try {
-      role = await assertInstitutionProductRole(db, user as any, institutionId, "cpd_portal", requiredRoles);
-    } catch (productRoleError) {
-      if (!(productRoleError instanceof TRPCError) || productRoleError.code !== "FORBIDDEN") throw productRoleError;
-      roleError = productRoleError;
-    }
-    if (role && role.roleKey !== "cpd_education_coordinator") {
+    const role = await assertInstitutionProductRole(db, user as any, institutionId, "cpd_portal", requiredRoles);
+    if (role.roleKey !== "cpd_education_coordinator") {
       return { ...role, departmentIds: null as number[] | null };
     }
-    // Department-scoped authority: an accepted Departmental Head or Deputy, or an accepted
-    // Departmental CPD Coordinator or Deputy, may run learning for their own department(s).
-    // Previously only the primary coordinator was recognised, so Heads and Deputies saw an
-    // empty presenter list and could not create or manage sessions.
-    if (requiredRoles.includes("cpd_education_coordinator")) {
-      const [headRows, coordinatorRows] = await Promise.all([
-        db
-          .select({ departmentId: institutionDepartmentHeads.departmentId })
-          .from(institutionDepartmentHeads)
-          .where(and(
-            eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
-            or(
-              and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-              and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
-            ),
-          )),
-        db
-          .select({ departmentId: institutionEducationCoordinators.departmentId })
-          .from(institutionEducationCoordinators)
-          .where(and(
-            eq(institutionEducationCoordinators.institutionalAccountId, institutionId),
-            or(
-              and(eq(institutionEducationCoordinators.userId, user.id), eq(institutionEducationCoordinators.assignmentStatus, "active")),
-              and(eq(institutionEducationCoordinators.deputyUserId, user.id), eq(institutionEducationCoordinators.deputyAssignmentStatus, "active")),
-            ),
-          )),
-      ]);
-      const departmentIds = Array.from(new Set<number>([...headRows, ...coordinatorRows]
+    const assignments = await db
+      .select({ departmentId: institutionEducationCoordinators.departmentId })
+      .from(institutionEducationCoordinators)
+      .where(and(
+        eq(institutionEducationCoordinators.institutionalAccountId, institutionId),
+        eq(institutionEducationCoordinators.userId, user.id),
+        eq(institutionEducationCoordinators.assignmentStatus, "active")
+      ));
+    return {
+      ...role,
+      departmentIds: assignments
         .map((row: { departmentId: number | null }) => row.departmentId)
-        .filter((departmentId: number | null): departmentId is number => departmentId != null)));
-      if (departmentIds.length > 0) {
-        return { roleKey: (role?.roleKey ?? "cpd_department_head") as string, departmentIds };
-      }
-    }
-    if (roleError) throw roleError;
-    throw error;
+        .filter((departmentId: number | null): departmentId is number => departmentId != null),
+    };
   }
 }
 
@@ -417,35 +387,10 @@ export const cpdRouter = router({
     }),
 
   /** Admin: search platform users / staff for presenter autocomplete. */
-  /** Department staff the coordinator can see on the staff list but cannot pick as presenter because they have no Paeds Resus account yet. */
-  presentersWithoutAccount: protectedProcedure
-    .input(z.object({ institutionId: z.number().int().positive() }))
-    .query(async ({ input, ctx }) => {
-      const db = await requireDb();
-      await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      const access: { departmentIds: number[] | null } = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
-      const names = await loadFacilityDepartmentNames(db, input.institutionId);
-      const scoped = access.departmentIds ? access.departmentIds.map(id => names.get(id)).filter((n): n is string => Boolean(n)) : [];
-      const rows = await db
-        .select({ name: institutionalStaffMembers.staffName, email: institutionalStaffMembers.staffEmail, department: institutionalStaffMembers.department, facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId, userId: institutionalStaffMembers.userId })
-        .from(institutionalStaffMembers)
-        .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), sql`${institutionalStaffMembers.removedAt} IS NULL`, sql`${institutionalStaffMembers.userId} IS NULL`))
-        .limit(500);
-      const emails = rows.map(r => (r.email ?? "").toLowerCase()).filter(Boolean);
-      const registered = emails.length ? await db.select({ email: users.email }).from(users).where(inArray(sql`LOWER(${users.email})`, emails)) : [];
-      const registeredSet = new Set(registered.map(r => (r.email ?? "").toLowerCase()));
-      return rows
-        .filter(r => !(r.email && registeredSet.has(r.email.toLowerCase())))
-        .filter(r => matchesScopedPresenterDepartment(r, access.departmentIds, scoped))
-        .map(r => ({ name: r.name || r.email || "Unnamed staff member", email: r.email ?? null, department: r.department ?? null }))
-        .slice(0, 50);
-    }),
-
   searchPresenters: protectedProcedure
     .input(
       z.object({
-        // Empty is allowed so a department coordinator can browse their own department; anyone else still needs 2+ letters.
-        query: z.string().trim().max(100),
+        query: z.string().trim().min(2, "Enter at least 2 characters to search presenters.").max(100),
         institutionId: z.number().int().positive().optional(),
       })
     )
@@ -459,7 +404,6 @@ export const cpdRouter = router({
         access = await assertCpdInstitutionAccess(db, ctx.user, institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
       }
       const normalizedQuery = input.query.trim().toLowerCase();
-      if (getCpdPresenterSearchScope(access.departmentIds) !== "department" && normalizedQuery.length < 2) return [];
       const escapedQuery = escapeSearchLike(normalizedQuery);
       const q = `%${escapedQuery}%`;
       const prefix = `${escapedQuery}%`;
@@ -580,25 +524,7 @@ export const cpdRouter = router({
           ? "legacy_label_match" as const
           : "canonical" as const,
       }));
-      if (getCpdPresenterSearchScope(access.departmentIds) === "department") {
-        // A department coordinator can always present: they hold the role for this department even when they have no staff-list row.
-        const me = ctx.user as { id: number; name?: string | null; email?: string | null; cadre?: string | null; cadreOther?: string | null };
-        const mine = `${me.name ?? ""} ${me.email ?? ""}`.toLowerCase();
-        if (!memberResults.some(m => m.id === me.id) && (!normalizedQuery || mine.includes(normalizedQuery))) {
-          memberResults.unshift({
-            id: me.id,
-            fullName: me.name || me.email || "You",
-            email: me.email || "",
-            cadre: me.cadre || null,
-            cadreOther: me.cadreOther || null,
-            department: scopedDepartmentNames[0] ?? null,
-            facilityDepartmentId: access.departmentIds && access.departmentIds.length === 1 ? access.departmentIds[0] : null,
-            isInstitutionMember: true as const,
-            departmentLinkStatus: "canonical" as const,
-          });
-        }
-        return memberResults;
-      }
+      if (getCpdPresenterSearchScope(access.departmentIds) === "department") return memberResults;
 
       const memberIds = new Set(memberResults.map(member => member.id));
 

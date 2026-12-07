@@ -57,7 +57,6 @@ import {
   evaluateFellowshipLaunchChecklist,
 } from "../../shared/fellowship-launch-checklist";
 import { FELLOWSHIP_LAUNCH_READINESS } from "../../shared/fellowship-launch-gate";
-import { getAdminPaymentLedger } from "../lib/unified-payment-admin-ledger";
 import { buildTrainingEnrollmentLedgerView } from "../../shared/training-product-taxonomy";
 import { resolveSettledRead } from "../lib/section-read";
 
@@ -108,27 +107,6 @@ async function countActivePayingProviders30d(
 }
 
 export const adminStatsRouter = router({
-  /** What is waiting for an admin, per area. Drives the badges in the admin sidebar and overview. */
-  getPendingCounts: adminProcedure.query(async () => {
-    const db = await getDb();
-    const out = { credentials: 0, elearningProof: 0, ierpEvidence: 0, finalExam: 0 };
-    if (!db) return out;
-    const count = async (query: ReturnType<typeof sql>) => {
-      try {
-        const [rows] = (await db.execute(query)) as any;
-        return Number(rows?.[0]?.n ?? 0);
-      } catch (error) {
-        console.warn("[admin-stats] pending count failed:", error instanceof Error ? error.message : error);
-        return 0;
-      }
-    };
-    out.credentials = await count(sql`SELECT COUNT(*) AS n FROM professionalCredentials WHERE status = 'pending'`);
-    out.elearningProof = await count(sql`SELECT COUNT(*) AS n FROM enrollments WHERE elearningProofSubmittedAt IS NOT NULL AND elearningProofVerifiedAt IS NULL AND elearningProofRejectedAt IS NULL AND programType IN ('acls','pals','nrp')`);
-    out.ierpEvidence = await count(sql`SELECT COUNT(DISTINCT programEnrollmentId) AS n FROM ierpPhase1Evidence WHERE status = 'submitted'`);
-    out.finalExam = await count(sql`SELECT COUNT(*) AS n FROM final_exam_records WHERE status = 'submitted'`);
-    return out;
-  }),
-
   /**
    * Report for admin: registered users, BLS/ACLS applications and certifications this month,
    * parent Safe-Truth usage, ResusGPS/analytics in last 7 days.
@@ -716,13 +694,8 @@ export const adminStatsRouter = router({
         attention.push({ key: "membership_acceptance", severity: "medium", label: "Membership acceptance missing", detail: "An active institution membership has no recorded acceptance timestamp." });
       }
 
-      // Programme payment ledger (NERP, IERP, ILS and course payments): what is due, paid and still owed, as in the owner alerts.
-      let ledger: Awaited<ReturnType<typeof getAdminPaymentLedger>>["rows"] = [];
-      try { ledger = (await getAdminPaymentLedger(db, { userId: input.userId, limit: 50, offset: 0 })).rows; } catch (error) { console.error("[User360] ledger read failed", error); }
-
       return {
         generatedAt: new Date(),
-        ledger,
         sourceBoundary: "Read-only aggregation of authoritative platform records; not a competence or licensure judgement.",
         sourceStatus: {
           enrolments: enrollmentRead.available ? "available" : "unavailable",

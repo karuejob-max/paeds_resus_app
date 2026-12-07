@@ -2,16 +2,12 @@ import { describe, expect, it } from "vitest";
 import { deriveInstitutionWorkspaceAccess } from "./institution-workspace-access";
 
 describe("institution workspace access policy", () => {
-  it("gives departmental leadership and ERCos readiness tools without making them institution-wide", () => {
-    const head = deriveInstitutionWorkspaceAccess(false, ["department_head"]);
-    expect(head.hasDepartmentLeadership).toBe(true);
-    expect(head.hasInstitutionIers).toBe(false);
-    expect(head.canOperateIers).toBe(true);
-    expect(head.hasCpdRole).toBe(true);
-    const erco = deriveInstitutionWorkspaceAccess(false, ["department_erco"]);
-    expect(erco.hasInstitutionIers).toBe(false);
-    expect(erco.canOperateIers).toBe(true);
-    expect(erco.hasCpdRole).toBe(false);
+  it("does not promote departmental leadership into institution-wide IERS access", () => {
+    const access = deriveInstitutionWorkspaceAccess(false, ["department_head"]);
+
+    expect(access.hasDepartmentLeadership).toBe(true);
+    expect(access.hasIersRole).toBe(false);
+    expect(access.canOperateIers).toBe(false);
   });
 
   it("keeps institutional ERCo inside the IERS operational lane", () => {

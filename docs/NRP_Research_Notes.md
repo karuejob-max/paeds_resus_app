@@ -49,7 +49,7 @@
    - ETT: 0.05-0.1 mg/kg (higher dose for ETT route)
    - Volume: 0.5-1.0 mL/kg
    - Repeat every 3-5 minutes if HR remains <60/min
-   - Follow with 3 mL saline flush (2025)
+   - Follow with 0.5-1 mL saline flush
 
 3. **Volume Expansion:**
    - Normal saline or O-negative blood

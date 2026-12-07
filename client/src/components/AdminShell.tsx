@@ -1,4 +1,3 @@
-import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -288,11 +287,9 @@ function AdminSidebarMenu({
   onNavigate: (href: string, label: string) => void;
   mobile?: boolean;
 }) {
-  const pending = trpc.adminStats.getPendingCounts.useQuery(undefined, { retry: false, staleTime: 60_000, refetchInterval: 120_000 });
   return (
     <SidebarMenu className={mobile ? "gap-1" : undefined}>
       {group.items.map(item => {
-        const waiting = item.countKey ? pending.data?.[item.countKey] ?? 0 : 0;
         const ItemIcon = item.icon;
         const isActive = isAdminRouteActive(location, item.href);
         return (
@@ -304,14 +301,12 @@ function AdminSidebarMenu({
               isActive={isActive}
               onClick={() => onNavigate(item.href, item.label)}
               tooltip={item.label}
-              className={`h-10 min-w-0 font-normal ${mobile ? "px-3" : ""} ${item.badge || waiting ? "pr-12" : ""}`}
+              className={`h-10 min-w-0 font-normal ${mobile ? "px-3" : ""} ${item.badge ? "pr-12" : ""}`}
             >
               <ItemIcon className="h-4 w-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
             </SidebarMenuButton>
-            {waiting > 0 ? (
-              <SidebarMenuBadge aria-label={`${waiting} waiting`} className="bg-amber-500 text-white">{waiting}</SidebarMenuBadge>
-            ) : item.badge ? (
+            {item.badge ? (
               <SidebarMenuBadge>{item.badge}</SidebarMenuBadge>
             ) : null}
           </SidebarMenuItem>

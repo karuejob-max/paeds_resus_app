@@ -1,5 +1,3 @@
-import { ahaDatesMismatch, ahaExpiryFromIssue, isAhaCredentialType } from "@shared/aha-ecard";
-import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +19,6 @@ export type CredentialReviewItemData = {
 /** The review cards for licences and external certificates, with the check-and-verify and reject dialogs. Used by the review queues and the User 360 file. */
 export function CredentialReviewList({ items, onChanged }: { items: CredentialReviewItemData[]; onChanged: () => void }) {
   const { toast } = useToast();
-  const focus = useDeepLinkFocus(items.length > 0);
   const [evidenceTarget, setEvidenceTarget] = useState<{
     institutionId?: number;
     credentialId: number;
@@ -32,7 +29,6 @@ export function CredentialReviewList({ items, onChanged }: { items: CredentialRe
     providerName: string;
   } | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
-  const [issueDateInput, setIssueDateInput] = useState("");
   const [checks, setChecks] = useState({ number: false, dates: false, name: false });
   const [verifyTarget, setVerifyTarget] = useState<CredentialReviewItemData | null>(null);
   const review = trpc.institutionAccountability.reviewCredential.useMutation({
@@ -93,8 +89,7 @@ export function CredentialReviewList({ items, onChanged }: { items: CredentialRe
             {items.map(item => (
               <div
                 key={`${item.id}-${item.institutionId ?? "unlinked"}`}
-                id={`focus-credential-${item.id}`}
-                className={`rounded-xl border p-4 ${focus === `credential-${item.id}` ? FOCUS_RING : ""}`}
+                className="rounded-xl border p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -153,7 +148,7 @@ export function CredentialReviewList({ items, onChanged }: { items: CredentialRe
                     </Button>
                   ) : null}
                   {item.status === "pending" ? (
-                    <Button type="button" size="sm" onClick={() => { setChecks({ number: false, dates: false, name: false }); setIssueDateInput(item.issuedAt ? new Date(item.issuedAt).toISOString().slice(0, 10) : ""); setVerifyTarget(item); }} disabled={review.isPending || !item.evidenceUploaded}>
+                    <Button type="button" size="sm" onClick={() => { setChecks({ number: false, dates: false, name: false }); setVerifyTarget(item); }} disabled={review.isPending || !item.evidenceUploaded}>
                       Check and verify
                     </Button>
                   ) : null}
@@ -191,27 +186,8 @@ export function CredentialReviewList({ items, onChanged }: { items: CredentialRe
                 <dt className="text-muted-foreground">Licence / certificate no.</dt><dd>{verifyTarget.credentialNumber ?? "not provided"}</dd>
                 <dt className="text-muted-foreground">{verifyTarget.credentialType === "regulatory_license" ? "Date first licensed" : "Issued"}</dt><dd>{verifyTarget.issuedAt ? new Date(verifyTarget.issuedAt).toLocaleDateString() : "not provided"}</dd>
                 <dt className="text-muted-foreground">Valid until</dt><dd>{verifyTarget.expiresAt ? new Date(verifyTarget.expiresAt).toLocaleDateString() : "not provided"}</dd>
-                {isAhaCredentialType(verifyTarget.credentialType) ? (
-                  <>
-                    <dt className="text-muted-foreground">Check</dt>
-                    <dd className={ahaDatesMismatch(issueDateInput || verifyTarget.issuedAt, issueDateInput && issueDateInput !== (verifyTarget.issuedAt ? new Date(verifyTarget.issuedAt).toISOString().slice(0, 10) : "") ? ahaExpiryFromIssue(issueDateInput) : verifyTarget.expiresAt) ? "font-semibold text-red-700" : "text-emerald-700"}>
-                      {ahaDatesMismatch(issueDateInput || verifyTarget.issuedAt, issueDateInput && issueDateInput !== (verifyTarget.issuedAt ? new Date(verifyTarget.issuedAt).toISOString().slice(0, 10) : "") ? ahaExpiryFromIssue(issueDateInput) : verifyTarget.expiresAt)
-                        ? "Valid-until is not 2 years after the issue date. Compare both dates with the eCard and reject for correction if they differ."
-                        : "Valid-until is 2 years after the issue date, as AHA eCards are. Confirm both dates match the eCard."}
-                    </dd>
-                  </>
-                ) : null}
                 <dt className="text-muted-foreground">Body / jurisdiction</dt><dd>{[verifyTarget.issuer, verifyTarget.jurisdiction].filter(Boolean).join(" · ") || "—"}</dd>
               </dl>
-              {isAhaCredentialType(verifyTarget.credentialType) ? (
-                <label className="block space-y-1">
-                  <span className="font-medium">Issue date on the eCard</span>
-                  <input type="date" className="w-full rounded-md border bg-background px-3 py-2" value={issueDateInput} onChange={e => setIssueDateInput(e.target.value)} />
-                  <span className="block text-xs text-muted-foreground">
-                    {issueDateInput ? `Valid until will be set to ${ahaExpiryFromIssue(issueDateInput)} (2 years).` : "Enter it from the eCard if it is missing or wrong. Valid until is then calculated for you."}
-                  </span>
-                </label>
-              ) : null}
               <Button type="button" size="sm" variant="outline" onClick={() => void openEvidence(verifyTarget.institutionId, verifyTarget.id)}><ExternalLink className="mr-1 h-3 w-3" />Open the document</Button>
               {([["number", "The number on the document matches"], ["dates", "The dates (and that it is still valid) match"], ["name", "The name on the document matches the provider"]] as const).map(([key, label]) => (
                 <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={checks[key]} onChange={e => setChecks(c => ({ ...c, [key]: e.target.checked }))} />{label}</label>
@@ -220,7 +196,7 @@ export function CredentialReviewList({ items, onChanged }: { items: CredentialRe
           ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setVerifyTarget(null)} disabled={review.isPending}>Cancel</Button>
-            <Button type="button" disabled={review.isPending || !checks.number || !checks.dates || !checks.name} onClick={() => verifyTarget && review.mutate({ institutionId: verifyTarget.institutionId ?? undefined, credentialId: verifyTarget.id, decision: "verified", correctedIssuedAt: isAhaCredentialType(verifyTarget.credentialType) && issueDateInput && issueDateInput !== (verifyTarget.issuedAt ? new Date(verifyTarget.issuedAt).toISOString().slice(0, 10) : "") ? issueDateInput : undefined, reason: "Number, dates and name checked against the uploaded document by a reviewer." }, { onSuccess: () => setVerifyTarget(null) })}>Verify</Button>
+            <Button type="button" disabled={review.isPending || !checks.number || !checks.dates || !checks.name} onClick={() => verifyTarget && review.mutate({ institutionId: verifyTarget.institutionId ?? undefined, credentialId: verifyTarget.id, decision: "verified", reason: "Number, dates and name checked against the uploaded document by a reviewer." }, { onSuccess: () => setVerifyTarget(null) })}>Verify</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { appRouter } from "../routers";
-import { SHIFT_READINESS_CHECKS } from "../../shared/shift-readiness";
 import { getDb } from "../db";
-
-const ALL_READINESS_CHECKS = SHIFT_READINESS_CHECKS.map((check) => check.code);
 import type { TrpcContext } from "../_core/context";
 import {
   users,
@@ -873,7 +870,7 @@ describeStaging("real tRPC provider-duty authorization matrix on an ephemeral st
       "BAD_REQUEST",
     );
     await expectTrpcError(
-      () => assignedCaller.iers.signOffShiftReadiness({ shiftRosterId: ids.rosterId, note: "Before acceptance", checks: ALL_READINESS_CHECKS }),
+      () => assignedCaller.iers.signOffShiftReadiness({ shiftRosterId: ids.rosterId, note: "Before acceptance" }),
       "BAD_REQUEST",
     );
 
@@ -1045,7 +1042,7 @@ describeStaging("real tRPC provider-duty authorization matrix on an ephemeral st
     expect(universalChecklist.template).toEqual(expect.objectContaining({ status: "active", templateVersion: "v1" }));
     expect(universalChecklist.items.length).toBe(23);
 
-    const signedOff = await assignedCaller.iers.signOffShiftReadiness({ shiftRosterId: ids.rosterId, note: "Staging readiness evidence", checks: ALL_READINESS_CHECKS });
+    const signedOff = await assignedCaller.iers.signOffShiftReadiness({ shiftRosterId: ids.rosterId, note: "Staging readiness evidence" });
     expect(signedOff.success).toBe(true);
 
     await db.insert(iersShiftRoleAssignments).values({

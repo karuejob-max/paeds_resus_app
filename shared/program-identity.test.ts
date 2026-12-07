@@ -13,7 +13,7 @@ describe("getProgramIdentity", () => {
     for (const designation of ["noi", "coi_bsc", "coi_diploma", "moi"]) {
       const identity = getProgramIdentity(designation);
       expect(identity.programName).toBe("IERP");
-      expect(identity.rules.some((r) => r.includes("internship year"))).toBe(true);
+      expect(identity.rules.some((r) => r.includes("August–November"))).toBe(true);
       expect(identity.rules.some((r) => r.includes("KES 15,000"))).toBe(true);
     }
   });

@@ -96,17 +96,24 @@ export default function NerpCheckout() {
             NERP ACLS pathway
           </h1>
           <p className="mt-2 max-w-2xl text-muted-foreground">
-            Pay at least KES 2,500 first. After that, pay any amount up to the balance, whenever you are ready.
+            Your BLS and ACLS learning records are linked to one flexible
+            payment pathway. Your first payment must be at least KES 2,500;
+            after that, pay any amount up to the remaining balance or clear it
+            in full whenever you are ready.
           </p>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="order-2 space-y-6 lg:order-1">
+          <div className="space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle>Payment plan</CardTitle>
                   <CardDescription>
-                    Suggested amount: KES {amount.toLocaleString()}. You can pay more, or less after your first payment.
+                    Use M-Pesa to pay an amount of your choice. The suggested
+                    amount is KES {amount.toLocaleString()}, but you can pay
+                    more, pay less after your first payment, or clear the full
+                    balance. Your account phone is prefilled and can be replaced
+                    before sending the prompt.
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-3">
@@ -182,7 +189,7 @@ export default function NerpCheckout() {
             </Card>
           </div>
 
-          <div className="order-1 space-y-4 lg:order-2">
+          <div className="space-y-4">
             {!isComplete ? (
               <MpesaPaymentForm
                 courseId="acls"

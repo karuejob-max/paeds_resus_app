@@ -15,7 +15,6 @@ import {
   ScanLine,
   WifiOff,
 } from "lucide-react";
-import IersNotificationSetup from "@/components/IersNotificationSetup";
 import ProviderInstitutionReadinessCard from "@/components/ProviderInstitutionReadinessCard";
 import ProviderIersActivationCard from "@/components/ProviderIersActivationCard";
 import ProviderIersActionCard from "@/components/ProviderIersActionCard";
@@ -23,10 +22,8 @@ import ProviderIersDutyAssignmentCard from "@/components/ProviderIersDutyAssignm
 import ProviderIersEvidenceCard from "@/components/ProviderIersEvidenceCard";
 import ProviderIersOperationsCard from "@/components/ProviderIersOperationsCard";
 import ProviderIersShiftTeamCard from "@/components/ProviderIersShiftTeamCard";
-import ProviderDutyAcceptCard from "@/components/ProviderDutyAcceptCard";
 import ProviderShiftReadinessCard from "@/components/ProviderShiftReadinessCard";
 import ProviderCrashCartReadinessCard from "@/components/ProviderCrashCartReadinessCard";
-import ShiftTeamRosterPanel from "@/components/ShiftTeamRosterPanel";
 import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
 
 const TAB_VALUES = ["team", "readiness", "respond", "improve"] as const;
@@ -109,8 +106,6 @@ export default function ProviderMyShift() {
           </CardHeader>
         </Card>
 
-        <ProviderDutyAcceptCard onOpenReadiness={() => setActiveTab("readiness")} />
-        <IersNotificationSetup />
         <Tabs value={activeTab} onValueChange={changeTab} className="space-y-4">
           <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-white p-1 sm:grid-cols-4">
             <TabsTrigger value="team" className="min-h-10 gap-1.5 px-2 text-xs sm:text-sm"><Users className="h-4 w-4" />Team & duties</TabsTrigger>
@@ -140,9 +135,8 @@ export default function ProviderMyShift() {
             </Card>
           </TabsContent>
           <TabsContent value="readiness" className="space-y-4">
-            <ShiftTeamRosterPanel />
-            <ProviderCrashCartReadinessCard />
             <ProviderShiftReadinessCard />
+            <ProviderCrashCartReadinessCard />
             <Card className="border-slate-200 bg-white">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Readiness has two parts</CardTitle>

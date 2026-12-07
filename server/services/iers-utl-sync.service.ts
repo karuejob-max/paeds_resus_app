@@ -80,7 +80,7 @@ export async function requestErtlAcceptance(
     type: "iers_shift_team",
     title: "ERTL / Scene Commander acceptance required",
     body: `You are the Scene Commander for the ${input.team.shiftType} shift on ${input.team.shiftDate.toISOString().slice(0, 10)}. Accept this separate ERTL role before coordinating the dated ERT.`,
-    actionUrl: "/my-shift",
+    actionUrl: "/my-shift?tab=team",
     relatedId: input.assignmentId,
     read: false,
   });

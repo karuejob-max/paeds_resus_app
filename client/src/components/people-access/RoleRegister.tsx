@@ -12,7 +12,7 @@ import { HospitalCoversCard } from "./HospitalCoversCard";
 import { RoleAssignDrawer, type DrawerMode } from "./RoleAssignDrawer";
 import type { PeopleFocus } from "@shared/institution-administration-location";
 
-const labels: Record<SlotKind, string> = { institution_admin: "Institutional administrator", iers_coordinator: "Emergency Readiness Chair", cpd_coordinator: "CPD Chairperson", dept_head: "Head", dept_head_deputy: "Deputy Head", erco: "ERCo", erco_deputy: "Deputy ERCo", cpd_dept_coordinator: "CPD Coordinator", cpd_dept_coordinator_deputy: "Deputy CPD Coordinator" };
+const labels: Record<SlotKind, string> = { institution_admin: "Institutional administrator", iers_coordinator: "Institutional Emergency Response Coordinator", cpd_coordinator: "Institutional CPD Coordinator", dept_head: "Head", dept_head_deputy: "Deputy Head", erco: "ERCo", erco_deputy: "Deputy ERCo", cpd_dept_coordinator: "CPD Coordinator", cpd_dept_coordinator_deputy: "Deputy CPD Coordinator" };
 const statusText: Record<SlotStatus, string> = { vacant: "Vacant", pending_acceptance: "Pending acceptance", active: "Active", declined: "Declined", suspended: "Suspended", unavailable: "Unavailable" };
 function icon(status: SlotStatus) { return status === "active" ? <CheckCircle2 className="h-4 w-4" /> : status === "pending_acceptance" ? <Clock3 className="h-4 w-4" /> : status === "declined" ? <XCircle className="h-4 w-4" /> : status === "unavailable" || status === "suspended" ? <AlertCircle className="h-4 w-4" /> : <CircleDashed className="h-4 w-4" />; }
 export function roleActionLabel(slot: RoleSlot) { if (slot.status !== "active") return "Assign"; return slot.kind === "institution_admin" ? "Add administrator" : "Replace"; }
