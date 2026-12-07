@@ -2,6 +2,8 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
 
 const ROWS: { key: "newAccounts" | "nerpPaying" | "ierpPaying" | "referralLinksUsed"; label: string }[] = [
   { key: "newAccounts", label: "New accounts" },
@@ -9,6 +11,43 @@ const ROWS: { key: "newAccounts" | "nerpPaying" | "ierpPaying" | "referralLinksU
   { key: "ierpPaying", label: "Interns who paid an instalment (IERP)" },
   { key: "referralLinksUsed", label: "Colleague links used" },
 ];
+
+function HeadsUpCard() {
+  const preview = trpc.adminMarketing.headsUpPreview.useQuery();
+  const send = trpc.adminMarketing.sendHeadsUp.useMutation({
+    onSuccess: r => { toast.success(`Sent ${r.sent}. Failed ${r.failed}. Still waiting ${r.remaining}.`); void preview.refetch(); },
+    onError: e => toast.error(e.message),
+  });
+  const credit = trpc.adminMarketing.creditReferral.useMutation({
+    onSuccess: r => toast.message(`Result: ${r.result}`),
+    onError: e => toast.error(e.message),
+  });
+  const [referrer, setReferrer] = useState("");
+  const [referred, setReferred] = useState("");
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Colleague bonus heads-up</CardTitle>
+        <CardDescription>Email and in-app note to every NERP and IERP learner. Each person gets it once.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm">{preview.data ? `${preview.data.waiting} learners waiting` : "Checking…"}</span>
+          <Button type="button" size="sm" disabled={!preview.data?.waiting || send.isPending} onClick={() => send.mutate()}>
+            {send.isPending ? "Sending…" : "Send heads-up"}
+          </Button>
+        </div>
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm font-medium">Credit a colleague invited before links existed</p>
+          <Input placeholder="Learner who invited (email)" value={referrer} onChange={e => setReferrer(e.target.value)} />
+          <Input placeholder="Colleague who joined (email)" value={referred} onChange={e => setReferred(e.target.value)} />
+          <Button type="button" size="sm" variant="outline" disabled={credit.isPending} onClick={() => credit.mutate({ referrerEmail: referrer, referredEmail: referred })}>Credit referral</Button>
+          <p className="text-xs text-muted-foreground">A referral only counts toward the bonus once the colleague has a confirmed paid instalment.</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function AdminWeekly() {
   const query = trpc.adminMarketing.weekly.useQuery(undefined, { staleTime: 60_000 });
@@ -23,6 +62,7 @@ export default function AdminWeekly() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-bold">Monday numbers</h1>
       <p className="text-sm text-muted-foreground">Real counts from the platform for the last 7 days against the 7 before. Post only what is true and worth sharing.</p>
+      <HeadsUpCard />
       {query.isLoading ? <p className="text-sm">Loading…</p> : null}
       {data ? (
         <>

@@ -20,6 +20,7 @@ import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
 import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
+import { runPaymentThanks } from "./lib/payment-thanks";
 import { runNextStepNudges } from "./lib/next-step-nudges";
 import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
@@ -110,6 +111,7 @@ export function initializeScheduler() {
   scheduleUtlDutyReminders();
   scheduleLicenceRotaReminders();
   scheduleIerpFirstInstalmentReminders();
+  schedulePaymentThanks();
   scheduleNextStepNudges();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
@@ -251,6 +253,18 @@ function scheduleNextStepNudges() {
     },
     { timezone: "Africa/Nairobi" },
   );
+}
+
+/** Thank-you email with receipt after every completed payment, checked every 5 minutes. */
+function schedulePaymentThanks() {
+  cron.schedule("*/5 * * * *", async () => {
+    try {
+      const r = await runPaymentThanks();
+      if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] Payment thank-yous: sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+    } catch (error) {
+      console.error("[Scheduler] Payment thank-yous failed:", error);
+    }
+  });
 }
 
 function scheduleIerpFirstInstalmentReminders() {
