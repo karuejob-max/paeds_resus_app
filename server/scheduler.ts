@@ -1,4 +1,5 @@
 import { runInstalmentReminders } from "./lib/instalment-reminders";
+import { runReferrerThanks, runWeeklyRally } from "./lib/referral-engine";
 import cron, { ScheduledTask } from "node-cron";
 import { getDb } from "./db";
 import { sendPaymentReminder, sendTrainingConfirmation } from "./email";
@@ -114,6 +115,7 @@ export function initializeScheduler() {
   scheduleIerpFirstInstalmentReminders();
   schedulePaymentThanks();
   scheduleInstalmentReminders();
+  scheduleReferralEngine();
   scheduleNextStepNudges();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
@@ -267,6 +269,30 @@ function schedulePaymentThanks() {
       console.error("[Scheduler] Payment thank-yous failed:", error);
     }
   });
+}
+
+/** Tell referrers when a colleague pays (every 10 minutes) and send the Monday rally (08:15 Nairobi). */
+function scheduleReferralEngine() {
+  cron.schedule("*/10 * * * *", async () => {
+    try {
+      const r = await runReferrerThanks();
+      if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] Referrer thank-yous: sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+    } catch (error) {
+      console.error("[Scheduler] Referrer thank-yous failed:", error);
+    }
+  });
+  cron.schedule(
+    "15 8 * * 1",
+    async () => {
+      try {
+        const r = await runWeeklyRally();
+        console.log(`[Scheduler] Weekly rally: sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] Weekly rally failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
+  );
 }
 
 function scheduleInstalmentReminders() {
