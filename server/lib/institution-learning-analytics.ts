@@ -109,11 +109,8 @@ type StaffRow = {
   designation?: string | null;
 };
 
-/** Rotating interns (NOI / COI / MOI): reported on their own, never counted as a department's permanent seats. */
-export const INTERN_DESIGNATIONS = ["noi", "coi_bsc", "coi_diploma", "moi"] as const;
-export function isRotatingIntern(staff: { designation?: string | null }): boolean {
-  return staff.designation != null && (INTERN_DESIGNATIONS as readonly string[]).includes(staff.designation);
-}
+export { INTERN_DESIGNATIONS, isRotatingIntern } from "./intern-placements";
+import { isRotatingIntern } from "./intern-placements";
 
 type DepartmentRow = { id: number; departmentName: string };
 

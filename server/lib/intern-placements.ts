@@ -26,3 +26,9 @@ export function validatePlacementDates(startDate: string, endDate: string): stri
   if (days > 366) return "A single rotation cannot be longer than a year.";
   return null;
 }
+
+/** Rotating interns (NOI / COI / MOI): reported on their own, never counted as a department's permanent staff. */
+export const INTERN_DESIGNATIONS = ["noi", "coi_bsc", "coi_diploma", "moi"] as const;
+export function isRotatingIntern(staff: { designation?: string | null }): boolean {
+  return staff.designation != null && (INTERN_DESIGNATIONS as readonly string[]).includes(staff.designation);
+}

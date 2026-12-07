@@ -42,4 +42,14 @@ describe("scoped endpoints are wired to the scope gate", () => {
   it("keeps payment proof and phone numbers away from department roles", () => {
     expect(read("institution.ts")).toContain('totalPaidAmount: null, phase1ProofUrl: null, staffPhone: null');
   });
+  it("lets department leaders correct a wrong department, and keeps interns out of department lists", () => {
+    const institution = read("institution.ts");
+    const body = institution.slice(institution.indexOf("  reallocateInstitutionStaffDepartment: protectedProcedure")).split(/\n  [A-Za-z0-9_]+: protectedProcedure/)[0];
+    expect(body).toContain("assertInstitutionScope(");
+    expect(body).not.toContain("assertInstitutionAccess(");
+    const candidates = institution.slice(institution.indexOf("  getDepartmentNurseCandidates: protectedProcedure")).split(/\n  [A-Za-z0-9_]+: protectedProcedure/)[0];
+    expect(candidates).toContain("INTERN_DESIGNATIONS");
+    expect(read("institution-department-staff.ts")).toContain("notIntern");
+    expect(read("institution-accountability.ts")).toContain("INTERN_DESIGNATIONS");
+  });
 });

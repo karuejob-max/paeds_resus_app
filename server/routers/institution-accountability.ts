@@ -2,7 +2,8 @@ import { describeMyRoles } from "../lib/institution-scope";
 import { randomUUID } from "crypto";
 import { courseCodeFor, courseLabel, findCourse } from "../../shared/life-support-courses";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
+import { INTERN_DESIGNATIONS } from "../lib/intern-placements";
 import { alias } from "drizzle-orm/mysql-core";
 import { z } from "zod";
 import { ahaExpiryFromIssue, isAhaCredentialType } from "../../shared/aha-ecard";
@@ -521,6 +522,7 @@ export const institutionAccountabilityRouter = router({
             eq(institutionalStaffMembers.institutionalAccountId, input.institutionId),
             isNull(institutionalStaffMembers.removedAt),
             isNotNull(institutionalStaffMembers.userId),
+            or(isNull(institutionalStaffMembers.designation), notInArray(institutionalStaffMembers.designation, [...INTERN_DESIGNATIONS])),
             inArray(institutionalStaffMembers.facilityDepartmentId, departmentIds),
           ))
           .orderBy(asc(institutionalStaffMembers.staffName)),

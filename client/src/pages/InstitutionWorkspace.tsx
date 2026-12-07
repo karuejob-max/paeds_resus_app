@@ -54,6 +54,7 @@ import { InstitutionReportsInsightsCenter } from "@/components/InstitutionReport
 import { InstitutionalQualityBillingPanel } from "@/components/InstitutionalQualityBillingPanel";
 import InstitutionalQiImprovementPanel from "@/components/InstitutionalQiImprovementPanel";
 import DutyRotaPanel from "@/components/DutyRotaPanel";
+import { DepartmentPeopleBrowser } from "@/components/DepartmentPeopleBrowser";
 import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { Fold } from "@/components/Fold";
 import { StepSwitcher } from "@/components/StepSwitcher";
@@ -431,6 +432,7 @@ export default function InstitutionWorkspace() {
                     { key: "departments", state: setupStatus.data?.departments.state, hint: setupStatus.data?.departments.hint, label: "Departments & poles", content: <><h2 className="text-base font-semibold sm:text-lg">Departments & poles</h2><IersDepartmentSetupPanel institutionId={institutionId} /></> },
                     { key: "erco", state: setupStatus.data?.erco.state, hint: setupStatus.data?.erco.hint, label: "ERCo governance", content: <><h2 className="text-base font-semibold sm:text-lg">ERCo governance</h2><InstitutionErcoGovernancePanel institutionId={institutionId} /></> },
                     { key: "rota", state: setupStatus.data?.rota.state, hint: setupStatus.data?.rota.hint, label: "Duty rota", content: <><h2 className="text-base font-semibold sm:text-lg">Duty rota</h2><DutyRotaPanel institutionId={institutionId} /></> },
+                    { key: "people", state: undefined, hint: undefined, label: "People by department", content: <><h2 className="text-base font-semibold sm:text-lg">People by department</h2><DepartmentPeopleBrowser institutionId={institutionId} /></> },
                     { key: "interns", state: undefined, hint: undefined, label: "Interns", content: <><h2 className="text-base font-semibold sm:text-lg">Interns</h2><InternPlacementsPanel institutionId={institutionId} canPlace={hasInstitutionWideIers || isInstitutionAdmin} /></> },
                     { key: "roster", state: setupStatus.data?.roster.state, hint: setupStatus.data?.roster.hint, label: "UTL & ERT assignments", content: <><h2 className="text-base font-semibold sm:text-lg">UTL & ERT assignments</h2><ErtRosterPanel institutionId={institutionId} /></> },
                   ].filter(step => hasInstitutionWideIers || step.key === "rota" || step.key === "roster" || step.key === "interns")} />
