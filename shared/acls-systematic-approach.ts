@@ -112,12 +112,12 @@ export const STEP_ASSESSMENTS: Partial<Record<ApproachStep, readonly ApproachAss
 /** Treatment buttons per step, by the existing command label. */
 export const STEP_ACTIONS: Partial<Record<ApproachStep, readonly string[]>> = {
   breathing: ["Give oxygen", "Assist ventilation", "Treat tension pneumothorax"],
-  circulation: ["Support perfusion", "Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic", "Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"],
+  circulation: ["Support perfusion", "Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Epinephrine infusion", "Dopamine infusion", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic", "Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"],
   cause: ["Treat hypovolaemia", "Treat prolonged hypoxia", "Treat cardiac tamponade", "Treat hyperkalaemia", "Treat hypothermia", "Treat pulmonary embolism"],
 };
 
 /** Rhythm-specific treatments stay hidden until the rhythm has been assessed. */
-export const RHYTHM_GATED_ACTIONS: ReadonlySet<string> = new Set(["Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic", "Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"]);
+export const RHYTHM_GATED_ACTIONS: ReadonlySet<string> = new Set(["Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Epinephrine infusion", "Dopamine infusion", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic", "Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"]);
 
 /** Treating a named cause waits until the learner has examined the chest or neck. */
 export const FINDING_GATED_ACTIONS: ReadonlySet<string> = new Set(["Treat tension pneumothorax"]);

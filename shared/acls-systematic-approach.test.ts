@@ -14,6 +14,9 @@ describe("systematic approach", () => {
     expect(visibleActions("circulation", false)).not.toContain("Atropine");
     expect(visibleActions("circulation", false)).not.toContain("Synchronized cardioversion");
     expect(visibleActions("circulation", true)).toContain("Atropine");
+    // Bradycardia that fails atropine with no pacer needs a chronotropic infusion; both agents must be offered once the rhythm is known.
+    expect(visibleActions("circulation", true)).toEqual(expect.arrayContaining(["Epinephrine infusion", "Dopamine infusion"]));
+    expect(visibleActions("circulation", false)).not.toContain("Epinephrine infusion");
     expect(visibleActions("circulation", false)).toContain("Support perfusion");
   });
   it("only offers each step its own actions", () => {
