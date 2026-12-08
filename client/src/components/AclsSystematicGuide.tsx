@@ -89,7 +89,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // A pulse came back: the arrest steps no longer apply. Return to the ABCDE assessment for the post-ROSC patient.
   if (!arrestNow && inArrestStages && state.patient.pulse !== "absent") {
     goStage("airway");
-    setLines([`${w.name} gasps, and you feel a pulse return at ${w.his} neck. The room breathes out, but ${w.he} is far from safe. You go back to ${w.his} airway.`]);
+    setLines([`${w.name} gasps, and you feel a pulse return at ${w.his} neck. The room breathes out, but ${w.he} is far from safe. The next minutes decide whether ${w.he} stays alive: oxygen and ventilation, blood pressure, then look again. Check the rhythm and pulse afresh, because the earlier readings were taken during the arrest. You go back to ${w.his} airway.`]);
   }
 
   const rhythmSeen = obs.rhythm !== undefined;
@@ -215,6 +215,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {guided && stage !== "first" && <nav aria-label="Systematic approach" className="flex flex-wrap gap-1">
         {(isArrest ? ARREST_STEPS : ABCDE).map((s, i) => <button key={s} type="button" onClick={() => goStage(s)} aria-current={s === stage ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === stage ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"}`} data-i={i}>{isArrest ? ARREST_LABEL[s as ArrestStep] : APPROACH_LABEL[s as ApproachStep]}</button>)}
       </nav>}
+      {state.patient.phase === "post_rosc" && stage !== "first" && <div role="note" data-testid="post-rosc-plan" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Pulse is back: now post-ROSC care</p><p>Give oxygen, support ventilation, support blood pressure, then reassess. Re-check the rhythm and pulse: the earlier readings were from the arrest. When all of these are done and {w.name} is stable, you can finish.</p></div>}
       {body()}
       {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
       {busy && slow && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">This is taking longer than usual, probably your connection. Your case is saved. If nothing happens in a few seconds, refresh the page and you will return to the same patient.</p>}
