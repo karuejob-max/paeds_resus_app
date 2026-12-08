@@ -365,7 +365,16 @@ export function derivePatient(patient: AdultAclsPatient): AdultAclsPatient {
   const breathing: AdultAclsBreathing = h.ventilation < 0.2 ? "apnoeic" : h.ventilation < 0.55 ? "hypoventilating" : "adequate";
   const phase: AdultAclsPhase = patient.phase === "failed" || patient.phase === "ended" ? patient.phase : patient.phase === "cardiac_arrest" ? "cardiac_arrest" : patient.phase === "rosc" || patient.phase === "post_rosc" ? "post_rosc" : perfusion < 0.25 ? "peri_arrest" : perfusion < 0.48 || mentalStatus === "altered" ? "unstable" : "stable";
   const trajectory = phase === "post_rosc" ? "rosc" : h.metabolicDebt > 75 ? "re_arrest" : h.causeLoad > 0.75 ? "deteriorating" : h.metabolicDebt < 25 ? "improving" : "stable";
-  return { ...patient, pulse, mentalStatus, breathing, phase, trajectory, spo2: Math.round(clamp(45 + h.oxygenation * 54 - h.oxygenDebt * 0.06, 35, 99)), systolicBp: phase === "cardiac_arrest" ? 0 : Math.round(45 + perfusion * 105), diastolicBp: phase === "cardiac_arrest" ? 0 : Math.round(25 + perfusion * 58), respiratoryRate: breathing === "apnoeic" ? 0 : Math.round(8 + h.ventilation * 22), heartRate: phase === "cardiac_arrest" ? (patient.rhythm === "pulseless_electrical_activity" ? patient.heartRate || 82 : 0) : patient.heartRate };
+  return { ...patient, pulse, mentalStatus, breathing, phase, trajectory, spo2: Math.round(clamp(45 + h.oxygenation * 54 - h.oxygenDebt * 0.06, 35, 99)), systolicBp: phase === "cardiac_arrest" ? 0 : Math.round(45 + perfusion * 105), diastolicBp: phase === "cardiac_arrest" ? 0 : Math.round(25 + perfusion * 58), respiratoryRate: breathing === "apnoeic" ? 0 : Math.round(8 + h.ventilation * 22), heartRate: phase === "cardiac_arrest" ? (patient.rhythm === "pulseless_electrical_activity" ? patient.heartRate || 82 : 0) : patient.heartRate > 0 ? patient.heartRate : restingRateForRhythm(patient.rhythm) };
+}
+
+/** A heart that has a pulse never reads 0. After an arrest the stored rate is 0, so a returning rhythm needs a believable rate. */
+function restingRateForRhythm(rhythm: AdultAclsRhythm): number {
+  if (rhythm === "sinus_bradycardia") return 38;
+  if (rhythm === "complete_heart_block") return 30;
+  if (rhythm === "ventricular_tachycardia") return 170;
+  if (rhythm === "supraventricular_tachycardia") return 180;
+  return 96;
 }
 
 export function createAdultAclsSimulation(scenarioId: AdultAclsScenarioId, role: SimulationWorldRole = "team_leader", mode: AdultAclsMode = "guided"): AdultAclsState {
@@ -509,7 +518,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
         const roscProbability = clamp(next.patient.hidden.probabilityOfRosc);
         const replaySeed = next.scenarioId === "pea" ? 0.12 : next.scenarioId === "asystole" ? 0.18 : 0.24;
         if (roscProbability < replaySeed) return addEvent(next, "reassessment", "reassessment", "ok", "Organised electrical activity remains without a pulse; continue CPR and reassess the cause", "No ROSC on this reassessment");
-        next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered", trajectory: "rosc" };
+        next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered", trajectory: "rosc" }; next.observations = {}; // readings taken during the arrest (pulse absent, BP 0) no longer apply
         next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.3);
         next.patient = derivePatient(next.patient);
         return addEvent({ ...next, competencies: { ...next.competencies, reassessment: Math.min(100, next.competencies.reassessment + 10) } }, "rosc", "rosc", "ok", "Reassessment confirms organised rhythm and a pulse after arrest treatment");
@@ -548,7 +557,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       // Full shockable algorithm: shock, epinephrine, shock, antiarrhythmic, shock, second antiarrhythmic dose, shock. Circulation can return only after the whole sequence.
       const sequenceMet = next.scenarioId !== "vf-pulseless-vt" || (priorShocks >= 3 && epinephrineGiven && antiarrhythmicDoses >= 2);
       next.environment.cprActive = false;
-      if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
+      if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.observations = {}; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.08);
       next.environment.cprActive = true; // compressions resume immediately after the shock
       return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; rhythm remains shockable pending reassessment");

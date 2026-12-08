@@ -6,6 +6,7 @@ import {
   canEndAdultAclsSimulation,
   calculateAdultAclsTrainingEvidence,
   createAdultAclsSimulation,
+  derivePatient,
   advanceAdultAclsSimulation,
   getAdultAclsNextAction,
   reduceAdultAclsSimulation,
@@ -475,5 +476,37 @@ describe("Adult ACLS Wave 1 cases (2025 AHA tachyarrhythmia algorithm)", () => {
     for (const c of [{ type: "assess", target: "rhythm" }, { type: "assess", target: "airway_history" }] as const) state = reduceAdultAclsSimulation(state, c as never);
     state = reduceAdultAclsSimulation(state, { type: "treat_reversible_cause", cause: "prolonged_hypoxia" } as never);
     expect(state.events.some((e) => e.type === "cause_treatment")).toBe(true);
+  });
+});
+
+describe("ROSC heart rate and readings", () => {
+  it("never shows a heart rate of 0 once a pulse returns after a shock", () => {
+    let s = createAdultAclsSimulation("unstable-tachycardia");
+    // Run the arrest through the engine directly: a patient that has arrested stores heartRate 0.
+    s = { ...s, patient: derivePatient({ ...s.patient, phase: "cardiac_arrest", rhythm: "ventricular_tachycardia", pulse: "absent" }) };
+    expect(s.patient.heartRate).toBe(0);
+    const back = derivePatient({ ...s.patient, phase: "rosc", rhythm: "sinus_rhythm" });
+    expect(back.heartRate).toBeGreaterThan(40);
+  });
+});
+
+describe("ROSC after a shockable arrest", () => {
+  it("shows a pulse AND a heart rate, and clears the arrest-time readings", () => {
+    let s = createAdultAclsSimulation("vf-pulseless-vt");
+    const run = (cmd: Parameters<typeof reduceAdultAclsSimulation>[1]) => { s = reduceAdultAclsSimulation(s, cmd); };
+    run({ type: "assess", target: "rhythm" });
+    run({ type: "start_cpr" });
+    for (let i = 0; i < 12 && s.patient.phase === "cardiac_arrest"; i++) {
+      run({ type: "defibrillate" });
+      if (s.patient.phase !== "cardiac_arrest") break;
+      run({ type: "give_epinephrine" });
+      run({ type: "give_antiarrhythmic" });
+      run({ type: "reassess" });
+      run({ type: "start_cpr" });
+    }
+    expect(s.patient.phase).not.toBe("cardiac_arrest");
+    expect(s.patient.pulse).not.toBe("absent");
+    expect(s.patient.heartRate).toBeGreaterThan(40);
+    expect(s.observations.rhythm).toBeUndefined();
   });
 });
