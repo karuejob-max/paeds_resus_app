@@ -17,6 +17,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { workspaceLensMiddleware } from "../lib/workspace-lens";
 import { serveStatic, setupVite } from "./vite";
 import {
   handleMpesaWebhook,
@@ -167,6 +168,7 @@ async function startServer() {
   // tRPC API
   app.use(
     "/api/trpc",
+    workspaceLensMiddleware,
     createExpressMiddleware({
       router: appRouter,
       createContext,

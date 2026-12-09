@@ -57,6 +57,9 @@ import DutyRotaPanel from "@/components/DutyRotaPanel";
 import { DepartmentPeopleBrowser } from "@/components/DepartmentPeopleBrowser";
 import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { Fold } from "@/components/Fold";
+import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
+import { setActiveWorkspaceLens } from "@/lib/workspace-lens-store";
+import { applyWorkspaceToAccess, deriveWorkspaces, landingSection, WORKSPACE_ORDER, type WorkspaceKind, type WorkspaceLens } from "@shared/institution-workspaces";
 import { StepSwitcher } from "@/components/StepSwitcher";
 import { IersWorkforceTab, resolveIersTab, workforceAnchor } from "@/lib/institution-readiness-navigation";
 import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-access";
@@ -198,12 +201,67 @@ export default function InstitutionWorkspace() {
     window.requestAnimationFrame(() => document.getElementById(workforceAnchor(legacyWorkforceTab))?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }, [activeIersTab, legacyWorkforceTab]);
   const catalog = (myInstitution?.productAccess ?? []).filter(item => item.institutionId === institutionId);
-  const isInstitutionAdmin = myInstitution?.isInstitutionAdmin === true;
-  const roleKeys = myInstitution?.roleKeys ?? [];
+  const baseAccess = {
+    isInstitutionAdmin: myInstitution?.isInstitutionAdmin === true,
+    roleKeys: myInstitution?.roleKeys ?? [],
+    canViewAccountability: myInstitution?.canViewAccountability === true,
+    canManageDepartmentRoles: myInstitution?.canManageDepartmentRoles === true && myInstitution?.isInstitutionAdmin !== true,
+  };
+  // Workspaces: one working view per capacity the person holds. The chosen one narrows what this page shows and, through a request
+  // header, what the server returns. It never grants anything the person does not already have.
+  const utils = trpc.useUtils();
+  const workspaceStorageKey = resolvedInstitutionId ? `pr.workspace.${resolvedInstitutionId}` : null;
+  const [chosenWorkspace, setChosenWorkspace] = useState<{ kind: WorkspaceKind; dept: number | null } | null>(() => {
+    if (typeof window === "undefined") return null;
+    const fromUrl = new URLSearchParams(window.location.search).get("workspace");
+    if (fromUrl && WORKSPACE_ORDER.includes(fromUrl as WorkspaceKind)) return { kind: fromUrl as WorkspaceKind, dept: null };
+    return null;
+  });
+  useEffect(() => {
+    if (chosenWorkspace || !workspaceStorageKey) return;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(workspaceStorageKey) ?? "null") as { kind?: string; dept?: number | null } | null;
+      if (saved?.kind && WORKSPACE_ORDER.includes(saved.kind as WorkspaceKind)) setChosenWorkspace({ kind: saved.kind as WorkspaceKind, dept: saved.dept ?? null });
+    } catch { /* a saved choice is a convenience only */ }
+  }, [chosenWorkspace, workspaceStorageKey]);
+  const derivedWorkspaces = deriveWorkspaces({ roles: myInstitution?.myRoles ?? [], isInstitutionAdmin: baseAccess.isInstitutionAdmin, isPlatformAdmin: myInstitution?.platformAdmin === true });
+  const selectedWorkspace = derivedWorkspaces.options.find(option => option.kind === chosenWorkspace?.kind) ?? derivedWorkspaces.options[0];
+  const previewDepartmentId = selectedWorkspace?.preview ? chosenWorkspace?.dept ?? null : null;
+  const activeLens: WorkspaceLens | null = selectedWorkspace && institutionId
+    ? { k: selectedWorkspace.kind, i: institutionId, ...(selectedWorkspace.preview ? { p: true, d: previewDepartmentId ? [previewDepartmentId] : [] } : {}) }
+    : null;
+  // Set during render so the queries of this render already carry the chosen workspace.
+  setActiveWorkspaceLens(activeLens);
+  const lensKey = activeLens ? JSON.stringify(activeLens) : "";
+  const [lastLensKey, setLastLensKey] = useState(lensKey);
+  useEffect(() => {
+    if (lensKey === lastLensKey) return;
+    setLastLensKey(lensKey);
+    if (lastLensKey) void utils.invalidate();
+  }, [lensKey, lastLensKey, utils]);
+  useEffect(() => () => setActiveWorkspaceLens(null), []);
+  const selectWorkspace = (kind: WorkspaceKind) => {
+    const next = { kind, dept: kind === chosenWorkspace?.kind ? chosenWorkspace?.dept ?? null : null };
+    setChosenWorkspace(next);
+    try { if (workspaceStorageKey) window.localStorage.setItem(workspaceStorageKey, JSON.stringify(next)); } catch { /* ignore */ }
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      params.set("workspace", kind);
+      window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+    }
+    setSection(landingSection(kind));
+  };
+  const choosePreviewDepartment = (dept: number | null) => {
+    if (!selectedWorkspace) return;
+    const next = { kind: selectedWorkspace.kind, dept };
+    setChosenWorkspace(next);
+    try { if (workspaceStorageKey) window.localStorage.setItem(workspaceStorageKey, JSON.stringify(next)); } catch { /* ignore */ }
+  };
+  const { isInstitutionAdmin, roleKeys, canViewAccountability, canManageDepartmentRoles } = selectedWorkspace
+    ? applyWorkspaceToAccess(baseAccess, selectedWorkspace.kind, selectedWorkspace.preview)
+    : baseAccess;
   const { hasIersRole, hasCpdRole, canOperateIers } = deriveInstitutionWorkspaceAccess(isInstitutionAdmin, roleKeys);
   const hasInstitutionWideIers = isInstitutionAdmin || roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance"].includes(key));
-  const canViewAccountability = myInstitution?.canViewAccountability === true;
-  const canManageDepartmentRoles = myInstitution?.canManageDepartmentRoles === true && !isInstitutionAdmin;
   const visibleSection = (activeSection === "accountability" && !canViewAccountability) || (activeSection === "reports" && !canViewAccountability) || (activeSection === "connected" && !isInstitutionAdmin) || (activeSection === "team" && !canManageDepartmentRoles) || (activeSection === "iers" && !hasIersRole) || (activeSection === "learning" && !hasCpdRole && !hasIersRole) ? "overview" : activeSection;
   const setupStatus = trpc.dutyRota.setupStatus.useQuery(
     resolvedInstitutionId ? { institutionId: resolvedInstitutionId } : { institutionId: 0 },
@@ -305,10 +363,11 @@ export default function InstitutionWorkspace() {
             <InstitutionBanner
               institutionId={institutionId}
               institutionName={institutionName}
-              roleText={isInstitutionAdmin ? "Administrator" : "Scoped access"}
-              scopeText={isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
+              roleText={selectedWorkspace?.label ?? (isInstitutionAdmin ? "Administrator" : "Scoped access")}
+              scopeText={selectedWorkspace ? `${selectedWorkspace.scopeText}${selectedWorkspace.preview ? " (preview, read only)" : ""}` : isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
               myRoles={myInstitution?.myRoles}
             />
+            <WorkspaceSwitcher options={derivedWorkspaces.options} selected={selectedWorkspace} waiting={derivedWorkspaces.waiting} previewDepartments={myInstitution?.previewDepartments ?? []} previewDepartmentId={previewDepartmentId} onSelect={selectWorkspace} onPreviewDepartment={choosePreviewDepartment} />
             {availableInstitutions.length > 1 ? (
               <label className="mt-3 flex max-w-md items-center gap-2 text-sm text-muted-foreground">
                 <span className="shrink-0">Switch institution</span>
