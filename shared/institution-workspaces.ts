@@ -1,7 +1,7 @@
 /**
  * Workspaces: one working view for each capacity a person holds in an institution.
  * A workspace is a lens on access the person already has. It can narrow what they see and what the server returns, never widen it.
- * Platform admins can also preview any workspace (read only) without holding the role, so no false appointment or readiness record is created.
+ * Platform admins can also act in any workspace without holding the role; what they do is recorded under their own name.
  */
 export type WorkspaceKind = "admin" | "iers_chair" | "cpd_chair" | "head" | "erco" | "cpd_dept" | "member";
 

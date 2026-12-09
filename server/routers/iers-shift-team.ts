@@ -66,8 +66,8 @@ async function requireActiveMembership(db: DbClient, user: ContextUser, institut
       eq(institutionMemberships.membershipStatus, "active"),
     ))
     .limit(1);
-  if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
-  return membership;
+  if (!membership && user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
+  return membership ?? null;
 }
 
 async function requireProviderOperator(db: DbClient, user: ContextUser, institutionId: number) {

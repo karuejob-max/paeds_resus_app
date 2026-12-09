@@ -4,22 +4,13 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import * as db from "../db";
 import type { TrpcContext } from "./context";
-import { getWorkspaceLens } from "../lib/workspace-lens";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
 });
 
 export const router = t.router;
-/** A platform admin previewing a workspace is looking, not acting: nothing they do there may create a record in someone else's role. */
-const previewReadOnly = t.middleware(async ({ ctx, type, next }) => {
-  if (type === "mutation" && ctx.user?.role === "admin" && getWorkspaceLens()?.p) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You are previewing a workspace. Preview is read only. Switch back to your own workspace to make changes." });
-  }
-  return next();
-});
-
-export const publicProcedure = t.procedure.use(previewReadOnly);
+export const publicProcedure = t.procedure;
 
 /** Per-IP sliding window for anonymous write endpoints (telemetry). In-memory, per instance; enough to stop casual flooding. */
 const TELEMETRY_LIMIT = 120;
@@ -67,7 +58,7 @@ const requireUser = t.middleware(async opts => {
   });
 });
 
-export const protectedProcedure = t.procedure.use(previewReadOnly).use(requireUser);
+export const protectedProcedure = t.procedure.use(requireUser);
 
 /** Rejects protected mutations when Terms/Privacy versions are stale — prompts client re-consent modal. */
 const requireCurrentTermsConsent = t.middleware(async (opts) => {
@@ -84,7 +75,7 @@ const requireCurrentTermsConsent = t.middleware(async (opts) => {
   return next({ ctx: { ...ctx, user: ctx.user } });
 });
 
-export const consentProtectedProcedure = t.procedure.use(previewReadOnly).use(requireUser).use(requireCurrentTermsConsent);
+export const consentProtectedProcedure = t.procedure.use(requireUser).use(requireCurrentTermsConsent);
 
 /** Parsed procedure input (tRPC v11); fallback for tests / edge cases. */
 export function summarizeAdminProcedureInput(opts: {
@@ -99,7 +90,7 @@ export function summarizeAdminProcedureInput(opts: {
 }
 
 /** Enforces server-side admin role and logs every admin action to adminAuditLog (path + input keys). Use for all admin-only procedures. */
-export const adminProcedure = t.procedure.use(previewReadOnly).use(
+export const adminProcedure = t.procedure.use(
   t.middleware(async (opts) => {
     const { ctx, next } = opts;
 
