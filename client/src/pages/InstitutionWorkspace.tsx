@@ -376,7 +376,8 @@ export default function InstitutionWorkspace() {
               institutionName={institutionName}
               roleText={selectedWorkspace?.label ?? (isInstitutionAdmin ? "Administrator" : "Scoped access")}
               scopeText={selectedWorkspace ? `${selectedWorkspace.scopeText}${selectedWorkspace.preview ? " (acting as, platform admin)" : ""}` : isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
-              myRoles={myInstitution?.myRoles}
+              // The Working as bar already shows every role, so the chips are only needed when there is no bar to choose from.
+              myRoles={derivedWorkspaces.options.length > 1 ? undefined : myInstitution?.myRoles}
             />
             <WorkspaceSwitcher options={derivedWorkspaces.options} selected={selectedWorkspace} waiting={derivedWorkspaces.waiting} previewDepartments={myInstitution?.previewDepartments ?? []} previewDepartmentId={previewDepartmentId} onSelect={selectWorkspace} onPreviewDepartment={choosePreviewDepartment} />
             {availableInstitutions.length > 1 ? (
