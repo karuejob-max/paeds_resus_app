@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  ADULT_ACLS_BAG_RATES, ADULT_ACLS_FLUID_BOLUSES_ML, ADULT_ACLS_NORADRENALINE_DOSES, ADULT_ACLS_OXYGEN_DEVICES,
-  describeAdultAclsOxygen, type AdultAclsCommand, type AdultAclsOxygenDevice, type AdultAclsState,
+  ADULT_ACLS_BAG_RATES, ADULT_ACLS_COMPRESSION_RATIOS, ADULT_ACLS_FLUID_BOLUSES_ML, ADULT_ACLS_NORADRENALINE_DOSES, ADULT_ACLS_OXYGEN_DEVICES,
+  describeAdultAclsOxygen, type AdultAclsCommand, type AdultAclsCompressionRatio, type AdultAclsEtco2Category, type AdultAclsOxygenDevice, type AdultAclsState,
 } from "@shared/adult-acls-simulation-world";
 
 /**
@@ -44,14 +44,62 @@ export function OxygenPicker({ state, busy, onGive }: Props) {
 }
 
 const RATE_LABEL: Record<number, string> = { 6: "One breath every 10 seconds (6 a minute)", 10: "One breath every 6 seconds (10 a minute)", 20: "One breath every 3 seconds (20 a minute)" };
+const RATIO_LABEL: Record<AdultAclsCompressionRatio, string> = {
+  "30:2": "30 compressions, then 2 breaths (30:2)",
+  "15:2": "15 compressions, then 2 breaths (15:2)",
+  continuous: "Keep compressing and squeeze a breath over them every 6 seconds",
+};
 export function BagPicker({ state, busy, onGive, label = "Give breaths with a bag-mask" }: Props & { label?: string }) {
   const [open, setOpen] = useState(false);
-  const was = state.environment.ventilationSupport?.ratePerMin;
-  if (!open) return <Pill disabled={busy} onClick={() => setOpen(true)}>{was ? `Change the breathing rate (now ${was} a minute)` : label}</Pill>;
-  return <Step question="How often do you want the breaths?">
-    {ADULT_ACLS_BAG_RATES.map((rate) => <Pill key={rate} disabled={busy} current={was === rate} onClick={() => { onGive({ type: "assist_ventilation", ratePerMin: rate }); setOpen(false); }}>{RATE_LABEL[rate]}</Pill>)}
+  const arrestNoAirway = state.patient.phase === "cardiac_arrest" && state.environment.cprActive && !state.environment.airway;
+  const was = state.environment.ventilationSupport;
+  if (arrestNoAirway) {
+    if (!open) return <Pill disabled={busy} onClick={() => setOpen(true)}>{was?.ratio ? `Change how the breaths are given (now ${was.ratio === "continuous" ? "continuous" : was.ratio})` : label}</Pill>;
+    return <Step question="There is no advanced airway yet. How do you want the breaths given between compressions?">
+      {ADULT_ACLS_COMPRESSION_RATIOS.map((ratio) => <Pill key={ratio} disabled={busy} current={was?.ratio === ratio} onClick={() => { onGive({ type: "assist_ventilation", ratio }); setOpen(false); }}>{RATIO_LABEL[ratio]}</Pill>)}
+      <Pill disabled={busy} onClick={() => setOpen(false)}>Cancel</Pill>
+    </Step>;
+  }
+  const withAirway = state.patient.phase === "cardiac_arrest" && !!state.environment.airway;
+  const wasRate = was && !was.ratio ? was.ratePerMin : undefined;
+  if (!open) return <Pill disabled={busy} onClick={() => setOpen(true)}>{wasRate ? `Change the breathing rate (now ${wasRate} a minute)` : withAirway ? "Give breaths through the airway at a set rate" : label}</Pill>;
+  return <Step question={withAirway ? "The airway is in. How often do you want the breaths while compressions carry on?" : "How often do you want the breaths?"}>
+    {ADULT_ACLS_BAG_RATES.map((rate) => <Pill key={rate} disabled={busy} current={wasRate === rate} onClick={() => { onGive({ type: "assist_ventilation", ratePerMin: rate }); setOpen(false); }}>{RATE_LABEL[rate]}</Pill>)}
     <Pill disabled={busy} onClick={() => setOpen(false)}>Cancel</Pill>
   </Step>;
+}
+
+const ETCO2_CHOICES: { reading: AdultAclsEtco2Category; label: string }[] = [
+  { reading: "no_waveform", label: "No trace at all: the tube is not in the trachea" },
+  { reading: "low", label: "A low number: the compressions are not good enough" },
+  { reading: "adequate", label: "A good number: the compressions are working, keep them going" },
+  { reading: "sudden_rise", label: "A sudden jump to a normal number: the heart may have restarted" },
+];
+/** Advanced airway, then capnography: confirm the tube, read the trace, decide what it means and what to do about it. */
+export function AirwayCapnoPanel({ state, busy, onGive }: Props) {
+  const air = state.environment.airway;
+  const cap = state.environment.capnography;
+  const read = (state.observations as Record<string, unknown>).etco2 !== undefined;
+  const arrest = state.patient.phase === "cardiac_arrest";
+  if (!air) {
+    if (!arrest || !state.environment.cprActive) return null;
+    return <Step question="Which advanced airway do you want?">
+      <Pill disabled={busy} onClick={() => onGive({ type: "place_advanced_airway", airway: "ett" })}>Place an endotracheal tube</Pill>
+      <Pill disabled={busy} onClick={() => onGive({ type: "place_advanced_airway", airway: "supraglottic" })}>Place a supraglottic airway</Pill>
+    </Step>;
+  }
+  return <div className="space-y-2">
+    {!cap && <Pill disabled={busy} onClick={() => onGive({ type: "attach_capnography" })}>Attach waveform capnography</Pill>}
+    {cap && <Pill disabled={busy} onClick={() => onGive({ type: "assess", target: "etco2" })}>{read ? "Read the capnography trace again" : "Read the capnography trace"}</Pill>}
+    {cap && read && <Step question="What does the trace tell you?">
+      {ETCO2_CHOICES.map((c) => <Pill key={c.reading} disabled={busy} onClick={() => onGive({ type: "interpret_capnography", reading: c.reading })}>{c.label}</Pill>)}
+    </Step>}
+    {cap && read && arrest && <Step question="What do you want to do about it?">
+      <Pill disabled={busy} onClick={() => onGive({ type: "fix_airway", action: "reposition" })}>Pull the tube back and reposition it</Pill>
+      <Pill disabled={busy} onClick={() => onGive({ type: "fix_airway", action: "replace" })}>Take the tube out and place a new one</Pill>
+      <Pill disabled={busy} onClick={() => onGive({ type: "coach_cpr" })}>Coach better compressions and swap the compressor</Pill>
+    </Step>}
+  </div>;
 }
 
 export function CirculationPicker({ state, busy, onGive }: Props) {

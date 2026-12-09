@@ -105,6 +105,7 @@ export const STORY_STEP_PROMPT = {
   cpr: (w: Who) => `${w.name} is not breathing and has no pulse. The team is waiting. What do you do?`,
   rhythm: () => `A colleague wheels in the defibrillator. “Shall I put the pads on?”`,
   treat: () => `The team stands ready, hands on equipment.`,
+  capno: (w: Who) => `Compressions are going well and the team is rested. The anaesthetist stands at ${w.name}'s head: “Shall I secure the airway?”`,
   causes: (w: Who) => `A few minutes have passed. The nurse asks: “What could have caused this for ${w.name}?”`,
 } as const;
 
@@ -121,6 +122,7 @@ export function assessStory(w: Who, target: string, state: AdultAclsState): stri
     case "blood_pressure": return `The nurse reads out the pressure: ${p.systolicBp} over ${p.diastolicBp}.`;
     case "rhythm": return typeof seen === "string" ? `On the screen: ${seen}.` : `On the screen you see ${p.rhythm.replaceAll("_", " ")}.`;
     case "mental_status": return `${w.name} is ${p.mentalStatus === "alert" ? "awake and talking" : p.mentalStatus === "confused" ? "awake but confused" : p.mentalStatus === "altered" ? "drowsy, responding only to voice or pain" : "completely unresponsive"}.`;
+    case "etco2": return `The nurse reads the capnography out loud: “${sentence(seen)}”`;
     case "trachea": return `You feel where the windpipe sits. ${sentence(seen)}`;
     case "neck_veins": return `You look at ${w.his} neck. ${sentence(seen)}`;
     case "bleeding": return `You look over ${w.him} and the bed. ${sentence(seen)}`;
@@ -157,10 +159,28 @@ export function oxygenStory(w: Who, device: AdultAclsOxygenDevice, flowLpm: numb
     ? `A nurse fits nasal prongs to ${w.name} and sets the oxygen to ${flow}.`
     : `A nurse places ${DEVICE_PHRASE[device]} over ${w.his} nose and mouth and sets the oxygen to ${flow}.`;
 }
-export function bagStory(w: Who, ratePerMin: number, arrest = false): string {
+export function bagStory(w: Who, ratePerMin: number, arrest = false, ratio?: string, withAirway = false): string {
+  if (arrest && ratio === "continuous") return `The compressor keeps pushing without stopping and a colleague squeezes the bag over the top of the compressions, with oxygen running at 15 litres a minute.`;
+  if (arrest && ratio) return `The compressor counts out loud. After every ${ratio === "15:2" ? "15" : "30"} compressions they stop, a colleague gives two breaths with the bag-mask over about a second each, and compressions restart at once. Oxygen runs at 15 litres a minute.`;
   const every = ratePerMin === 6 ? "10 seconds" : ratePerMin === 20 ? "3 seconds" : "6 seconds";
+  if (arrest && withAirway) return `With the airway in place, a colleague squeezes the bag one breath every ${every} while compressions carry on without stopping, with oxygen running at 15 litres a minute.`;
   return `${arrest ? "At every pause in compressions, a" : "A"} colleague holds the mask sealed on ${w.his} face and squeezes the bag, one breath every ${every}, with oxygen running at 15 litres a minute.`;
 }
+export function advancedAirwayStory(type: "ett" | "supraglottic"): string {
+  return type === "ett"
+    ? "The anaesthetist passes a tube between the cords while compressions carry on, inflates the cuff and attaches the bag. The chest seems to rise."
+    : "The anaesthetist slides a supraglottic airway into place while compressions carry on and attaches the bag. The chest seems to rise.";
+}
+export function capnographyAttachedStory(): string {
+  return "The nurse clips the waveform capnography sensor onto the airway. A trace appears on the monitor.";
+}
+export function fixAirwayStory(action: "reposition" | "replace"): string {
+  return action === "replace" ? "The anaesthetist takes the tube out and places a fresh one, then reconnects the bag and the capnography." : "The anaesthetist deflates the cuff, pulls the tube back, passes it again and reconnects the bag and the capnography.";
+}
+export function coachCprStory(): string {
+  return "You lean in: “Push hard and fast, five to six centimetres, let the chest come fully back up. Swap compressors now.” The new compressor takes over.";
+}
+
 export function fluidStory(w: Who, volumeMl: number): string {
   return `The nurse runs ${volumeMl} millilitres of fluid into ${w.name}'s line as a quick bolus.`;
 }
