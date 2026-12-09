@@ -1,3 +1,4 @@
+import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { checkFullName } from "../../shared/person-name";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { z } from "zod";
@@ -168,6 +169,15 @@ export function getCanonicalAttendeeDepartment(
 const CPD_MEMBER_ROLES: InstitutionalProductRoleKey[] = ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer", "cpd_reporter", "cpd_viewer"];
 
 async function assertCpdInstitutionAccess(
+  db: any,
+  user: { id: number; role?: string | null; email?: string | null },
+  institutionId: number,
+  requiredRoles: readonly InstitutionalProductRoleKey[] = CPD_MEMBER_ROLES,
+) {
+  return applyLensToDepartmentAccess(db, user, institutionId, await assertCpdInstitutionAccessFull(db, user, institutionId, requiredRoles));
+}
+
+async function assertCpdInstitutionAccessFull(
   db: any,
   user: { id: number; role?: string | null; email?: string | null },
   institutionId: number,

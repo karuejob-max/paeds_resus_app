@@ -140,6 +140,11 @@ export default function InstitutionLearningGovernancePanel({
       { institutionId },
       { staleTime: 60_000 }
     );
+  // A department-scoped coordinator creates sessions for their own department only; facility-wide is for institution-level roles.
+  const departmentScoped = Array.isArray((learningAuthority as { departmentIds?: number[] | null } | undefined)?.departmentIds);
+  useEffect(() => {
+    if (departmentScoped && !sessionDepartmentId && departments.length > 0) setSessionDepartmentId(String(departments[0].id));
+  }, [departmentScoped, sessionDepartmentId, departments]);
   const participantDepartmentId = mode === "sessions"
     ? sessionDepartmentId ? Number(sessionDepartmentId) : undefined
     : selectedDepartmentId ? Number(selectedDepartmentId) : undefined;
@@ -581,7 +586,7 @@ export default function InstitutionLearningGovernancePanel({
                 value={sessionDepartmentId}
                 onChange={event => setSessionDepartmentId(event.target.value)}
               >
-                <option value="">Facility-wide</option>
+                {departmentScoped ? null : <option value="">Facility-wide</option>}
                 {departments.map(department => (
                   <option key={department.id} value={department.id}>
                     {department.departmentName}

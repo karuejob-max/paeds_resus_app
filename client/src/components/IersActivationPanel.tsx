@@ -39,6 +39,7 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
       setLocation("");
       setDepartment("");
       setNotes("");
+      setShowForm(false);
       toast.success(result.escalationFailed ? "Activation created, but no active responder was found." : `${result.notifiedCount} provider responders notified.`);
       await utils.iers.listInstitutionActivations.invalidate();
     },
@@ -53,9 +54,16 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
   });
 
   const activations = activationsQuery.data ?? [];
-  const activeActivations = activations.filter((activation) =>
+  const unresolved = activations.filter((activation) =>
     ["notifying", "acknowledged", "responding", "at_scene", "stabilized", "recovered", "debrief_pending", "failed_escalation"].includes(activation.status),
   );
+  // An emergency does not stay live for months. Anything unresolved for over 12 hours is listed apart, to be closed, so "active" means active.
+  const staleCutoff = Date.now() - 12 * 60 * 60 * 1000;
+  const isStale = (activation: { status: string; triggeredAt: string | Date }) => unresolved.some(item => item === activation) && new Date(activation.triggeredAt).getTime() < staleCutoff;
+  const staleActivations = unresolved.filter(isStale);
+  const activeActivations = unresolved.filter(activation => !isStale(activation));
+  const timeline = activations.filter(activation => !isStale(activation));
+  const [showForm, setShowForm] = useState(false);
 
   const submit = () => {
     if (location.trim().length < 2) {
@@ -83,7 +91,16 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
 
   return (
     <div className="space-y-6">
-      <Card className="border-red-200 overflow-hidden">
+      {!showForm ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 font-semibold text-red-900"><Siren className="h-5 w-5" />Activation Command Center</p>
+            <p className="text-sm text-red-800/80">Trigger a facility event without patient identifiers.</p>
+          </div>
+          <Button className="bg-red-600 text-white hover:bg-red-700" onClick={() => setShowForm(true)}>Trigger an activation</Button>
+        </div>
+      ) : null}
+      {showForm ? <Card className="border-red-200 overflow-hidden">
         <CardHeader className="bg-red-50 border-b border-red-100">
           <CardTitle className="min-w-0 flex flex-wrap items-center gap-2 break-words text-red-900">
             <Siren className="h-5 w-5" />
@@ -123,8 +140,9 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
             <Siren className="h-4 w-4 mr-2" />
             {triggerActivation.isPending ? "Activating…" : "Trigger IERS activation"}
           </Button>
+          <Button variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
         </CardContent>
-      </Card>
+      </Card> : null}
 
       <Card>
         <CardHeader className="pb-3">
@@ -142,7 +160,9 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
             <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
               No activation events recorded yet. A drill can be used to test the full loop safely.
             </div>
-          ) : activations.map((activation) => {
+          ) : timeline.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Nothing is active right now.</div>
+          ) : timeline.map((activation) => {
             const action = nextAction(activation.status);
             return (
               <div key={activation.id} className="rounded-lg border p-3 space-y-3">
@@ -171,6 +191,26 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
           })}
         </CardContent>
       </Card>
+      {staleActivations.length > 0 ? (
+        <details className="rounded-lg border p-3" data-testid="stale-activations">
+          <summary className="cursor-pointer text-sm font-medium">Never closed ({staleActivations.length}): older than 12 hours</summary>
+          <p className="mt-2 text-sm text-muted-foreground">These were never finished. Close each one so the live list only shows what is happening now. Closing records who closed it and when.</p>
+          <div className="mt-3 space-y-2">
+            {staleActivations.map(activation => (
+              <div key={activation.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
+                <span>{label(activation.activationType)} · {activation.location} · {new Date(activation.triggeredAt).toLocaleDateString()} · {label(activation.status)}</span>
+                {(() => {
+                  // The state machine only allows closing after a debrief, so an event that never got that far is marked "cancelled".
+                  const finishing = ["stabilized", "recovered"].includes(activation.status);
+                  const state = activation.status === "debrief_pending" ? ("closed" as const) : finishing ? ("debrief_pending" as const) : ("cancelled" as const);
+                  const text = state === "closed" ? "Close" : state === "debrief_pending" ? "Move to debrief" : "Mark never completed";
+                  return <Button size="sm" variant="outline" disabled={advanceActivation.isPending} onClick={() => advanceActivation.mutate({ institutionId, activationEventId: activation.id, state, note: "From the never-closed list: no activity for over 12 hours." })}>{text}</Button>;
+                })()}
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }
