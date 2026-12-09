@@ -1,3 +1,4 @@
+import { withWorkspaceHeader } from "./workspace-lens-store";
 import { httpBatchLink, httpBatchStreamLink, httpLink, splitLink } from "@trpc/client";
 import type { AppRouter } from "../../../server/routers";
 import superjson from "superjson";
@@ -43,7 +44,7 @@ export async function normalizeTrpcFetchResponse(res: Response): Promise<Respons
  */
 export function createTrpcFetch(fetchImpl: typeof globalThis.fetch = globalThis.fetch) {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const res = await fetchImpl(input, { ...init, credentials: "include" });
+    const res = await fetchImpl(input, { ...withWorkspaceHeader(init), credentials: "include" });
     return normalizeTrpcFetchResponse(res);
   };
 }
@@ -73,7 +74,7 @@ export function createTrpcHttpLink(
   // same batch (pages showed "Loading…" until the slowest call returned).
   // Streaming must not be wrapped by createTrpcFetch, which buffers the body.
   const streamingFetch: typeof globalThis.fetch = (input, init) =>
-    globalThis.fetch(input, { ...init, credentials: "include" });
+    globalThis.fetch(input, { ...withWorkspaceHeader(init), credentials: "include" });
   return splitLink<AppRouter>({
     condition: (op) => isPaymentCriticalPath(op.path),
     true: httpLink(sharedHttpOptions),

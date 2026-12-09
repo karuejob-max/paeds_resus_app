@@ -11,6 +11,8 @@ import type { User } from "../../drizzle/schema";
 import { hasInstitutionRelationship, isInstitutionAdmin, type AppDb } from "./institution-access";
 import { assertInstitutionProductRole } from "./institution-product-roles";
 import { isNursingDivisionAdministrator } from "./nursing-division";
+import { getWorkspaceLens, narrowScopeToLens, type HeldDepartments } from "./workspace-lens";
+import type { WorkspaceKind } from "../../shared/institution-workspaces";
 
 /**
  * One answer to "what is this person's authority in this institution, and over which departments?"
@@ -43,7 +45,7 @@ async function productRole(db: AppDb, user: ScopeUser, institutionId: number, pr
   }
 }
 
-export async function resolveInstitutionScope(db: AppDb, user: ScopeUser, institutionId: number): Promise<InstitutionScope> {
+export async function resolveFullInstitutionScope(db: AppDb, user: ScopeUser, institutionId: number): Promise<InstitutionScope> {
   if (user.role === "admin" || (await isInstitutionAdmin(db, user.id, institutionId))) {
     return { kind: "admin", departmentIds: null, iersChair: false, cpdChair: false, head: false, erco: false, cpdDepartment: false };
   }
@@ -82,6 +84,50 @@ export async function resolveInstitutionScope(db: AppDb, user: ScopeUser, instit
   if (iersChair || cpdChair || division) return { kind: "chair", departmentIds: null, ...base };
   if (ids.length) return { kind: "department", departmentIds: ids, ...base };
   return { kind: "none", departmentIds: [], ...base };
+}
+
+/** Department ids this person really holds for each department role (active or pending acceptance excluded). */
+export async function heldDepartmentIds(db: AppDb, user: ScopeUser, institutionId: number): Promise<HeldDepartments> {
+  const [heads, ercos, cpds] = await Promise.all([
+    db.select({ departmentId: institutionDepartmentHeads.departmentId }).from(institutionDepartmentHeads).where(and(
+      eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
+      or(
+        and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
+        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+      ),
+    )),
+    db.select({ departmentId: institutionDepartmentResponseCoordinators.departmentId }).from(institutionDepartmentResponseCoordinators).where(and(
+      eq(institutionDepartmentResponseCoordinators.institutionId, institutionId),
+      eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
+      or(
+        eq(institutionDepartmentResponseCoordinators.coordinatorUserId, user.id),
+        eq(institutionDepartmentResponseCoordinators.backupUserId, user.id),
+        and(eq(institutionDepartmentResponseCoordinators.deputyUserId, user.id), ne(institutionDepartmentResponseCoordinators.deputyAssignmentStatus, "ended")),
+      ),
+    )),
+    db.select({ departmentId: institutionEducationCoordinators.departmentId }).from(institutionEducationCoordinators).where(and(
+      eq(institutionEducationCoordinators.institutionalAccountId, institutionId),
+      or(
+        and(eq(institutionEducationCoordinators.userId, user.id), eq(institutionEducationCoordinators.assignmentStatus, "active")),
+        and(eq(institutionEducationCoordinators.deputyUserId, user.id), eq(institutionEducationCoordinators.deputyAssignmentStatus, "active")),
+      ),
+    )),
+  ]);
+  const ids = (rows: { departmentId: number | null }[]) => Array.from(new Set(rows.map(r => r.departmentId).filter((id): id is number => id != null)));
+  return { head: ids(heads), erco: ids(ercos), cpd_dept: ids(cpds) };
+}
+
+/**
+ * The scope every portal route uses. It is the person's full authority, narrowed to the workspace they chose for this request
+ * (see workspace-lens.ts). Narrowing only ever removes access.
+ */
+export async function resolveInstitutionScope(db: AppDb, user: ScopeUser, institutionId: number): Promise<InstitutionScope> {
+  const full = await resolveFullInstitutionScope(db, user, institutionId);
+  const lens = getWorkspaceLens();
+  if (!lens || lens.i !== institutionId) return full;
+  const dept = lens.k === "head" || lens.k === "erco" || lens.k === "cpd_dept";
+  const held = dept && !lens.p ? await heldDepartmentIds(db, user, institutionId) : { head: [], erco: [], cpd_dept: [] };
+  return narrowScopeToLens(full, lens, institutionId, held, user.role === "admin");
 }
 
 /** True when the scope may use the given product area (admins and matching chairs/department roles). */
@@ -124,15 +170,15 @@ export async function departmentNamesForScope(db: AppDb, scope: InstitutionScope
   return rows.map(row => row.name);
 }
 
-export type MyRoleLine = { key: string; label: string; scope: string; pending?: boolean };
+export type MyRoleLine = { key: string; label: string; scope: string; pending?: boolean; departmentId?: number | null; workspace?: WorkspaceKind };
 
 /** Plain-language list of everything this person holds in an institution, for the "My roles" strip. */
 export async function describeMyRoles(db: AppDb, user: ScopeUser, institutionId: number): Promise<{ scope: InstitutionScope; roles: MyRoleLine[] }> {
-  const scope = await resolveInstitutionScope(db, user, institutionId);
+  const scope = await resolveFullInstitutionScope(db, user, institutionId);
   const roles: MyRoleLine[] = [];
-  if (scope.kind === "admin") roles.push({ key: "institution_admin", label: "Institution Administrator", scope: "Whole institution" });
-  if (scope.iersChair) roles.push({ key: "iers_chair", label: "Emergency Readiness Chair", scope: "Whole institution" });
-  if (scope.cpdChair) roles.push({ key: "cpd_chair", label: "CPD Chairperson", scope: "Whole institution" });
+  if (scope.kind === "admin") roles.push({ key: "institution_admin", label: "Institution Administrator", scope: "Whole institution", workspace: "admin" });
+  if (scope.iersChair) roles.push({ key: "iers_chair", label: "Emergency Readiness Chair", scope: "Whole institution", workspace: "iers_chair" });
+  if (scope.cpdChair) roles.push({ key: "cpd_chair", label: "CPD Chairperson", scope: "Whole institution", workspace: "cpd_chair" });
   const deputyRows = await db
     .select({ id: institutionProductRoles.id, roleKey: institutionProductRoles.roleKey, roleStatus: institutionProductRoles.roleStatus })
     .from(institutionProductRoles)
@@ -147,6 +193,7 @@ export async function describeMyRoles(db: AppDb, user: ScopeUser, institutionId:
       key: `${r.roleKey}-${r.id}`,
       label: r.roleKey === "iers_deputy_chair" ? "Deputy Emergency Readiness Chair" : "Deputy CPD Chairperson",
       scope: "Whole institution",
+      workspace: r.roleKey === "iers_deputy_chair" ? "iers_chair" : "cpd_chair",
       pending: r.roleStatus === "invited",
     });
   }
@@ -168,17 +215,17 @@ export async function describeMyRoles(db: AppDb, user: ScopeUser, institutionId:
     rows.forEach(row => names.set(row.id, row.name));
   }
   for (const r of heads) {
-    if (r.userId === user.id && r.assignmentStatus !== "ended" && r.assignmentStatus !== "declined") roles.push({ key: `head-${r.id}`, label: "Departmental Head", scope: nameOf(r.departmentId), pending: r.assignmentStatus === "pending_acceptance" });
-    if (r.deputyUserId === user.id && r.deputyAssignmentStatus !== "ended" && r.deputyAssignmentStatus !== "declined") roles.push({ key: `dhead-${r.id}`, label: "Deputy Departmental Head", scope: nameOf(r.departmentId), pending: r.deputyAssignmentStatus === "pending_acceptance" });
+    if (r.userId === user.id && r.assignmentStatus !== "ended" && r.assignmentStatus !== "declined") roles.push({ key: `head-${r.id}`, label: "Departmental Head", scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "head", pending: r.assignmentStatus === "pending_acceptance" });
+    if (r.deputyUserId === user.id && r.deputyAssignmentStatus !== "ended" && r.deputyAssignmentStatus !== "declined") roles.push({ key: `dhead-${r.id}`, label: "Deputy Departmental Head", scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "head", pending: r.deputyAssignmentStatus === "pending_acceptance" });
   }
   for (const r of ercos) {
     if (r.assignmentStatus === "ended" || r.assignmentStatus === "declined") continue;
     const label = r.coordinatorUserId === user.id ? "Departmental ERCo" : r.deputyUserId === user.id ? "Deputy Departmental ERCo" : "Backup Departmental ERCo";
-    roles.push({ key: `erco-${r.id}`, label, scope: nameOf(r.departmentId), pending: r.assignmentStatus === "pending_acceptance" });
+    roles.push({ key: `erco-${r.id}`, label, scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "erco", pending: r.assignmentStatus === "pending_acceptance" });
   }
   for (const r of cpds) {
-    if (r.userId === user.id && r.assignmentStatus !== "ended" && r.assignmentStatus !== "declined") roles.push({ key: `cpd-${r.id}`, label: "Departmental CPD Coordinator", scope: nameOf(r.departmentId), pending: r.assignmentStatus === "pending_acceptance" });
-    if (r.deputyUserId === user.id && r.deputyAssignmentStatus !== "ended" && r.deputyAssignmentStatus !== "declined") roles.push({ key: `dcpd-${r.id}`, label: "Deputy Departmental CPD Coordinator", scope: nameOf(r.departmentId), pending: r.deputyAssignmentStatus === "pending_acceptance" });
+    if (r.userId === user.id && r.assignmentStatus !== "ended" && r.assignmentStatus !== "declined") roles.push({ key: `cpd-${r.id}`, label: "Departmental CPD Coordinator", scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "cpd_dept", pending: r.assignmentStatus === "pending_acceptance" });
+    if (r.deputyUserId === user.id && r.deputyAssignmentStatus !== "ended" && r.deputyAssignmentStatus !== "declined") roles.push({ key: `dcpd-${r.id}`, label: "Deputy Departmental CPD Coordinator", scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "cpd_dept", pending: r.deputyAssignmentStatus === "pending_acceptance" });
   }
   return { scope, roles };
 }

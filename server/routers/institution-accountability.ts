@@ -724,6 +724,8 @@ export const institutionAccountabilityRouter = router({
         productAccess: [],
         roleKeys: [],
         myRoles: [],
+        platformAdmin: ctx.user.role === "admin",
+        previewDepartments: [] as { id: number; name: string }[],
         scopeKind: "none" as const,
         isInstitutionAdmin: false,
         canViewAccountability: false,
@@ -796,8 +798,13 @@ export const institutionAccountabilityRouter = router({
           ...(mine.scope.cpdDepartment ? ["cpd_education_coordinator"] : []),
         ]
       : [];
+    const previewDepartments = ctx.user.role === "admin" && first
+      ? (await db.select({ id: facilityDepartments.id, name: facilityDepartments.departmentName }).from(facilityDepartments).where(and(eq(facilityDepartments.institutionId, first.id), eq(facilityDepartments.isActive, true))).orderBy(asc(facilityDepartments.departmentName)))
+      : [];
     return {
       myRoles: mine?.roles ?? [],
+      platformAdmin: ctx.user.role === "admin",
+      previewDepartments,
       scopeKind: mine?.scope.kind ?? "none",
       institution: first,
       institutions,
