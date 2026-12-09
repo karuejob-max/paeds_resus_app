@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 import { integritySignals, type AttemptRow } from "@shared/acls-integrity";
 import { buildTeamBoard, MIN_TEAM_SIZE } from "@shared/acls-team-board";
 import { analyseItems } from "@shared/acls-item-analysis";
+import { summariseStuckPoints } from "@shared/acls-stuck-points";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -156,6 +157,14 @@ export const aclsDrillsRouter = router({
       items: analyseItems(items.map((r) => ({ itemId: String(r.item_id), attempts: Number(r.attempts), correct: Number(r.correct) }))),
       scenarios: scen.map((r) => ({ scenarioId: String(r.scenarioId), runs: Number(r.runs), learners: Number(r.learners), meanScore: Math.round(Number(r.mean_score ?? 0)), passRate: Number(r.runs) ? Math.round((Number(r.passes) / Number(r.runs)) * 100) : 0, criticalRate: Number(r.runs) ? Math.round((Number(r.critical) / Number(r.runs)) * 100) : 0 })).sort((a, b) => a.passRate - b.passRate),
     };
+  }),
+
+  /** Where learners get stuck: the moments that repeat across failed runs, per scenario. Owner only. */
+  adminStuckPoints: adminProcedure.query(async () => {
+    const db = await requireDb();
+    const rows = rowsOf(await db.execute(sql`SELECT scenarioId, passed, criticalFailure, eventLog FROM ahaPracticeLabAttempts WHERE programType = 'acls' AND trackId = 'adult_acls_world' AND createdAt >= DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id DESC LIMIT 3000`));
+    const attempts = rows.map((r) => { let log: unknown = r.eventLog; if (typeof log === "string") { try { log = JSON.parse(log); } catch { log = null; } } return { scenarioId: String(r.scenarioId), passed: Number(r.passed) === 1 && Number(r.criticalFailure) === 0, eventLog: log }; });
+    return { attempts: attempts.length, scenarios: summariseStuckPoints(attempts) };
   }),
 
   /** Fair-play signals from the last 60 days. A prompt for a human look, never an automatic penalty. */

@@ -42,6 +42,8 @@ export type StepState<A extends string, Id extends string> = {
   visited: string[];
   idle: number;
   slips: number;
+  /** What each slip was, so the debrief can name it. */
+  slipNotes?: string[];
   poor: string[];
   harm: string[];
   events: StepEvent<A>[];
@@ -113,7 +115,7 @@ export function makeStepEngine<A extends string, Id extends string>(config: {
     if (stage.needs.some((r) => r.accepts.includes(action) && state.completed.includes(key(r.id)))) {
       return push(state, { type: "not_done", stageId: stage.id, action, text: "You have already done that, and it does not need repeating." });
     }
-    let next: State = { ...state, slips: state.slips + 1, idle: state.idle + 1 };
+    let next: State = { ...state, slips: state.slips + 1, idle: state.idle + 1, slipNotes: [...(state.slipNotes ?? []), labels[action]] };
     const laterStage = def.stages.some((s) => s.id !== stage.id && s.needs.some((r) => r.accepts.includes(action)));
     next = push(next, { type: "not_done", stageId: stage.id, action, text: def.notNeeded?.[action] ?? (laterStage ? "That belongs to a later step. First finish what the situation in front of you needs." : "That does not apply to this patient right now.") });
     const cue = stage.cues?.find((c) => c.after === next.idle);
@@ -156,6 +158,7 @@ export function makeStepEngine<A extends string, Id extends string>(config: {
     const reasons: string[] = [];
     if (!state.finished) reasons.push("The situation was not finished.");
     for (const m of missing) reasons.push(`Not done: ${m}.`);
+    for (const n of [...new Set(state.slipNotes ?? [])].slice(0, 6)) reasons.push(`Tried at the wrong moment or not needed here: ${n}`);
     if (state.slips > 0) reasons.push(`Order or fit: ${state.slips} action${state.slips === 1 ? " was" : "s were"} tried at the wrong moment or did not apply (−${slipPoints}).`);
     for (const p of state.poor) reasons.push(`Not the best choice (−10): ${p}`);
     for (const h of state.harm) reasons.push(`Harmful action: ${h}`);

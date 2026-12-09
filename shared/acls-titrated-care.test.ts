@@ -165,3 +165,14 @@ describe("a learner who responds to what the monitor shows can always pass", () 
     expect(ADULT_ACLS_SCENARIOS.length).toBeGreaterThan(10);
   });
 });
+
+import { getAdultAclsCurrentCue } from "./adult-acls-simulation-world";
+describe("findings change once the cause is treated", () => {
+  it("shows the trachea midline after decompression", () => {
+    let s = createAdultAclsSimulation("reversible-cause-arrest");
+    expect(getAdultAclsCurrentCue(s, "trachea")).toMatch(/Deviated/);
+    s = { ...s, events: [...s.events, { type: "cause_treatment" } as never] };
+    expect(getAdultAclsCurrentCue(s, "trachea")).toMatch(/midline/i);
+    expect(getAdultAclsCurrentCue(s, "breath_sounds")).toMatch(/Now heard/);
+  });
+});

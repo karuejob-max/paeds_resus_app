@@ -266,6 +266,22 @@ export const ADULT_ACLS_SCENARIOS: readonly AdultAclsScenarioEntry[] = [
 
 export function getAdultAclsScenario(id: AdultAclsScenarioId) { return ADULT_ACLS_SCENARIOS.find((scenario) => scenario.id === id)!; }
 export function isAdultAclsProgrammeCompatible(program: string, scenarioId: AdultAclsScenarioId): boolean { return program === "acls" && getSimulationClinicalPackage("acls").ageGroup === "adult" && Boolean(getAdultAclsScenario(scenarioId)); }
+const RESOLVED_CAUSE_CUES: Partial<Record<string, string>> = {
+  "tension_pneumothorax.breath_sounds": "Now heard on the right after decompression",
+  "tension_pneumothorax.trachea": "Now midline after decompression",
+  "tension_pneumothorax.neck_veins": "No longer distended after decompression",
+  "cardiac_tamponade.neck_veins": "Less distended after the pericardial fluid was drained",
+};
+/** After the cause has been treated the findings change: the learner must see that the problem was relieved. */
+export function getAdultAclsCurrentCue(state: AdultAclsState, target: AdultAclsAssessmentTarget): string | number {
+  const cause = getAdultAclsScenario(state.scenarioId).cause as string;
+  const treated = state.events.some((event) => event.type === "cause_treatment");
+  const targets = (ADULT_ACLS_CAUSE_CUE_TARGETS as Record<string, readonly string[]>)[cause] ?? [];
+  if (treated && targets.includes(target) && ["breath_sounds", "trachea", "neck_veins", "bleeding", "airway_history"].includes(target)) {
+    return RESOLVED_CAUSE_CUES[`${cause}.${target}`] ?? "Improving since the cause was treated";
+  }
+  return getAdultAclsAssessmentCue(state.scenarioId, target);
+}
 export function getAdultAclsAssessmentCue(scenarioId: AdultAclsScenarioId, target: AdultAclsAssessmentTarget): string | number {
   if (target === "rhythm" && scenarioId === "stable-wide-complex-tachycardia") return "Regular monomorphic wide-complex tachycardia; QRS ≥0.12 s";
   if (target === "rhythm" && scenarioId === "refractory-svt") return "Regular narrow-complex supraventricular tachycardia; perfusion currently adequate";
@@ -561,7 +577,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
   const p = next.patient;
   switch (command.type) {
     case "assess":
-      next = { ...next, observations: { ...next.observations, [command.target]: command.target === "blood_pressure" ? p.systolicBp : command.target === "spo2" ? p.spo2 : command.target === "heart_rate" ? p.heartRate : getAdultAclsAssessmentCue(next.scenarioId, command.target) }, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 8) } };
+      next = { ...next, observations: { ...next.observations, [command.target]: command.target === "blood_pressure" ? p.systolicBp : command.target === "spo2" ? p.spo2 : command.target === "heart_rate" ? p.heartRate : getAdultAclsCurrentCue(next, command.target) }, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 8) } };
       const isCauseAssessment = ["breath_sounds", "trachea", "neck_veins", "bleeding", "airway_history"].includes(command.target);
       return addEvent(next, isCauseAssessment ? "cause_assessment" : "assessment", `${isCauseAssessment ? "cause_assessment" : "assessment"}.${command.target}`, "ok", `Observed ${command.target}: ${String((next.observations as Record<string, string | number>)[command.target])}`);
     case "reassess":
@@ -760,6 +776,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       if (next.scenarioId !== "acs-to-vf") return notDone(next, "Reperfusion activation is not indicated for this scenario");
       return addEvent(next, "reperfusion", "reperfusion", "ok", "Senior/cath-lab escalation activated for suspected acute coronary syndrome");
     case "treat_reversible_cause":
+      if (next.events.some((event) => event.type === "cause_treatment")) return notDone(next, "That cause has already been treated and the findings have changed. Reassess the patient instead of repeating it.");
       if (p.phase !== "cardiac_arrest") return notDone(next, "Treat the reversible cause only after confirming cardiac arrest and its rhythm");
       if (!hasCueForCause(next, command.cause)) return notDone(next, "Assess at least one cue relevant to the selected cause before treating it");
       if (command.cause !== getAdultAclsScenario(next.scenarioId).cause && !(getAdultAclsScenario(next.scenarioId).cause === "hypoxia" && command.cause === "prolonged_hypoxia")) return fail(next, "The selected reversible cause does not match the scenario findings");
