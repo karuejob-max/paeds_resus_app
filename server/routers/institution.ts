@@ -1,3 +1,4 @@
+import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { protectedProcedure, publicProcedure, adminProcedure, router } from "../_core/trpc";
 import { searchKmhflFacilities } from "./institution-kmhfl-search";
 import { z } from "zod";
@@ -5979,6 +5980,8 @@ export const institutionRouter = router({
         const access = await assertIersInstitutionReadAccess(db, ctx.user, input.institutionId);
         departmentIds = "departmentIds" in access ? access.departmentIds ?? null : null;
       }
+      // The chosen workspace narrows the list: an administrator working as an ERCo sees that ERCo's department.
+      try { departmentIds = (await applyLensToDepartmentAccess(db, ctx.user, input.institutionId, { departmentIds })).departmentIds; } catch (error) { if (!(error instanceof TRPCError)) throw error; }
 
       try {
         const rows = await db

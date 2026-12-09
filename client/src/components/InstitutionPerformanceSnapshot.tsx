@@ -229,7 +229,7 @@ export function InstitutionPerformanceSnapshot({
             <CardContent className="space-y-3">
               {departmentRows.length === 0 ? <p className="text-sm text-muted-foreground">No canonical departments or active staff are recorded yet.</p> : departmentRows.map(row => (
                 <div key={row.departmentId} className="rounded-lg border p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{row.department}</p><Badge variant={row.status === "needs_support" ? "destructive" : row.status === "no_data" ? "outline" : "secondary"}>{row.status.replaceAll("_", " ")}</Badge></div>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{row.department}</p><Badge variant={row.status === "no_data" ? "outline" : "secondary"} className={row.status === "needs_support" ? "border-amber-300 bg-amber-50 text-amber-900" : undefined}>{row.status === "needs_support" ? "support suggested" : row.status.replaceAll("_", " ")}</Badge></div>
                   <div className="mt-2 grid gap-2 text-xs text-muted-foreground sm:grid-cols-4"><span>{row.staffCount} active staff</span><span>{row.attendanceRate}% CPD attendance</span><span>{row.sessionsPresented} lead · {row.sessionsCoPresented} co-presented</span><span>{row.lifeSupportCurrentOrExpiring}/{row.staffCount} Life Support evidence</span></div>
                   <Progress value={row.attendanceRate} className="mt-3 h-1.5" />
                 </div>

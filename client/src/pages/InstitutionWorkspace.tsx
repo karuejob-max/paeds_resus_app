@@ -510,7 +510,7 @@ export default function InstitutionWorkspace() {
                 </TabsContent>
                 <TabsContent value="equipment" className="mt-4 min-w-0 space-y-8">
                   <section>
-                    <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Crash-cart audit — all staff, regular</h3>
+                    <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Crash-cart audit</h3>
                     <EquipmentAuditPanel institutionId={institutionId} />
                   </section>
                   {isInstitutionAdmin ? (

@@ -249,39 +249,27 @@ export function PeopleAccessShell({
             </div>
           </details>
         </TabsContent>
-        <TabsContent value="directory" className="mt-0 space-y-5">
-          <LegacyMemberReviewPanel institutionId={institutionId} />
-          <LicenceReviewQueue institutionId={institutionId} />
-          <LicenceFollowUpPanel institutionId={institutionId} />
+        <TabsContent value="directory" className="mt-0 space-y-4">
           <InstitutionPeopleRolesPanel
             institutionId={institutionId}
             initialSection="roster"
             hideSectionNavigation
           />
-          <div className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="font-medium">Import staff</p>
-              <p className="text-sm text-muted-foreground">
-                Add roster-only people from the existing CSV workflow; access is
-                never granted automatically.
-              </p>
+          <Fold id="people-access-import" title="Add people" hint="Add one person, or import a file. Access is never granted automatically.">
+            <div className="space-y-4">
+              <AddStaffMember institutionId={institutionId} />
+              <StaffBulkImport institutionId={institutionId} />
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() =>
-                document
-                  .getElementById("people-access-import")
-                  ?.scrollIntoView({ behavior: "smooth" })
-              }
-            >
-              Open import
-            </Button>
-          </div>
-          <div id="people-access-import" className="space-y-4">
-            <AddStaffMember institutionId={institutionId} />
-            <StaffBulkImport institutionId={institutionId} />
-          </div>
+          </Fold>
+          <Fold id="members-to-review" title="Members to review" hint="People who joined before the institution had to approve them">
+            <LegacyMemberReviewPanel institutionId={institutionId} />
+          </Fold>
+          <Fold id="licences" title="Professional licences" hint="Review queue and follow-up for licences">
+            <div className="space-y-4">
+              <LicenceReviewQueue institutionId={institutionId} />
+              <LicenceFollowUpPanel institutionId={institutionId} />
+            </div>
+          </Fold>
         </TabsContent>
         <TabsContent value="departments" className="mt-0">
           <div className="space-y-6">
