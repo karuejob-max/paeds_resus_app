@@ -452,6 +452,32 @@ export function RoleAssignDrawer({
               Ending an administrator from this drawer is not supported yet.
             </p>
           )}
+          {drawerMode !== "end" &&
+            slot.status === "pending_acceptance" &&
+            (slot.kind === "iers_coordinator" || slot.kind === "cpd_coordinator") &&
+            slot.assignmentId != null && (
+              <div className="mr-auto max-w-sm space-y-1 text-xs text-muted-foreground">
+                <p>
+                  Waiting for approval. For safety, a different authorised person from the one who appointed must approve this.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  data-testid="approve-chair"
+                  onClick={() =>
+                    setProduct.mutate({
+                      institutionId,
+                      roleId: slot.assignmentId!,
+                      roleStatus: "active",
+                      reason: "Approved from the role register.",
+                    })
+                  }
+                >
+                  Approve appointment
+                </Button>
+              </div>
+            )}
           <Button
             type="button"
             variant="outline"

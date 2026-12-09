@@ -92,7 +92,7 @@ const user = (row: RoleRecord, deputy = false): RoleHolder | null => {
 };
 function status(row: RoleRecord, deputy = false): SlotStatus | "ended" {
   const value = String(deputy ? row.deputyAssignmentStatus : (row.assignmentStatus ?? row.roleStatus ?? "active"));
-  return value === "ended" ? "ended" : value === "pending_acceptance" || value === "declined" || value === "active" || value === "suspended" ? value : "vacant";
+  return value === "ended" ? "ended" : value === "invited" ? "pending_acceptance" : value === "pending_acceptance" || value === "declined" || value === "active" || value === "suspended" ? value : "vacant";
 }
 function selectSlot(kind: SlotKind, departmentId: number | null, rows: readonly RoleRecord[], deputy = false): RoleSlot {
   const usable = rows.filter(row => status(row, deputy) !== "ended");
