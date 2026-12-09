@@ -3145,13 +3145,23 @@ export const institutionRouter = router({
       if (!Number.isFinite(staffId) || staffId <= 0) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not record the staff member." });
       }
+      // Adding yourself needs no invitation: you are the person who would accept it.
+      const isSelf = !!ctx.user.email && ctx.user.email.trim().toLowerCase() === input.staffEmail.trim().toLowerCase();
       const invitation = await ensureProviderMembershipForStaff(db, {
         institutionId: input.institutionId,
         staffMemberId: staffId,
         email: input.staffEmail,
         staffName: input.staffName,
         actor: ctx.user,
+        notify: !isSelf,
       });
+      if (isSelf && invitation.status !== "active" && invitation.membershipId) {
+        const now = new Date();
+        await db.update(institutionMemberships).set({ userId: ctx.user.id, membershipStatus: "active", acceptedAt: now, updatedAt: now }).where(eq(institutionMemberships.id, invitation.membershipId));
+        await db.update(institutionalStaffMembers).set({ userId: ctx.user.id, facilityLinkStatus: "linked", updatedAt: now }).where(eq(institutionalStaffMembers.id, staffId));
+        await db.insert(institutionMembershipEvents).values({ institutionalAccountId: input.institutionId, membershipId: invitation.membershipId, staffMemberId: staffId, userId: ctx.user.id, eventType: "accepted", previousMembershipStatus: "invited", currentMembershipStatus: "active", actorUserId: ctx.user.id, reason: "Added themselves to the roster.", occurredAt: now });
+        return { success: true, staffId, membershipStatus: "active" as const, message: "You are on the roster and can now be appointed to roles." };
+      }
 
       return {
         success: true,
