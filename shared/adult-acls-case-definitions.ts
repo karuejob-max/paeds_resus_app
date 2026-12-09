@@ -64,12 +64,12 @@ const assess = (target: Extract<AdultAclsCommand, { type: "assess" }>["target"])
 const repeat = (command: AdultAclsCommand, times: number): AdultAclsCommand[] => Array.from({ length: times }, () => command);
 const REASSESS: AdultAclsCommand = { type: "reassess" };
 const END: AdultAclsCommand = { type: "end_rehearsal" };
-const POST_ROSC_CARE: AdultAclsCommand[] = [
-  { type: "support_perfusion" },
-  ...repeat({ type: "give_oxygen" }, 6),
-  ...repeat({ type: "assist_ventilation" }, 5),
-  REASSESS,
-];
+/** Post-ROSC care as an instructor would say it: name the device and the dose, once each. */
+const BAG_10: AdultAclsCommand = { type: "assist_ventilation", ratePerMin: 10 };
+const NRB_15: AdultAclsCommand = { type: "give_oxygen", device: "non_rebreather", flowLpm: 15 };
+const FLUID_500: AdultAclsCommand = { type: "support_perfusion", method: "fluid_bolus", volumeMl: 500 };
+const NORAD_01: AdultAclsCommand = { type: "support_perfusion", method: "vasopressor", doseMcgKgMin: 0.1 };
+const POST_ROSC_CARE: AdultAclsCommand[] = [NORAD_01, BAG_10, REASSESS];
 const nonShockableArrest = (cueTarget: Extract<AdultAclsCommand, { type: "assess" }>["target"], cause: AdultAclsCause): AdultAclsCommand[] => [
   assess("rhythm"),
   { type: "start_cpr" },
@@ -222,7 +222,7 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     guidelines: ["2025: tachyarrhythmia causing hypotension, altered mental status, shock or ischaemic chest discomfort: synchronized cardioversion (device-specific energy; maximum if unknown)."],
     requiredEvents: [{ type: "synchronization" }, { type: "cardioversion" }],
     requiresRhythmAssessment: true,
-    honestPath: [assess("rhythm"), { type: "prepare_synchronized_cardioversion" }, { type: "synchronized_cardioversion" }, ...repeat({ type: "give_oxygen" }, 2), REASSESS, END],
+    honestPath: [assess("rhythm"), { type: "prepare_synchronized_cardioversion" }, { type: "synchronized_cardioversion" }, NRB_15, REASSESS, END],
   },
   {
     id: "stable-wide-complex-tachycardia",
@@ -278,7 +278,7 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     family: "respiratory",
     guidelines: ["Respiratory failure: oxygenate and ventilate early; untreated hypoxia progresses to bradycardia and arrest."],
     requiredEvents: [{ type: "oxygen" }, { type: "ventilation" }, { type: "assessment" }, { type: "reassessment" }],
-    honestPath: [assess("breathing"), ...repeat({ type: "give_oxygen" }, 8), ...repeat({ type: "assist_ventilation" }, 8), REASSESS, END],
+    honestPath: [assess("breathing"), BAG_10, REASSESS, END],
   },
   {
     id: "rosc-post-arrest",
@@ -287,7 +287,7 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     requiredEvents: [{ type: "assessment" }],
     requiresPostRoscCare: true,
     treatmentEventTypes: ["oxygen", "ventilation", "perfusion_support"],
-    honestPath: [assess("blood_pressure"), { type: "support_perfusion" }, ...repeat({ type: "give_oxygen" }, 5), ...repeat({ type: "assist_ventilation" }, 3), REASSESS, END],
+    honestPath: [assess("blood_pressure"), NORAD_01, BAG_10, REASSESS, END],
   },
 ];
 

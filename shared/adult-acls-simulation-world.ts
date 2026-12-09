@@ -50,6 +50,35 @@ export const ADULT_ACLS_MAX_ACTION_ADVANCE_SECONDS = 5;
 
 export type AdultAclsMode = "guided" | "standard";
 
+/**
+ * Oxygen is given the way an instructor would say it: a device and a flow rate. What the patient gets depends on both,
+ * so a different device or a higher flow is a different decision, not the same button pressed again.
+ */
+export type AdultAclsOxygenDevice = "nasal_prongs" | "face_mask" | "non_rebreather";
+export const ADULT_ACLS_OXYGEN_DEVICES: Record<AdultAclsOxygenDevice, { label: string; flows: readonly number[]; fio2: (lpm: number) => number }> = {
+  nasal_prongs: { label: "Nasal prongs", flows: [1, 2, 4, 6], fio2: (l) => 0.21 + 0.04 * l },
+  face_mask: { label: "Simple face mask", flows: [5, 6, 8, 10], fio2: (l) => 0.35 + 0.04 * (l - 5) },
+  non_rebreather: { label: "Non-rebreather mask", flows: [10, 12, 15], fio2: (l) => 0.6 + 0.06 * (l - 10) },
+};
+/** Bag-mask breaths per minute: 6 is too slow, 10 (one every 6 seconds) is right, 20 is too fast. */
+export const ADULT_ACLS_BAG_RATES: readonly number[] = [6, 10, 20];
+export const ADULT_ACLS_FLUID_BOLUSES_ML: readonly number[] = [250, 500, 1000];
+export const ADULT_ACLS_NORADRENALINE_DOSES: readonly number[] = [0.05, 0.1, 0.2, 0.3];
+/** The saturation the team aims for after ROSC. The safe-end gate is lower (90) so a learner is never failed for a near miss. */
+export const ADULT_ACLS_TARGET_SPO2 = 94;
+
+export function adultAclsDeliveredFio2(oxygen: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number } | null | undefined): number {
+  if (!oxygen) return 0.21;
+  if (oxygen.device === "bag_mask") return 0.95;
+  return ADULT_ACLS_OXYGEN_DEVICES[oxygen.device].fio2(oxygen.flowLpm);
+}
+/** Plain words for what is on the patient, e.g. "a non-rebreather mask at 15 litres a minute". */
+export function describeAdultAclsOxygen(oxygen: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number }): string {
+  if (oxygen.device === "bag_mask") return "a bag-mask with 15 litres a minute of oxygen";
+  const name = { nasal_prongs: "nasal prongs", face_mask: "a simple face mask", non_rebreather: "a non-rebreather mask" }[oxygen.device];
+  return `${name} at ${oxygen.flowLpm} litres a minute`;
+}
+
 export type AdultAclsScenarioId =
   | "unstable-bradycardia"
   | "high-grade-av-block"
@@ -99,6 +128,8 @@ export type AdultAclsHiddenPhysiology = {
   myocardialFunction: number;
   oxygenDebt: number;
   metabolicDebt: number;
+  /** Share of the oxygen deficit closed by the oxygen currently being delivered (0 to 1). Set by the engine, never by a scenario. */
+  oxygenBoost?: number;
   probabilityOfRosc: number;
   probabilityOfReArrest: number;
   causeLoad: number;
@@ -123,9 +154,9 @@ export type AdultAclsCommand =
   | { type: "assess"; target: "rhythm" | "pulse" | "blood_pressure" | "breathing" | "mental_status" | "spo2" | "heart_rate" | "breath_sounds" | "trachea" | "neck_veins" | "bleeding" | "airway_history" }
   | { type: "reassess" }
   | { type: "start_cpr" }
-  | { type: "give_oxygen" }
-  | { type: "assist_ventilation" }
-  | { type: "support_perfusion" }
+  | { type: "give_oxygen"; device?: AdultAclsOxygenDevice; flowLpm?: number }
+  | { type: "assist_ventilation"; ratePerMin?: number }
+  | { type: "support_perfusion"; method?: "fluid_bolus" | "vasopressor"; volumeMl?: number; doseMcgKgMin?: number }
   | { type: "defibrillate" }
   | { type: "synchronized_cardioversion" }
   | { type: "pace" }
@@ -165,7 +196,7 @@ export type AdultAclsState = {
   patient: AdultAclsPatient;
   observations: Partial<Record<AdultAclsCommand["type"], string | number>>;
   events: AdultAclsEvent[];
-  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean };
+  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean; /** What is on the patient now. Absent until the learner starts it. */ oxygen?: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number } | null; ventilationSupport?: { ratePerMin: number } | null; perfusion?: { fluidMl: number; noradrenalineMcgKgMin: number } | null };
   criticalFailures: string[];
   competencies: { recognition: number; interventionSelection: number; sequencing: number; execution: number; reassessment: number; teamPerformance: number };
 };
@@ -300,9 +331,10 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
     return { label: "Reassess", command: { type: "reassess" }, reason: "Reassess rhythm and pulse to look for ROSC or continue the arrest cycle." };
   }
   if (state.patient.phase === "post_rosc" || state.patient.phase === "rosc") {
-    if (state.patient.spo2 < ADULT_ACLS_END_STATE_MIN_SPO2 || !hasEvent(state, "oxygen")) return { label: "Give oxygen", command: { type: "give_oxygen" }, reason: "Protect oxygenation after ROSC and bring SpO₂ to the safe target." };
-    if (state.patient.breathing !== "adequate" || !hasEvent(state, "ventilation")) return { label: "Assist ventilation", command: { type: "assist_ventilation" }, reason: "Support ventilation and reassess chest movement and gas exchange." };
-    if (state.patient.systolicBp < ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP || !hasEvent(state, "perfusion_support")) return { label: "Support perfusion", command: { type: "support_perfusion" }, reason: "Support circulation and restore a safe blood-pressure endpoint." };
+    if (state.patient.breathing === "apnoeic" && state.environment.oxygen?.device !== "bag_mask") return { label: "Assist ventilation", command: { type: "assist_ventilation", ratePerMin: 10 }, reason: "The patient is not breathing: a mask cannot help. Give breaths with a bag-mask, one every 6 seconds." };
+    if (state.patient.spo2 < ADULT_ACLS_TARGET_SPO2 || !hasEvent(state, "oxygen")) return { label: "Give oxygen", command: { type: "give_oxygen", device: "non_rebreather", flowLpm: 15 }, reason: `Saturation is below ${ADULT_ACLS_TARGET_SPO2}%: give more oxygen (a non-rebreather mask at 15 litres a minute delivers the most), then check it again.` };
+    if (state.patient.breathing !== "adequate" || !hasEvent(state, "ventilation")) return { label: "Assist ventilation", command: { type: "assist_ventilation", ratePerMin: 10 }, reason: "Support ventilation and reassess chest movement and gas exchange." };
+    if (state.patient.systolicBp < ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP || !hasEvent(state, "perfusion_support")) return { label: "Support perfusion", command: { type: "support_perfusion", method: "vasopressor", doseMcgKgMin: 0.1 }, reason: "Support circulation and restore a safe blood-pressure endpoint, then check the pressure again." };
     return { label: "Reassess", command: { type: "reassess" }, reason: "Confirm sustained ROSC, perfusion, oxygenation, and mental status before saving." };
   }
   if (state.scenarioId === "unstable-bradycardia") {
@@ -353,7 +385,9 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
   return { label: "Reassess", command: { type: "reassess" }, reason: "Reassess the patient response before taking another action or saving." };
 }
 function hasSafeEndState(state: AdultAclsState) {
-  return state.patient.spo2 >= ADULT_ACLS_END_STATE_MIN_SPO2 && state.patient.systolicBp >= ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP && state.patient.mentalStatus !== "unresponsive";
+  // After an arrest many patients stay unresponsive for a long time. The post-ROSC targets are pressure and saturation, so waking is not required.
+  const wasInArrest = state.events.some((event) => event.type === "cpr");
+  return state.patient.spo2 >= ADULT_ACLS_END_STATE_MIN_SPO2 && state.patient.systolicBp >= ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP && (wasInArrest || state.patient.mentalStatus !== "unresponsive");
 }
 
 function clamp(value: number, min = 0, max = 1) { return Math.min(max, Math.max(min, value)); }
@@ -365,7 +399,7 @@ export function derivePatient(patient: AdultAclsPatient): AdultAclsPatient {
   const breathing: AdultAclsBreathing = h.ventilation < 0.2 ? "apnoeic" : h.ventilation < 0.55 ? "hypoventilating" : "adequate";
   const phase: AdultAclsPhase = patient.phase === "failed" || patient.phase === "ended" ? patient.phase : patient.phase === "cardiac_arrest" ? "cardiac_arrest" : patient.phase === "rosc" || patient.phase === "post_rosc" ? "post_rosc" : perfusion < 0.25 ? "peri_arrest" : perfusion < 0.48 || mentalStatus === "altered" ? "unstable" : "stable";
   const trajectory = phase === "post_rosc" ? "rosc" : h.metabolicDebt > 75 ? "re_arrest" : h.causeLoad > 0.75 ? "deteriorating" : h.metabolicDebt < 25 ? "improving" : "stable";
-  return { ...patient, pulse, mentalStatus, breathing, phase, trajectory, spo2: Math.round(clamp(45 + h.oxygenation * 54 - h.oxygenDebt * 0.06, 35, 99)), systolicBp: phase === "cardiac_arrest" ? 0 : Math.round(45 + perfusion * 105), diastolicBp: phase === "cardiac_arrest" ? 0 : Math.round(25 + perfusion * 58), respiratoryRate: breathing === "apnoeic" ? 0 : Math.round(8 + h.ventilation * 22), heartRate: phase === "cardiac_arrest" ? (patient.rhythm === "pulseless_electrical_activity" ? patient.heartRate || 82 : 0) : patient.heartRate > 0 ? patient.heartRate : restingRateForRhythm(patient.rhythm) };
+  return { ...patient, pulse, mentalStatus, breathing, phase, trajectory, spo2: Math.round(clamp(45 + (h.oxygenation + (1 - h.oxygenation) * (h.oxygenBoost ?? 0)) * 54 - h.oxygenDebt * 0.06, 35, 99)), systolicBp: phase === "cardiac_arrest" ? 0 : Math.round(45 + perfusion * 105), diastolicBp: phase === "cardiac_arrest" ? 0 : Math.round(25 + perfusion * 58), respiratoryRate: breathing === "apnoeic" ? 0 : Math.round(8 + h.ventilation * 22), heartRate: phase === "cardiac_arrest" ? (patient.rhythm === "pulseless_electrical_activity" ? patient.heartRate || 82 : 0) : patient.heartRate > 0 ? patient.heartRate : restingRateForRhythm(patient.rhythm) };
 }
 
 /** A heart that has a pulse never reads 0. After an arrest the stored rate is 0, so a returning rhythm needs a believable rate. */
@@ -428,6 +462,20 @@ function notDone(state: AdultAclsState, message: string): AdultAclsState {
   return { ...state, events: [...state.events, { timestamp: state.elapsedSeconds, type: "not_done", code: "not_done", codes: ["not_done"], judgement: "ok", description: message, neutralText: message, correct: false, consequence: message }] };
 }
 function fail(state: AdultAclsState, message: string) { return addEvent({ ...state, criticalFailures: [...state.criticalFailures, message], competencies: { ...state.competencies, execution: Math.max(0, state.competencies.execution - 20) } }, "critical_failure", "critical_failure", "critical", message, message); }
+/**
+ * How much of the oxygen deficit the oxygen being delivered closes. It depends on how much oxygen reaches the lungs
+ * (device and flow) and, a little, on whether the patient is moving air: a patient who is hardly breathing takes in less
+ * of even the best oxygen. Recomputed whenever the device or the breathing changes, so saturation HOLDS while care is in place.
+ */
+function refreshOxygenBoost(state: AdultAclsState) {
+  const h = state.patient.hidden;
+  const fio2 = adultAclsDeliveredFio2(state.environment.oxygen);
+  if (!state.environment.oxygen) { h.oxygenBoost = 0; return; }
+  const gain = clamp(((fio2 - 0.21) / 0.79) * 1.1);
+  // A patient who is not breathing takes nothing in through a mask: only breaths from a bag-mask reach the lungs.
+  const airMoving = state.environment.oxygen.device !== "bag_mask" && h.ventilation < 0.2 ? 0.2 : 0.85 + 0.15 * Math.min(1, h.ventilation / 0.55);
+  h.oxygenBoost = clamp(gain * airMoving);
+}
 export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: number): AdultAclsState {
   if (seconds <= 0 || state.patient.phase === "ended") return state;
   const next = structuredClone(state);
@@ -441,6 +489,7 @@ export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: numbe
   if (h.causeLoad > 0.3 && !next.environment.cprActive) h.cardiacOutput = clamp(h.cardiacOutput - seconds * (next.patient.phase === "post_rosc" ? 0.001 : ADULT_ACLS_DETERIORATION_PER_SECOND));
   // Poor ventilation lets oxygen saturation slide a little with every action, so a hypoxic patient is seen to worsen before arresting.
   if (!arrested && h.ventilation < 0.55 && h.oxygenation > 0.15) h.oxygenation = clamp(h.oxygenation - seconds * ADULT_ACLS_DESATURATION_PER_SECOND);
+  refreshOxygenBoost(next);
   const wasArrested = next.patient.phase === "cardiac_arrest";
   if (next.patient.phase !== "cardiac_arrest" && h.cardiacOutput < 0.2) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: next.patient.rhythm === "ventricular_tachycardia" ? "ventricular_tachycardia" : "pulseless_electrical_activity", pulse: "absent", mentalStatus: "unresponsive" };
   if (next.patient.phase === "post_rosc" && h.cardiacOutput < 0.25) next.patient = { ...next.patient, phase: "cardiac_arrest", rhythm: "ventricular_fibrillation", pulse: "absent", mentalStatus: "unresponsive" };
@@ -487,7 +536,9 @@ function announceVitalChanges(state: AdultAclsState): AdultAclsState {
   };
   const say: { code: string; text: string }[] = [];
   const spo2Was = last("spo2", initial.spo2);
-  if (p.spo2 <= spo2Was - 3 && p.spo2 < 93) say.push({ code: `alert.spo2.${p.spo2}`, text: p.spo2 < 80 ? `Nurse: “Sats are down to ${p.spo2}%, from ${spo2Was}%. This is dangerous. If it keeps falling the patient will arrest.”` : `Nurse: “Sats are now ${p.spo2}%, down from ${spo2Was}%.”` });
+  // A fact, not an instruction: what the nurse can see at the chest while the number falls.
+  const chest = p.breathing === "apnoeic" ? " The chest is not moving." : p.breathing === "hypoventilating" ? ` The breathing is shallow, only about ${p.respiratoryRate} a minute.` : "";
+  if (p.spo2 <= spo2Was - 3 && p.spo2 < 93) say.push({ code: `alert.spo2.${p.spo2}`, text: p.spo2 < 80 ? `Nurse: “Sats are down to ${p.spo2}%, from ${spo2Was}%. This is dangerous.${chest} If it keeps falling the patient will arrest.”` : `Nurse: “Sats are now ${p.spo2}%, down from ${spo2Was}%.${chest}”` });
   else if (p.spo2 >= spo2Was + 4) say.push({ code: `alert.spo2.${p.spo2}`, text: `Nurse: “Sats are coming up: ${p.spo2}%, from ${spo2Was}%.”` });
   const bpWas = last("bp", initial.systolicBp);
   if (p.systolicBp <= bpWas - 6 && p.systolicBp < 100) say.push({ code: `alert.bp.${p.systolicBp}`, text: p.systolicBp < 65 ? `Nurse: “Pressure has dropped to ${p.systolicBp}/${p.diastolicBp}, from ${bpWas} systolic. The patient is greying out and may arrest at any moment.”` : `Nurse: “Pressure is now ${p.systolicBp}/${p.diastolicBp}, down from ${bpWas} systolic.”` });
@@ -524,22 +575,70 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
         return addEvent({ ...next, competencies: { ...next.competencies, reassessment: Math.min(100, next.competencies.reassessment + 10) } }, "rosc", "rosc", "ok", "Reassessment confirms organised rhythm and a pulse after arrest treatment");
       }
       return addEvent({ ...next, competencies: { ...next.competencies, reassessment: Math.min(100, next.competencies.reassessment + 10) } }, "reassessment", "reassessment", "ok", "Reassessed rhythm, pulse, pressure, breathing, and mental status");
-    case "give_oxygen":
-      next.patient.hidden.oxygenation = clamp(next.patient.hidden.oxygenation + 0.12);
-      return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 4 } }, "oxygen", "oxygen", "ok", "Supplemental oxygen applied; ventilation remains independently assessed");
-    case "assist_ventilation":
-      next.patient.hidden.ventilation = clamp(next.patient.hidden.ventilation + 0.22);
+    case "give_oxygen": {
+      if (p.phase === "cardiac_arrest") return notDone(next, "A patient who is not breathing cannot use a mask. Oxygen goes in through the bag-mask with your breaths: ventilate instead.");
+      const device: AdultAclsOxygenDevice = command.device && command.device in ADULT_ACLS_OXYGEN_DEVICES ? command.device : "non_rebreather";
+      const info = ADULT_ACLS_OXYGEN_DEVICES[device];
+      const flowLpm = info.flows.includes(Number(command.flowLpm)) ? Number(command.flowLpm) : info.flows[info.flows.length - 1];
+      const now = next.environment.oxygen;
+      if (now?.device === "bag_mask") return notDone(next, "Oxygen is already going in through the bag-mask at 15 litres a minute, and your breaths are what is ventilating the patient. A mask would deliver less.");
+      if (now && now.device === device && now.flowLpm === flowLpm) return notDone(next, `Already on ${describeAdultAclsOxygen(now)}. Pressing it again changes nothing. Look at the saturation. If it is still low, turn the flow up or change to a device that delivers more.`);
+      next.environment.oxygen = { device, flowLpm };
+      refreshOxygenBoost(next);
+      next.patient = derivePatient(next.patient);
+      return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 4 } }, "oxygen", "oxygen", "ok", `Oxygen started: ${describeAdultAclsOxygen({ device, flowLpm })} (about ${Math.round(adultAclsDeliveredFio2({ device, flowLpm }) * 100)}% oxygen delivered); the saturation is read again by assessing it`);
+    }
+    case "assist_ventilation": {
+      const rate = ADULT_ACLS_BAG_RATES.includes(Number(command.ratePerMin)) ? Number(command.ratePerMin) : 10;
+      const was = next.environment.ventilationSupport;
+      if (was && was.ratePerMin === rate) return notDone(next, `Already bagging at ${rate} breaths a minute. Check the chest rise and the saturation. Change the rate only if it is wrong.`);
+      const target = rate === 10 ? 0.8 : rate === 6 ? 0.5 : 0.82;
+      next.patient.hidden.ventilation = clamp(Math.max(was ? 0 : next.patient.hidden.ventilation, target));
       next.environment.ventilationAvailable = true;
-      next.patient.hidden.oxygenation = clamp(next.patient.hidden.oxygenation + 0.08);
+      next.environment.ventilationSupport = { ratePerMin: rate };
+      const bagWasOn = next.environment.oxygen?.device === "bag_mask";
+      const hadOxygenEvent = next.events.some((event) => event.type === "oxygen");
+      next.environment.oxygen = { device: "bag_mask", flowLpm: 15 };
+      if (rate === 20 && !(was && was.ratePerMin === 20)) next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput - 0.05);
+      refreshOxygenBoost(next);
       next.patient = derivePatient(next.patient);
-      return addEvent(next, "ventilation", "ventilation", "ok", "Assisted ventilation delivered; reassess chest movement and CO₂ clearance");
-    case "support_perfusion":
+      let out = next;
+      // Oxygen reaches the patient through the bag-mask, so that counts as giving oxygen.
+      if (!hadOxygenEvent && !bagWasOn) out = addEvent(out, "oxygen", "oxygen", "ok", "Oxygen is running through the bag-mask at 15 litres a minute");
+      const say = rate === 10 ? "Bag-mask breaths given, one every 6 seconds (10 a minute); reassess the chest rise and the saturation"
+        : rate === 6 ? "Bag-mask breaths given, one every 10 seconds (6 a minute): too slow to fully ventilate an adult; reassess the chest rise"
+        : "Bag-mask breaths given, one every 3 seconds (20 a minute): too fast, breaths stack and the blood pressure can fall; reassess";
+      return addEvent(out, "ventilation", "ventilation", rate === 10 ? "ok" : "poor_choice", say);
+    }
+    case "support_perfusion": {
       if (p.phase !== "post_rosc" && p.phase !== "unstable") return notDone(next, "Perfusion support is not indicated in the current state");
-      next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.18);
-      next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.12);
-      next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.18);
+      const h = next.patient.hidden;
+      const was = next.environment.perfusion ?? { fluidMl: 0, noradrenalineMcgKgMin: 0 };
+      if (command.method === "vasopressor") {
+        const dose = ADULT_ACLS_NORADRENALINE_DOSES.includes(Number(command.doseMcgKgMin)) ? Number(command.doseMcgKgMin) : 0.1;
+        if (was.noradrenalineMcgKgMin === dose) return notDone(next, `Noradrenaline is already running at ${dose} mcg/kg/min. Look at the blood pressure. If it is still low, increase the dose or give fluid; if it is high, reduce it.`);
+        const effect = (d: number) => Math.min(0.5, d * 1.6);
+        const delta = effect(dose) - effect(was.noradrenalineMcgKgMin);
+        h.vascularTone = clamp(h.vascularTone + delta);
+        h.cardiacOutput = clamp(h.cardiacOutput + delta * (h.circulatingVolume < 0.7 ? 0.4 : 0.8));
+        h.cerebralPerfusion = clamp(h.cerebralPerfusion + delta * 0.9);
+        next.environment.perfusion = { ...was, noradrenalineMcgKgMin: dose };
+        next.patient = derivePatient(next.patient);
+        return addEvent(next, "perfusion_support", "perfusion_support", "ok", `Noradrenaline infusion ${was.noradrenalineMcgKgMin === 0 ? "started" : dose > was.noradrenalineMcgKgMin ? "increased" : "reduced"} to ${dose} mcg/kg/min; reassess blood pressure, pulse and mental status`);
+      }
+      const ml = ADULT_ACLS_FLUID_BOLUSES_ML.includes(Number(command.volumeMl)) ? Number(command.volumeMl) : 500;
+      const share = ml / 500;
+      const empty = h.circulatingVolume < 0.9;
+      h.cardiacOutput = clamp(h.cardiacOutput + share * (empty ? 0.1 : 0.03));
+      h.cerebralPerfusion = clamp(h.cerebralPerfusion + share * (empty ? 0.1 : 0.03));
+      h.circulatingVolume = clamp(h.circulatingVolume + share * 0.07);
+      const totalMl = was.fluidMl + ml;
+      // Past about 2 litres the lungs start to flood: the saturation pays for it.
+      if (totalMl > 2000) h.oxygenation = clamp(h.oxygenation - 0.04 * share);
+      next.environment.perfusion = { ...was, fluidMl: totalMl };
       next.patient = derivePatient(next.patient);
-      return addEvent(next, "perfusion_support", "perfusion_support", "ok", "Perfusion support delivered; reassess blood pressure, pulse, and mental status");
+      return addEvent(next, "perfusion_support", "perfusion_support", "ok", `Fluid bolus of ${ml} mL given (${totalMl} mL so far); reassess blood pressure, pulse and mental status${totalMl > 2000 ? ". Over 2 litres is a lot: watch the chest and the saturation" : ""}`);
+    }
     case "start_cpr":
       if (p.phase !== "cardiac_arrest") return fail(next, "CPR started without cardiac arrest; reassess the patient state");
       if (next.environment.cprActive) return addEvent(next, "repeated_action", "repeated_action", "poor_choice", "CPR is already active; repeated command did not add perfusion credit");
@@ -735,7 +834,7 @@ export function getAdultAclsScoreBreakdown(state: AdultAclsState): AdultAclsScor
     if (definition.requiresPostRoscCare && !postRoscCare) reasons.push(`After ROSC the patient needed oxygen, ventilation, perfusion support and a reassessment, with SpO₂ at least ${ADULT_ACLS_END_STATE_MIN_SPO2} and systolic BP at least ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}.`);
     if (!conditionalMet) reasons.push("The patient deteriorated during the run and the follow-up treatment for that deterioration was not completed.");
   }
-  if (!safeEndState) reasons.push(`Unsafe endpoint: SpO₂ ${state.patient.spo2} (needs ≥ ${ADULT_ACLS_END_STATE_MIN_SPO2}), SBP ${state.patient.systolicBp} (needs ≥ ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}), mental status ${state.patient.mentalStatus}.`);
+  if (!safeEndState) reasons.push(`Unsafe endpoint: SpO₂ ${state.patient.spo2} (needs ≥ ${ADULT_ACLS_END_STATE_MIN_SPO2}), SBP ${state.patient.systolicBp} (needs ≥ ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}), mental status ${state.patient.mentalStatus}${state.events.some((event) => event.type === "cpr") ? " (waking is not required after an arrest)" : ""}.`);
   for (const message of state.criticalFailures) reasons.push(`Critical error: ${message}.`);
   for (const reason of poorChoices) reasons.push(`Poor choice: ${reason}`);
   const components = [

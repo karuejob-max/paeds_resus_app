@@ -51,10 +51,11 @@ export function helpFeedback(mental: AdultAclsMentalStatus, calledHelp: boolean)
   return { ok: true, text: "Patient is alert and talking, so you can keep assessing. Call for help the moment they deteriorate." };
 }
 
-export type AirwayAction = "suction" | "position" | "opa" | "npa" | "none";
+export type AirwayAction = "suction" | "position" | "jaw" | "opa" | "npa" | "none";
 export const AIRWAY_ACTIONS: readonly { id: AirwayAction; label: string }[] = [
   { id: "suction", label: "Suction" },
-  { id: "position", label: "Head-tilt chin-lift / jaw thrust" },
+  { id: "position", label: "Head-tilt chin-lift" },
+  { id: "jaw", label: "Jaw thrust (if a neck injury is possible)" },
   { id: "opa", label: "Oropharyngeal airway (OPA)" },
   { id: "npa", label: "Nasopharyngeal airway (NPA)" },
   { id: "none", label: "No airway intervention needed" },
@@ -71,7 +72,9 @@ export function airwayFinding(mental: AdultAclsMentalStatus): string {
   }
 }
 
-export function airwayFeedback(mental: AdultAclsMentalStatus, action: AirwayAction): { ok: boolean; text: string } {
+export function airwayFeedback(mental: AdultAclsMentalStatus, rawAction: AirwayAction): { ok: boolean; text: string } {
+  // A jaw thrust opens the airway just as a head-tilt does; it is the choice when the neck may be injured, which this scenario does not model.
+  const action: AirwayAction = rawAction === "jaw" ? "position" : rawAction;
   if (action === "suction") return { ok: false, text: "Not indicated: there is nothing to suction here. Suction only when you see or hear secretions or vomit." };
   if (mental === "alert") return action === "none" ? { ok: true, text: "Correct: the patient is protecting their own airway." } : { ok: false, text: "Not needed: an alert patient who is talking keeps their own airway. Move to breathing." };
   if (mental === "confused") {
