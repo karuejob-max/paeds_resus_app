@@ -10,12 +10,14 @@ export default function MyYear() {
     { n: s.attempts, label: "simulation runs" },
     { n: s.passed, label: "passed" },
     { n: s.scenarios, label: "different situations" },
+    { n: s.activeDays, label: s.activeDays === 1 ? "day you practised" : "days you practised" },
     { n: s.certificates, label: s.certificates === 1 ? "certificate earned" : "certificates earned" },
   ] : [];
   const hasActivity = !!s && (s.attempts > 0 || s.certificates > 0);
   const lines = s ? [
     `${s.attempts} simulation runs, ${s.passed} passed.`,
     `${s.scenarios} different situations practised.`,
+    ...(s.activeDays ? [`Practised on ${s.activeDays} different day${s.activeDays === 1 ? "" : "s"}.`] : []),
     ...(s.certificates ? [`${s.certificates} certificate${s.certificates === 1 ? "" : "s"} earned.`] : []),
     ...(s.bestScore ? [`Best score ${s.bestScore}%.`] : []),
   ] : [];

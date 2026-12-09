@@ -74,6 +74,7 @@ export default function LearnerDashboard() {
     },
     onError: (e) => toast.error(e.message || "Could not send email."),
   });
+  const yearSummary = trpc.myYear.summary.useQuery(undefined, { retry: false, staleTime: 60_000 });
   const myCertificates = certData?.success ? certData.certificates ?? [] : [];
 
   const { data: myEnrollments } = trpc.enrollment.getByUserId.useQuery(undefined, {
@@ -376,6 +377,11 @@ export default function LearnerDashboard() {
             ? "Pick up where you left off"
             : "Manage your institution's training programs"}
         </p>
+        {selectedRole === "provider" && yearSummary.data && yearSummary.data.attempts > 0 && [10, 11, 0].includes(new Date().getMonth()) && (
+          <button type="button" onClick={() => navigate("/my-year")} data-testid="my-year-prompt" className="mb-6 w-full rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-left text-sm text-indigo-950 hover:bg-indigo-100">
+            <strong>Your {yearSummary.data.year} so far:</strong> {yearSummary.data.attempts} simulation run{yearSummary.data.attempts === 1 ? "" : "s"}, {yearSummary.data.passed} passed. See and share your year.
+          </button>
+        )}
 
         {!selectedRole ? (
           <Card>
