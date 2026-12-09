@@ -187,7 +187,7 @@ export function RoleAssignDrawer({
     assignCpd,
     assignErco,
   ].some(mutation => mutation.isPending);
-  const endWarning = primaryEndWarning(slot.kind);
+  const endWarning = slot.holders.length > 0 ? primaryEndWarning(slot.kind) : null;
   const replacementBlocked =
     drawerMode === "change" && slot.kind !== "institution_admin";
 
@@ -359,7 +359,12 @@ export function RoleAssignDrawer({
                       value={search}
                       onChange={event => setSearch(event.target.value)}
                     />
-                    {search && (
+                    {search && results.length === 0 ? (
+                      <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground" data-testid="assign-no-match">
+                        No one on the roster matches "{search}". If they work here, add them first: Directory, then Add one person. If they are already on the roster, they may be spelled differently.
+                      </p>
+                    ) : null}
+                    {search && results.length > 0 && (
                       <div className="grid gap-1 rounded-md border p-1">
                         {results.map(person => (
                           <button
@@ -388,6 +393,7 @@ export function RoleAssignDrawer({
                       eligibility.map(item => (
                         <p key={item} className="text-destructive">
                           {item}
+                          {item.includes("canonical department") ? " To fix: open Directory, find them, choose Change department, then come back." : ""}
                         </p>
                       ))
                     ) : (

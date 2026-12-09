@@ -3140,7 +3140,7 @@ export const institutionRouter = router({
         enrollmentStatus: "pending",
         facilityLinkStatus: "pending", // linked only after the person accepts the invitation
       });
-      const staffId = Number((result as unknown as { insertId: number }).insertId);
+      const staffId = Number(Array.isArray(result) ? (result[0] as { insertId?: number })?.insertId : (result as unknown as { insertId?: number }).insertId);
       if (!Number.isFinite(staffId) || staffId <= 0) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not record the staff member." });
       }
