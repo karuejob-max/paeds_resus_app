@@ -18,6 +18,7 @@ export function AclsRoleRun({ role, scenarioId, onClose }: { role: AclsDrillRole
   const [run, setRun] = useState<Run | null>(null);
   const [i, setI] = useState(0);
   const [fb, setFb] = useState<Feedback | null>(null);
+  const [misses, setMisses] = useState<{ n: number; line: string; chosen: string; right: string; why: string }[]>([]);
   const [result, setResult] = useState<{ correct: number; total: number; passed: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [score, setScore] = useState(0);
@@ -30,13 +31,13 @@ export function AclsRoleRun({ role, scenarioId, onClose }: { role: AclsDrillRole
   }, [run]);
 
   const begin = async () => {
-    setError(null);
+    setError(null); setMisses([]);
     try { const r = await start.mutateAsync({ role, scenarioId }) as unknown as Run; setRun(r); const firstOpen = r.steps.findIndex((s) => s.hasQuestion && !r.answeredSteps.includes(s.index)); setI(firstOpen < 0 ? 0 : Math.max(0, firstOpen)); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not start."); }
   };
   const choose = async (choice: number) => {
     if (!run) return; setError(null);
-    try { const r = await answer.mutateAsync({ runId: run.runId, step: run.steps[i].index, choice }); setFb({ ...r, chosen: choice }); if (r.correct) setScore((x) => x + 1); }
+    try { const r = await answer.mutateAsync({ runId: run.runId, step: run.steps[i].index, choice }); setFb({ ...r, chosen: choice }); if (r.correct) setScore((x) => x + 1); else { const q = run.questions.find((x) => x.step === run.steps[i].index); if (q) setMisses((m) => [...m, { n: i + 1, line: run.steps[i].leaderLine, chosen: q.options[choice], right: q.options[r.answer], why: r.why }]); } }
     catch (e) { setError(e instanceof Error ? e.message : "Could not record that answer."); }
   };
   const next = async () => {
@@ -56,6 +57,7 @@ export function AclsRoleRun({ role, scenarioId, onClose }: { role: AclsDrillRole
   if (result) return <div className="space-y-3 rounded-2xl border border-slate-700 bg-slate-900 p-4 text-white" data-testid="role-run-result">
     <p className={`text-lg font-semibold ${result.passed ? "text-emerald-300" : "text-amber-300"}`}>{result.passed ? "Role cleared" : "Not yet"}: {result.correct} of {result.total} calls right</p>
     <p className="text-sm text-slate-400">{result.passed ? "This counts toward Phase 2 for this role." : "Run it again. The calls stay the same but the answer order changes."}</p>
+    {misses.length > 0 && <div className="space-y-2" data-testid="role-run-misses"><p className="text-sm font-semibold text-white">Where it went wrong</p>{misses.map((m) => <div key={m.n} className="rounded-lg border border-slate-700 p-3 text-sm text-slate-300"><p className="text-xs text-slate-400">Order {m.n}: {m.line}</p><p>You chose: <span className="text-rose-300">{m.chosen}</span></p><p>Better call: <span className="text-emerald-300">{m.right}</span></p><p className="text-slate-400">{m.why}</p></div>)}</div>}
     <div className="flex gap-2"><Button onClick={onClose}>Back to team roles</Button></div>
   </div>;
 
