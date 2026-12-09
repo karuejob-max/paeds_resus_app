@@ -42,7 +42,8 @@ function draftId(institutionId: number, department: string, auditType: string, a
 export function EquipmentAuditPanel({ institutionId }: EquipmentAuditPanelProps) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
-  const [department, setDepartment] = useState("Paediatric Medical Ward");
+  const { data: institutionDepartments = [] } = trpc.institution.getFacilityDepartments.useQuery({ institutionId }, { enabled: !!institutionId });
+  const [department, setDepartment] = useState("");
   const [auditType, setAuditType] = useState<"daily_seal_check" | "monthly_100_percent">("daily_seal_check");
   
   const [cartSealIntact, setCartSealIntact] = useState(true);
@@ -56,6 +57,10 @@ export function EquipmentAuditPanel({ institutionId }: EquipmentAuditPanelProps)
   const [offlineDraft, setOfflineDraft] = useState<EquipmentAuditPayload | null>(null);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const currentDraftId = draftId(institutionId, department, auditType, user?.id ?? -1);
+
+  useEffect(() => {
+    if (!department && institutionDepartments.length > 0) setDepartment(institutionDepartments[0].departmentName);
+  }, [department, institutionDepartments]);
 
   useEffect(() => {
     const refreshOnline = () => setIsOnline(navigator.onLine);
@@ -230,13 +235,7 @@ export function EquipmentAuditPanel({ institutionId }: EquipmentAuditPanelProps)
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Paediatric Emergency (Casualty)">Paediatric Emergency (Casualty)</SelectItem>
-                  <SelectItem value="Paediatric Medical Ward">Paediatric Medical Ward</SelectItem>
-                  <SelectItem value="Newborn Unit (NBU / NICU)">Newborn Unit (NBU / NICU)</SelectItem>
-                  <SelectItem value="Maternity / Labour Ward">Maternity / Labour Ward</SelectItem>
-                  <SelectItem value="Main Intensive Care (ICU)">Main Intensive Care (ICU)</SelectItem>
-                  <SelectItem value="Paediatric Surgical Ward">Paediatric Surgical Ward</SelectItem>
-                  <SelectItem value="General Outpatient (OPD)">General Outpatient (OPD)</SelectItem>
+                  {institutionDepartments.map(dept => <SelectItem key={dept.id} value={dept.departmentName}>{dept.departmentName}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
