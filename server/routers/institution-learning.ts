@@ -1,3 +1,4 @@
+import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -116,6 +117,16 @@ function dateOnlyAsDate(value: string): Date {
 }
 
 async function assertLearningAccess(
+  db: any,
+  user: any,
+  institutionId: number,
+  requiredRoles: readonly InstitutionalProductRoleKey[],
+  options?: { allowDepartmentHead?: boolean; allowScopeRoles?: boolean }
+) {
+  return applyLensToDepartmentAccess(db, user, institutionId, await assertLearningAccessFull(db, user, institutionId, requiredRoles, options));
+}
+
+async function assertLearningAccessFull(
   db: any,
   user: any,
   institutionId: number,
