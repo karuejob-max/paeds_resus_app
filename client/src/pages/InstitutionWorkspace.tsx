@@ -364,7 +364,7 @@ export default function InstitutionWorkspace() {
               institutionId={institutionId}
               institutionName={institutionName}
               roleText={selectedWorkspace?.label ?? (isInstitutionAdmin ? "Administrator" : "Scoped access")}
-              scopeText={selectedWorkspace ? `${selectedWorkspace.scopeText}${selectedWorkspace.preview ? " (preview, read only)" : ""}` : isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
+              scopeText={selectedWorkspace ? `${selectedWorkspace.scopeText}${selectedWorkspace.preview ? " (acting as, platform admin)" : ""}` : isInstitutionAdmin ? "Institution-wide administration" : "Assigned institutional responsibilities"}
               myRoles={myInstitution?.myRoles}
             />
             <WorkspaceSwitcher options={derivedWorkspaces.options} selected={selectedWorkspace} waiting={derivedWorkspaces.waiting} previewDepartments={myInstitution?.previewDepartments ?? []} previewDepartmentId={previewDepartmentId} onSelect={selectWorkspace} onPreviewDepartment={choosePreviewDepartment} />

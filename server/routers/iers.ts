@@ -106,7 +106,7 @@ async function getMembership(db: DbClient, userId: number, institutionId: number
 
 async function assertProviderCanOperate(db: DbClient, user: { id: number; role?: string | null; email?: string | null }, institutionId: number) {
   const membership = await getMembership(db, user.id, institutionId);
-  if (!membership) {
+  if (!membership && user.role !== "admin") {
     throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
   }
   await assertInstitutionProductRole(db, user as any, institutionId, "iers", IERS_PROVIDER_ROLES);
@@ -845,7 +845,7 @@ export const iersRouter = router({
       if (!drill) throw new TRPCError({ code: "NOT_FOUND", message: "Drill not found." });
       await assertInstitutionProductCapability(db, drill.institutionId, "iers", "iers.drills.operate");
       const membership = await getMembership(db, ctx.user.id, drill.institutionId);
-      if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
+      if (!membership && ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
       if (drill.status !== "in_progress") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Providers can join only an in-progress IERS drill." });
       }

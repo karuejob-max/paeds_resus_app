@@ -40,9 +40,9 @@ const ITEM_STATUSES = [
 
 const itemStatusSchema = z.enum(ITEM_STATUSES);
 
-async function requireActiveMember(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, userId: number, institutionId: number) {
+async function requireActiveMember(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, userId: number, institutionId: number, platformAdmin = false) {
   const [membership] = await db.select().from(institutionMemberships).where(and(eq(institutionMemberships.institutionalAccountId, institutionId), eq(institutionMemberships.userId, userId), eq(institutionMemberships.membershipStatus, "active"))).limit(1);
-  if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
+  if (!membership && !platformAdmin) throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
 }
 
 async function notifyErco(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, institutionId: number, departmentId: number, title: string, body: string, relatedId: number) {
@@ -75,7 +75,7 @@ export const iersReadinessRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await requireActiveMember(db, ctx.user.id, input.institutionId);
+      await requireActiveMember(db, ctx.user.id, input.institutionId, ctx.user.role === "admin");
       await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_coordinator", "iers_governance"]);
       try {
         await ensureDefaultUtlReadinessTemplate(db, { institutionId: input.institutionId, fallbackActorUserId: ctx.user.id });
@@ -97,7 +97,7 @@ export const iersReadinessRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await requireActiveMember(db, ctx.user.id, input.institutionId);
+      await requireActiveMember(db, ctx.user.id, input.institutionId, ctx.user.role === "admin");
       await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_coordinator", "iers_governance"]);
       const [template] = await db.select().from(iersReadinessTemplates).where(and(eq(iersReadinessTemplates.id, input.templateId), eq(iersReadinessTemplates.institutionId, input.institutionId))).limit(1);
       if (!template) throw new TRPCError({ code: "NOT_FOUND", message: "Readiness template not found." });

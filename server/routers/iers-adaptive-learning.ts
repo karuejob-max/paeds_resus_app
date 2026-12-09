@@ -29,7 +29,7 @@ export const iersAdaptiveLearningRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       const [membership] = await db.select().from(institutionMemberships).where(and(eq(institutionMemberships.institutionalAccountId, input.institutionId), eq(institutionMemberships.userId, ctx.user.id), eq(institutionMemberships.membershipStatus, "active"))).limit(1);
-      if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
+      if (!membership && ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
       await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_coordinator", "iers_governance", "iers_reviewer", "iers_viewer"]);
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
       const teams = await db.select().from(iersShiftTeams).where(and(eq(iersShiftTeams.institutionId, input.institutionId), gte(iersShiftTeams.createdAt, since))).orderBy(desc(iersShiftTeams.shiftDate));
@@ -76,7 +76,7 @@ export const iersAdaptiveLearningRouter = router({
         eq(institutionMemberships.userId, ctx.user.id),
         eq(institutionMemberships.membershipStatus, "active"),
       )).limit(1);
-      if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
+      if (!membership && ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "You are not an active provider member of this institution." });
       await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_coordinator", "iers_governance", "iers_reviewer", "iers_viewer"]);
 
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
