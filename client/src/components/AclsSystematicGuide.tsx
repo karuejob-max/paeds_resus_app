@@ -145,7 +145,10 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const stale = (target: string) => VITALS.has(target) && obs[target] !== undefined && lastIndex((e) => e.code === `assessment.${target}`) < Math.max(lastTreated, lastIndex((e) => e.type === "reassessment" || e.type === "rosc"));
   const assessChoices = (items: readonly ApproachAssess[]) => items.map((a) => <Choice key={a.target + a.label} disabled={busy} done={obs[a.target] !== undefined && !stale(a.target)} onClick={() => void assess(a)}>{`${ASSESS_PHRASES[a.target] ?? a.label}${stale(a.target) ? " again" : ""}`}</Choice>);
   const causeDone = state.events.some((e) => e.type === "cause_treatment");
-  const treatChoices = (labels: readonly string[]) => labels.filter((l) => commands.has(l) && !(causeDone && l.startsWith("Treat "))).map((l) => <Choice key={l} disabled={busy} onClick={() => void treat(l)}>{l}</Choice>);
+  const rhythmNow = state.patient.rhythm;
+  const recovered = rhythmNow === "sinus_rhythm" || (rhythmNow === "sinus_bradycardia" && state.patient.phase !== "unstable");
+  const noPacer = !state.environment.pacingAvailable;
+  const treatChoices = (labels: readonly string[]) => labels.filter((l) => commands.has(l) && !(causeDone && l.startsWith("Treat ")) && !(l === "Pace" && (noPacer || recovered)) && !((l === "Atropine" || l === "Epinephrine infusion" || l === "Dopamine infusion") && recovered && state.patient.phase !== "cardiac_arrest")).map((l) => <Choice key={l} disabled={busy} onClick={() => void treat(l)}>{l}</Choice>);
 
   const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert").length;
   const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
@@ -213,6 +216,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {rhythmSeen && monitor}
       <CirculationPicker state={state} busy={busy} onGive={(c) => (obs.blood_pressure !== undefined || obs.heart_rate !== undefined || obs.pulse !== undefined) ? giveCirculation(c) : askToLookFirst(`what is ${w.his} blood pressure?`)} />
       <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion"))}</div>
+      {noPacer && <Story>There is no pacer or pacing pads on this ward. You will have to raise the heart rate another way.</Story>}
     </>;
 
     if (stage === "disability") return <>
