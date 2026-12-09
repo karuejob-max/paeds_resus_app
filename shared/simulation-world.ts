@@ -307,13 +307,13 @@ export function reduceSimulationWorld(state: SimulationWorldState, command: Simu
       const supported = { ...physiology, circulatingVolume: clamp(physiology.circulatingVolume + profile.fluidPerfusionGain, 0, 1), metabolicDebt: Math.max(0, physiology.metabolicDebt - 4) };
       const perfusion = supported.circulatingVolume * 0.62 + supported.myocardialFunction * 0.38;
       const circulation = next.patient.circulation === "pulseless" ? "pulseless" as const : perfusion >= 0.7 && supported.metabolicDebt < 48 ? "stable" as const : next.patient.circulation;
-      return event({ ...next, environment: { ...next.environment, ivAccess: true }, patient: derivePatientFromPhysiology({ ...next.patient, circulation, physiology: supported }, 0), lastInterventionAt: next.elapsedSeconds }, "fluid_bolus", "Fluid bolus administered through IV/IO access; reassess perfusion.", true, { actor: "learner", role: next.role, action: "give_fluid" });
+      return event({ ...next, environment: { ...next.environment, ivAccess: true }, patient: derivePatientFromPhysiology({ ...next.patient, circulation, physiology: supported }, 0), lastInterventionAt: next.elapsedSeconds }, "fluid_bolus", (next.events.some((e) => e.type === "fluid_bolus") ? "You give another fluid bolus. This is a new step: reassess heart rate, capillary refill, blood pressure and the liver edge before deciding whether to give more." : "You give a fluid bolus through the IV/IO line. Reassess perfusion before giving more."), true, { actor: "learner", role: next.role, action: "give_fluid" });
     }
     case "give_oxygen": {
       const profile = getSimulationWorldScenario(next.scenarioId).physiology;
       const physiology = next.patient.physiology;
       const supported = { ...physiology, oxygenation: clamp(physiology.oxygenation + profile.oxygenSupportGain, 0, 1), metabolicDebt: Math.max(0, physiology.metabolicDebt - 3) };
-      return event({ ...next, patient: derivePatientFromPhysiology({ ...next.patient, airway: "patent", physiology: supported }, 0), environment: { ...next.environment, oxygenAvailable: true }, lastInterventionAt: next.elapsedSeconds }, "oxygen_applied", "Oxygen applied; reassess oxygenation and ventilation separately.", true, { actor: "learner", role: next.role, action: "give_oxygen" });
+      return event({ ...next, patient: derivePatientFromPhysiology({ ...next.patient, airway: "patent", physiology: supported }, 0), environment: { ...next.environment, oxygenAvailable: true }, lastInterventionAt: next.elapsedSeconds }, "oxygen_applied", (next.events.some((e) => e.type === "oxygen_applied") ? "You increase the oxygen support again. This is a new step: reassess saturation and work of breathing now, and if it is still below target, change the device or flow, or support the breathing." : "You start oxygen by mask. Reassess saturation and ventilation separately."), true, { actor: "learner", role: next.role, action: "give_oxygen" });
     }
     case "assist_ventilation": {
       const profile = getSimulationWorldScenario(next.scenarioId).physiology;
