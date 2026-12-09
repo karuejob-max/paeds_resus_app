@@ -12,12 +12,9 @@ export function challengeCard(input: { scenarioId: string; score: number; second
   return {
     eyebrow: "Run my code",
     headline: arrest ? "Unresponsive. No pulse. Monitor on." : "A patient is getting worse in front of you.",
-    lines: [
-      `I scored ${input.score}% in ${formatRunTime(input.seconds)}.`,
-      "What do you do first? Can you beat it?",
-      "Same patient. No signup. Two minutes.",
-    ],
-    footer: "paedsresus.com",
+    stat: { value: `${input.score}%`, label: `in ${formatRunTime(input.seconds)}` },
+    lines: ["What do you do first? Can you beat it?", "Same patient. No signup. Two minutes."],
+    footer: "Play it at paedsresus.com",
   };
 }
 

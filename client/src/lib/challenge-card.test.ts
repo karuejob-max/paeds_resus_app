@@ -7,7 +7,8 @@ describe("challenge card", () => {
   it("uses only the real score and time and never names the diagnosis", () => {
     const c = challengeCard({ scenarioId: "vf-pulseless-vt", score: 97, seconds: 130 });
     const text = JSON.stringify(c);
-    expect(text).toContain("97%"); expect(text).toContain("2m 10s");
+    expect(c.stat).toEqual({ value: "97%", label: "in 2m 10s" });
+    
     expect(text.toLowerCase()).not.toMatch(/fibrillation|vf|ventricular|asystole|pea\b/);
     expect(c.headline).toMatch(/No pulse/);
   });
