@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +51,22 @@ export default function WorkplacesAndAccess() {
       staleTime: 10_000,
     }
   );
+
+  const utils = trpc.useUtils();
+  const acceptInvite = trpc.institution.acceptMembershipInvite.useMutation({
+    onSuccess: async () => {
+      toast.success("Institution access accepted. Roles and duties still need your separate response.");
+      await utils.institution.getMyMemberships.invalidate();
+    },
+    onError: error => toast.error(error.message || "Could not accept the invitation."),
+  });
+  const declineInvite = trpc.institution.declineMembershipInvite.useMutation({
+    onSuccess: async () => {
+      toast.success("Invitation declined.");
+      await utils.institution.getMyMemberships.invalidate();
+    },
+    onError: error => toast.error(error.message || "Could not decline the invitation."),
+  });
 
   if (loading || membershipsQuery.isLoading) {
     return (
@@ -157,11 +174,36 @@ export default function WorkplacesAndAccess() {
                         {membershipLabel(membership.membershipStatus)}
                       </span>
                       {membership.membershipStatus === "invited" ? (
-                        <p className="mt-2 text-xs text-amber-800">
-                          Accept this institution invitation from your provider
-                          dashboard before institutional operations become
-                          available.
-                        </p>
+                        <div className="mt-2 space-y-2">
+                          <p className="text-xs text-amber-800">
+                            Accept to join this institution. Until you do, you
+                            cannot be given roles or duties there.
+                          </p>
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={acceptInvite.isPending || declineInvite.isPending}
+                              onClick={() => acceptInvite.mutate({ membershipId: membership.id })}
+                            >
+                              {acceptInvite.isPending ? "Accepting…" : "Accept invitation"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={acceptInvite.isPending || declineInvite.isPending}
+                              onClick={() =>
+                                declineInvite.mutate({
+                                  membershipId: membership.id,
+                                  reason: "Declined from Workplaces & access.",
+                                })
+                              }
+                            >
+                              Decline
+                            </Button>
+                          </div>
+                        </div>
                       ) : null}
                       {membership.membershipStatus === "active" ? (
                         <p className="mt-2 text-xs text-muted-foreground">
