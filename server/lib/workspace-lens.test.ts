@@ -11,6 +11,10 @@ describe("narrowScopeToLens", () => {
     const s = narrowScopeToLens(adminErco, { k: "erco", i: 1 }, 1, held, false);
     expect(s).toMatchObject({ kind: "department", departmentIds: [7], erco: true, head: false });
   });
+  it("an administrator who also holds the Chair role gets a Chair workspace narrowed from the full admin view", () => {
+    const adminChair: InstitutionScope = { ...adminErco, iersChair: true };
+    expect(narrowScopeToLens(adminChair, { k: "iers_chair", i: 1 }, 1, held, false)).toMatchObject({ kind: "chair", iersChair: true, departmentIds: null });
+  });
   it("head workspace is limited to the department they head, not their ERCo department", () => {
     expect(narrowScopeToLens(dept, { k: "head", i: 1 }, 1, held, false)).toMatchObject({ departmentIds: [3], head: true, erco: false });
   });

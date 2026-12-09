@@ -9,7 +9,7 @@ import {
 } from "../../drizzle/schema";
 import type { User } from "../../drizzle/schema";
 import { hasInstitutionRelationship, isInstitutionAdmin, type AppDb } from "./institution-access";
-import { assertInstitutionProductRole } from "./institution-product-roles";
+import { assertInstitutionProductRole, userHoldsProductRole } from "./institution-product-roles";
 import { isNursingDivisionAdministrator } from "./nursing-division";
 import { getWorkspaceLens, narrowScopeToLens, type HeldDepartments } from "./workspace-lens";
 import type { WorkspaceKind } from "../../shared/institution-workspaces";
@@ -47,7 +47,12 @@ async function productRole(db: AppDb, user: ScopeUser, institutionId: number, pr
 
 export async function resolveFullInstitutionScope(db: AppDb, user: ScopeUser, institutionId: number): Promise<InstitutionScope> {
   if (user.role === "admin" || (await isInstitutionAdmin(db, user.id, institutionId))) {
-    return { kind: "admin", departmentIds: null, iersChair: false, cpdChair: false, head: false, erco: false, cpdDepartment: false };
+    // An administrator who is also a Chair keeps that role, so it shows up as a workspace of their own.
+    const [iersChair, cpdChair] = await Promise.all([
+      userHoldsProductRole(db, user as User, institutionId, "iers", ["iers_chair", "iers_governance", "iers_coordinator"]),
+      userHoldsProductRole(db, user as User, institutionId, "cpd_portal", ["cpd_coordinator"]),
+    ]);
+    return { kind: "admin", departmentIds: null, iersChair, cpdChair, head: false, erco: false, cpdDepartment: false };
   }
   const [iersChair, cpdChair, division] = await Promise.all([
     productRole(db, user, institutionId, "iers", ["iers_chair", "iers_governance", "iers_coordinator"]),
