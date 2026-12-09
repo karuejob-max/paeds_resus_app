@@ -43,7 +43,7 @@ function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
 /** A monitor-style heartbeat trace with a faint grid, drawn behind the text. */
 function heartbeat(ctx: CanvasRenderingContext2D, baseY: number) {
   ctx.save();
-  ctx.strokeStyle = "rgba(148,163,184,0.10)"; ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(153,246,228,0.07)"; ctx.lineWidth = 1;
   for (let x = 0; x <= W; x += 54) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
   for (let y = 0; y <= H; y += 54) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   const k = 0.5;
@@ -52,34 +52,48 @@ function heartbeat(ctx: CanvasRenderingContext2D, baseY: number) {
   for (let x = -40; x < W; x += 340) pts.push(...beat(x));
   const trace = () => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); };
   ctx.lineJoin = "round"; ctx.lineCap = "round";
-  ctx.shadowColor = "rgba(56,189,248,0.9)"; ctx.shadowBlur = 24; ctx.strokeStyle = "rgba(56,189,248,0.55)"; ctx.lineWidth = 6; trace(); ctx.stroke();
-  ctx.shadowBlur = 0; ctx.strokeStyle = "rgba(186,230,253,0.9)"; ctx.lineWidth = 3; trace(); ctx.stroke();
+  ctx.shadowColor = "rgba(249,115,22,0.95)"; ctx.shadowBlur = 24; ctx.strokeStyle = "rgba(249,115,22,0.6)"; ctx.lineWidth = 6; trace(); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.strokeStyle = "rgba(255,237,213,0.95)"; ctx.lineWidth = 3; trace(); ctx.stroke();
   ctx.restore();
 }
 
-export function renderShareCard(content: ShareCardContent): HTMLCanvasElement {
+let markPromise: Promise<HTMLImageElement | null> | null = null;
+function loadMark(): Promise<HTMLImageElement | null> {
+  markPromise ??= new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = "/brand-mark.png";
+  });
+  return markPromise;
+}
+
+export async function renderShareCard(content: ShareCardContent): Promise<HTMLCanvasElement> {
   const canvas = document.createElement("canvas");
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#070d1f"); bg.addColorStop(0.55, "#12275e"); bg.addColorStop(1, "#0b1226");
+  bg.addColorStop(0, "#031c21"); bg.addColorStop(0.55, "#06505c"); bg.addColorStop(1, "#021519");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-  glow(ctx, W - 100, 160, 620, "rgba(59,130,246,0.40)");
-  glow(ctx, 60, H - 80, 560, "rgba(239,68,68,0.28)");
+  glow(ctx, W - 100, 160, 640, "rgba(45,212,191,0.34)");
+  glow(ctx, 40, H - 60, 600, "rgba(249,115,22,0.32)");
   heartbeat(ctx, 545);
 
-  // Brand
-  ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(120, 120, 38, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#ffffff"; ctx.fillRect(108, 96, 24, 48); ctx.fillRect(96, 108, 48, 24);
-  ctx.fillStyle = "#ffffff"; ctx.font = `800 44px ${FONT}`; ctx.fillText("Paeds Resus", 176, 135);
+  // Brand: the real Paeds Resus mark, so people learn to recognise it. Falls back to the wordmark alone if the image cannot load.
+  const mark = await loadMark();
+  if (mark) {
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+    ctx.drawImage(mark, 82, 62, 112, 112); ctx.restore();
+  }
+  ctx.fillStyle = "#ffffff"; ctx.font = `800 46px ${FONT}`; ctx.fillText("Paeds Resus", mark ? 214 : 90, 134);
 
   // Eyebrow pill
   ctx.font = `700 28px ${FONT}`;
   const eyebrow = content.eyebrow.toUpperCase();
   const ew = ctx.measureText(eyebrow).width + 56;
-  pill(ctx, 90, 214, ew, 58); ctx.fillStyle = "rgba(147,197,253,0.14)"; ctx.fill();
-  ctx.strokeStyle = "rgba(147,197,253,0.6)"; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = "#bfdbfe"; ctx.fillText(eyebrow, 118, 253);
+  pill(ctx, 90, 214, ew, 58); ctx.fillStyle = "rgba(153,246,228,0.12)"; ctx.fill();
+  ctx.strokeStyle = "rgba(153,246,228,0.55)"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#99f6e4"; ctx.fillText(eyebrow, 118, 253);
 
   // Headline
   ctx.fillStyle = "#ffffff"; ctx.font = `800 72px ${FONT}`;
@@ -91,11 +105,11 @@ export function renderShareCard(content: ShareCardContent): HTMLCanvasElement {
     y += 8;
     ctx.font = `900 210px ${FONT}`;
     const g = ctx.createLinearGradient(90, y, 90, y + 200);
-    g.addColorStop(0, "#fef08a"); g.addColorStop(1, "#f59e0b");
-    ctx.fillStyle = g; ctx.shadowColor = "rgba(245,158,11,0.55)"; ctx.shadowBlur = 40;
+    g.addColorStop(0, "#fed7aa"); g.addColorStop(1, "#f97316");
+    ctx.fillStyle = g; ctx.shadowColor = "rgba(249,115,22,0.55)"; ctx.shadowBlur = 40;
     y += 190; ctx.fillText(content.stat.value, 84, y);
     ctx.shadowBlur = 0;
-    ctx.font = `600 38px ${FONT}`; ctx.fillStyle = "#fde68a";
+    ctx.font = `600 38px ${FONT}`; ctx.fillStyle = "#fed7aa";
     y += 52; ctx.fillText(content.stat.label, 92, y);
     y += 24;
   }
@@ -107,11 +121,11 @@ export function renderShareCard(content: ShareCardContent): HTMLCanvasElement {
   ctx.font = `700 34px ${FONT}`;
   const fw = ctx.measureText(content.footer).width + 72;
   pill(ctx, 90, H - 130, fw, 70); ctx.fillStyle = "#ffffff"; ctx.fill();
-  ctx.fillStyle = "#0f172a"; ctx.fillText(content.footer, 126, H - 83);
+  ctx.fillStyle = "#053b43"; ctx.fillText(content.footer, 126, H - 83);
   return canvas;
 }
 
 export async function shareCardBlob(content: ShareCardContent): Promise<Blob | null> {
-  const canvas = renderShareCard(content);
+  const canvas = await renderShareCard(content);
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
 }
