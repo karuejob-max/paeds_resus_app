@@ -303,6 +303,8 @@ export type BlsState = {
   visited: string[];
   idle: number;
   slips: number;
+  /** What each slip was, so the debrief can name it. */
+  slipNotes?: string[];
   poor: string[];
   harm: string[];
   events: BlsEvent[];
@@ -359,7 +361,7 @@ export function reduceBlsSimulation(state: BlsState, action: BlsAction): BlsStat
   const alreadyDone = stage.needs.some((r) => r.accepts.includes(action) && state.completed.includes(key(r.id)));
   if (alreadyDone) return push(state, { type: "not_done", stageId: stage.id, action, text: "You have already done that, and it does not need repeating." });
   // Slips: a later step's action done too early, or something that does not apply.
-  let next: BlsState = { ...state, slips: state.slips + 1, idle: state.idle + 1 };
+  let next: BlsState = { ...state, slips: state.slips + 1, idle: state.idle + 1, slipNotes: [...(state.slipNotes ?? []), BLS_ACTION_LABELS[action]] };
   const reason = def.notNeeded?.[action];
   const laterStage = def.stages.some((s) => s.id !== stage.id && s.needs.some((r) => r.accepts.includes(action)));
   const text = reason ?? (laterStage ? "That belongs to a later step. First finish what the situation in front of you needs." : "That does not apply to this patient right now.");
@@ -418,6 +420,7 @@ export function scoreBlsSimulation(state: BlsState): BlsScore {
   if (!state.finished) reasons.push("The situation was not finished.");
   for (const m of missing) reasons.push(`Not done: ${m}.`);
   if (state.slips > 0) reasons.push(`Order or fit: ${state.slips} action${state.slips === 1 ? " was" : "s were"} tried at the wrong moment or did not apply (−${slipPoints}).`);
+  for (const n of [...new Set(state.slipNotes ?? [])].slice(0, 6)) reasons.push(`Tried at the wrong moment or not needed here: ${n}`);
   for (const p of state.poor) reasons.push(`Not the best choice (−10): ${p}`);
   for (const h of state.harm) reasons.push(`Harmful action: ${h}`);
   if (capped) reasons.unshift(`Your score is held at 60 until the items below are put right (your steps earned ${raw}).`);

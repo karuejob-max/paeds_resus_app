@@ -10,6 +10,7 @@ const order = ["stuck", "not_started", "active", "complete"];
 export default function AdminAclsProgress() {
   const q = trpc.aclsDrills.adminOverview.useQuery();
   const ia = trpc.aclsDrills.adminItemAnalysis.useQuery();
+  const stuck = trpc.aclsDrills.adminStuckPoints.useQuery();
   const integ = trpc.aclsDrills.adminIntegrity.useQuery();
   const d = q.data;
   const sorted = d ? [...d.learners].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)) : [];
@@ -28,6 +29,11 @@ export default function AdminAclsProgress() {
     </>}
     {integ.data && <Card data-testid="acls-integrity"><CardContent className="space-y-2 p-4"><h2 className="text-lg font-bold">Fair-play signals</h2><p className="text-sm text-slate-600">Last 60 days. These are prompts to look, not penalties: a fast pass can be a strong learner, and many retries can be someone working hard. Speak with the learner before drawing any conclusion.</p>
       {integ.data.signals.length === 0 ? <p className="text-sm text-slate-500">Nothing unusual.</p> : <div className="divide-y text-sm">{integ.data.signals.map((s, i) => <div key={i} className="py-1.5"><p className="font-medium">{s.name} <span className="text-xs font-normal text-slate-500">{s.email} · {new Date(s.at).toLocaleDateString("en-GB", { timeZone: "Africa/Nairobi" })}</span></p><p className="text-xs text-amber-800">{s.detail}</p></div>)}</div>}</CardContent></Card>}
+    {stuck.data && <Card data-testid="acls-stuck-points"><CardContent className="space-y-3 p-4">
+      <div><p className="text-sm font-semibold">Where learners get stuck</p><p className="text-xs text-slate-500">From {stuck.data.attempts} recent runs. For each scenario, the moments that repeat most across runs that did not pass. Fix the wording or the flow where one point appears in many runs.</p></div>
+      {stuck.data.scenarios.length === 0 ? <p className="text-sm text-slate-500">No unsuccessful runs recorded yet.</p> : stuck.data.scenarios.map((sc) => <div key={sc.scenarioId}><p className="text-sm font-medium">{sc.scenarioId.replace(/-/g, " ")} <span className="text-xs text-slate-500">· {sc.failedRuns} runs not passed</span></p>
+        <ul className="mt-1 space-y-1 text-xs text-slate-700">{sc.points.map((p) => <li key={p.kind + p.text} className="flex gap-2"><Badge variant="outline" className="shrink-0">{p.share}% of runs</Badge><span><span className="font-semibold">{p.kind === "blocked" ? "Tried too early or twice" : p.kind === "critical" ? "Critical error" : "Poor choice"}:</span> {p.text}</span></li>)}</ul></div>)}
+    </CardContent></Card>}
     {ia.data && <Card data-testid="acls-item-analysis"><CardContent className="space-y-4 p-4">
       <div><h2 className="text-lg font-bold">Is the training measuring what it should?</h2><p className="text-sm text-slate-600">Evidence for the reviewer, built from real learner responses. Nothing here changes scoring by itself.</p></div>
       <div><p className="text-sm font-semibold">Scenarios (hardest first)</p>{ia.data.scenarios.length === 0 ? <p className="text-sm text-slate-500">No runs yet.</p> : <div className="mt-1 divide-y text-sm">{ia.data.scenarios.map((s) => <div key={s.scenarioId} className="flex flex-wrap justify-between gap-2 py-1"><span className="font-medium">{s.scenarioId}</span><span className="text-xs text-slate-600">{s.runs} runs · {s.learners} learners · pass {s.passRate}% · mean {s.meanScore} · critical errors {s.criticalRate}%</span></div>)}</div>}</div>
