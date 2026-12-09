@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { challengePreview, withChallengeMeta } from "../lib/challenge-meta";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -147,6 +148,17 @@ export function serveStatic(app: Express) {
       next();
     });
   }
+
+  // "Run my code" links: always a real 200 with a personalised link preview, so chat apps show the score and who we are before anyone taps.
+  app.get("/challenge/:token", (req, res, next) => {
+    try {
+      const preview = challengePreview(String(req.params.token));
+      if (!preview) { next(); return; }
+      const base = (process.env.APP_BASE_URL?.trim() || "https://www.paedsresus.com").replace(/\/$/, "");
+      const html = withChallengeMeta(fs.readFileSync(appShell, "utf8"), preview, `${base}/challenge/${encodeURIComponent(String(req.params.token))}`);
+      res.status(200).set("Content-Type", "text/html; charset=utf-8").set("Cache-Control", "public, max-age=300").send(html);
+    } catch { next(); }
+  });
 
   // Vite fingerprints its JS/CSS/font output in /assets, so those files can be cached
   // for a year. Without this they were served with max-age=0 and revalidated
