@@ -19,6 +19,8 @@ import type { AppDb } from "./institution-access";
 import { isInstitutionAdmin } from "./institution-access";
 import { activeStaffCondition } from "./institution-active-member";
 import { assertInstitutionProductRole } from "./institution-product-roles";
+import { resolveInstitutionScope } from "./institution-scope";
+import { getWorkspaceLens } from "./workspace-lens";
 
 export interface RotaAccess {
   role: "institution_admin" | "iers_governance" | "department_lead";
@@ -34,6 +36,22 @@ export interface RotaAccess {
 import { isNursingDivisionAdministrator } from "./nursing-division";
 
 export async function getRotaAccess(db: AppDb, user: { id: number; role?: string | null; email?: string | null }, institutionId: number): Promise<RotaAccess | null> {
+  const full = await getFullRotaAccess(db, user, institutionId);
+  const lens = getWorkspaceLens();
+  if (!full || !lens || lens.i !== institutionId) return full;
+  // The workspace the person chose narrows what they see: an ERCo working as ERCo sees her own department, not every rota.
+  const scope = await resolveInstitutionScope(db, { ...user, email: user.email ?? null } as never, institutionId);
+  if (scope.kind === "admin") return full;
+  if (scope.kind === "chair") return scope.iersChair ? { role: "iers_governance", departmentIds: null } : null;
+  if (scope.kind === "department" && (scope.head || scope.erco)) {
+    const own = scope.departmentIds ?? [];
+    const ids = full.departmentIds == null ? own : own.filter(id => full.departmentIds!.includes(id));
+    return ids.length ? { role: "department_lead", departmentIds: ids } : null;
+  }
+  return null;
+}
+
+async function getFullRotaAccess(db: AppDb, user: { id: number; role?: string | null; email?: string | null }, institutionId: number): Promise<RotaAccess | null> {
   if (user.role === "admin" || (await isInstitutionAdmin(db, user.id, institutionId))) {
     return { role: "institution_admin", departmentIds: null };
   }

@@ -224,6 +224,11 @@ export default function InstitutionWorkspace() {
       if (saved?.kind && WORKSPACE_ORDER.includes(saved.kind as WorkspaceKind)) setChosenWorkspace({ kind: saved.kind as WorkspaceKind, dept: saved.dept ?? null });
     } catch { /* a saved choice is a convenience only */ }
   }, [chosenWorkspace, workspaceStorageKey]);
+  // A workspace chosen from the link (?workspace=) must stick too, or the next in-portal link drops the person back into another one.
+  useEffect(() => {
+    if (!chosenWorkspace || !workspaceStorageKey) return;
+    try { window.localStorage.setItem(workspaceStorageKey, JSON.stringify(chosenWorkspace)); } catch { /* ignore */ }
+  }, [chosenWorkspace, workspaceStorageKey]);
   const derivedWorkspaces = deriveWorkspaces({ roles: myInstitution?.myRoles ?? [], isInstitutionAdmin: baseAccess.isInstitutionAdmin, isPlatformAdmin: myInstitution?.platformAdmin === true });
   const selectedWorkspace = derivedWorkspaces.options.find(option => option.kind === chosenWorkspace?.kind) ?? derivedWorkspaces.options[0];
   const previewDepartmentId = selectedWorkspace?.preview ? chosenWorkspace?.dept ?? null : null;
