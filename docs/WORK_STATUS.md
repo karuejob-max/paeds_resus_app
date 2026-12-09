@@ -944,3 +944,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | Simulation room: repeat oxygen, fluid and ventilation presses read as new steps (again, then reassess) | Clinical owner to review wording |
 | #next | ACLS debrief and role runs show exactly where it went wrong (moment, your call, better call, why) | Clinical owner to review wording |
 | #next | ACLS findings change after the cause is treated (trachea midline after decompression); owner view of where learners get stuck; BLS/PALS/NRP debrief names each wrong-moment action | Clinical owner to review wording |
+| #next | ACLS arrest room: Start CPR hidden once compressions run; cause treatments appear only after a cause finding (from live stuck-points data) | Clinical owner to review wording |

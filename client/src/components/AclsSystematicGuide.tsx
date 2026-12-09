@@ -235,7 +235,9 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       <Story>{s === "cpr" ? STORY_STEP_PROMPT.cpr(w) : s === "rhythm" ? STORY_STEP_PROMPT.rhythm() : s === "treat" ? STORY_STEP_PROMPT.treat() : STORY_STEP_PROMPT.causes(w)}</Story>
       <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS[s])}</div>
       {rhythmSeen && s !== "cpr" && monitor}
-      <div className="flex flex-wrap gap-2">{treatChoices(visibleArrestActions(s, rhythmSeen).filter((l) => l !== "Give oxygen" && l !== "Assist ventilation"))}</div>
+      <div className="flex flex-wrap gap-2">{treatChoices(visibleArrestActions(s, rhythmSeen).filter((l) => l !== "Give oxygen" && l !== "Assist ventilation" && !(l === "Start CPR" && state.environment.cprActive) && !(s === "causes" && l.startsWith("Treat ") && !state.events.some((e) => e.type === "cause_assessment"))))}</div>
+      {s === "cpr" && state.environment.cprActive && <Story>Compressions are already going. Keep them going: you do not start CPR a second time. Move on to the rhythm check.</Story>}
+      {s === "causes" && !state.events.some((e) => e.type === "cause_assessment") && <Story>Look for the cause first. Choose a finding above; the treatments appear once you have a clue.</Story>}
       {s === "cpr" && <BagPicker state={state} busy={busy} label="Give breaths with a bag-mask and oxygen" onGive={(c) => giveBreaths(c, true)} />}
       {s === "treat" && !rhythmSeen && <Story>Nobody has looked at the rhythm yet. The defibrillator is still switched off.</Story>}
     </>;
