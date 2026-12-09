@@ -946,3 +946,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS findings change after the cause is treated (trachea midline after decompression); owner view of where learners get stuck; BLS/PALS/NRP debrief names each wrong-moment action | Clinical owner to review wording |
 | #next | ACLS arrest room: Start CPR hidden once compressions run; cause treatments appear only after a cause finding (from live stuck-points data) | Clinical owner to review wording |
 | #next | ACLS room: no pacing button where there is no pacer (stated in the story); atropine, pacing and infusions hidden once the heart rate has recovered | Clinical owner to review wording |
+| #next | ACLS arrest: breaths as 30:2 until an airway is in, then a set rate; advanced airway, waveform capnography (flat trace, low number, sudden rise), fix and interpret; latest reading in bold, older readings muted | Clinical owner to review ETCO2 values and wording |

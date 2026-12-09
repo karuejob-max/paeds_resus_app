@@ -150,12 +150,23 @@ export type AdultAclsPatient = {
   hidden: AdultAclsHiddenPhysiology;
 };
 
+/** With no advanced airway, breaths are given between compressions in a ratio. Once a tube or supraglottic airway is in, breaths are given at a set rate while compressions continue. */
+export type AdultAclsCompressionRatio = "30:2" | "15:2" | "continuous";
+export const ADULT_ACLS_COMPRESSION_RATIOS: readonly AdultAclsCompressionRatio[] = ["30:2", "15:2", "continuous"];
+export type AdultAclsEtco2Category = "no_waveform" | "low" | "adequate" | "sudden_rise";
+/** In these scenarios the first endotracheal tube goes into the oesophagus, so waveform capnography is what catches it. */
+export const ADULT_ACLS_FIRST_TUBE_MISPLACED: readonly string[] = ["pea", "asystole"];
 export type AdultAclsCommand =
-  | { type: "assess"; target: "rhythm" | "pulse" | "blood_pressure" | "breathing" | "mental_status" | "spo2" | "heart_rate" | "breath_sounds" | "trachea" | "neck_veins" | "bleeding" | "airway_history" }
+  | { type: "assess"; target: "rhythm" | "pulse" | "blood_pressure" | "breathing" | "mental_status" | "spo2" | "heart_rate" | "breath_sounds" | "trachea" | "neck_veins" | "bleeding" | "airway_history" | "etco2" }
   | { type: "reassess" }
   | { type: "start_cpr" }
   | { type: "give_oxygen"; device?: AdultAclsOxygenDevice; flowLpm?: number }
-  | { type: "assist_ventilation"; ratePerMin?: number }
+  | { type: "assist_ventilation"; ratePerMin?: number; ratio?: AdultAclsCompressionRatio }
+  | { type: "place_advanced_airway"; airway?: "ett" | "supraglottic" }
+  | { type: "attach_capnography" }
+  | { type: "fix_airway"; action?: "reposition" | "replace" }
+  | { type: "coach_cpr" }
+  | { type: "interpret_capnography"; reading: AdultAclsEtco2Category }
   | { type: "support_perfusion"; method?: "fluid_bolus" | "vasopressor"; volumeMl?: number; doseMcgKgMin?: number }
   | { type: "defibrillate" }
   | { type: "synchronized_cardioversion" }
@@ -196,7 +207,7 @@ export type AdultAclsState = {
   patient: AdultAclsPatient;
   observations: Partial<Record<AdultAclsCommand["type"], string | number>>;
   events: AdultAclsEvent[];
-  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean; /** What is on the patient now. Absent until the learner starts it. */ oxygen?: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number } | null; ventilationSupport?: { ratePerMin: number } | null; perfusion?: { fluidMl: number; noradrenalineMcgKgMin: number } | null };
+  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean; /** What is on the patient now. Absent until the learner starts it. */ oxygen?: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number } | null; ventilationSupport?: { ratePerMin: number; ratio?: AdultAclsCompressionRatio } | null; airway?: { type: "ett" | "supraglottic"; inTrachea: boolean } | null; capnography?: boolean; cprCoached?: boolean; perfusion?: { fluidMl: number; noradrenalineMcgKgMin: number } | null };
   criticalFailures: string[];
   competencies: { recognition: number; interventionSelection: number; sequencing: number; execution: number; reassessment: number; teamPerformance: number };
 };
@@ -302,6 +313,30 @@ function hasCueForCause(state: AdultAclsState, cause: keyof typeof ADULT_ACLS_CA
   return state.events.some((event) => event.type === "cause_assessment" && targets.some((target) => event.code === `cause_assessment.${target}`));
 }
 /** Only the H's and T's have a cause-specific treatment. An arrest that follows an untreated bradycardia or tachycardia is managed with CPR, epinephrine and reassessment. */
+/** What waveform capnography shows right now. This is the only place the number is decided. */
+export function adultAclsEtco2(state: AdultAclsState): { category: AdultAclsEtco2Category; mmHg: number; text: string } | null {
+  if (!state.environment.capnography) return null;
+  const air = state.environment.airway;
+  if (air && !air.inTrachea) return { category: "no_waveform", mmHg: 0, text: "No waveform at all: a flat line at 0 mmHg" };
+  if (state.patient.phase !== "cardiac_arrest") return { category: "sudden_rise", mmHg: 42, text: "A clear square waveform at about 42 mmHg, up from the low numbers during the arrest" };
+  if (roscImminent(state)) return { category: "sudden_rise", mmHg: 44, text: "The trace has suddenly jumped to about 44 mmHg with a sharp square waveform" };
+  if (state.environment.cprCoached) return { category: "adequate", mmHg: 24, text: "A good waveform at about 24 mmHg" };
+  return { category: "low", mmHg: 9, text: "A waveform is there but it is low, about 9 mmHg" };
+}
+function roscImminent(state: AdultAclsState): boolean {
+  const e = state.events;
+  if (!(state.patient.phase === "cardiac_arrest" && state.environment.cprActive)) return false;
+  if (!e.some((x) => x.type === "assessment" && x.code === "assessment.rhythm") || !e.some((x) => x.type === "medication")) return false;
+  if (causeNeedsTreatment(state.scenarioId) && !e.some((x) => x.type === "cause_treatment")) return false;
+  const seed = state.scenarioId === "pea" ? 0.12 : state.scenarioId === "asystole" ? 0.18 : 0.24;
+  return clamp(state.patient.hidden.probabilityOfRosc) >= seed;
+}
+const ETCO2_MEANING: Record<AdultAclsEtco2Category, string> = {
+  no_waveform: "a flat line means no carbon dioxide is coming back: the tube is not in the trachea (or is disconnected)",
+  low: "a low number during CPR means compressions are not producing enough flow: improve the quality of CPR",
+  adequate: "a good number means the compressions are producing flow: keep the same quality of CPR going",
+  sudden_rise: "a sudden rise to normal values is the first sign that the heart may have restarted: pause briefly to check the rhythm and the pulse",
+};
 function causeNeedsTreatment(scenarioId: AdultAclsScenarioId) {
   const cause = getAdultAclsScenario(scenarioId).cause;
   return cause === "hypoxia" || cause in ADULT_ACLS_CAUSE_CUE_TARGETS;
@@ -577,7 +612,8 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
   const p = next.patient;
   switch (command.type) {
     case "assess":
-      next = { ...next, observations: { ...next.observations, [command.target]: command.target === "blood_pressure" ? p.systolicBp : command.target === "spo2" ? p.spo2 : command.target === "heart_rate" ? p.heartRate : getAdultAclsCurrentCue(next, command.target) }, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 8) } };
+      if (command.target === "etco2" && !next.environment.capnography) return notDone(next, "There is no capnography on yet. It is read through the airway device, so place an advanced airway and attach waveform capnography first.");
+      next = { ...next, observations: { ...next.observations, [command.target]: command.target === "blood_pressure" ? p.systolicBp : command.target === "spo2" ? p.spo2 : command.target === "heart_rate" ? p.heartRate : command.target === "etco2" ? (() => { const r = adultAclsEtco2(next); return r ? `${r.mmHg} mmHg: ${r.text}` : "not attached"; })() : getAdultAclsCurrentCue(next, command.target) }, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 8) } };
       const isCauseAssessment = ["breath_sounds", "trachea", "neck_veins", "bleeding", "airway_history"].includes(command.target);
       return addEvent(next, isCauseAssessment ? "cause_assessment" : "assessment", `${isCauseAssessment ? "cause_assessment" : "assessment"}.${command.target}`, "ok", `Observed ${command.target}: ${String((next.observations as Record<string, string | number>)[command.target])}`);
     case "reassess":
@@ -605,11 +641,28 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 4 } }, "oxygen", "oxygen", "ok", `Oxygen started: ${describeAdultAclsOxygen({ device, flowLpm })} (about ${Math.round(adultAclsDeliveredFio2({ device, flowLpm }) * 100)}% oxygen delivered); the saturation is read again by assessing it`);
     }
     case "assist_ventilation": {
+      if (p.phase === "cardiac_arrest" && next.environment.cprActive && !next.environment.airway) {
+        const ratio: AdultAclsCompressionRatio = command.ratio && ADULT_ACLS_COMPRESSION_RATIOS.includes(command.ratio) ? command.ratio : "30:2";
+        const wasR = next.environment.ventilationSupport;
+        if (wasR?.ratio === ratio) return notDone(next, `Already giving breaths in the ${ratio === "continuous" ? "continuous" : ratio} pattern. Keep going and watch the chest rise.`);
+        next.patient.hidden.ventilation = clamp(Math.max(wasR ? 0 : next.patient.hidden.ventilation, ratio === "30:2" ? 0.8 : ratio === "15:2" ? 0.75 : 0.4));
+        next.environment.ventilationSupport = { ratePerMin: 10, ratio };
+        next.environment.oxygen = { device: "bag_mask", flowLpm: 15 };
+        refreshOxygenBoost(next);
+        next.patient = derivePatient(next.patient);
+        let outR = next;
+        if (!next.events.some((event) => event.type === "oxygen")) outR = addEvent(outR, "oxygen", "oxygen", "ok", "Oxygen is running through the bag-mask at 15 litres a minute");
+        const sayR = ratio === "30:2" ? "Bag-mask breaths given after every 30 compressions: two breaths, each over about a second, watching the chest rise"
+          : ratio === "15:2" ? "Breaths given after every 15 compressions: that is the child ratio. In an adult it is 30 compressions to 2 breaths, because every extra pause costs perfusion"
+          : "Compressions are going without pauses and breaths are being squeezed in over them: without an advanced airway the breaths do not go in properly. Use 30 compressions to 2 breaths until an airway is in";
+        return addEvent(outR, "ventilation", "ventilation", ratio === "30:2" ? "ok" : "poor_choice", sayR);
+      }
       const rate = ADULT_ACLS_BAG_RATES.includes(Number(command.ratePerMin)) ? Number(command.ratePerMin) : 10;
       const was = next.environment.ventilationSupport;
-      if (was && was.ratePerMin === rate) return notDone(next, `Already bagging at ${rate} breaths a minute. Check the chest rise and the saturation. Change the rate only if it is wrong.`);
-      const target = rate === 10 ? 0.8 : rate === 6 ? 0.5 : 0.82;
-      next.patient.hidden.ventilation = clamp(Math.max(was ? 0 : next.patient.hidden.ventilation, target));
+      if (was && !was.ratio && was.ratePerMin === rate) return notDone(next, `Already bagging at ${rate} breaths a minute. Check the chest rise and the saturation. Change the rate only if it is wrong.`);
+      const tubeOut = !!next.environment.airway && !next.environment.airway.inTrachea;
+      const target = tubeOut ? 0.08 : rate === 10 ? 0.8 : rate === 6 ? 0.5 : 0.82;
+      next.patient.hidden.ventilation = clamp(tubeOut ? target : Math.max(was ? 0 : next.patient.hidden.ventilation, target));
       next.environment.ventilationAvailable = true;
       next.environment.ventilationSupport = { ratePerMin: rate };
       const bagWasOn = next.environment.oxygen?.device === "bag_mask";
@@ -775,6 +828,42 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       if (!next.events.some((event) => event.type === "ecg")) return notDone(next, "Obtain and review the 12-lead ECG before activating reperfusion");
       if (next.scenarioId !== "acs-to-vf") return notDone(next, "Reperfusion activation is not indicated for this scenario");
       return addEvent(next, "reperfusion", "reperfusion", "ok", "Senior/cath-lab escalation activated for suspected acute coronary syndrome");
+    case "place_advanced_airway": {
+      if (p.phase !== "cardiac_arrest" || !next.environment.cprActive) return notDone(next, "An advanced airway is placed during CPR, once compressions are going. It is not needed now.");
+      if (next.environment.airway) return notDone(next, "An advanced airway is already in. Confirm it with waveform capnography; do not place another.");
+      const type = command.airway === "supraglottic" ? "supraglottic" : "ett";
+      const misplaced = type === "ett" && ADULT_ACLS_FIRST_TUBE_MISPLACED.includes(next.scenarioId);
+      next.environment.airway = { type, inTrachea: !misplaced };
+      if (next.environment.ventilationSupport?.ratio) next.environment.ventilationSupport = null;
+      if (misplaced) next.patient.hidden.ventilation = clamp(Math.min(next.patient.hidden.ventilation, 0.1));
+      next.patient = derivePatient(next.patient);
+      return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 3 } }, "advanced_airway", "advanced_airway", "ok", `${type === "ett" ? "An endotracheal tube" : "A supraglottic airway"} is placed during compressions. Chest rise alone does not prove it is in the right place: confirm it with waveform capnography, then give a breath every 6 seconds`);
+    }
+    case "attach_capnography":
+      if (!next.environment.airway) return notDone(next, "Waveform capnography is read through the airway device. Place an advanced airway first.");
+      if (next.environment.capnography) return notDone(next, "Capnography is already attached. Read the trace instead of attaching it again.");
+      next.environment.capnography = true;
+      return addEvent(next, "capnography_attached", "capnography_attached", "ok", "Waveform capnography is attached to the airway; read the trace");
+    case "coach_cpr":
+      if (p.phase !== "cardiac_arrest" || !next.environment.cprActive) return notDone(next, "There are no compressions to coach right now.");
+      if (next.environment.cprCoached) return notDone(next, "The compressions are already being coached. Read the capnography again to see the effect, rather than repeating the instruction.");
+      next.environment.cprCoached = true;
+      return addEvent({ ...next, competencies: { ...next.competencies, execution: Math.min(100, next.competencies.execution + 4) } }, "cpr_quality", "cpr_quality", "ok", "You coach the compressor: push hard and fast at 100 to 120 a minute, 5 to 6 cm deep, full recoil, and swap compressors; the team confirms the numbers are being met");
+    case "fix_airway": {
+      const air = next.environment.airway;
+      if (!air) return notDone(next, "There is no advanced airway to fix.");
+      if (air.inTrachea) return addEvent(next, "airway_checked", "airway_checked", "poor_choice", "The airway is in the right place. Taking out a tube that is correctly placed wastes time and risks losing the airway; read the capnography and carry on");
+      next.environment.airway = { ...air, inTrachea: true };
+      if (next.environment.ventilationSupport && !next.environment.ventilationSupport.ratio) next.patient.hidden.ventilation = clamp(Math.max(next.patient.hidden.ventilation, 0.8));
+      next.patient = derivePatient(next.patient);
+      return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 3 } }, "airway_fixed", "airway_fixed", "ok", `${command.action === "replace" ? "The tube is taken out and a new one placed" : "The tube is pulled back and repositioned"}; confirm again with the capnography trace`);
+    }
+    case "interpret_capnography": {
+      const r = adultAclsEtco2(next);
+      if (!r) return notDone(next, "There is no capnography trace to interpret yet.");
+      if (command.reading === r.category) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "capnography_read", "capnography_read", "ok", `Correct read: ${ETCO2_MEANING[r.category]}`);
+      return addEvent(next, "capnography_read", "capnography_read", "poor_choice", `Not the right read. This trace shows ${ETCO2_MEANING[r.category]}`);
+    }
     case "treat_reversible_cause":
       if (next.events.some((event) => event.type === "cause_treatment")) return notDone(next, "That cause has already been treated and the findings have changed. Reassess the patient instead of repeating it.");
       if (p.phase !== "cardiac_arrest") return notDone(next, "Treat the reversible cause only after confirming cardiac arrest and its rhythm");

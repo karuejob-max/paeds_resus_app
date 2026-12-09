@@ -100,7 +100,7 @@ export function perfusionFinding(pulse: "adequate" | "reduced" | "severely_reduc
   }
 }
 
-export type ApproachAssess = { label: string; target: "pulse" | "breathing" | "spo2" | "breath_sounds" | "trachea" | "blood_pressure" | "heart_rate" | "rhythm" | "neck_veins" | "bleeding" | "mental_status" | "airway_history" };
+export type ApproachAssess = { label: string; target: "pulse" | "breathing" | "spo2" | "breath_sounds" | "trachea" | "blood_pressure" | "heart_rate" | "rhythm" | "neck_veins" | "bleeding" | "mental_status" | "airway_history" | "etco2" };
 
 /** Only the assessments that belong to each step are offered. */
 export const STEP_ASSESSMENTS: Partial<Record<ApproachStep, readonly ApproachAssess[]>> = {
@@ -136,19 +136,21 @@ export function blsDecision(pulse: string | number | undefined, breathingChecked
 }
 
 /** Cardiac arrest: the same rule, one thing at a time. */
-export const ARREST_STEPS = ["cpr", "rhythm", "treat", "causes"] as const;
+export const ARREST_STEPS = ["cpr", "rhythm", "treat", "capno", "causes"] as const;
 export type ArrestStep = (typeof ARREST_STEPS)[number];
-export const ARREST_LABEL: Record<ArrestStep, string> = { cpr: "CPR + oxygen", rhythm: "Rhythm", treat: "Shock / drugs", causes: "Causes (H's and T's)" };
+export const ARREST_LABEL: Record<ArrestStep, string> = { cpr: "CPR + oxygen", rhythm: "Rhythm", treat: "Shock / drugs", capno: "Airway + capnography", causes: "Causes (H's and T's)" };
 export const ARREST_ASSESSMENTS: Record<ArrestStep, readonly ApproachAssess[]> = {
   cpr: [],
   rhythm: [{ label: "Attach the monitor: check the rhythm", target: "rhythm" }],
   treat: [],
+  capno: [],
   causes: [{ label: "Breath sounds", target: "breath_sounds" }, { label: "Trachea position", target: "trachea" }, { label: "Neck veins", target: "neck_veins" }, { label: "Bleeding / volume status", target: "bleeding" }, { label: "Airway / hypoxia history", target: "airway_history" }],
 };
 export const ARREST_ACTIONS: Record<ArrestStep, readonly string[]> = {
   cpr: ["Start CPR", "Give oxygen", "Assist ventilation"],
   rhythm: [],
   treat: ["Defibrillate", "Epinephrine", "Antiarrhythmic"],
+  capno: [],
   causes: ["Treat hypovolaemia", "Treat prolonged hypoxia", "Treat tension pneumothorax", "Treat cardiac tamponade", "Treat hyperkalaemia", "Treat hypothermia", "Treat pulmonary embolism"],
 };
 /** Shock and drug choices stay hidden until the rhythm has been checked. */

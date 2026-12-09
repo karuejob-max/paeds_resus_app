@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AdultAclsCommand, AdultAclsState } from "@shared/adult-acls-simulation-world";
-import { BagPicker, CirculationPicker, OxygenPicker } from "@/components/AclsCarePickers";
+import { AirwayCapnoPanel, BagPicker, CirculationPicker, OxygenPicker } from "@/components/AclsCarePickers";
 import type { AclsPatientProfile } from "@shared/acls-patient-profile";
 import {
   AIRWAY_ACTIONS, APPROACH_LABEL, APPROACH_STEPS, ARREST_ACTIONS, ARREST_ASSESSMENTS, ARREST_LABEL, ARREST_STEPS, STEP_ASSESSMENTS,
@@ -11,7 +11,7 @@ import {
 } from "@shared/acls-systematic-approach";
 import {
   ASSESS_PHRASES, FIRST_ACTIONS, STORY_STEP_PROMPT, afterFirstChecks, airwayStory, assessStory, failureStory, firstActionLabel,
-  airwayActionStory, bagStory, fluidStory, helpStory, openingStory, oxygenStory, perfusionStory, postShockStory, pressorStory, reassessStory, responseCoach, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
+  advancedAirwayStory, airwayActionStory, bagStory, capnographyAttachedStory, coachCprStory, fixAirwayStory, fluidStory, helpStory, openingStory, oxygenStory, perfusionStory, postShockStory, pressorStory, reassessStory, responseCoach, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
 import { pendingVoice } from "@shared/acls-team-voices";
 
@@ -33,7 +33,26 @@ type Props = {
   onVoice?: (id: string, outcome: "heard" | "declined") => void;
 };
 
-const Story = ({ children, innerRef }: { children: ReactNode; innerRef?: React.Ref<HTMLParagraphElement> }) => <p ref={innerRef} className="border-l-4 border-slate-300 bg-slate-50 px-3 py-2 text-sm italic leading-relaxed text-slate-800">{children}</p>;
+const Story = ({ children, innerRef, latest, older }: { children: ReactNode; innerRef?: React.Ref<HTMLParagraphElement>; latest?: boolean; older?: boolean }) => (
+  <p ref={innerRef} data-latest={latest ? "true" : undefined} data-older={older ? "true" : undefined}
+    className={`border-l-4 px-3 py-2 text-sm leading-relaxed ${latest ? "border-sky-600 bg-sky-50 font-semibold not-italic text-slate-900" : older ? "border-slate-200 bg-slate-50 italic text-slate-500" : "border-slate-300 bg-slate-50 italic text-slate-800"}`}>
+    {latest && <span className="mr-2 rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold uppercase not-italic tracking-wide text-white">Latest</span>}
+    {older && <span className="mr-2 text-[10px] font-semibold uppercase not-italic tracking-wide text-slate-500">Earlier reading, now updated</span>}
+    {children}
+  </p>
+);
+/** Which reading a team call-out is about, so a newer reading of the same thing replaces the older one in the learner's eye. */
+function calloutKey(text: string): string | undefined {
+  const t = text.toLowerCase();
+  if (/sat|oxygen|spo/.test(t)) return "spo2";
+  if (/pressure|bp\b/.test(t)) return "blood_pressure";
+  if (/heart rate|pulse/.test(t)) return "heart_rate";
+  return undefined;
+}
+/** Numbers a nurse reads out stand out, so the learner can find the value without rereading the whole story. */
+function boldValues(text: string): ReactNode {
+  return text.split(/(\d+(?:\/\d+|\.\d+)?(?:\s?(?:percent|%|mmHg|millimetres of mercury))?)/).map((t, i) => (i % 2 ? <strong key={i} className="font-bold">{t}</strong> : t));
+}
 const Choice = ({ children, onClick, disabled, done }: { children: ReactNode; onClick: () => void; disabled?: boolean; done?: boolean }) =>
   <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick} className={`h-auto whitespace-normal py-2 text-left ${done ? "text-slate-500" : ""}`}>{done ? "✓ " : ""}{children}</Button>;
 
@@ -46,7 +65,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [stage, setStage] = useState<Stage>(resumed ? (arrestNow ? "cpr" : "airway") : "first");
   const [furthest, setFurthest] = useState(0);
   const [stageStart, setStageStart] = useState(state.events.length);
-  const [lines, setLines] = useState<string[]>([]);
+  const [lines, setLines] = useState<{ text: string; key?: string }[]>([]);
   const [coach, setCoach] = useState<string | null>(null);
   const [sceneDone, setSceneDone] = useState(resumed);
   const [stimDone, setStimDone] = useState(resumed);
@@ -60,13 +79,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   useEffect(() => { cardRef.current?.scrollIntoView?.({ block: "start" }); }, [stage]);
   // A new line of story lands above the buttons the learner just pressed, so bring it into view.
   useEffect(() => { if (lines.length) lastLineRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [lines.length]);
-  const say = (text: string) => setLines((l) => [...l, text]);
+  const say = (text: string, key?: string) => { if (text.trim()) setLines((l) => [...l, { text, key }]); };
   // The team calls out every meaningful change in the patient (sats, pressure, responsiveness) in the same stream as every other reply.
   const callouts = useRef(state.events.length);
   useEffect(() => {
     const fresh = state.events.slice(callouts.current).filter((e) => e.type === "deterioration_alert").map((e) => e.description);
     callouts.current = state.events.length;
-    if (fresh.length) setLines((l) => [...l, ...fresh]);
+    if (fresh.length) setLines((l) => [...l, ...fresh.map((text) => ({ text, key: calloutKey(text) }))]);
   }, [state.events.length]);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -80,7 +99,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     const last = [...state.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert");
     if (last?.type !== "reassessment") return;
     pendingReassess.current = false;
-    setLines((l) => [...l, reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? state.patient : null, state.events.some((e) => e.code === "medication.epinephrine"))]);
+    setLines((l) => [...l, { text: reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? state.patient : null, state.events.some((e) => e.code === "medication.epinephrine")) }]);
   }, [state.events.length]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
 
@@ -90,7 +109,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // A pulse came back: the arrest steps no longer apply. Return to the ABCDE assessment for the post-ROSC patient.
   if (!arrestNow && inArrestStages && state.patient.pulse !== "absent") {
     goStage("airway");
-    setLines([`${w.name} gasps, and you feel a pulse return at ${w.his} neck. The room breathes out, but ${w.he} is far from safe. The next minutes decide whether ${w.he} stays alive: oxygen and ventilation, blood pressure, then look again. Check the rhythm and pulse afresh, because the earlier readings were taken during the arrest. You go back to ${w.his} airway.`]);
+    setLines([{ text: `${w.name} gasps, and you feel a pulse return at ${w.his} neck. The room breathes out, but ${w.he} is far from safe. The next minutes decide whether ${w.he} stays alive: oxygen and ventilation, blood pressure, then look again. Check the rhythm and pulse afresh, because the earlier readings were taken during the arrest. You go back to ${w.his} airway.` }]);
   }
 
   const rhythmSeen = obs.rhythm !== undefined;
@@ -106,7 +125,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
   const assess = async (a: ApproachAssess) => {
     const next = await act({ type: "assess", target: a.target }) as AdultAclsState | undefined;
-    if (next) say(assessStory(w, a.target, next) ?? "");
+    if (next) say(assessStory(w, a.target, next) ?? "", a.target);
     // Guided practice: say plainly what the number means and what the next rung is. Standard mode is left to the learner.
     if (next && guided && (a.target === "spo2" || a.target === "blood_pressure")) setCoach(responseCoach(next, a.target));
   };
@@ -121,8 +140,19 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     say(story(before));
   };
   const giveOxygen = (c: AdultAclsCommand) => c.type === "give_oxygen" && void give(c, (b) => oxygenStory(w, c.device ?? "non_rebreather", c.flowLpm ?? 15, b.environment.oxygen));
-  const giveBreaths = (c: AdultAclsCommand, arrest = false) => c.type === "assist_ventilation" && void give(c, () => bagStory(w, c.ratePerMin ?? 10, arrest));
+  const giveBreaths = (c: AdultAclsCommand, arrest = false) => c.type === "assist_ventilation" && void give(c, (b) => bagStory(w, c.ratePerMin ?? 10, arrest, c.ratio, !!b.environment.airway));
   const giveCirculation = (c: AdultAclsCommand) => c.type === "support_perfusion" && void give(c, (b) => c.method === "vasopressor" ? pressorStory(w, c.doseMcgKgMin ?? 0.1, b.environment.perfusion?.noradrenalineMcgKgMin ?? 0) : fluidStory(w, c.volumeMl ?? 500));
+  /** Advanced airway and capnography: each step is its own decision, and the trace is read and interpreted by the learner. */
+  const giveCapno = async (c: AdultAclsCommand) => {
+    if (c.type === "assess") return void assess({ label: "", target: "etco2" });
+    if (c.type === "interpret_capnography") {
+      const next = await act(c) as AdultAclsState | undefined;
+      const last = next && [...next.events].reverse().find((e) => e.type !== "time_advanced");
+      if (last) say(last.description, "interpret");
+      return;
+    }
+    void give(c, () => c.type === "place_advanced_airway" ? advancedAirwayStory(c.airway ?? "ett") : c.type === "attach_capnography" ? capnographyAttachedStory() : c.type === "fix_airway" ? fixAirwayStory(c.action ?? "reposition") : c.type === "coach_cpr" ? coachCprStory() : "");
+  };
   /** The team will not change a treatment until the leader has looked: assess first, then treat. */
   const askToLookFirst = (what: string) => say(`The nurse waits with the equipment in ${w.his} hands. “Before I change anything: ${what}”`);
   const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); if (label === "Defibrillate" && next.patient.phase === "cardiac_arrest") say(postShockStory(w)); };
@@ -166,7 +196,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // Every reply to what the learner just did lands in ONE place, in the order it happened, directly above the next question:
   // the story, the team's reason for refusing, the coach's note, and a teammate speaking up. Nothing arrives below the buttons.
   const responses = <>
-    {lines.map((t, i) => <Story key={i} innerRef={i === lines.length - 1 ? lastLineRef : undefined}>{t}</Story>)}
+    {lines.map((l, i) => { const latest = i === lines.length - 1; const older = !!l.key && lines.slice(i + 1).some((x) => x.key === l.key); return <Story key={i} latest={latest} older={older} innerRef={latest ? lastLineRef : undefined}>{l.key ? boldValues(l.text) : l.text}</Story>; })}
     {refusal && <Story innerRef={refusalRef}>{refusal}</Story>}
     {!refusal && lastEvent && ["oxygen", "ventilation", "perfusion_support"].includes(lastEvent.type) && <p className="text-xs text-slate-600" data-testid="check-response-nudge">Now look at how {w.name} responds. The numbers only change on the monitor when you check them.</p>}
     {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
@@ -187,7 +217,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       <Story>{airwayStory(w, state.patient.mentalStatus)}</Story>
       {responses}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.airway(w)}</p>
-      <div className="flex flex-wrap gap-2">{AIRWAY_ACTIONS.map((a) => <Choice key={a.id} onClick={() => { setLines((l) => [...l, airwayActionStory(w, a.id)]); setCoach(airwayFeedback(state.patient.mentalStatus, a.id as AirwayAction).text); }}>{a.label}</Choice>)}</div>
+      <div className="flex flex-wrap gap-2">{AIRWAY_ACTIONS.map((a) => <Choice key={a.id} onClick={() => { say(airwayActionStory(w, a.id)); setCoach(airwayFeedback(state.patient.mentalStatus, a.id as AirwayAction).text); }}>{a.label}</Choice>)}</div>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.airway ?? [])}</div>
     </>;
 
@@ -234,6 +264,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
     // cardiac arrest stages
     const s = stage as ArrestStep;
+    if (s === "capno") return <>
+      {responses}
+      <Story>{STORY_STEP_PROMPT.capno(w)}</Story>
+      <AirwayCapnoPanel state={state} busy={busy} onGive={(c) => void giveCapno(c)} />
+      {state.environment.airway && <BagPicker state={state} busy={busy} onGive={(c) => giveBreaths(c, true)} />}
+      {!state.environment.airway && <Story>You can carry on with 30 compressions to 2 breaths and skip the advanced airway for now. It is your call.</Story>}
+    </>;
     return <>
       {responses}
       <Story>{s === "cpr" ? STORY_STEP_PROMPT.cpr(w) : s === "rhythm" ? STORY_STEP_PROMPT.rhythm() : s === "treat" ? STORY_STEP_PROMPT.treat() : STORY_STEP_PROMPT.causes(w)}</Story>

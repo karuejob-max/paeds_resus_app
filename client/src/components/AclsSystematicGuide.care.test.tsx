@@ -29,7 +29,7 @@ describe("oxygen is told as a device and a flow", () => {
     expect(screen.getByText(/Before I change anything/)).toBeTruthy();
     // Look at the saturation, then treat.
     fireEvent.click(screen.getByText(/Put the finger probe on/));
-    await waitFor(() => expect(screen.getByText(/The probe reads oxygen saturation \d+ percent, on room air/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText((_, n) => n?.tagName === "P" && /The probe reads oxygen saturation \d+ percent, on room air/.test(n.textContent ?? ""))).toBeTruthy());
     fireEvent.click(screen.getByText("Give oxygen"));
     fireEvent.click(screen.getByText(/Nasal prongs/));
     fireEvent.click(screen.getByText(/^2 litres a minute/));
