@@ -22,6 +22,7 @@ import { LicenceFollowUpPanel } from "@/components/LicenceFollowUpPanel";
 import { LicenceReviewQueue } from "@/components/LicenceReviewQueue";
 import { PendingLinkRequestsWidget } from "@/components/PendingLinkRequestsWidget";
 import StaffBulkImport from "@/components/StaffBulkImport";
+import { AddStaffMember } from "@/components/AddStaffMember";
 import { PeopleNeedsAttention } from "./PeopleNeedsAttention";
 import { SetupChecklist } from "./SetupChecklist";
 import { MismatchInbox } from "./MismatchInbox";
@@ -277,7 +278,8 @@ export function PeopleAccessShell({
               Open import
             </Button>
           </div>
-          <div id="people-access-import">
+          <div id="people-access-import" className="space-y-4">
+            <AddStaffMember institutionId={institutionId} />
             <StaffBulkImport institutionId={institutionId} />
           </div>
         </TabsContent>
