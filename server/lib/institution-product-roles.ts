@@ -141,3 +141,31 @@ export async function assertInstitutionProductRole(
     throw error;
   }
 }
+
+/** True when the person actually holds one of these roles. Unlike assertInstitutionProductRole, administrators get no shortcut, so an admin who is also a Chair is recognised as one. */
+export async function userHoldsProductRole(
+  db: AppDb,
+  user: Pick<User, "id" | "email">,
+  institutionId: number,
+  productKey: InstitutionalProductKey,
+  roles: readonly InstitutionalProductRoleKey[],
+): Promise<boolean> {
+  try {
+    const [product] = await db.select({ id: institutionalProducts.id }).from(institutionalProducts).where(eq(institutionalProducts.productKey, productKey)).limit(1);
+    if (!product) return false;
+    const email = user.email?.trim().toLowerCase();
+    const rows = await db
+      .select({ roleKey: institutionProductRoles.roleKey, roleStatus: institutionProductRoles.roleStatus, userId: institutionProductRoles.userId, invitedEmail: institutionProductRoles.invitedEmail })
+      .from(institutionProductRoles)
+      .where(and(
+        eq(institutionProductRoles.institutionalAccountId, institutionId),
+        eq(institutionProductRoles.productId, product.id),
+        eq(institutionProductRoles.roleStatus, "active"),
+        email ? or(eq(institutionProductRoles.userId, user.id), eq(institutionProductRoles.invitedEmail, email)) : eq(institutionProductRoles.userId, user.id),
+      ));
+    return Boolean(selectMatchingProductRole(rows, { userId: user.id, email: user.email }, roles));
+  } catch (error) {
+    if (isMissingTableError(error)) return false;
+    throw error;
+  }
+}
