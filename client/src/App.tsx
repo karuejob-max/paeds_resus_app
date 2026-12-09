@@ -36,6 +36,7 @@ const Login = lazy(() => import("./pages/Login"));
 const CpdRegister = lazy(() => import("./pages/CpdRegister"));
 const MyCpdCertificates = lazy(() => import("./pages/MyCpdCertificates"));
 const Register = lazy(() => import("./pages/Register"));
+const Challenge = lazy(() => import("./pages/Challenge"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
@@ -251,6 +252,7 @@ function Router() {
           <Route path="/cpd/register/:institutionId" component={CpdRegister} />
           <Route path="/cne/register/:institutionId">{({ institutionId }) => <Redirect to={`/cpd/register/${institutionId}`} />}</Route>
           <Route path="/register" component={Register} />
+          <Route path="/challenge/:token">{(params) => <Challenge token={params.token} />}</Route>
           <Route path="/forgot-password" component={ForgotPassword} />
           <Route path="/reset-password" component={ResetPassword} />
           <Route path="/account" component={AccountSettings} />

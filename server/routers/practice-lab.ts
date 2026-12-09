@@ -24,6 +24,7 @@ import {
   type PracticeLabTrackId,
 } from "../../shared/practice-lab-types";
 import { advanceSimulationWorld, createSimulationWorld, isSimulationWorldCommandAllowed, isSimulationWorldScenarioCompatible, reduceSimulationWorld, replaySimulationWorldAttempt, SIMULATION_WORLD_ROLES, SIMULATION_WORLD_SCENARIOS, type SimulationWorldEvent, type SimulationWorldRole, type SimulationWorldScenarioId, type SimulationWorldState, type SimulationWorldCommand } from "../../shared/simulation-world";
+import { challengePath } from "../lib/challenge-token";
 import { ADULT_ACLS_MAX_ACTION_ADVANCE_SECONDS, ADULT_ACLS_SCENARIOS, ADULT_ACLS_SCENARIO_VERSION, ADULT_ACLS_WORLD_VERSION, advanceAdultAclsSimulation, createAdultAclsSimulation, getAdultAclsScoreBreakdown, reduceAdultAclsSimulation, type AdultAclsCommand, type AdultAclsMode, type AdultAclsScenarioId, type AdultAclsState } from "../../shared/adult-acls-simulation-world";
 import { NRP_MAX_ACTION_ADVANCE_SECONDS, NRP_SCENARIOS, NRP_SCENARIO_VERSION, NRP_WORLD_VERSION, advanceNrpSimulation, calculateNrpTrainingEvidence, createNrpSimulation, reduceNrpSimulation, type NrpCommand, type NrpScenarioId, type NrpState } from "../../shared/nrp-simulation-world";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
@@ -337,7 +338,9 @@ export const practiceLabRouter = router({
       const automatedScore = scoreBreakdown.score;
       const persisted = await persistAdultAclsCompletion({ db, session, state, score: automatedScore, scoreBreakdown, userId: ctx.user.id });
       await db.update(simulationWorldSessions).set({ status: "completed", completedAt: new Date() }).where(eq(simulationWorldSessions.id, session.id));
-      return { success: true, evidenceStatus: persisted.evidenceStatus, evidence: persisted.evidence, syntheticTrainingOnly: true, countsTowardPhase2: persisted.countsTowardPhase2 };
+      // A signed "Run my code" link, only for a run that ended with the patient safe.
+      const challengePathForRun = state.patient.phase === "ended" ? challengePath({ scenarioId: state.scenarioId, score: automatedScore, seconds: state.elapsedSeconds }, ctx.user.id) : null;
+      return { success: true, evidenceStatus: persisted.evidenceStatus, evidence: persisted.evidence, syntheticTrainingOnly: true, countsTowardPhase2: persisted.countsTowardPhase2, challengePath: challengePathForRun };
     }),
 
   startNrpSession: protectedProcedure
