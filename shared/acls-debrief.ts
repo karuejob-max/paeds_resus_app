@@ -51,6 +51,8 @@ export function buildDebrief({ state, breakdown, score }: DebriefInput): Debrief
   if (!b.reassessment) nextTime.push("After every intervention, reassess: pulse, rhythm, pressure, oxygen.");
   for (const p of b.poorChoices ?? []) nextTime.push(`Avoid: ${p}`);
   if (state.criticalFailures.length) nextTime.push("Critical errors cap your score. Slow down and check the patient before each high-risk action.");
+  const slips = moments.filter((m) => m.tone !== "good").slice(0, 3);
+  for (const m of slips) nextTime.push(`At ${m.at}s: ${m.text}. Next time, pause here and reassess before the next step.`);
   const s = score ?? b.score ?? null;
   const headline = died ? "The patient did not survive. Every code teaches something: look at the moments below."
     : s !== null && s >= 95 && state.criticalFailures.length === 0 ? "Textbook resuscitation."
