@@ -1,4 +1,4 @@
-import { describeMyRoles } from "../lib/institution-scope";
+import { describeMyRoles, resolveInstitutionScope } from "../lib/institution-scope";
 import { randomUUID } from "crypto";
 import { courseCodeFor, courseLabel, findCourse } from "../../shared/life-support-courses";
 import { TRPCError } from "@trpc/server";
@@ -497,6 +497,14 @@ export const institutionAccountabilityRouter = router({
         ))
         .orderBy(asc(facilityDepartments.departmentName));
       if (!departmentRows.length) return { canManage: true as const, departments: [] as never[] };
+      // The workspace narrows this board: a Head working as Head sees their own department, not every department's team.
+      const lensScope = await resolveInstitutionScope(db, ctx.user, input.institutionId);
+      if (lensScope.kind === "chair" || lensScope.kind === "none") return { canManage: false as const, departments: [] as never[] };
+      if (lensScope.kind === "department" && lensScope.departmentIds) {
+        const keep = new Set(lensScope.departmentIds);
+        for (let index = departmentRows.length - 1; index >= 0; index--) if (!keep.has(departmentRows[index].id)) departmentRows.splice(index, 1);
+        if (!departmentRows.length) return { canManage: true as const, departments: [] as never[] };
+      }
       const departmentIds = departmentRows.map(row => row.id);
 
       const [ercoRows, cpdRows, staffRows] = await Promise.all([

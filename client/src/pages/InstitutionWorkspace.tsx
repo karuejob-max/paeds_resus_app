@@ -59,7 +59,7 @@ import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { Fold } from "@/components/Fold";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { setActiveWorkspaceLens } from "@/lib/workspace-lens-store";
-import { applyWorkspaceToAccess, deriveWorkspaces, landingSection, WORKSPACE_ORDER, type WorkspaceKind, type WorkspaceLens } from "@shared/institution-workspaces";
+import { applyWorkspaceToAccess, deriveWorkspaces, landingSection, WORKSPACE_LABEL, WORKSPACE_ORDER, type WorkspaceKind, type WorkspaceLens } from "@shared/institution-workspaces";
 import { StepSwitcher } from "@/components/StepSwitcher";
 import { IersWorkforceTab, resolveIersTab, workforceAnchor } from "@/lib/institution-readiness-navigation";
 import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-access";
@@ -262,6 +262,12 @@ export default function InstitutionWorkspace() {
     setChosenWorkspace(next);
     try { if (workspaceStorageKey) window.localStorage.setItem(workspaceStorageKey, JSON.stringify(next)); } catch { /* ignore */ }
   };
+  // The roles that belong to the chosen workspace only, so the Home does not list what you can do in your other capacities.
+  const workspaceRoles = selectedWorkspace
+    ? selectedWorkspace.preview
+      ? [{ key: selectedWorkspace.kind, label: WORKSPACE_LABEL[selectedWorkspace.kind], scope: selectedWorkspace.scopeText }]
+      : (myInstitution?.myRoles ?? []).filter(role => role.workspace === selectedWorkspace.kind)
+    : myInstitution?.myRoles;
   const { isInstitutionAdmin, roleKeys, canViewAccountability, canManageDepartmentRoles } = selectedWorkspace
     ? applyWorkspaceToAccess(baseAccess, selectedWorkspace.kind, selectedWorkspace.preview)
     : baseAccess;
@@ -464,7 +470,8 @@ export default function InstitutionWorkspace() {
               roleKeys={roleKeys}
               canViewAccountability={canViewAccountability}
               hasCpdRole={hasCpdRole}
-              myRoles={myInstitution?.myRoles}
+              myRoles={workspaceRoles}
+              workspace={selectedWorkspace?.kind}
               onOpenTeam={canManageDepartmentRoles ? () => setSection("team") : undefined}
               onOpenLearning={() => setSection("learning")}
               onOpenReadiness={() => { setSection("iers"); setIersTab("command"); }}
