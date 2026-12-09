@@ -97,11 +97,9 @@ export type WorkspaceSectionKey = "overview" | "iers" | "learning" | "reports" |
 
 /** Where a workspace opens. */
 export function landingSection(kind: WorkspaceKind): WorkspaceSectionKey {
-  switch (kind) {
-    case "iers_chair": case "erco": return "iers";
-    case "cpd_chair": case "cpd_dept": return "learning";
-    default: return "overview";
-  }
+  // Every workspace opens on its own Home: what needs you today. The activation form and the other lanes are one click away.
+  void kind;
+  return "overview";
 }
 
 /** The lens sent with every request while a workspace is active. */

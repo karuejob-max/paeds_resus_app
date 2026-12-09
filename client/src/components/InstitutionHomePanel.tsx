@@ -22,6 +22,7 @@ import { InstitutionTrialBanner } from "@/components/InstitutionTrialBanner";
 import { OnDutyTodayCard } from "@/components/DutyRotaPanel";
 import { RoleHelpCard } from "@/components/RoleHelpCard";
 import type { MyRoleLine } from "@/components/MyRolesStrip";
+import { WORKSPACE_LABEL, type WorkspaceKind } from "@shared/institution-workspaces";
 import { IlspProgrammeCard } from "@/components/IlspProgrammeCard";
 import { InstitutionPerformanceSnapshot } from "@/components/InstitutionPerformanceSnapshot";
 
@@ -38,6 +39,7 @@ export default function InstitutionHomePanel({
   canViewAccountability,
   hasCpdRole,
   myRoles,
+  workspace,
   onOpenTeam,
 }: {
   institutionId: number;
@@ -52,8 +54,11 @@ export default function InstitutionHomePanel({
   canViewAccountability: boolean;
   hasCpdRole: boolean;
   myRoles?: MyRoleLine[];
+  /** The workspace the person is working in. Institution-wide figures only belong to the workspaces that cover the whole institution. */
+  workspace?: WorkspaceKind;
   onOpenTeam?: () => void;
 }) {
+  const institutionWide = !workspace || workspace === "admin" || workspace === "iers_chair" || workspace === "cpd_chair";
   const {
     data: stats,
     isLoading: statsLoading,
@@ -90,7 +95,7 @@ export default function InstitutionHomePanel({
   const completionRate = stats?.completionRate ?? 0;
   // Institution-wide roster, learning and scheduling figures are administrator views. For a department-scoped
   // role those requests are refused by design, so the tiles are hidden instead of showing zeros or "unavailable".
-  const showInstitutionTiles = isInstitutionAdmin || (!statsError && Boolean(stats));
+  const showInstitutionTiles = (isInstitutionAdmin || (!statsError && Boolean(stats))) && institutionWide;
   const showScheduleTile = isInstitutionAdmin || (iersEnabled && !schedulesError && Boolean(schedules));
   const showSignalError = isInstitutionAdmin && (statsError || (iersEnabled && (schedulesError || qiError)));
   const attentionItems = [
@@ -142,7 +147,13 @@ export default function InstitutionHomePanel({
 
   return (
     <div className="space-y-6">
-      {!isInstitutionAdmin ? <RoleHelpCard roles={myRoles} onOpenTeam={onOpenTeam} onOpenReadiness={onOpenReadiness} onOpenLearning={onOpenLearning} onOpenQuality={onOpenQuality} /> : null}
+      {workspace === "member" ? (
+        <Card data-member-home>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Your work is in your personal portal</CardTitle><CardDescription>Your shifts, drills and learning are there. An administrator can appoint you to a role if you should do more here.</CardDescription></CardHeader>
+          <CardContent className="flex flex-wrap gap-2"><Button asChild size="sm"><a href="/my-shift">My shift</a></Button><Button asChild size="sm" variant="outline"><a href="/learner-dashboard">My learning</a></Button></CardContent>
+        </Card>
+      ) : null}
+      {!isInstitutionAdmin && workspace !== "member" ? <RoleHelpCard roles={myRoles} onOpenTeam={onOpenTeam} onOpenReadiness={onOpenReadiness} onOpenLearning={onOpenLearning} onOpenQuality={onOpenQuality} /> : null}
       {isInstitutionAdmin ? (
         <InstitutionTrialBanner institutionId={institutionId} onOpenAdministration={onOpenAdministration} />
       ) : null}
@@ -155,6 +166,7 @@ export default function InstitutionHomePanel({
         canViewAccountability={canViewAccountability}
         hasIersRole={iersEnabled}
         hasCpdRole={hasCpdRole}
+        roleLabel={workspace ? WORKSPACE_LABEL[workspace] : undefined}
         onOpenAccountability={onOpenAccountability}
         onOpenLearning={onOpenLearning}
         onOpenReadiness={onOpenReadiness}
@@ -170,7 +182,7 @@ export default function InstitutionHomePanel({
           onOpenAdministration={onOpenAdministration}
         />
       ) : null}
-      <Card>
+      {institutionWide ? <Card>
         <CardHeader>
           <CardTitle>Institutional attention</CardTitle>
           <CardDescription>
@@ -243,7 +255,7 @@ export default function InstitutionHomePanel({
             )
           )}
         </CardContent>
-      </Card>
+      </Card> : null}
 
       <div className="grid gap-4 md:grid-cols-3">
         {showInstitutionTiles && <Card>
@@ -314,15 +326,6 @@ export default function InstitutionHomePanel({
         </Card>}
       </div>
 
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-medium">Use the workspace navigation to change operating lane.</p>
-            <p className="text-muted-foreground">Readiness, Learning, Accountability, and Administration stay in one place so the next action is never hidden behind repeated launchers.</p>
-          </div>
-          <span className="shrink-0 text-xs font-medium text-muted-foreground">One navigation. One task view.</span>
-        </CardContent>
-      </Card>
     </div>
   );
 }

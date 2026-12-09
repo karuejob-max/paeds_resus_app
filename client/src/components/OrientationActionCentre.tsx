@@ -220,6 +220,7 @@ export function InstitutionOrientationActionCentre({
   canViewAccountability,
   hasIersRole,
   hasCpdRole,
+  roleLabel: roleLabelOverride,
   onOpenAccountability,
   onOpenLearning,
   onOpenReadiness,
@@ -231,12 +232,14 @@ export function InstitutionOrientationActionCentre({
   canViewAccountability: boolean;
   hasIersRole: boolean;
   hasCpdRole: boolean;
+  /** Heading for the person's current workspace; defaults to a label worked out from their role keys. */
+  roleLabel?: string;
   onOpenAccountability: () => void;
   onOpenLearning: () => void;
   onOpenReadiness: () => void;
   onOpenAdministration: () => void;
 }) {
-  const roleLabel = institutionRoleLabel(isInstitutionAdmin, roleKeys);
+  const roleLabel = roleLabelOverride ?? institutionRoleLabel(isInstitutionAdmin, roleKeys);
   const items: ActionItem[] = [];
   const hasDepartmentLeadership =
     isInstitutionAdmin ||

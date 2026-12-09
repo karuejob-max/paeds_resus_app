@@ -25,15 +25,15 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
   const { data: ercoAssignments, isLoading: ercoLoading } = trpc.institution.getMyDepartmentResponseAssignments.useQuery(undefined, { staleTime: 15_000 });
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const respondHead = trpc.institutionAccountability.respondToDepartmentHeadAssignment.useMutation({
-    onSuccess: () => { toast.success("Departmental Head response recorded."); void utils.institutionAccountability.getMyDepartmentHeadAssignments.invalidate(); setBusyKey(null); },
+    onSuccess: () => { toast.success("Departmental Head response recorded."); void utils.institutionAccountability.getMyDepartmentHeadAssignments.invalidate(); setBusyKey(null); void utils.institutionAccountability.getMyWorkspace.invalidate(); },
     onError: error => { toast.error(error.message || "Could not respond to Departmental Head role."); setBusyKey(null); },
   });
   const respondEducation = trpc.institutionLearning.respondToEducationCoordinatorAssignment.useMutation({
-    onSuccess: () => { toast.success("Departmental CPD Coordinator response recorded."); void utils.institutionLearning.getMyEducationCoordinatorAssignments.invalidate(); setBusyKey(null); },
+    onSuccess: () => { toast.success("Done. If you accepted, it now appears under Working as at the top."); void utils.institutionLearning.getMyEducationCoordinatorAssignments.invalidate(); setBusyKey(null); void utils.institutionAccountability.getMyWorkspace.invalidate(); },
     onError: error => { toast.error(error.message || "Could not respond to CPD Coordinator role."); setBusyKey(null); },
   });
   const respondErco = trpc.institution.respondToDepartmentResponseCoordinatorAssignment.useMutation({
-    onSuccess: () => { toast.success("ERCo response recorded."); void utils.institution.getMyDepartmentResponseAssignments.invalidate(); setBusyKey(null); },
+    onSuccess: () => { toast.success("ERCo response recorded."); void utils.institution.getMyDepartmentResponseAssignments.invalidate(); setBusyKey(null); void utils.institutionAccountability.getMyWorkspace.invalidate(); },
     onError: error => { toast.error(error.message || "Could not respond to ERCo role."); setBusyKey(null); },
   });
 

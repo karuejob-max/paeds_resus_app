@@ -60,6 +60,6 @@ describe("lens", () => {
     expect(parseWorkspaceLens(undefined)).toBeNull();
   });
   it("opens each workspace where its work is", () => {
-    expect(landingSection("erco")).toBe("iers"); expect(landingSection("cpd_dept")).toBe("learning"); expect(landingSection("admin")).toBe("overview");
+    expect(landingSection("erco")).toBe("overview"); expect(landingSection("cpd_dept")).toBe("overview"); expect(landingSection("admin")).toBe("overview");
   });
 });
