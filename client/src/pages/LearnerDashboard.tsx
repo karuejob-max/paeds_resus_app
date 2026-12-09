@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { formatKenyanPhoneForDisplay, normalizeKenyanPhoneNumber } from "@shared/kenyan-phone";
 import { getProgramIdentity } from "@shared/program-identity";
 import { getCertificateDisplayLabel } from "@shared/paeds-resus-certificates";
+import { linkedInAddUrl } from "@/lib/linkedin-cert";
 import { inferDesignationFromCadre } from "@shared/cadre-designation-mapping";
 import { AlertCircle, Award, BookOpen, CheckCircle2, Download, FileText, GraduationCap, Loader2, Upload, Users } from "lucide-react";
 import { Link, useLocation } from "wouter";
@@ -676,6 +677,16 @@ export default function LearnerDashboard() {
                             )}
                           </div>
                           <div className="flex flex-wrap gap-2">
+                            {c.certificateNumber && c.verificationCode && (days === null || days >= 0) ? (
+                              <Button asChild variant="outline" size="sm" data-testid="add-to-linkedin">
+                                <a
+                                  href={linkedInAddUrl({ name: getCertificateDisplayLabel(c.programType, c.courseTitle), certificateNumber: c.certificateNumber, verificationCode: c.verificationCode, issueDate: c.issueDate, expiryDate: c.expiryDate, origin: window.location.origin })}
+                                  target="_blank" rel="noopener noreferrer"
+                                >
+                                  Add to LinkedIn
+                                </a>
+                              </Button>
+                            ) : null}
                             {renewSoon && (
                               <Button size="sm" variant="secondary" onClick={() => navigate("/enroll")}>
                                 Renew

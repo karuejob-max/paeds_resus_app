@@ -944,6 +944,7 @@ export async function getCertificatesByUserId(userId: number) {
         id: certificates.id,
         enrollmentId: certificates.enrollmentId,
         certificateNumber: certificates.certificateNumber,
+        verificationCode: certificates.verificationCode,
         programType: certificates.programType,
         issueDate: certificates.issueDate,
         expiryDate: certificates.expiryDate,
@@ -988,6 +989,7 @@ export async function getCertificatesByUserId(userId: number) {
           expiryDate: certificates.expiryDate,
           certificateUrl: certificates.certificateUrl,
           readinessPathway: certificates.readinessPathway,
+          verificationCode: certificates.verificationCode,
           courseTitle: sql<string | null>`NULL`,
         })
         .from(certificates)

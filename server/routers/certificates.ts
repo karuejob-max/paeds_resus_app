@@ -136,6 +136,7 @@ export const certificateRouter = router({
         id: c.id,
         enrollmentId: c.enrollmentId,
         certificateNumber: c.certificateNumber,
+        verificationCode: c.verificationCode ?? null,
         programType: c.programType,
         courseTitle: c.courseTitle ?? null,
         issueDate: c.issueDate,
