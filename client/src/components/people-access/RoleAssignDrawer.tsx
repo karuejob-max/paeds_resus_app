@@ -1,5 +1,6 @@
 import { divisionAwareLabel } from "@shared/nursing-division";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,40 +138,54 @@ export function RoleAssignDrawer({
     onSuccess();
   };
 
+  // Without this, a refusal (for example the two-person rule) fails silently.
+  const showError = (error: { message?: string }) =>
+    toast.error(error.message || "That did not go through. Nothing was changed.");
+
   const endHead = trpc.institutionAccountability.endDepartmentHead.useMutation({
     onSuccess: refresh,
+    onError: showError,
   });
   const endCpd = trpc.institutionLearning.endEducationCoordinator.useMutation({
     onSuccess: refresh,
+    onError: showError,
   });
   const endErco =
     trpc.institution.endDepartmentResponseCoordinatorAssignment.useMutation({
       onSuccess: refresh,
+      onError: showError,
     });
   const grantProduct = trpc.institutionProducts.grantProductRole.useMutation({
     onSuccess: refresh,
+    onError: showError,
   });
   const setProduct = trpc.institutionProducts.setProductRoleStatus.useMutation({
     onSuccess: refresh,
+    onError: showError,
   });
   const inviteAdmin = trpc.institutionAdmins.invite.useMutation({
     onSuccess: refresh,
+    onError: showError,
   });
   // An administrator invitation that was sent but never accepted can be withdrawn.
   const revokeAdminInvite = trpc.institutionAdmins.revokeInvite.useMutation({
     onSuccess: refresh,
+    onError: showError,
   });
   const assignHead =
     trpc.institutionAccountability.assignDepartmentHead.useMutation({
       onSuccess: refresh,
+      onError: showError,
     });
   const assignCpd =
     trpc.institutionLearning.assignEducationCoordinator.useMutation({
       onSuccess: refresh,
+      onError: showError,
     });
   const assignErco =
     trpc.institution.assignDepartmentResponseCoordinator.useMutation({
       onSuccess: refresh,
+      onError: showError,
     });
 
   if (!slot) return null;
