@@ -1,3 +1,4 @@
+import { ecgShowsStemi, evaluateSbar, postRoscEcgFinding } from "./acls-sbar";
 import { describeRequirement, getAdultAclsCaseDefinition, type AdultAclsEventRequirement } from "./adult-acls-case-definitions";
 import type { SimulationWorldRole } from "./simulation-world";
 import { getSimulationClinicalPackage } from "./simulation-clinical-packages";
@@ -174,6 +175,7 @@ export type AdultAclsCommand =
   | { type: "coach_cpr" }
   | { type: "identify_rhythm"; rhythm: AdultAclsRhythm }
   | { type: "plan_critical_care"; items: AdultAclsCareItem[] }
+  | { type: "handover_sbar"; placements: Record<string, string> }
   | { type: "interpret_capnography"; reading: AdultAclsEtco2Category }
   | { type: "support_perfusion"; method?: "fluid_bolus" | "vasopressor"; volumeMl?: number; doseMcgKgMin?: number }
   | { type: "defibrillate" }
@@ -908,13 +910,14 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       return addEvent(next, "chronotrope", "chronotrope.poor_choice", "poor_choice", "An infusion was started before the first-line treatment for this rhythm. It is not the guideline order; reassess and use the first-line option.");
     case "obtain_ecg":
       if (p.phase === "cardiac_arrest") return notDone(next, "Obtain the ECG when it will not delay immediate arrest care");
+      if (p.phase === "post_rosc" || p.phase === "rosc") return addEvent(next, "ecg", "ecg.post_rosc", "ok", `12-lead ECG obtained after ROSC: ${postRoscEcgFinding(next.scenarioId)}`);
       return addEvent(next, "ecg", next.scenarioId === "stable-wide-complex-tachycardia" ? "ecg.wct" : "ecg.acs", "ok", next.scenarioId === "stable-wide-complex-tachycardia" ? "12-lead ECG obtained; regular monomorphic wide-complex tachycardia (QRS 0.12 s or longer)" : "12-lead ECG obtained; ischemic changes require escalation");
     case "give_aspirin":
       if (next.scenarioId !== "acs-to-vf") return notDone(next, "Aspirin is not indicated for this scenario");
       return addEvent(next, "acs_medication", "acs_medication", "ok", "Aspirin given after confirming no contraindication");
     case "activate_reperfusion":
       if (!next.events.some((event) => event.type === "ecg")) return notDone(next, "Obtain and review the 12-lead ECG before activating reperfusion");
-      if (next.scenarioId !== "acs-to-vf") return notDone(next, "Reperfusion activation is not indicated for this scenario");
+      if (next.scenarioId !== "acs-to-vf" && !((p.phase === "post_rosc" || p.phase === "rosc") && ecgShowsStemi(next.scenarioId))) return notDone(next, p.phase === "post_rosc" || p.phase === "rosc" ? "The ECG shows no ST elevation, so it does not call for emergency angiography now. Keep looking for the cause." : "Reperfusion activation is not indicated for this scenario");
       return addEvent(next, "reperfusion", "reperfusion", "ok", "Senior/cath-lab escalation activated for suspected acute coronary syndrome");
     case "place_advanced_airway": {
       if (p.phase !== "cardiac_arrest" || !next.environment.cprActive) return notDone(next, "An advanced airway is placed during CPR, once compressions are going. It is not needed now.");
@@ -972,9 +975,15 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       const wrong = [...picked].filter((i) => !required.includes(i) && ADULT_ACLS_CARE_WRONG[i]);
       const missed = required.filter((i) => !picked.has(i));
       const lines = [...missed.map((i) => `Missed: ${ADULT_ACLS_CARE_LABEL[i]}.`), ...wrong.map((i) => `Not right: ${ADULT_ACLS_CARE_WRONG[i]}`)];
-      const tail = coma ? "He is not following commands, so he needs a full neuroprotective plan." : "He is following commands, so the focus is critical care monitoring and the heart.";
+      const tail = coma ? "The patient is not following commands, so they need a full neuroprotective plan." : "The patient is following commands, so the focus is critical care monitoring and the heart.";
       if (!lines.length) return addEvent({ ...next, competencies: { ...next.competencies, teamPerformance: Math.min(100, next.competencies.teamPerformance + 4) } }, "critical_care_plan", "critical_care_plan", "ok", `Complete plan for transfer to critical care. ${tail}`);
       return addEvent(next, "critical_care_plan", "critical_care_plan", "poor_choice", `${tail} ${lines.join(" ")}`);
+    }
+    case "handover_sbar": {
+      if (!next.events.some((e) => e.type === "critical_care_plan" && e.correct)) return notDone(next, "Finish the critical care plan before the handover.");
+      const r = evaluateSbar(command.placements ?? {});
+      const full = r.correct === r.total;
+      return addEvent(next, "sbar_handover", full ? "sbar.complete" : "sbar.attempt", full ? "ok" : "poor_choice", full ? "SBAR handover complete: every item under the right heading" : `SBAR handover: ${r.correct} of ${r.total} items under the right heading`);
     }
     case "treat_reversible_cause":
       if (next.events.some((event) => event.type === "cause_treatment")) return notDone(next, "That cause has already been treated and the findings have changed. Reassess the patient instead of repeating it.");
@@ -1015,6 +1024,8 @@ export function adultAclsPostRoscMissing(state: AdultAclsState): string[] {
   if (!after(["ventilation"])) out.push("ventilation");
   if (!after(["perfusion_support"])) out.push("blood pressure support");
   if (!after(["reassessment"])) out.push("a reassessment");
+  if (!after(["ecg"])) out.push("a 12-lead ECG");
+  if ((state.observations as Record<string, unknown>).mental_status === undefined) out.push("a check of how awake they are");
   if (state.patient.spo2 < ADULT_ACLS_END_STATE_MIN_SPO2) out.push(`oxygen saturation of at least ${ADULT_ACLS_END_STATE_MIN_SPO2}%`);
   if (state.patient.systolicBp < ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP) out.push(`a systolic pressure of at least ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}`);
   return out;

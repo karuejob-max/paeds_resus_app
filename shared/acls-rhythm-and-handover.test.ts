@@ -31,7 +31,7 @@ describe("ordering", () => {
 
 import { getAdultAclsCaseDefinition } from "./adult-acls-case-definitions";
 describe("transfer to critical care", () => {
-  const rosc = () => run(createAdultAclsSimulation("pea", "team_leader", "standard"), ...getAdultAclsCaseDefinition("pea").honestPath.filter((c) => c.type !== "end_rehearsal"));
+  const rosc = () => run(createAdultAclsSimulation("pea", "team_leader", "standard"), ...getAdultAclsCaseDefinition("pea").honestPath.filter((c) => c.type !== "end_rehearsal"), { type: "obtain_ecg" }, { type: "assess", target: "mental_status" });
   it("names exactly what a missing plan item is and rejects unsafe items", () => {
     const s = run(rosc(), { type: "plan_critical_care", items: ["icu_transfer", "hyperventilate"] });
     const e = last(s, "critical_care_plan")!;

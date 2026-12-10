@@ -29,7 +29,8 @@ describe("handover waits for immediate post-arrest care", () => {
   });
   it("is allowed after the care is done", () => {
     const s = honest("pea");
-    expect(adultAclsPostRoscMissing(s)).toEqual([]);
+    expect(adultAclsPostRoscMissing(s)).toEqual(["a 12-lead ECG"]);
+    expect(adultAclsPostRoscMissing(run(s, { type: "obtain_ecg" }, { type: "assess", target: "mental_status" }))).toEqual([]);
   });
 });
 
