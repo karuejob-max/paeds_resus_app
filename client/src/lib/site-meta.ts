@@ -49,10 +49,12 @@ export function applyPageMeta(options: {
   path?: string;
   /** e.g. `noindex, nofollow` for thin conversion/thank-you pages. */
   robots?: string;
+  /** Page-specific 1200×630 share image under client/public; defaults to the site image. */
+  imagePath?: string;
 }) {
   const path = options.path ?? window.location.pathname;
   const url = `${SITE_ORIGIN}${path}`;
-  const imageUrl = `${SITE_ORIGIN}${OG_IMAGE_PATH}`;
+  const imageUrl = `${SITE_ORIGIN}${options.imagePath ?? OG_IMAGE_PATH}`;
 
   document.title = options.title;
   setNamedMeta("description", options.description);
