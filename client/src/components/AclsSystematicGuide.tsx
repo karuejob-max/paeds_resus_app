@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ADULT_ACLS_CARE_ITEMS, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
+import { ADULT_ACLS_CARE_ITEMS, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
 import { AirwayCapnoPanel, BagPicker, CirculationPicker, OxygenPicker, Pill, Step } from "@/components/AclsCarePickers";
 import type { AclsPatientProfile } from "@shared/acls-patient-profile";
 import {
@@ -207,7 +207,9 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // the story, the team's reason for refusing, the coach's note, and a teammate speaking up. Nothing arrives below the buttons.
   const KEEP = 4;
   const rhythmAskedAt = lastIndex((e) => e.code === "assessment.rhythm");
-  const askRhythm = rhythmAskedAt >= 0 && lastIndex((e) => e.type === "rhythm_identified") < rhythmAskedAt;
+  // The rhythm is named once, and again only when it has changed: re-checking the same rhythm after each treatment is not a new question.
+  const namedNow = state.events.some((e) => e.type === "rhythm_identified" && e.correct && e.codes.includes(`rhythm.${state.patient.rhythm}`));
+  const askRhythm = rhythmAskedAt >= 0 && !namedNow && lastIndex((e) => e.type === "rhythm_identified") < rhythmAskedAt;
   const arrestOptions: [AdultAclsRhythm, string][] = [["sinus_rhythm", "Normal sinus rhythm"], ["ventricular_tachycardia", "Ventricular tachycardia"], ["ventricular_fibrillation", "Ventricular fibrillation"], ["pulseless_electrical_activity", "Pulseless electrical activity (PEA)"], ["asystole", "Asystole"]];
   const pulseOptions: [AdultAclsRhythm, string][] = [["sinus_rhythm", "Normal sinus rhythm"], ["sinus_tachycardia", "Sinus tachycardia"], ["sinus_bradycardia", "Sinus bradycardia"], ["complete_heart_block", "Complete heart block"], ["supraventricular_tachycardia", "Supraventricular tachycardia"], ["atrial_fibrillation", "Atrial fibrillation"], ["atrial_flutter", "Atrial flutter"], ["ventricular_tachycardia", "Ventricular tachycardia"]];
   const rhythmQuestion = askRhythm && <Step question="What rhythm is this?">
@@ -227,7 +229,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [plan, setPlan] = useState<AdultAclsCareItem[]>([]);
   const planDone = state.events.some((e) => e.type === "critical_care_plan" && e.correct);
   const planTried = state.events.some((e) => e.type === "critical_care_plan");
-  const careBlock = state.patient.phase === "post_rosc" && stage !== "first" && state.events.some((e) => e.type === "reassessment" || e.type === "rosc") && !planDone
+  const careBlock = state.patient.phase === "post_rosc" && stage !== "first" && adultAclsPostRoscMissing(state).length === 0 && !planDone
     ? <Step question={`Handover: ${w.name} is moving to critical care. What goes in the plan? Tick everything that applies.`}>
         {ADULT_ACLS_CARE_ITEMS.map((i) => <Pill key={i} disabled={busy} current={plan.includes(i)} onClick={() => setPlan((p) => p.includes(i) ? p.filter((x) => x !== i) : [...p, i])}>{ADULT_ACLS_CARE_LABEL[i].charAt(0).toUpperCase() + ADULT_ACLS_CARE_LABEL[i].slice(1)}</Pill>)}
         <Pill disabled={busy || plan.length === 0} onClick={async () => { const next = await act({ type: "plan_critical_care", items: plan }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "critical_care_plan"); if (last) { say(last.description); if (!last.correct) setPlan([]); } }}>{planTried ? "Hand over with this plan" : "Hand over to critical care"}</Pill>
