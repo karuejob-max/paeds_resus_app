@@ -1,7 +1,7 @@
 import type { AdultAclsEvent, AdultAclsState } from "./adult-acls-simulation-world";
 
 /** Formative team-skill indicators derived from what the learner actually did. They are not part of the score. */
-export type TeamSkill = { id: "awareness" | "prioritising" | "decisiveness" | "safety" | "listening"; label: string; rating: "strong" | "developing" | "needs_work"; evidence: string; tip: string };
+export type TeamSkill = { id: "awareness" | "prioritising" | "decisiveness" | "safety" | "listening" | "communication"; label: string; rating: "strong" | "developing" | "needs_work"; evidence: string; tip: string };
 
 const NOISE = new Set(["time_advanced", "rehearsal_ended", "end_rehearsal", "deterioration_alert"]);
 const isAssess = (e: AdultAclsEvent) => e.type === "assessment" || e.type === "cause_assessment" || e.type === "reassessment";
@@ -69,6 +69,16 @@ export function buildTeamSkills(state: Pick<AdultAclsState, "events" | "patient"
       rating: v.declined.length === 0 ? "strong" : v.heard.length > 0 ? "developing" : "needs_work",
       evidence: `A team member spoke up ${offered === 1 ? "once" : `${offered} times`}. You acted on ${v.heard.length} and set ${v.declined.length === 0 ? "none" : v.declined.length} aside.${missed.length ? ` What was set aside pointed at a real finding you never checked: ${missed.map((t) => VOICE_FINDING[t] ?? t).join(", ")}.` : ""}`,
       tip: "The quietest person in the room often sees the clue you are too busy to catch. Say “thank you, checking that” and look. If you must wait, say when you will come back to it.",
+    });
+  }
+  const sbar = events.filter((e) => e.type === "sbar_handover");
+  if (sbar.length) {
+    const complete = sbar.some((e) => e.correct);
+    out.push({
+      id: "communication", label: "Handover (SBAR)",
+      rating: complete && sbar.length === 1 ? "strong" : complete ? "developing" : "needs_work",
+      evidence: complete ? (sbar.length === 1 ? "You sorted the handover into Situation, Background, Assessment and Recommendation first time." : `You got the SBAR handover right on attempt ${sbar.findIndex((e) => e.correct) + 1}.`) : "The handover was not fully sorted into Situation, Background, Assessment and Recommendation.",
+      tip: "Say it in four breaths: what is happening, what led to it, what I find and think, what I need you to do. Leave out what the receiving nurse cannot use.",
     });
   }
   return out;

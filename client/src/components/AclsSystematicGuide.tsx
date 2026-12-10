@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ADULT_ACLS_CARE_ITEMS, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
+import { AclsSbarHandover, SbarScript } from "@/components/AclsSbarHandover";
+import { ADULT_ACLS_CARE_ITEMS, adultAclsComatose, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
 import { AirwayCapnoPanel, BagPicker, CirculationPicker, OxygenPicker, Pill, Step } from "@/components/AclsCarePickers";
 import type { AclsPatientProfile } from "@shared/acls-patient-profile";
 import {
@@ -72,6 +73,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [stimDone, setStimDone] = useState(resumed);
   const [helpDone, setHelpDone] = useState(resumed);
   const [heard, setHeard] = useState<string[]>([]);
+  const [heartDeclined, setHeartDeclined] = useState(false);
   /** In an arrest the case runs in beats: compressions running, then a rhythm check, then hands back on the chest. */
   const [beat, setBeat] = useState<"cpr" | "check">("cpr");
   const cycle = arrestCycle(state.events);
@@ -201,7 +203,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert").length;
   const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
   const voiceStage: Stage = arrestNow && stage !== "first" ? (beat === "cpr" && cycle >= 2 ? "causes" : "cpr") : stage;
-  const voice = voiceStages.includes(voiceStage)
+  const voice = state.patient.phase !== "post_rosc" && voiceStages.includes(voiceStage)
     ? pendingVoice({ scenarioId: state.scenarioId, seed, observed: new Set(Object.keys(obs)), handled: new Set(heard), actionsInStage, who: w })
     : null;
   const voiceBlock = voice ? <div className="space-y-2 rounded-md border border-slate-300 bg-white p-3">
@@ -245,10 +247,23 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [plan, setPlan] = useState<AdultAclsCareItem[]>([]);
   const planDone = state.events.some((e) => e.type === "critical_care_plan" && e.correct);
   const planTried = state.events.some((e) => e.type === "critical_care_plan");
+  const sbarEvents = state.events.filter((e) => e.type === "sbar_handover");
+  const sbarDone = sbarEvents.some((e) => e.correct) || sbarEvents.length >= 2;
   const careBlock = state.patient.phase === "post_rosc" && (stage === "disability" || stage === "cause") && adultAclsPostRoscMissing(state).length === 0 && !planDone
-    ? <Step question={`Handover: ${w.name} is moving to critical care. What goes in the plan? Tick everything that applies.`}>
+    ? <Step question={`${w.name} is ${adultAclsComatose(state) ? "not following commands" : "awake and following commands"}, and is moving to critical care. What goes in the plan? Tick everything that applies.`}>
         {ADULT_ACLS_CARE_ITEMS.map((i) => <Pill key={i} disabled={busy} current={plan.includes(i)} onClick={() => setPlan((p) => p.includes(i) ? p.filter((x) => x !== i) : [...p, i])}>{ADULT_ACLS_CARE_LABEL[i].charAt(0).toUpperCase() + ADULT_ACLS_CARE_LABEL[i].slice(1)}</Pill>)}
         <Pill disabled={busy || plan.length === 0} onClick={async () => { const next = await act({ type: "plan_critical_care", items: plan }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "critical_care_plan"); if (last) { say(last.description); if (!last.correct) setPlan([]); } }}>{planTried ? "Hand over with this plan" : "Hand over to critical care"}</Pill>
+      </Step>
+    : null;
+  // After ROSC the heart comes next: the 12-lead ECG, then the decision about emergency coronary angiography.
+  const postRosc = state.patient.phase === "post_rosc";
+  const ecgDone = state.events.some((e) => e.type === "ecg");
+  const heartDecided = state.events.some((e) => e.type === "reperfusion") || heartDeclined;
+  const heartBlock = postRosc && !planDone && (!ecgDone || !heartDecided)
+    ? <Step question={!ecgDone ? `Now ${w.his} heart. What do you want to know?` : `What does the ECG mean for the next hour?`}>
+        {!ecgDone && <Pill disabled={busy} onClick={async () => { const next = await act({ type: "obtain_ecg" }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "ecg"); if (last) say(last.description); }}>Obtain a 12-lead ECG</Pill>}
+        {ecgDone && <Pill disabled={busy} onClick={() => void act({ type: "activate_reperfusion" })}>Call the cath lab for emergency coronary angiography</Pill>}
+        {ecgDone && <Pill disabled={busy} onClick={() => { setHeartDeclined(true); say("No emergency angiography for now. You will keep looking for the cause and repeat the ECG if anything changes."); }}>No emergency angiography now: keep looking for the cause</Pill>}
       </Step>
     : null;
   const body = (): ReactNode => {
@@ -306,17 +321,19 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       </div>
       {rhythmSeen && monitor}
       <CirculationPicker state={state} busy={busy} onGive={(c) => (obs.blood_pressure !== undefined || obs.heart_rate !== undefined || obs.pulse !== undefined) ? giveCirculation(c) : askToLookFirst(`what is ${w.his} blood pressure?`)} />
-      <details className="rounded-md border border-slate-200 p-2" data-testid="rhythm-treatments" open={rhythmSeen && namedNow}>
+      <details className="rounded-md border border-slate-200 p-2" data-testid="rhythm-treatments" open={rhythmSeen && namedNow && state.patient.phase !== "post_rosc"}>
         <summary className="cursor-pointer text-sm font-medium text-slate-800">Medicines, pacing and electrical treatment</summary>
-        <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion"))}</div>
+        <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion" && !(state.patient.phase === "post_rosc" && ["Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"].includes(l))))}</div>
       </details>
       {noPacer && <Story>There is no pacer or pacing pads on this ward. You will have to raise the heart rate another way.</Story>}
+      {heartBlock}
     </>;
 
     if (stage === "disability") return <>
       {responses}
       <p className="text-sm font-medium">{STORY_STEP_PROMPT.disability(w)}</p>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.disability ?? [])}</div>
+      {heartBlock}
     </>;
 
     if (stage === "cause") return <>
@@ -391,8 +408,11 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {guided && stage !== "first" && !planDone && !arrestNow && <nav aria-label="Systematic approach" className="flex flex-wrap gap-1">
         {(isArrest ? ARREST_STEPS : ABCDE).map((s, i) => <button key={s} type="button" onClick={() => goStage(s)} aria-current={s === stage ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === stage ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"}`} data-i={i}>{isArrest ? ARREST_LABEL[s as ArrestStep] : APPROACH_LABEL[s as ApproachStep]}</button>)}
       </nav>}
-      {state.patient.phase === "post_rosc" && stage !== "first" && !planDone && <div role="note" data-testid="post-rosc-plan" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Pulse is back: now post-ROSC care</p><p>Give oxygen, support ventilation, support blood pressure, then reassess. Targets after ROSC: oxygen saturation 90 to 98%, carbon dioxide 35 to 45 mmHg, and a mean arterial pressure of at least 65 (systolic at least 90). Re-check the rhythm and pulse: the earlier readings were from the arrest. When all of these are done and {w.name} is stable, you can finish.</p></div>}
-      {planDone ? <div className="space-y-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="handed-over"><p className="font-semibold">Handed over to critical care.</p><p>{w.name} is on the way with a complete plan. Nothing more is needed for this case: finish it when you are ready.</p></div> : <>{body()}{careBlock}</>}
+      {state.patient.phase === "post_rosc" && stage !== "first" && !planDone && <div role="note" data-testid="post-rosc-plan" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Pulse is back: now post-ROSC care</p><p>Give oxygen, support ventilation, support blood pressure, then reassess. Targets after ROSC: oxygen saturation 90 to 98%, carbon dioxide 35 to 45 mmHg, and a mean arterial pressure of at least 65 (systolic at least 90). Re-check the rhythm and pulse: the earlier readings were from the arrest. Then look at the heart (12-lead ECG), check how awake {w.he} is, and plan critical care. When all of these are done and {w.name} is stable, you can hand over.</p></div>}
+      {planDone ? (sbarDone
+        ? <div className="space-y-3 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="handed-over"><p className="font-semibold">Handed over to critical care.</p><p>{w.name} is on the way with a complete plan. This is how that handover sounds in SBAR. Nothing more is needed for this case: finish it when you are ready.</p><SbarScript state={state} w={w} comatose={adultAclsComatose(state)} /></div>
+        : <AclsSbarHandover state={state} w={w} comatose={adultAclsComatose(state)} busy={busy} act={act} attempts={sbarEvents.length} />)
+      : <>{body()}{careBlock}</>}
       {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
       {busy && slow && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">This is taking longer than usual, probably your connection. Your case is saved. If nothing happens in a few seconds, refresh the page and you will return to the same patient.</p>}
       {stage !== "first" && !planDone && !arrestNow && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
