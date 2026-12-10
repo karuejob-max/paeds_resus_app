@@ -959,3 +959,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS room: crawl test presses every on-screen option across all 18 scenarios (no dead ends, no crashes); circulation step folds medicines/pacing/electrical options so no screen shows more than about 20 choices (was 29) | Merged |
 | #next | ACLS room live-walk fixes: "What now?" no longer repeats on the next step; nurse no longer lists equipment faults for a patient who is simply not breathing; calmer CPR-started note | Merged |
 | #next | ACLS VF: a learner who reaches a pulse early is no longer held at 60 for a second antiarrhythmic dose; rhythm feedback reads as proper sentences; post-ROSC banner hidden once handed over | Merged |
+| #next | ACLS PEA live walk: airway prompt no longer says compressions are going well while the learner is meant to find them poor, then switches once a tube is in; monitor respiratory rate reads 0 during arrest | Merged |

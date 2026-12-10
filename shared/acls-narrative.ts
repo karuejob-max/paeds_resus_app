@@ -105,7 +105,7 @@ export const STORY_STEP_PROMPT = {
   cpr: (w: Who) => `${w.name} is not breathing and has no pulse. The team is waiting. What do you do?`,
   rhythm: () => `A colleague wheels in the defibrillator. “Shall I put the pads on?”`,
   treat: () => `The team stands ready, hands on equipment.`,
-  capno: (w: Who) => `Compressions are going well and the team is rested. The anaesthetist stands at ${w.name}'s head: “Shall I secure the airway?”`,
+  capno: (w: Who, tubed = false) => tubed ? `The anaesthetist has the airway and is watching the monitor with the nurse.` : `Compressions are going. The anaesthetist stands at ${w.name}'s head: “Shall I secure the airway?”`,
   causes: (w: Who) => `A few minutes have passed. The nurse asks: “What could have caused this for ${w.name}?”`,
 } as const;
 
