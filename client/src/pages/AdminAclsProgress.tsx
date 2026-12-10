@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { trpc } from "@/lib/trpc";
@@ -11,6 +12,8 @@ export default function AdminAclsProgress() {
   const q = trpc.aclsDrills.adminOverview.useQuery();
   const ia = trpc.aclsDrills.adminItemAnalysis.useQuery();
   const stuck = trpc.aclsDrills.adminStuckPoints.useQuery();
+  const [onlyFailed, setOnlyFailed] = useState(true);
+  const runs = trpc.aclsDrills.adminRecentRuns.useQuery({ onlyFailed });
   const integ = trpc.aclsDrills.adminIntegrity.useQuery();
   const d = q.data;
   const sorted = d ? [...d.learners].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)) : [];
@@ -33,6 +36,14 @@ export default function AdminAclsProgress() {
       <div><p className="text-sm font-semibold">Where learners get stuck</p><p className="text-xs text-slate-500">From {stuck.data.attempts} recent runs across ACLS, PALS, BLS and NRP. For each scenario, the moments that repeat most across runs that did not pass. Fix the wording or the flow where one point appears in many runs.</p></div>
       {stuck.data.scenarios.length === 0 ? <p className="text-sm text-slate-500">No unsuccessful runs recorded yet.</p> : stuck.data.scenarios.map((sc) => <div key={sc.scenarioId}><p className="text-sm font-medium">{sc.scenarioId.replace(/-/g, " ").replace(/_/g, " ")} <span className="text-xs text-slate-500">· {sc.failedRuns} runs not passed</span></p>
         <ul className="mt-1 space-y-1 text-xs text-slate-700">{sc.points.map((p) => <li key={p.kind + p.text} className="flex gap-2"><Badge variant="outline" className="shrink-0">{p.share}% of runs</Badge><span><span className="font-semibold">{p.kind === "blocked" ? "Tried too early or twice" : p.kind === "critical" ? "Critical error" : "Poor choice"}:</span> {p.text}</span></li>)}</ul></div>)}
+    </CardContent></Card>}
+    {runs.data && <Card data-testid="acls-recent-runs"><CardContent className="space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">What learners pressed</p><p className="text-xs text-slate-500">The latest runs, press by press, with the reply each press got. Open a run to see exactly where it went wrong.</p></div>
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={onlyFailed} onChange={(e) => setOnlyFailed(e.target.checked)} /> Only runs that did not pass</label></div>
+      {runs.data.runs.length === 0 ? <p className="text-sm text-slate-500">No runs to show.</p> : runs.data.runs.map((r) => <details key={r.id} className="rounded-md border p-2 text-xs">
+        <summary className="cursor-pointer"><span className="font-semibold">{r.who}</span> · {r.scenario} · {r.score ?? "no"} score · {r.critical ? "critical error" : r.passed ? "passed" : "not passed"} · {new Date(r.at).toLocaleString()}</summary>
+        <ol className="mt-2 space-y-1">{r.steps.map((st, i) => <li key={i} className={`border-l-4 px-2 py-1 ${st.tone === "bad" ? "border-red-500 bg-red-50" : st.tone === "warn" ? "border-amber-500 bg-amber-50" : st.tone === "good" ? "border-emerald-500 bg-emerald-50" : "border-slate-300"}`}>{st.at !== null && <span className="mr-1 text-slate-500">{st.at}s</span>}{st.pressed && <span className="mr-1 font-semibold">[{st.pressed}]</span>}{st.text}</li>)}</ol>
+      </details>)}
     </CardContent></Card>}
     {ia.data && <Card data-testid="acls-item-analysis"><CardContent className="space-y-4 p-4">
       <div><h2 className="text-lg font-bold">Is the training measuring what it should?</h2><p className="text-sm text-slate-600">Evidence for the reviewer, built from real learner responses. Nothing here changes scoring by itself.</p></div>
