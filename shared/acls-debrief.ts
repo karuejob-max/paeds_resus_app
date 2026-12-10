@@ -51,8 +51,12 @@ export function buildDebrief({ state, breakdown, score }: DebriefInput): Debrief
   if (!b.reassessment) nextTime.push("After every intervention, reassess: pulse, rhythm, pressure, oxygen.");
   for (const p of b.poorChoices ?? []) nextTime.push(`Avoid: ${p}`);
   if (state.criticalFailures.length) nextTime.push("Critical errors cap your score. Slow down and check the patient before each high-risk action.");
-  const slips = moments.filter((m) => m.tone !== "good").slice(0, 3);
-  for (const m of slips) nextTime.push(`At ${m.at}s: ${m.text}. Next time, pause here and reassess before the next step.`);
+  // Only the learner's own mistakes belong here (never team call-outs, readings or story lines), each tied to what was pressed and why it was wrong.
+  const slips = events.filter((e) => e.type !== CALLOUT && !ASSESS.has(e.type) && e.type !== "rhythm_identified" && (e.judgement === "critical" || e.judgement === "poor_choice" || (!e.correct && e.type !== "not_done"))).slice(0, 4);
+  for (const e of slips) nextTime.push(`At ${e.timestamp}s${e.pressed ? ` you chose ${e.pressed}` : ""}: ${e.consequence ? `${e.description} ${e.consequence}` : e.description}`.replace(/\s+/g, " ").trim());
+  for (const e of events.filter((x) => x.type === "rhythm_identified" && !x.correct).slice(0, 2)) nextTime.push(`At ${e.timestamp}s ${e.description}`);
+  for (const e of events.filter((x) => x.type === "critical_care_plan" && !x.correct).slice(0, 1)) nextTime.push(`Transfer plan: ${e.description}`);
+  for (const r of b.reasons ?? []) if (/^Order:/.test(r)) nextTime.push(r);
   const s = score ?? b.score ?? null;
   const headline = died ? "The patient did not survive. Every code teaches something: look at the moments below."
     : s !== null && s >= 95 && state.criticalFailures.length === 0 ? "Textbook resuscitation."

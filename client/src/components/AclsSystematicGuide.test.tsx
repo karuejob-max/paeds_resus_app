@@ -88,14 +88,14 @@ describe("AclsSystematicGuide (story)", () => {
     expect(screen.getByText(/You look at Akinyi's airway/)).toBeTruthy();
   });
 
-  it("opens at the top of the page and brings each new line of story into view", () => {
+  it("opens at the top of the page and brings each new line of story into view", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView as never;
     render(<AclsSystematicGuide {...base(createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard"))} />);
     expect(window.scrollTo).toHaveBeenCalled();
     scrollIntoView.mockClear();
     fireEvent.click(screen.getByText(/Look around the area/));
-    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "center" }));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "center" })));
   });
 
   it("tells the learner when an action is taking too long, instead of hanging silently", () => {

@@ -10,19 +10,20 @@ import {
  * Changing the dose is a different decision from the one before, so it is never the same button pressed twice.
  */
 const Pill = ({ children, onClick, disabled, current }: { children: ReactNode; onClick: () => void; disabled?: boolean; current?: boolean }) => (
-  <Button type="button" variant={current ? "secondary" : "outline"} size="sm" disabled={disabled} onClick={onClick} className="h-auto whitespace-normal py-2 text-left">
+  <Button type="button" variant={current ? "secondary" : "outline"} size="sm" disabled={disabled} onClick={onClick} className="h-auto min-w-0 max-w-full justify-start whitespace-normal break-words py-2 text-left">
     {current ? "Now: " : ""}{children}
   </Button>
 );
 const Step = ({ question, children }: { question: string; children: ReactNode }) => (
-  <div className="space-y-2 rounded-md border border-slate-300 bg-white p-3" data-testid="care-picker">
+  <div className="min-w-0 max-w-full space-y-2 rounded-md border border-slate-300 bg-white p-3" data-testid="care-picker">
     <p className="text-sm font-medium">{question}</p>
-    <div className="flex flex-wrap gap-2">{children}</div>
+    <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">{children}</div>
   </div>
 );
 
 type Props = { state: AdultAclsState; busy: boolean; onGive: (command: AdultAclsCommand) => void };
 
+export { Pill, Step };
 export function OxygenPicker({ state, busy, onGive }: Props) {
   const [open, setOpen] = useState(false);
   const [device, setDevice] = useState<AdultAclsOxygenDevice | null>(null);
@@ -81,6 +82,13 @@ export function AirwayCapnoPanel({ state, busy, onGive }: Props) {
   const cap = state.environment.capnography;
   const read = (state.observations as Record<string, unknown>).etco2 !== undefined;
   const arrest = state.patient.phase === "cardiac_arrest";
+  // A question collapses once it has been answered; reading the trace again opens it afresh.
+  const idx = (pred: (e: AdultAclsState["events"][number]) => boolean) => { for (let i = state.events.length - 1; i >= 0; i--) if (pred(state.events[i])) return i; return -1; };
+  const lastRead = idx((e) => e.code === "assessment.etco2");
+  const lastInterpreted = idx((e) => e.type === "capnography_read");
+  const lastActed = idx((e) => ["airway_fixed", "airway_checked", "cpr_quality"].includes(e.type));
+  const askMeaning = lastRead > lastInterpreted;
+  const askAction = lastInterpreted > lastRead && lastInterpreted > lastActed;
   if (!air) {
     if (!arrest || !state.environment.cprActive) return null;
     return <Step question="Which advanced airway do you want?">
@@ -91,10 +99,10 @@ export function AirwayCapnoPanel({ state, busy, onGive }: Props) {
   return <div className="space-y-2">
     {!cap && <Pill disabled={busy} onClick={() => onGive({ type: "attach_capnography" })}>Attach waveform capnography</Pill>}
     {cap && <Pill disabled={busy} onClick={() => onGive({ type: "assess", target: "etco2" })}>{read ? "Read the capnography trace again" : "Read the capnography trace"}</Pill>}
-    {cap && read && <Step question="What does the trace tell you?">
+    {cap && read && askMeaning && <Step question="What does the trace tell you?">
       {ETCO2_CHOICES.map((c) => <Pill key={c.reading} disabled={busy} onClick={() => onGive({ type: "interpret_capnography", reading: c.reading })}>{c.label}</Pill>)}
     </Step>}
-    {cap && read && arrest && <Step question="What do you want to do about it?">
+    {cap && read && arrest && askAction && <Step question="What do you want to do about it?">
       <Pill disabled={busy} onClick={() => onGive({ type: "fix_airway", action: "reposition" })}>Pull the tube back and reposition it</Pill>
       <Pill disabled={busy} onClick={() => onGive({ type: "fix_airway", action: "replace" })}>Take the tube out and place a new one</Pill>
       <Pill disabled={busy} onClick={() => onGive({ type: "coach_cpr" })}>Coach better compressions and swap the compressor</Pill>

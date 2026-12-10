@@ -153,6 +153,8 @@ export type AdultAclsPatient = {
 /** With no advanced airway, breaths are given between compressions in a ratio. Once a tube or supraglottic airway is in, breaths are given at a set rate while compressions continue. */
 export type AdultAclsCompressionRatio = "30:2" | "15:2" | "continuous";
 export const ADULT_ACLS_COMPRESSION_RATIOS: readonly AdultAclsCompressionRatio[] = ["30:2", "15:2", "continuous"];
+export const ADULT_ACLS_CARE_ITEMS = ["icu_transfer", "temperature_control", "glucose", "eeg", "ct_head", "seizures", "neuro_review", "pci", "wake_and_extubate", "prophylactic_antiarrhythmic", "hyperventilate", "early_prognosis"] as const;
+export type AdultAclsCareItem = (typeof ADULT_ACLS_CARE_ITEMS)[number];
 export type AdultAclsEtco2Category = "no_waveform" | "low" | "adequate" | "sudden_rise";
 /** In these scenarios the first endotracheal tube goes into the oesophagus, so waveform capnography is what catches it. */
 export const ADULT_ACLS_FIRST_TUBE_MISPLACED: readonly string[] = ["pea", "asystole"];
@@ -166,6 +168,8 @@ export type AdultAclsCommand =
   | { type: "attach_capnography" }
   | { type: "fix_airway"; action?: "reposition" | "replace" }
   | { type: "coach_cpr" }
+  | { type: "identify_rhythm"; rhythm: AdultAclsRhythm }
+  | { type: "plan_critical_care"; items: AdultAclsCareItem[] }
   | { type: "interpret_capnography"; reading: AdultAclsEtco2Category }
   | { type: "support_perfusion"; method?: "fluid_bolus" | "vasopressor"; volumeMl?: number; doseMcgKgMin?: number }
   | { type: "defibrillate" }
@@ -197,6 +201,8 @@ export type AdultAclsEvent = {
   neutralText: string;
   correct: boolean;
   consequence?: string;
+  /** What the learner pressed to produce this event, so the owner can see exactly where a learner went wrong. */
+  pressed?: string;
 };
 
 export type AdultAclsState = {
@@ -337,6 +343,40 @@ const ETCO2_MEANING: Record<AdultAclsEtco2Category, string> = {
   adequate: "a good number means the compressions are producing flow: keep the same quality of CPR going",
   sudden_rise: "a sudden rise to normal values is the first sign that the heart may have restarted: pause briefly to check the rhythm and the pulse",
 };
+const RHYTHM_NAME: Record<string, string> = {
+  sinus_rhythm: "a normal sinus rhythm", sinus_tachycardia: "a sinus tachycardia", sinus_bradycardia: "a sinus bradycardia", complete_heart_block: "complete heart block",
+  supraventricular_tachycardia: "a supraventricular tachycardia", atrial_fibrillation: "atrial fibrillation", atrial_flutter: "atrial flutter", ventricular_tachycardia: "ventricular tachycardia",
+  ventricular_fibrillation: "ventricular fibrillation", pulseless_electrical_activity: "pulseless electrical activity (PEA)", asystole: "asystole",
+};
+export const ADULT_ACLS_RHYTHM_MEANING: Record<string, string> = {
+  ventricular_fibrillation: "VF is a shockable rhythm: defibrillate as soon as the pads are on, and keep compressions going until the shock",
+  ventricular_tachycardia: "with no pulse this is pulseless VT, which is shockable: defibrillate. With a pulse it is treated by how stable the patient is",
+  pulseless_electrical_activity: "there is organised electrical activity but no pulse, and it is not shockable: do not shock, give compressions and epinephrine, and look for the cause",
+  asystole: "asystole is not shockable: do not shock, give compressions and epinephrine, and look for the cause",
+  sinus_rhythm: "a normal rhythm: check the pulse; if there is none, this is PEA and is not shockable",
+  sinus_bradycardia: "a slow rhythm with a pulse is treated by how well the patient is perfusing",
+  complete_heart_block: "a slow rhythm with a pulse is treated by how well the patient is perfusing; atropine often fails, so pacing is ready",
+  supraventricular_tachycardia: "a fast narrow rhythm with a pulse: stable patients get vagal manoeuvres then adenosine; unstable patients get synchronised cardioversion",
+  sinus_tachycardia: "a fast rhythm that is a response to something else: treat the cause, not the rate",
+  atrial_fibrillation: "an irregular rhythm: control the rate if stable, cardiovert if unstable",
+  atrial_flutter: "a regular fast atrial rhythm: rate control if stable, cardiovert if unstable",
+};
+export const ADULT_ACLS_CARE_LABEL: Record<AdultAclsCareItem, string> = {
+  icu_transfer: "transfer to critical care", temperature_control: "temperature control: keep the temperature at or below 37.5 °C for at least 36 hours",
+  glucose: "keep the blood glucose in the normal range (avoid both low and high)", eeg: "continuous EEG monitoring", ct_head: "CT of the head to look for the cause",
+  seizures: "treat any seizures", neuro_review: "neurology review, with prognosis judged late and by several findings, not early", pci: "coronary angiography and PCI if an acute coronary cause is likely",
+  wake_and_extubate: "wake and extubate", prophylactic_antiarrhythmic: "prophylactic antiarrhythmic", hyperventilate: "hyperventilate", early_prognosis: "early prognosis",
+};
+export const ADULT_ACLS_CARE_WRONG: Partial<Record<AdultAclsCareItem, string>> = {
+  wake_and_extubate: "waking and extubating a patient who is not following commands is not safe; he needs the airway and ventilation protected in critical care.",
+  prophylactic_antiarrhythmic: "routine prophylactic antiarrhythmics after ROSC are not recommended; treat arrhythmias that actually happen.",
+  hyperventilate: "hyperventilating lowers the carbon dioxide, narrows the brain's blood vessels and can harm the brain; aim for normal carbon dioxide.",
+  early_prognosis: "judging prognosis early is unsafe; wait at least 72 hours after temperature control and use several findings.",
+};
+/** A patient who is not following commands after ROSC needs the full neuroprotective plan. */
+export function adultAclsComatose(state: AdultAclsState): boolean {
+  return state.patient.mentalStatus === "unresponsive" || state.patient.mentalStatus === "altered";
+}
 function causeNeedsTreatment(scenarioId: AdultAclsScenarioId) {
   const cause = getAdultAclsScenario(scenarioId).cause;
   return cause === "hypoxia" || cause in ADULT_ACLS_CAUSE_CUE_TARGETS;
@@ -606,7 +646,19 @@ export function canEndAdultAclsSimulation(state: AdultAclsState): boolean {
   return state.patient.phase === "stable" || state.patient.phase === "post_rosc" || (state.patient.phase === "unstable" && hasSafeEndState(state)) || state.patient.phase === "ended" || state.patient.phase === "failed";
 }
 
+function describeCommand(c: AdultAclsCommand): string {
+  const o = c as Record<string, unknown>;
+  const bits = Object.entries(o).filter(([k, v]) => k !== "type" && v !== undefined).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("+") : String(v)}`);
+  return bits.length ? `${c.type} (${bits.join(", ")})` : c.type;
+}
 export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultAclsCommand): AdultAclsState {
+  const out = reduceAdultAclsCore(state, command);
+  if (out.events.length === state.events.length) return out;
+  const pressed = describeCommand(command);
+  const events = out.events.map((e, i) => i >= state.events.length && !e.pressed && e.type !== "time_advanced" && e.type !== "deterioration_alert" ? { ...e, pressed } : e);
+  return { ...out, events };
+}
+function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): AdultAclsState {
   const actionAdvanceSeconds = command.type === "end_rehearsal" ? 0 : command.type === "give_oxygen" || command.type === "assist_ventilation" ? 1 : command.type === "assess" || command.type === "reassess" ? 2 : 5;
   let next = advanceAdultAclsSimulation(state, actionAdvanceSeconds);
   const p = next.patient;
@@ -864,6 +916,28 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
       if (command.reading === r.category) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "capnography_read", "capnography_read", "ok", `Correct read: ${ETCO2_MEANING[r.category]}`);
       return addEvent(next, "capnography_read", "capnography_read", "poor_choice", `Not the right read. This trace shows ${ETCO2_MEANING[r.category]}`);
     }
+    case "identify_rhythm": {
+      if (!hasRhythmAssessment(next)) return notDone(next, "Put the monitor on and look at the rhythm first; then say what you see.");
+      const actual = next.patient.rhythm;
+      const prior = next.events.filter((e) => e.type === "rhythm_identified");
+      const lastCheck = [...next.events].reverse().findIndex((e) => e.code === "assessment.rhythm");
+      const lastId = [...next.events].reverse().findIndex((e) => e.type === "rhythm_identified" && e.correct);
+      if (lastId >= 0 && lastId < lastCheck && prior.length > 0) return notDone(next, "You have already named this rhythm. Look at the monitor again if you think it has changed.");
+      if (command.rhythm === actual) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "rhythm_identified", "rhythm_identified", "ok", `Correct: this is ${RHYTHM_NAME[actual] ?? actual}. ${ADULT_ACLS_RHYTHM_MEANING[actual] ?? ""}`.trim());
+      return addEvent(next, "rhythm_identified", "rhythm_identified", "poor_choice", `Not quite: you called it ${RHYTHM_NAME[command.rhythm] ?? command.rhythm}, but this trace is ${RHYTHM_NAME[actual] ?? actual}. ${ADULT_ACLS_RHYTHM_MEANING[actual] ?? ""}`.trim());
+    }
+    case "plan_critical_care": {
+      if (!(p.phase === "rosc" || p.phase === "post_rosc" || p.phase === "stable" || p.phase === "unstable")) return notDone(next, "Make the critical care plan once the patient has a pulse and is stable enough to move.");
+      const picked = new Set((Array.isArray(command.items) ? command.items : []).filter((i): i is AdultAclsCareItem => (ADULT_ACLS_CARE_ITEMS as readonly string[]).includes(i)));
+      const coma = adultAclsComatose(next);
+      const required: AdultAclsCareItem[] = coma ? ["icu_transfer", "temperature_control", "glucose", "eeg", "ct_head", "seizures", "neuro_review", "pci"] : ["icu_transfer", "glucose", "pci"];
+      const wrong = [...picked].filter((i) => !required.includes(i) && ADULT_ACLS_CARE_WRONG[i]);
+      const missed = required.filter((i) => !picked.has(i));
+      const lines = [...missed.map((i) => `Missed: ${ADULT_ACLS_CARE_LABEL[i]}.`), ...wrong.map((i) => `Not right: ${ADULT_ACLS_CARE_WRONG[i]}`)];
+      const tail = coma ? "He is not following commands, so he needs a full neuroprotective plan." : "He is following commands, so the focus is critical care monitoring and the heart.";
+      if (!lines.length) return addEvent({ ...next, competencies: { ...next.competencies, teamPerformance: Math.min(100, next.competencies.teamPerformance + 4) } }, "critical_care_plan", "critical_care_plan", "ok", `Complete plan for transfer to critical care. ${tail}`);
+      return addEvent(next, "critical_care_plan", "critical_care_plan", "poor_choice", `${tail} ${lines.join(" ")}`);
+    }
     case "treat_reversible_cause":
       if (next.events.some((event) => event.type === "cause_treatment")) return notDone(next, "That cause has already been treated and the findings have changed. Reassess the patient instead of repeating it.");
       if (p.phase !== "cardiac_arrest") return notDone(next, "Treat the reversible cause only after confirming cardiac arrest and its rhythm");
@@ -908,7 +982,9 @@ export function getAdultAclsScoreBreakdown(state: AdultAclsState): AdultAclsScor
   const conditionalMet = (definition.conditionalRequirements ?? []).every((rule) => !eventTypes.has(rule.whenEventType) || rule.require.every(matches));
   // Instructor ordering rule: assess BEFORE the first treatment, reassess AFTER it.
   const assessmentTypes = new Set(["assessment", "reassessment", "cause_assessment"]);
-  const treatmentTypes = new Set(definition.treatmentEventTypes ?? definition.requiredEvents.map((item) => item.type).filter((type) => !assessmentTypes.has(type)));
+  // In an arrest, CPR and its breaths start BEFORE the monitor is on: that is the correct order, so only shocks, drugs and cause treatment must wait for the rhythm.
+  const startsBeforeRhythm = new Set(["cpr", "oxygen", "ventilation", "advanced_airway", "capnography_attached", "cpr_quality"]);
+  const treatmentTypes = new Set(definition.treatmentEventTypes ?? definition.requiredEvents.map((item) => item.type).filter((type) => !assessmentTypes.has(type) && !(definition.requiresRhythmAssessment && startsBeforeRhythm.has(type))));
   const firstTreatment = state.events.findIndex((event) => treatmentTypes.has(event.type));
   const firstAssessment = state.events.findIndex((event) => event.type === "assessment" && (!definition.requiresRhythmAssessment || event.code === "assessment.rhythm"));
   const lastReassessment = Math.max(...state.events.map((event, index) => (event.type === "reassessment" || event.type === "rosc" ? index : -1)), -1);
@@ -936,7 +1012,7 @@ export function getAdultAclsScoreBreakdown(state: AdultAclsState): AdultAclsScor
   for (const item of missing) reasons.push(`Not done: ${item}.`);
   if (definition.requiredEvents.every(matches)) {
     if (firstTreatment >= 0 && !(firstAssessment >= 0 && firstAssessment < firstTreatment)) reasons.push(definition.requiresRhythmAssessment ? "Order: a treatment was recorded before you assessed the rhythm." : "Order: a treatment was recorded before you assessed the patient.");
-    else if (firstTreatment >= 0 && !(lastReassessment > firstTreatment)) reasons.push("Order: you did not reassess the patient after treating.");
+    else if (firstTreatment >= 0 && !(lastReassessment > firstTreatment)) reasons.push("Order: you did not press Reassess after treating. The team calling out a saturation or pressure is not your reassessment: you must look at the patient yourself (airway, breathing, circulation, mental status) and decide whether to continue, change or stop treatment.");
     if (definition.requiresPostRoscCare && !postRoscCare) reasons.push(`After ROSC the patient needed oxygen, ventilation, perfusion support and a reassessment, with SpO₂ at least ${ADULT_ACLS_END_STATE_MIN_SPO2} and systolic BP at least ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}.`);
     if (!conditionalMet) reasons.push("The patient deteriorated during the run and the follow-up treatment for that deterioration was not completed.");
   }
