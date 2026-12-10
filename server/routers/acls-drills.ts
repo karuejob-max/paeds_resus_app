@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 import { integritySignals, type AttemptRow } from "@shared/acls-integrity";
 import { buildTeamBoard, MIN_TEAM_SIZE } from "@shared/acls-team-board";
 import { analyseItems } from "@shared/acls-item-analysis";
-import { summariseStuckPoints } from "@shared/acls-stuck-points";
+import { describeRun, summariseStuckPoints } from "@shared/acls-stuck-points";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -165,6 +165,15 @@ export const aclsDrillsRouter = router({
     const rows = rowsOf(await db.execute(sql`SELECT programType, scenarioId, passed, criticalFailure, eventLog FROM ahaPracticeLabAttempts WHERE programType IN ('acls','pals','bls','nrp','heartsaver') AND createdAt >= DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id DESC LIMIT 3000`));
     const attempts = rows.map((r) => { let log: unknown = r.eventLog; if (typeof log === "string") { try { log = JSON.parse(log); } catch { log = null; } } return { scenarioId: `${String(r.programType).toUpperCase()} · ${String(r.scenarioId)}`, passed: Number(r.passed) === 1 && Number(r.criticalFailure) === 0, eventLog: log }; });
     return { attempts: attempts.length, scenarios: summariseStuckPoints(attempts) };
+  }),
+
+  /** What recent learners actually pressed, run by run, so a problem can be narrowed to the exact moment. Owner only. */
+  adminRecentRuns: adminProcedure.input(z.object({ scenario: z.string().max(120).optional(), onlyFailed: z.boolean().optional() }).optional()).query(async ({ input }) => {
+    const db = await requireDb();
+    const rows = rowsOf(await db.execute(sql`SELECT a.id, a.userId, a.programType, a.scenarioId, a.score, a.passed, a.criticalFailure, a.createdAt, a.eventLog, u.name, u.email FROM ahaPracticeLabAttempts a LEFT JOIN users u ON u.id = a.userId WHERE a.programType IN ('acls','pals','bls','nrp','heartsaver') AND a.createdAt >= DATE_SUB(NOW(), INTERVAL 60 DAY) ORDER BY a.id DESC LIMIT 400`));
+    const runs = rows.map((r) => { let log: unknown = r.eventLog; if (typeof log === "string") { try { log = JSON.parse(log); } catch { log = null; } } return { id: Number(r.id), who: (r.name as string | null) ?? (r.email as string | null) ?? `User ${r.userId}`, scenario: `${String(r.programType).toUpperCase()} · ${String(r.scenarioId)}`, score: r.score === null || r.score === undefined ? null : Number(r.score), passed: Number(r.passed) === 1 && Number(r.criticalFailure) === 0, critical: Number(r.criticalFailure) === 1, at: new Date(r.createdAt).toISOString(), steps: describeRun(log) }; })
+      .filter((r) => (!input?.scenario || r.scenario === input.scenario) && (!input?.onlyFailed || !r.passed)).slice(0, 40);
+    return { runs };
   }),
 
   /** Fair-play signals from the last 60 days. A prompt for a human look, never an automatic penalty. */
