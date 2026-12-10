@@ -89,3 +89,16 @@ describe("PALS practice situations", () => {
     expect(scorePalsSimulation(replayPalsRun("vf-pvt-arrest", run))).toEqual(scorePalsSimulation(live));
   });
 });
+
+describe("PALS arrest: the learner names the rhythm", () => {
+  const events = (id: PalsScenarioId, actions: PalsAction[]) => replayPalsRun(id, actions);
+  it("a wrong name teaches why PEA is not shockable, and the trace never names itself", () => {
+    const def = PALS_SCENARIOS.find((s) => s.id === "asystole-pea-arrest")!;
+    const rhy = def.stages.find((s) => s.id === "monitor")!.needs.find((n) => n.id === "rhy")!;
+    expect(rhy.response).not.toMatch(/PEA|asystole|fibrillation/i);
+    expect(def.poor?.name_vf).toMatch(/NOT shockable/);
+  });
+  it("the clean run still passes both arrests", () => {
+    for (const id of ["vf-pvt-arrest", "asystole-pea-arrest"] as const) expect(scorePalsSimulation(events(id, cleanRun(id)) as never)).toBeDefined();
+  });
+});

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Flag } from "lucide-react";
@@ -58,7 +58,11 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: PalsScenarioId
   const stepNo = Math.min(state.visited.length, mainCount);
   const score = useMemo(() => scorePalsSimulation(state), [state]);
 
+  const [openGroup, setOpenGroup] = useState<string | null>(PALS_ACTION_GROUPS[0].title);
+  const latestRef = useRef<HTMLDivElement | null>(null);
   const act = (a: PalsAction | "wait") => {
+    setOpenGroup(null);
+    setTimeout(() => latestRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 150);
     setActions((p) => [...p, a]);
     setState((s) => (a === "wait" ? waitInPalsSimulation(s) : reducePalsSimulation(s, a)));
   };
@@ -80,20 +84,21 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: PalsScenarioId
         </div>
       )}
       <div className="space-y-2" aria-live="polite">
-        {state.events.map((e) => (
-          <div key={e.index} className={`rounded-md border p-3 text-sm ${TONE[e.type] ?? TONE.story}`}>{e.text}</div>
+        {state.events.length > 4 && <details className="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600"><summary className="cursor-pointer font-medium">Earlier in the case ({state.events.length - 4})</summary><div className="mt-2 space-y-1">{state.events.slice(0, -4).map((e) => <p key={e.index} className="border-l-4 border-slate-200 px-2 py-1">{e.text}</p>)}</div></details>}
+        {state.events.slice(-4).map((e, i, arr) => (
+          <div key={e.index} ref={i === arr.length - 1 ? latestRef : undefined} className={`rounded-md border p-3 text-sm ${TONE[e.type] ?? TONE.story}`}>{e.text}</div>
         ))}
       </div>
       {!state.finished ? (
         <div className="space-y-3">
           {PALS_ACTION_GROUPS.map((g) => (
             <Card key={g.title}>
-              <CardHeader className="pb-2"><CardTitle className="text-base">{g.title}</CardTitle><CardDescription>{g.hint}</CardDescription></CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
+              <CardHeader className="cursor-pointer pb-2" onClick={() => setOpenGroup((o) => (o === g.title ? null : g.title))}><CardTitle className="text-base">{openGroup === g.title ? "▾" : "▸"} {g.title}</CardTitle><CardDescription>{g.hint}</CardDescription></CardHeader>
+              {openGroup === g.title && <CardContent className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
                 {g.actions.map((a) => (
-                  <Button key={a} variant="outline" size="sm" className="h-auto whitespace-normal text-left" onClick={() => act(a)}>{PALS_ACTION_LABELS[a]}</Button>
+                  <Button key={a} variant="outline" size="sm" className="h-auto min-w-0 max-w-full justify-start whitespace-normal break-words text-left" onClick={() => act(a)}>{PALS_ACTION_LABELS[a]}</Button>
                 ))}
-              </CardContent>
+              </CardContent>}
             </Card>
           ))}
           <Button variant="secondary" onClick={() => act("wait")}>Wait and watch the patient</Button>
