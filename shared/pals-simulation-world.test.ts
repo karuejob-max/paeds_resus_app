@@ -109,7 +109,7 @@ describe("PALS arrests continue into post-arrest care", () => {
     const ids = def.stages.map((s) => s.id);
     expect(ids.indexOf("rosc")).toBeGreaterThan(ids.indexOf("amio"));
     for (const id of ["pcac_air", "pcac_breath", "pcac_circ", "pcac_dis"]) expect(ids.indexOf(id)).toBeGreaterThan(ids.indexOf("rosc"));
-    expect(def.stages.find((s) => s.id === "pcac_breath")!.intro).toMatch(/94 to 98%.*35 to 45 mmHg/);
+    expect(def.stages.find((s) => s.id === "pcac_breath")!.intro).toMatch(/94 to 99%.*35 to 45 mmHg/);
     expect(scorePalsSimulation(replayPalsRun("vf-pvt-arrest", cleanRun("vf-pvt-arrest")) as never)).toBeDefined();
   });
 });

@@ -454,8 +454,8 @@ export function CPRClock({ patientWeight, patientAge, onClose }: Props) {
             <div className="bg-blue-500/10 border border-blue-500 rounded-lg p-4">
               <h3 className="font-bold mb-3">Post-Arrest Care Priorities:</h3>
               <ul className="text-sm space-y-2">
-                <li>✓ Optimize oxygenation (SpO2 94-98%)</li>
-                <li>✓ Optimize ventilation (ETCO2 35-40 mmHg)</li>
+                <li>✓ Optimize oxygenation (SpO2 94-99%)</li>
+                <li>✓ Optimize ventilation (PaCO2 35-45 mmHg)</li>
                 <li>✓ Maintain blood pressure (MAP age-appropriate)</li>
                 <li>✓ Targeted temperature management if indicated</li>
                 <li>✓ Treat underlying cause</li>

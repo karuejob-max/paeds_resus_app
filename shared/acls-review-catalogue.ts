@@ -30,7 +30,7 @@ export function buildReviewCatalogue(): ReviewItem[] {
 
   items.push(mk({ id: "standard:pass-marks", kind: "standard", group: "Standards", title: "Pass marks and gates", source: "Owner decision; no formal standard-setting yet",
     summary: "The numbers that decide whether a learner is cleared.",
-    lines: [`Scenario pass: score ${PASS_SCORE} or more, no critical error, Standard mode.`, `Role drill: ${ACLS_DRILL_PASS_CORRECT} of ${ACLS_DRILL_QUESTIONS_PER_RUN} correct.`, `Live role run: ${Math.round(ACLS_ROLE_RUN_PASS_RATIO * 100)}% of the calls for that role.`, "Phase 2: every one of the 13 scenarios cleared and all six team roles cleared.", "Safe end state in scenarios: SpO2 at least 90 and systolic BP at least 90 (2025 post-arrest targets are SpO2 94 to 98 and MAP at least 65)."] }));
+    lines: [`Scenario pass: score ${PASS_SCORE} or more, no critical error, Standard mode.`, `Role drill: ${ACLS_DRILL_PASS_CORRECT} of ${ACLS_DRILL_QUESTIONS_PER_RUN} correct.`, `Live role run: ${Math.round(ACLS_ROLE_RUN_PASS_RATIO * 100)}% of the calls for that role.`, "Phase 2: every one of the 13 scenarios cleared and all six team roles cleared.", "Safe end state in scenarios: SpO2 at least 90 and systolic BP at least 90 (2025 AHA post-arrest targets are SpO2 90 to 98, carbon dioxide 35 to 45 mmHg and MAP at least 65)."] }));
   items.push(mk({ id: "standard:guideline-basis", kind: "standard", group: "Standards", title: "Guideline basis and known simplifications", source: ACLS_GUIDELINE_BASIS.source,
     summary: "What the hub teaches from, and where it is deliberately simpler.", lines: [...ACLS_GUIDELINE_BASIS.knownSimplifications] }));
 
