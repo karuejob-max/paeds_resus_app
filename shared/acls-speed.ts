@@ -12,7 +12,7 @@ export function speedChallengeLine(input: { phase: string; score: number | undef
   const { phase, score, seconds, previousBest } = input;
   if (phase === "failed" || (score ?? 0) < 70 || !Number.isFinite(seconds) || seconds <= 0) return null;
   const now = formatMinSec(seconds);
-  if (previousBest == null || previousBest <= 0) return `Patient saved in ${now}. That is your time to beat.`;
+  if (previousBest == null || previousBest <= 0) return `Patient saved in ${now}. That is your time to beat (your own decision time on the simulated clock).`;
   if (Math.round(seconds) < Math.round(previousBest)) return `Patient saved in ${now}: a new personal best, ${formatMinSec(previousBest - seconds)} faster than your last best of ${formatMinSec(previousBest)}.`;
   if (Math.round(seconds) === Math.round(previousBest)) return `Patient saved in ${now}, level with your personal best.`;
   return `Patient saved in ${now}. Your best is ${formatMinSec(previousBest)}: ${formatMinSec(seconds - previousBest)} to beat.`;

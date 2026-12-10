@@ -30,7 +30,7 @@ describe("fair timing", () => {
       let s = createAdultAclsSimulation(d.id, "team_leader", "standard");
       for (const c of d.honestPath) {
         s = reduceAdultAclsSimulation(s, c);
-        if (s.patient.phase !== "ended" && s.patient.phase !== "failed") s = advanceAdultAclsSimulation(s, 30);
+        if (c.type !== "resume_cpr" && s.patient.phase !== "ended" && s.patient.phase !== "failed") s = advanceAdultAclsSimulation(s, 30);
       }
       const b = getAdultAclsScoreBreakdown(s);
       expect(b.score, `${d.id}: ${b.reasons.join(" | ")}`).toBe(100);

@@ -76,6 +76,8 @@ const nonShockableArrest = (cueTarget: Extract<AdultAclsCommand, { type: "assess
   assess(cueTarget),
   { type: "give_epinephrine" },
   { type: "treat_reversible_cause", cause },
+  { type: "resume_cpr" },
+  { type: "resume_cpr" },
   REASSESS,
   ...POST_ROSC_CARE,
   END,

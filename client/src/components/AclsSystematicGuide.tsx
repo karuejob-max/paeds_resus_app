@@ -150,6 +150,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     say(story(before));
   };
   const giveOxygen = (c: AdultAclsCommand) => c.type === "give_oxygen" && void give(c, (b) => oxygenStory(w, c.device ?? "non_rebreather", c.flowLpm ?? 15, b.environment.oxygen));
+  const reduceOxygen = () => void give({ type: "reduce_oxygen" }, () => `The nurse turns the oxygen down, and a minute later the numbers settle back inside the window.`);
   const giveBreaths = (c: AdultAclsCommand, arrest = false) => c.type === "assist_ventilation" && void give(c, (b) => bagStory(w, c.ratePerMin ?? 10, arrest, c.ratio, !!b.environment.airway));
   const giveCirculation = (c: AdultAclsCommand) => c.type === "support_perfusion" && void give(c, (b) => c.method === "vasopressor" ? pressorStory(w, c.doseMcgKgMin ?? 0.1, b.environment.perfusion?.noradrenalineMcgKgMin ?? 0) : fluidStory(w, c.volumeMl ?? 500));
   /** Advanced airway and capnography: each step is its own decision, and the trace is read and interpreted by the learner. */
@@ -307,6 +308,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
         const gate = (go: (c: AdultAclsCommand) => void) => (c: AdultAclsCommand) => looked ? go(c) : askToLookFirst(`how is ${w.he} breathing, and what are ${w.his} sats?`);
         return <div className="space-y-2">
           <OxygenPicker state={state} busy={busy} onGive={gate(giveOxygen)} />
+          {state.patient.phase === "post_rosc" && state.patient.spo2 > 98 && !!state.environment.oxygen && !state.environment.oxygen.titrated && <Pill disabled={busy} onClick={reduceOxygen}>Turn the oxygen down</Pill>}
           <BagPicker state={state} busy={busy} onGive={gate((c) => giveBreaths(c))} />
         </div>;
       })()}
