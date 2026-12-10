@@ -317,7 +317,10 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {responses}
       <Story>{STORY_STEP_PROMPT.cause(w)}</Story>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.cause ?? [])}</div>
-      <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("cause", rhythmSeen))}</div>
+      <details className="rounded-md border border-slate-200 p-2" data-testid="cause-treatments">
+        <summary className="cursor-pointer text-sm font-medium text-slate-800">Treat a cause</summary>
+        <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("cause", rhythmSeen))}</div>
+      </details>
     </>;
 
     // cardiac arrest stages
