@@ -96,9 +96,20 @@ describe("PALS arrest: the learner names the rhythm", () => {
     const def = PALS_SCENARIOS.find((s) => s.id === "asystole-pea-arrest")!;
     const rhy = def.stages.find((s) => s.id === "monitor")!.needs.find((n) => n.id === "rhy")!;
     expect(rhy.response).not.toMatch(/PEA|asystole|fibrillation/i);
-    expect(def.poor?.name_vf).toMatch(/NOT shockable/);
+    expect(def.poor?.name_vf).not.toMatch(/shock/i);
   });
   it("the clean run still passes both arrests", () => {
     for (const id of ["vf-pvt-arrest", "asystole-pea-arrest"] as const) expect(scorePalsSimulation(events(id, cleanRun(id)) as never)).toBeDefined();
+  });
+});
+
+describe("PALS arrests continue into post-arrest care", () => {
+  it("VF reaches a pulse, then secures the tube, sets oxygen and CO2 targets, treats pressure and protects the brain", () => {
+    const def = PALS_SCENARIOS.find((s) => s.id === "vf-pvt-arrest")!;
+    const ids = def.stages.map((s) => s.id);
+    expect(ids.indexOf("rosc")).toBeGreaterThan(ids.indexOf("amio"));
+    for (const id of ["pcac_air", "pcac_breath", "pcac_circ", "pcac_dis"]) expect(ids.indexOf(id)).toBeGreaterThan(ids.indexOf("rosc"));
+    expect(def.stages.find((s) => s.id === "pcac_breath")!.intro).toMatch(/94 to 98%.*35 to 45 mmHg/);
+    expect(scorePalsSimulation(replayPalsRun("vf-pvt-arrest", cleanRun("vf-pvt-arrest")) as never)).toBeDefined();
   });
 });

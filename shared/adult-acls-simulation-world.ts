@@ -348,18 +348,19 @@ const RHYTHM_NAME: Record<string, string> = {
   supraventricular_tachycardia: "a supraventricular tachycardia", atrial_fibrillation: "atrial fibrillation", atrial_flutter: "atrial flutter", ventricular_tachycardia: "ventricular tachycardia",
   ventricular_fibrillation: "ventricular fibrillation", pulseless_electrical_activity: "pulseless electrical activity (PEA)", asystole: "asystole",
 };
+/** What the rhythm IS (never what to do about it: the learner decides that). */
 export const ADULT_ACLS_RHYTHM_MEANING: Record<string, string> = {
-  ventricular_fibrillation: "VF is a shockable rhythm: defibrillate as soon as the pads are on, and keep compressions going until the shock",
-  ventricular_tachycardia: "with no pulse this is pulseless VT, which is shockable: defibrillate. With a pulse it is treated by how stable the patient is",
-  pulseless_electrical_activity: "there is organised electrical activity but no pulse, and it is not shockable: do not shock, give compressions and epinephrine, and look for the cause",
-  asystole: "asystole is not shockable: do not shock, give compressions and epinephrine, and look for the cause",
-  sinus_rhythm: "a normal rhythm: check the pulse; if there is none, this is PEA and is not shockable",
-  sinus_bradycardia: "a slow rhythm with a pulse is treated by how well the patient is perfusing",
-  complete_heart_block: "a slow rhythm with a pulse is treated by how well the patient is perfusing; atropine often fails, so pacing is ready",
-  supraventricular_tachycardia: "a fast narrow rhythm with a pulse: stable patients get vagal manoeuvres then adenosine; unstable patients get synchronised cardioversion",
-  sinus_tachycardia: "a fast rhythm that is a response to something else: treat the cause, not the rate",
-  atrial_fibrillation: "an irregular rhythm: control the rate if stable, cardiovert if unstable",
-  atrial_flutter: "a regular fast atrial rhythm: rate control if stable, cardiovert if unstable",
+  ventricular_fibrillation: "VF is a chaotic wavy line with no organised complexes",
+  ventricular_tachycardia: "VT is a fast, regular rhythm of wide complexes",
+  pulseless_electrical_activity: "PEA is organised electrical activity on the monitor with no pulse",
+  asystole: "asystole is a flat line",
+  sinus_rhythm: "a normal rhythm has a P wave before each narrow complex and gives a pulse",
+  sinus_bradycardia: "sinus bradycardia is a normal rhythm that is slow",
+  complete_heart_block: "in complete heart block the P waves and the QRS complexes have no relationship to each other",
+  supraventricular_tachycardia: "SVT is a very fast, regular, narrow-complex rhythm without visible P waves",
+  sinus_tachycardia: "sinus tachycardia is a normal rhythm that is fast",
+  atrial_fibrillation: "atrial fibrillation is irregularly irregular with no P waves",
+  atrial_flutter: "atrial flutter is a regular rhythm with sawtooth baseline waves",
 };
 export const ADULT_ACLS_CARE_LABEL: Record<AdultAclsCareItem, string> = {
   icu_transfer: "transfer to critical care", temperature_control: "temperature control: keep the temperature at or below 37.5 °C for at least 36 hours",
