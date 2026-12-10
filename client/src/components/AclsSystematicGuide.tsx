@@ -324,7 +324,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     const s = stage as ArrestStep;
     if (s === "capno") return <>
       {responses}
-      <Story>{STORY_STEP_PROMPT.capno(w)}</Story>
+      <Story>{STORY_STEP_PROMPT.capno(w, !!state.environment.airway)}</Story>
       <AirwayCapnoPanel state={state} busy={busy} onGive={(c) => void giveCapno(c)} />
       {state.environment.airway && <BagPicker state={state} busy={busy} onGive={(c) => giveBreaths(c, true)} />}
       {!state.environment.airway && <Story>You can carry on with 30 compressions to 2 breaths and skip the advanced airway for now. It is your call.</Story>}
