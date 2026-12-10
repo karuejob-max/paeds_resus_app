@@ -11,7 +11,7 @@ const profile = { name: "Daniel", age: 50, sex: "male" as const, weightKg: 76, l
 
 /** Arrest with CPR running, resumed mid-case, behind the real engine. */
 function Harness() {
-  const ref = useRef<AdultAclsState>(reduceAdultAclsSimulation(createAdultAclsSimulation("pea", "team_leader", "standard"), { type: "start_cpr" }));
+  const ref = useRef<AdultAclsState>([{ type: "start_cpr" }, { type: "resume_cpr" }, { type: "resume_cpr" }].reduce((st, c) => reduceAdultAclsSimulation(st, c as AdultAclsCommand), createAdultAclsSimulation("pea", "team_leader", "standard")));
   const [, force] = useReducer((n: number) => n + 1, 0);
   const act = async (c: AdultAclsCommand) => { ref.current = reduceAdultAclsSimulation(ref.current, c); force(); return ref.current; };
   return <AclsSystematicGuide state={ref.current} mode="standard" busy={false} act={act} commands={new Map()} monitor={<div />} profile={profile} />;
@@ -28,7 +28,6 @@ describe("breaths and the advanced airway in a cardiac arrest", () => {
 
   it("walks airway, capnography, a flat trace, the fix and the rate, and marks only the latest reading", async () => {
     render(<Harness />);
-    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByText("Move on"));
     fireEvent.click(screen.getByText("Place an endotracheal tube"));
     await waitFor(() => expect(p(/passes a tube between the cords/)).toBeTruthy());
     fireEvent.click(screen.getByText("Attach waveform capnography"));
