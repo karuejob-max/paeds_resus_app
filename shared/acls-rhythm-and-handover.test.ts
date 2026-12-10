@@ -9,11 +9,11 @@ describe("rhythm identification", () => {
   it("never names the rhythm in the trace", () => {
     for (const r of ["pulseless_electrical_activity", "ventricular_fibrillation", "asystole", "sinus_rhythm"]) expect(rhythmTrace(r, 90)).not.toMatch(/PEA|fibrillation|asystole|sinus/i);
   });
-  it("teaches that PEA is not shockable when the learner gets it wrong", () => {
+  it("gives no therapy hint when the learner gets it wrong", () => {
     const s = run(createAdultAclsSimulation("pea", "team_leader", "standard"), { type: "start_cpr" }, { type: "assess", target: "rhythm" }, { type: "identify_rhythm", rhythm: "ventricular_fibrillation" });
     const e = last(s, "rhythm_identified")!;
     expect(e.correct).toBe(false);
-    expect(e.description).toMatch(/not shockable/i);
+    expect(e.description).not.toMatch(/shock/i);
     expect(e.pressed).toMatch(/identify_rhythm/);
   });
   it("is refused before the monitor is on", () => {

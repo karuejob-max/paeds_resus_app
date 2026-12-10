@@ -174,7 +174,16 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const lastTreated = lastIndex((e) => !QUIET.has(e.type));
   const VITALS = new Set(["spo2", "heart_rate", "blood_pressure", "breathing", "mental_status", "pulse", "rhythm"]);
   const stale = (target: string) => VITALS.has(target) && obs[target] !== undefined && lastIndex((e) => e.code === `assessment.${target}`) < Math.max(lastTreated, lastIndex((e) => e.type === "reassessment" || e.type === "rosc"));
-  const assessChoices = (items: readonly ApproachAssess[]) => items.map((a) => <Choice key={a.target + a.label} disabled={busy} done={obs[a.target] !== undefined && !stale(a.target)} onClick={() => void assess(a)}>{`${ASSESS_PHRASES[a.target] ?? a.label}${stale(a.target) ? " again" : ""}`}</Choice>);
+  // What is already checked folds away, so the screen shows only what is still open.
+  const assessChoices = (items: readonly ApproachAssess[]) => {
+    const isDone = (a: ApproachAssess) => obs[a.target] !== undefined && !stale(a.target);
+    const open = items.filter((a) => !isDone(a));
+    const done = items.filter(isDone);
+    return <>
+      {open.map((a) => <Choice key={a.target + a.label} disabled={busy} onClick={() => void assess(a)}>{`${ASSESS_PHRASES[a.target] ?? a.label}${stale(a.target) ? " again" : ""}`}</Choice>)}
+      {done.length > 0 && <details className="w-full text-xs text-slate-500" data-testid="checked-already"><summary className="cursor-pointer">Already checked ({done.length})</summary><div className="mt-1 flex flex-wrap gap-2">{done.map((a) => <Choice key={a.target + a.label} disabled={busy} done onClick={() => void assess(a)}>{ASSESS_PHRASES[a.target] ?? a.label}</Choice>)}</div></details>}
+    </>;
+  };
   const causeDone = state.events.some((e) => e.type === "cause_treatment");
   const rhythmNow = state.patient.rhythm;
   const recovered = rhythmNow === "sinus_rhythm" || (rhythmNow === "sinus_bradycardia" && state.patient.phase !== "unstable");
@@ -325,15 +334,14 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
   return <Card ref={cardRef} className="border-slate-300">
     <CardContent className="space-y-4 pt-5 text-sm">
-      {guided && stage !== "first" && <nav aria-label="Systematic approach" className="flex flex-wrap gap-1">
+      {guided && stage !== "first" && !planDone && <nav aria-label="Systematic approach" className="flex flex-wrap gap-1">
         {(isArrest ? ARREST_STEPS : ABCDE).map((s, i) => <button key={s} type="button" onClick={() => goStage(s)} aria-current={s === stage ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === stage ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"}`} data-i={i}>{isArrest ? ARREST_LABEL[s as ArrestStep] : APPROACH_LABEL[s as ApproachStep]}</button>)}
       </nav>}
-      {state.patient.phase === "post_rosc" && stage !== "first" && <div role="note" data-testid="post-rosc-plan" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Pulse is back: now post-ROSC care</p><p>Give oxygen, support ventilation, support blood pressure, then reassess. Re-check the rhythm and pulse: the earlier readings were from the arrest. When all of these are done and {w.name} is stable, you can finish.</p></div>}
-      {body()}
-      {careBlock}
+      {state.patient.phase === "post_rosc" && stage !== "first" && <div role="note" data-testid="post-rosc-plan" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Pulse is back: now post-ROSC care</p><p>Give oxygen, support ventilation, support blood pressure, then reassess. Targets after ROSC: oxygen saturation 90 to 98% in adults, end-tidal and arterial carbon dioxide 35 to 45 mmHg, and a systolic pressure of at least 90. Re-check the rhythm and pulse: the earlier readings were from the arrest. When all of these are done and {w.name} is stable, you can finish.</p></div>}
+      {planDone ? <div className="space-y-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="handed-over"><p className="font-semibold">Handed over to critical care.</p><p>{w.name} is on the way with a complete plan. Nothing more is needed for this case: finish it when you are ready.</p></div> : <>{body()}{careBlock}</>}
       {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
       {busy && slow && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">This is taking longer than usual, probably your connection. Your case is saved. If nothing happens in a few seconds, refresh the page and you will return to the same patient.</p>}
-      {stage !== "first" && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+      {stage !== "first" && !planDone && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {(upNextB || upNextA) && <Button type="button" variant="outline" onClick={() => goStage((upNextB ?? upNextA) as Stage)}>{guided ? `Next: ${upNextB ? APPROACH_LABEL[upNextB] : ARREST_LABEL[upNextA as ArrestStep]}` : "Move on"}</Button>}
         {canBack && stage !== "airway" && stage !== "cpr" && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { pendingReassess.current = true; void act({ type: "reassess" }); }}>Look at {w.name} again</Button>
