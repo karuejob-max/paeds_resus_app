@@ -639,8 +639,13 @@ function announceVitalChanges(state: AdultAclsState): AdultAclsState {
   else if (p.systolicBp >= bpWas + 8) say.push({ code: `alert.bp.${p.systolicBp}`, text: `Nurse: “Pressure is improving: ${p.systolicBp}/${p.diastolicBp}, from ${bpWas} systolic.”` });
   // A learner at the top of the treatment ladder with the number still wrong must never be left stuck: the team names what to look for, without giving the answer.
   const ox = state.environment.oxygen;
-  if (p.spo2 < 92 && ox && ox.flowLpm >= 15 && (ox.device === "bag_mask" || ox.device === "non_rebreather") && !state.events.some((e) => e.code === "alert.maxoxygen.1"))
-    say.push({ code: "alert.maxoxygen.1", text: `Nurse: “Sats are still ${p.spo2}% on 15 litres. The oxygen is at its maximum, so something is stopping it getting in. Is the tube or mask where it should be? Is anything blocking the airway? Is air going in on both sides? Is the equipment working? Is the bag being squeezed too fast or too slowly?”` });
+  if (p.spo2 < 92 && ox && ox.flowLpm >= 15 && (ox.device === "bag_mask" || ox.device === "non_rebreather") && !state.events.some((e) => e.code === "alert.maxoxygen.1")) {
+    // Someone who is not breathing cannot draw oxygen in from a mask: say what the team can see, not a list of equipment faults.
+    const notBreathing = p.breathing === "apnoeic" && ox.device !== "bag_mask";
+    say.push({ code: "alert.maxoxygen.1", text: notBreathing
+      ? `Nurse: “Sats are still ${p.spo2}% on 15 litres, and I can't see the chest moving by itself. Is the mask really doing anything?”`
+      : `Nurse: “Sats are still ${p.spo2}% on 15 litres. The oxygen is at its maximum, so something is stopping it getting in. Is the tube or mask where it should be? Is anything blocking the airway? Is air going in on both sides? Is the equipment working? Is the bag being squeezed too fast or too slowly?”` });
+  }
   const pf = state.environment.perfusion;
   if (p.systolicBp < 90 && pf && (pf.fluidMl ?? 0) >= 1000 && (pf.noradrenalineMcgKgMin ?? 0) >= 0.1 && !state.events.some((e) => e.code === "alert.maxbp.1"))
     say.push({ code: "alert.maxbp.1", text: `Nurse: “Pressure is still ${p.systolicBp}/${p.diastolicBp} after ${pf.fluidMl} mL and noradrenaline. More fluid and drug is not working, so what is still wrong? Is something in the chest or around the heart stopping the blood returning, is there bleeding, is the rhythm the problem, is the infusion running?”` });

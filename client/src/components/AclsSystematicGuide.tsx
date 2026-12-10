@@ -218,7 +218,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const rhythmQuestion = askRhythm && <Step question="What rhythm is this?">
     {(arrestNow ? arrestOptions : pulseOptions).map(([r, label]) => <Pill key={r} disabled={busy} onClick={async () => { const next = await act({ type: "identify_rhythm", rhythm: r }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "rhythm_identified"); if (last) say(last.description); }}>{label}</Pill>)}
   </Step>;
-  const justChecked = !refusal && state.patient.phase !== "cardiac_arrest" && lastEvent?.type === "reassessment" && state.events.slice(0, -1).some((e) => ["oxygen", "ventilation", "perfusion_support"].includes(e.type));
+  const justChecked = state.events.length > stageStart && !refusal && state.patient.phase !== "cardiac_arrest" && lastEvent?.type === "reassessment" && state.events.slice(0, -1).some((e) => ["oxygen", "ventilation", "perfusion_support"].includes(e.type));
   const decisionStep = justChecked && <Step question={`What now for ${w.name}?`}>
     <Pill disabled={busy} onClick={() => goStage("breathing")}>Change the breathing support</Pill>
     <Pill disabled={busy} onClick={() => goStage("circulation")}>Change the circulation support</Pill>
@@ -335,7 +335,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS[s])}</div>
       {rhythmSeen && s !== "cpr" && monitor}
       <div className="flex flex-wrap gap-2">{treatChoices(visibleArrestActions(s, rhythmSeen).filter((l) => l !== "Give oxygen" && l !== "Assist ventilation" && !(l === "Start CPR" && state.environment.cprActive) && !(s === "causes" && l.startsWith("Treat ") && !state.events.some((e) => e.type === "cause_assessment"))))}</div>
-      {s === "cpr" && state.environment.cprActive && <Story>Compressions are already going. Keep them going: you do not start CPR a second time. Move on to the rhythm check.</Story>}
+      {s === "cpr" && state.environment.cprActive && <Story>Compressions are going. Keep them going and move on to the rhythm check.</Story>}
       {s === "causes" && !state.events.some((e) => e.type === "cause_assessment") && <Story>Look for the cause first. Choose a finding above; the treatments appear once you have a clue.</Story>}
       {s === "cpr" && <BagPicker state={state} busy={busy} label="Give breaths with a bag-mask and oxygen" onGive={(c) => giveBreaths(c, true)} />}
       {s === "treat" && !rhythmSeen && <Story>Nobody has looked at the rhythm yet. The defibrillator is still switched off.</Story>}

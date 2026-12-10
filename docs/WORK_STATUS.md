@@ -957,3 +957,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | Post-arrest targets aligned to 2025 AHA: adult SpO2 90-98%, PaCO2 35-45 mmHg, MAP at least 65; paediatric SpO2 94-99% (ACLS/PALS rooms, role drills, review catalogue, legacy CPR clocks) | Merged |
 | #next | ACLS room: after "Check how she is responding" the learner chooses what now (change breathing, change circulation, or move on), so stage tabs are no longer needed to continue | Merged |
 | #next | ACLS room: crawl test presses every on-screen option across all 18 scenarios (no dead ends, no crashes); circulation step folds medicines/pacing/electrical options so no screen shows more than about 20 choices (was 29) | Merged |
+| #next | ACLS room live-walk fixes: "What now?" no longer repeats on the next step; nurse no longer lists equipment faults for a patient who is simply not breathing; calmer CPR-started note | Merged |
