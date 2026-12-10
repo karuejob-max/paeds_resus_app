@@ -114,7 +114,12 @@ export function CirculationPicker({ state, busy, onGive }: Props) {
   const [open, setOpen] = useState<null | "choose" | "fluid" | "pressor">(null);
   const pf = state.environment.perfusion;
   const summary = pf && (pf.fluidMl || pf.noradrenalineMcgKgMin) ? [pf.fluidMl ? `${pf.fluidMl} mL of fluid so far` : "", pf.noradrenalineMcgKgMin ? `noradrenaline at ${pf.noradrenalineMcgKgMin} mcg/kg/min` : ""].filter(Boolean).join(", ") : "";
-  if (!open) return <Pill disabled={busy} onClick={() => setOpen("choose")}>{summary ? `Do more for the circulation (${summary})` : "Support the circulation"}</Pill>;
+  // Repeating the last bolus is one tap, not three: the card remembers what was given.
+  const lastBolus = [...state.events].reverse().map((e) => /method=fluid_bolus.*volumeMl=(\d+)/.exec(e.pressed ?? "")?.[1]).find(Boolean);
+  if (!open) return <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
+    {lastBolus && <Pill disabled={busy} onClick={() => onGive({ type: "support_perfusion", method: "fluid_bolus", volumeMl: Number(lastBolus) })}>{`Another ${lastBolus} mL of fluid`}</Pill>}
+    <Pill disabled={busy} onClick={() => setOpen("choose")}>{summary ? `Do more for the circulation (${summary})` : "Support the circulation"}</Pill>
+  </div>;
   if (open === "choose") return <Step question="How do you want to support the circulation?">
     <Pill disabled={busy} onClick={() => setOpen("fluid")}>Give a fluid bolus</Pill>
     <Pill disabled={busy} onClick={() => setOpen("pressor")}>{pf?.noradrenalineMcgKgMin ? "Change the noradrenaline infusion" : "Start a noradrenaline infusion"}</Pill>

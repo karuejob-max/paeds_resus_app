@@ -688,6 +688,16 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
         next.patient = derivePatient(next.patient);
         return addEvent({ ...next, competencies: { ...next.competencies, reassessment: Math.min(100, next.competencies.reassessment + 10) } }, "rosc", "rosc", "ok", "Reassessment confirms organised rhythm and a pulse after arrest treatment");
       }
+      {
+        // One check reads everything the learner can see at the bedside together, so a response is never five separate taps.
+        const seen = next.observations as Record<string, unknown>;
+        const monitored = seen.rhythm !== undefined;
+        const fresh: Record<string, unknown> = { breathing: getAdultAclsCurrentCue(next, "breathing"), mental_status: getAdultAclsCurrentCue(next, "mental_status"), pulse: getAdultAclsCurrentCue(next, "pulse") };
+        if (monitored || seen.spo2 !== undefined) fresh.spo2 = p.spo2;
+        if (monitored || seen.blood_pressure !== undefined) fresh.blood_pressure = p.systolicBp;
+        if (monitored || seen.heart_rate !== undefined) fresh.heart_rate = p.heartRate;
+        next = { ...next, observations: { ...next.observations, ...fresh } };
+      }
       return addEvent({ ...next, competencies: { ...next.competencies, reassessment: Math.min(100, next.competencies.reassessment + 10) } }, "reassessment", "reassessment", "ok", "Reassessed rhythm, pulse, pressure, breathing, and mental status");
     case "give_oxygen": {
       if (p.phase === "cardiac_arrest") return notDone(next, "A patient who is not breathing cannot use a mask. Oxygen goes in through the bag-mask with your breaths: ventilate instead.");

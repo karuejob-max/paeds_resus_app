@@ -297,10 +297,10 @@ export function failureStory(w: Who, message: string): string {
 }
 
 /** What the leader sees when they pause to look at the patient again. Vitals are read out only once the monitor is on. */
-export type VitalsSnapshot = { heartRate: number; systolicBp: number; diastolicBp: number; spo2: number };
+export type VitalsSnapshot = { heartRate: number; systolicBp: number; diastolicBp: number; spo2: number; mentalStatus?: string };
 export function reassessStory(w: Who, arrest: boolean, vitals?: VitalsSnapshot | null, epinephrineGiven = true): string {
   if (arrest) return `You pause compressions for a few seconds and check. ${w.name} still has no pulse and the rhythm has not changed. You restart compressions.${epinephrineGiven ? "" : ` The nurse asks: “Has ${w.he} had any epinephrine yet?”`}`;
-  if (vitals) return `You take a moment to look at ${w.name} again. The monitor now reads: heart rate ${Math.round(vitals.heartRate)}, blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}, saturation ${Math.round(vitals.spo2)} percent.`;
+  if (vitals) return `You take a moment to look at ${w.name} again. The monitor now reads: heart rate ${Math.round(vitals.heartRate)}, blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}, saturation ${Math.round(vitals.spo2)} percent. ${!vitals.mentalStatus ? "" : `${w.name} is ${vitals.mentalStatus === "alert" ? "awake and talking" : vitals.mentalStatus === "confused" ? "awake but confused" : vitals.mentalStatus === "altered" ? "drowsy, responding only to voice or pain" : "not responding"}.`}`;
   return `You take a moment to look at ${w.name} again. Without the monitor on, you can only judge by how ${w.he} looks and feels.`;
 }
 

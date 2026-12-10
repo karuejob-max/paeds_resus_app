@@ -42,3 +42,20 @@ describe("the best possible care reaches the target", () => {
     }
   });
 });
+
+describe("one check reads every bedside vital", () => {
+  it("a single reassessment refreshes saturation, pressure, rate, breathing and mental state", () => {
+    let s = createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard");
+    s = run(s, { type: "assess", target: "spo2" }, { type: "assess", target: "blood_pressure" }, { type: "give_oxygen", device: "non_rebreather", flowLpm: 15 }, { type: "reassess" });
+    const o = s.observations as Record<string, unknown>;
+    expect(o.spo2).toBe(s.patient.spo2);
+    expect(o.blood_pressure).toBe(s.patient.systolicBp);
+    expect(o.breathing).toBeDefined();
+    expect(o.mental_status).toBeDefined();
+  });
+  it("a second bolus is one press and the log remembers the dose", () => {
+    let s = createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard");
+    s = run(s, { type: "support_perfusion", method: "fluid_bolus", volumeMl: 500 });
+    expect(s.events.some((e) => /method=fluid_bolus.*volumeMl=500/.test(e.pressed ?? ""))).toBe(true);
+  });
+});

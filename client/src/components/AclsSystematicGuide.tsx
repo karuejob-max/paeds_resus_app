@@ -96,12 +96,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     return () => clearTimeout(t);
   }, [busy]);
   const pendingReassess = useRef(false);
+  const checkResponse = () => { pendingReassess.current = true; void act({ type: "reassess" }); };
   useEffect(() => {
     if (!pendingReassess.current) return;
     const last = [...state.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert");
     if (last?.type !== "reassessment") return;
     pendingReassess.current = false;
-    setLines((l) => [...l, { text: reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? state.patient : null, state.events.some((e) => e.code === "medication.epinephrine")) }]);
+    setLines((l) => [...l, { text: reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? { ...state.patient, mentalStatus: state.patient.mentalStatus } : null, state.events.some((e) => e.code === "medication.epinephrine")) }]);
   }, [state.events.length]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
 
@@ -173,7 +174,9 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const QUIET = new Set(["time_advanced", "deterioration_alert", "assessment", "cause_assessment", "reassessment", "not_done", "critical_failure", "repeated_action"]);
   const lastTreated = lastIndex((e) => !QUIET.has(e.type));
   const VITALS = new Set(["spo2", "heart_rate", "blood_pressure", "breathing", "mental_status", "pulse", "rhythm"]);
-  const stale = (target: string) => VITALS.has(target) && obs[target] !== undefined && lastIndex((e) => e.code === `assessment.${target}`) < Math.max(lastTreated, lastIndex((e) => e.type === "reassessment" || e.type === "rosc"));
+  // One "check the response" reads every bedside vital together, so it counts as a fresh reading of each of them.
+  const lastCheck = lastIndex((e) => e.type === "reassessment");
+  const stale = (target: string) => VITALS.has(target) && obs[target] !== undefined && Math.max(lastIndex((e) => e.code === `assessment.${target}`), target === "rhythm" ? -1 : lastCheck) < Math.max(lastTreated, lastIndex((e) => e.type === "rosc"));
   // What is already checked folds away, so the screen shows only what is still open.
   const assessChoices = (items: readonly ApproachAssess[]) => {
     const isDone = (a: ApproachAssess) => obs[a.target] !== undefined && !stale(a.target);
@@ -220,7 +223,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     {lines.map((l, i) => { if (i < lines.length - KEEP) return null; const latest = i === lines.length - 1; const older = !!l.key && lines.slice(i + 1).some((x) => x.key === l.key); return <Story key={i} latest={latest} older={older} innerRef={latest ? lastLineRef : undefined}>{l.key ? boldValues(l.text) : l.text}</Story>; })}
     {refusal && <Story innerRef={refusalRef}>{refusal}</Story>}
     {rhythmQuestion}
-    {!refusal && lastEvent && ["oxygen", "ventilation", "perfusion_support"].includes(lastEvent.type) && <p className="text-xs text-slate-600" data-testid="check-response-nudge">Now look at how {w.name} responds. The numbers only change on the monitor when you check them.</p>}
+    {!refusal && lastEvent && ["oxygen", "ventilation", "perfusion_support"].includes(lastEvent.type) && <div className="space-y-2" data-testid="check-response-nudge"><p className="text-xs text-slate-600">The numbers only change on the monitor when you look. One check reads everything together.</p><Choice disabled={busy} onClick={checkResponse}>{`Check how ${w.name} is responding`}</Choice></div>}
     {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
     {coachLine && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
     {voiceBlock}
@@ -346,7 +349,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {stage !== "first" && !planDone && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {(upNextB || upNextA) && <Button type="button" variant="outline" onClick={() => goStage((upNextB ?? upNextA) as Stage)}>{guided ? `Next: ${upNextB ? APPROACH_LABEL[upNextB] : ARREST_LABEL[upNextA as ArrestStep]}` : "Move on"}</Button>}
         {canBack && stage !== "airway" && stage !== "cpr" && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { pendingReassess.current = true; void act({ type: "reassess" }); }}>Look at {w.name} again</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={checkResponse}>Check how {w.name} is responding</Button>
       </div>}
     </CardContent>
   </Card>;
