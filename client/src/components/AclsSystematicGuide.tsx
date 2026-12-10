@@ -300,7 +300,10 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       </div>
       {rhythmSeen && monitor}
       <CirculationPicker state={state} busy={busy} onGive={(c) => (obs.blood_pressure !== undefined || obs.heart_rate !== undefined || obs.pulse !== undefined) ? giveCirculation(c) : askToLookFirst(`what is ${w.his} blood pressure?`)} />
-      <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion"))}</div>
+      <details className="rounded-md border border-slate-200 p-2" data-testid="rhythm-treatments" open={rhythmSeen && namedNow}>
+        <summary className="cursor-pointer text-sm font-medium text-slate-800">Medicines, pacing and electrical treatment</summary>
+        <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion"))}</div>
+      </details>
       {noPacer && <Story>There is no pacer or pacing pads on this ward. You will have to raise the heart rate another way.</Story>}
     </>;
 
