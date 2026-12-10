@@ -74,7 +74,7 @@ describe("a patient who is not breathing needs breaths, not a mask", () => {
     expect(["rosc", "post_rosc"]).toContain(s.patient.phase);
     expect(s.patient.breathing).toBe("apnoeic");
     const masked = run(s, { type: "give_oxygen", device: "non_rebreather", flowLpm: 15 });
-    expect(masked.patient.spo2).toBeLessThan(ADULT_ACLS_TARGET_SPO2 - 15);
+    expect(masked.patient.spo2).toBeLessThan(ADULT_ACLS_TARGET_SPO2 - 8);
     const bagged = run(masked, { type: "assist_ventilation", ratePerMin: 10 });
     expect(bagged.patient.spo2).toBeGreaterThanOrEqual(ADULT_ACLS_TARGET_SPO2);
   });

@@ -213,6 +213,10 @@ describe("Adult ACLS Simulation World V1 safety contract", () => {
     const cause = scenarioId === "pea" ? "hypovolaemia" : scenarioId === "asystole" ? "prolonged_hypoxia" : "tension_pneumothorax";
     state = reduceAdultAclsSimulation(state, { type: "treat_reversible_cause", cause });
     state = reduceAdultAclsSimulation(state, { type: "reassess" });
+    expect(state.patient.phase, "one cycle is not enough for ROSC").toBe("cardiac_arrest");
+    state = reduceAdultAclsSimulation(state, { type: "resume_cpr" });
+    state = reduceAdultAclsSimulation(state, { type: "resume_cpr" });
+    state = reduceAdultAclsSimulation(state, { type: "reassess" });
     expect(state.patient.phase).toBe("post_rosc");
   });
 
@@ -405,7 +409,7 @@ describe("Adult ACLS Wave 1 cases (2025 AHA tachyarrhythmia algorithm)", () => {
     let state = createAdultAclsSimulation("unstable-bradycardia");
     for (let i = 0; i < 200 && state.patient.phase !== "cardiac_arrest"; i++) state = advanceAdultAclsSimulation(state, 5);
     expect(state.patient.phase).toBe("cardiac_arrest");
-    for (const c of [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "give_epinephrine" }, { type: "reassess" }] as const) state = reduceAdultAclsSimulation(state, c as never);
+    for (const c of [{ type: "assess", target: "rhythm" }, { type: "start_cpr" }, { type: "give_epinephrine" }, { type: "resume_cpr" }, { type: "resume_cpr" }, { type: "reassess" }] as const) state = reduceAdultAclsSimulation(state, c as never);
     expect(["rosc", "post_rosc"]).toContain(state.patient.phase);
   });
 

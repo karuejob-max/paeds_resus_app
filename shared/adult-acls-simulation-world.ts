@@ -168,6 +168,7 @@ export type AdultAclsCommand =
   | { type: "start_cpr" }
   | { type: "resume_cpr" }
   | { type: "give_oxygen"; device?: AdultAclsOxygenDevice; flowLpm?: number }
+  | { type: "reduce_oxygen" }
   | { type: "assist_ventilation"; ratePerMin?: number; ratio?: AdultAclsCompressionRatio }
   | { type: "place_advanced_airway"; airway?: "ett" | "supraglottic" }
   | { type: "attach_capnography" }
@@ -219,7 +220,7 @@ export type AdultAclsState = {
   patient: AdultAclsPatient;
   observations: Partial<Record<AdultAclsCommand["type"], string | number>>;
   events: AdultAclsEvent[];
-  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean; /** What is on the patient now. Absent until the learner starts it. */ oxygen?: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number } | null; ventilationSupport?: { ratePerMin: number; ratio?: AdultAclsCompressionRatio } | null; airway?: { type: "ett" | "supraglottic"; inTrachea: boolean } | null; capnography?: boolean; cprCoached?: boolean; perfusion?: { fluidMl: number; noradrenalineMcgKgMin: number } | null };
+  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean; /** What is on the patient now. Absent until the learner starts it. */ oxygen?: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number; titrated?: boolean } | null; ventilationSupport?: { ratePerMin: number; ratio?: AdultAclsCompressionRatio } | null; airway?: { type: "ett" | "supraglottic"; inTrachea: boolean } | null; capnography?: boolean; cprCoached?: boolean; perfusion?: { fluidMl: number; noradrenalineMcgKgMin: number } | null };
   criticalFailures: string[];
   competencies: { recognition: number; interventionSelection: number; sequencing: number; execution: number; reassessment: number; teamPerformance: number };
 };
@@ -329,7 +330,7 @@ export function adultAclsEtco2(state: AdultAclsState): { category: AdultAclsEtco
   const air = state.environment.airway;
   if (air && !air.inTrachea) return { category: "no_waveform", mmHg: 0, text: "No waveform at all: a flat line at 0 mmHg" };
   if (state.patient.phase !== "cardiac_arrest") return { category: "sudden_rise", mmHg: 42, text: "A clear square waveform at about 42 mmHg, up from the low numbers during the arrest" };
-  if (roscImminent(state)) return { category: "sudden_rise", mmHg: 44, text: "The trace has suddenly jumped to about 44 mmHg with a sharp square waveform" };
+  if (roscImminent(state)) return { category: "sudden_rise", mmHg: 34, text: "The trace is climbing fast, to about 34 mmHg, with a sharp square waveform" };
   if (state.environment.cprCoached) return { category: "adequate", mmHg: 24, text: "A good waveform at about 24 mmHg" };
   return { category: "low", mmHg: 9, text: "A waveform is there but it is low, about 9 mmHg" };
 }
@@ -338,6 +339,7 @@ function roscImminent(state: AdultAclsState): boolean {
   if (!(state.patient.phase === "cardiac_arrest" && state.environment.cprActive)) return false;
   if (!e.some((x) => x.type === "assessment" && x.code === "assessment.rhythm") || !e.some((x) => x.type === "medication")) return false;
   if (causeNeedsTreatment(state.scenarioId) && !e.some((x) => x.type === "cause_treatment")) return false;
+  if (!cyclesDone(state)) return false;
   const seed = state.scenarioId === "pea" ? 0.12 : state.scenarioId === "asystole" ? 0.18 : 0.24;
   return clamp(state.patient.hidden.probabilityOfRosc) >= seed;
 }
@@ -345,7 +347,7 @@ const ETCO2_MEANING: Record<AdultAclsEtco2Category, string> = {
   no_waveform: "a flat line means no carbon dioxide is coming back: the tube is not in the trachea (or is disconnected)",
   low: "a low number during CPR means compressions are not producing enough flow: improve the quality of CPR",
   adequate: "a good number means the compressions are producing flow: keep the same quality of CPR going",
-  sudden_rise: "a sudden rise to normal values is the first sign that the heart may have restarted: pause briefly to check the rhythm and the pulse",
+  sudden_rise: "a sudden, sustained rise (towards 40 mmHg or more) is the first sign that the heart may have restarted: pause briefly to check the rhythm and the pulse",
 };
 const RHYTHM_NAME: Record<string, string> = {
   sinus_rhythm: "a normal sinus rhythm", sinus_tachycardia: "a sinus tachycardia", sinus_bradycardia: "a sinus bradycardia", complete_heart_block: "complete heart block",
@@ -560,6 +562,15 @@ function notDone(state: AdultAclsState, message: string): AdultAclsState {
   return { ...state, events: [...state.events, { timestamp: state.elapsedSeconds, type: "not_done", code: "not_done", codes: ["not_done"], judgement: "ok", description: message, neutralText: message, correct: false, consequence: message }] };
 }
 function fail(state: AdultAclsState, message: string) { return addEvent({ ...state, criticalFailures: [...state.criticalFailures, message], competencies: { ...state.competencies, execution: Math.max(0, state.competencies.execution - 20) } }, "critical_failure", "critical_failure", "critical", message, message); }
+/** The monitor rate when the pulse returns. A slow arrest rate (42 or 30) would read as a second collapse, so it comes back slow but viable. */
+function roscHeartRate(scenarioId: string, current: number): number { return scenarioId === "hyperkalaemia-arrest" ? 52 : scenarioId === "hypothermia-arrest" ? 40 : current; }
+/** Pulse back after a good resuscitation: the blood is not as dark as it was in the arrest (about 82 to 88% before oxygen is given). */
+function applyRoscStart(next: AdultAclsState) {
+  next.patient.hidden.oxygenation = Math.max(next.patient.hidden.oxygenation, 0.78);
+  next.patient = { ...next.patient, heartRate: roscHeartRate(next.scenarioId, next.patient.heartRate) };
+}
+/** Non-shockable arrests need two full cycles (two rhythm checks, each followed by Resume CPR) before the pulse can come back. */
+function cyclesDone(state: AdultAclsState): boolean { return state.scenarioId === "vf-pulseless-vt" || state.events.filter((x) => x.type === "cpr_resumed").length >= 2; }
 /**
  * How much of the oxygen deficit the oxygen being delivered closes. It depends on how much oxygen reaches the lungs
  * (device and flow) and, a little, on whether the patient is moving air: a patient who is hardly breathing takes in less
@@ -573,6 +584,12 @@ function refreshOxygenBoost(state: AdultAclsState) {
   // A patient who is not breathing takes nothing in through a mask: only breaths from a bag-mask reach the lungs.
   const airMoving = state.environment.oxygen.device !== "bag_mask" && h.ventilation < 0.2 ? 0.2 : 0.85 + 0.15 * Math.min(1, h.ventilation / 0.55);
   h.oxygenBoost = clamp(gain * airMoving);
+  if (state.environment.oxygen.titrated) {
+    // Turned down to sit inside the 90 to 98% window: never raises the boost, only lowers it.
+    const ox = h.oxygenation;
+    const wanted = ox >= 0.999 ? 0 : ((96 - 45 + h.oxygenDebt * 0.06) / 54 - ox) / (1 - ox);
+    h.oxygenBoost = clamp(Math.min(h.oxygenBoost, Math.max(0, wanted)));
+  }
 }
 export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: number): AdultAclsState {
   if (seconds <= 0 || state.patient.phase === "ended") return state;
@@ -695,8 +712,9 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       if (p.phase === "cardiac_arrest" && next.environment.cprActive && next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") && next.events.some((event) => event.type === "medication") && (!causeNeedsTreatment(next.scenarioId) || next.events.some((event) => event.type === "cause_treatment"))) {
         const roscProbability = clamp(next.patient.hidden.probabilityOfRosc);
         const replaySeed = next.scenarioId === "pea" ? 0.12 : next.scenarioId === "asystole" ? 0.18 : 0.24;
-        if (roscProbability < replaySeed) return addEvent(next, "reassessment", "reassessment", "ok", "Organised electrical activity remains without a pulse; continue CPR and reassess the cause", "No ROSC on this reassessment");
+        if (roscProbability < replaySeed || !cyclesDone(next)) return addEvent(next, "reassessment", "reassessment", "ok", "Organised electrical activity remains without a pulse; continue CPR and reassess the cause", "No ROSC on this reassessment");
         next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered", trajectory: "rosc" }; next.observations = {}; // readings taken during the arrest (pulse absent, BP 0) no longer apply
+        applyRoscStart(next);
         next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.3);
         next.patient = derivePatient(next.patient);
         return addEvent({ ...next, competencies: { ...next.competencies, reassessment: Math.min(100, next.competencies.reassessment + 10) } }, "rosc", "rosc", "ok", "Reassessment confirms organised rhythm and a pulse after arrest treatment");
@@ -724,6 +742,16 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       refreshOxygenBoost(next);
       next.patient = derivePatient(next.patient);
       return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 4 } }, "oxygen", "oxygen", "ok", `Oxygen started: ${describeAdultAclsOxygen({ device, flowLpm })} (about ${Math.round(adultAclsDeliveredFio2({ device, flowLpm }) * 100)}% oxygen delivered); the saturation is read again by assessing it`);
+    }
+    case "reduce_oxygen": {
+      if (!(p.phase === "post_rosc" || p.phase === "rosc")) return notDone(next, "Oxygen is only turned down after the pulse has returned.");
+      if (!next.environment.oxygen) return notDone(next, "There is no oxygen running yet.");
+      if (next.environment.oxygen.titrated) return notDone(next, "The oxygen has already been turned down. Check the saturation.");
+      if (p.spo2 <= 98) return notDone(next, `The saturation is ${p.spo2}%, inside the 90 to 98% window. There is nothing to turn down.`);
+      next.environment.oxygen = { ...next.environment.oxygen, titrated: true };
+      refreshOxygenBoost(next);
+      next.patient = derivePatient(next.patient);
+      return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 3 } }, "oxygen", "oxygen.titrated", "ok", "The oxygen is turned down to keep the saturation inside the 90 to 98% window; check it again by assessing the saturation");
     }
     case "assist_ventilation": {
       if (p.phase === "cardiac_arrest" && next.environment.cprActive && !next.environment.airway) {
@@ -815,7 +843,7 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       // Full shockable algorithm: shock, epinephrine, shock, antiarrhythmic, shock, second antiarrhythmic dose, shock. Circulation can return only after the whole sequence.
       const sequenceMet = next.scenarioId !== "vf-pulseless-vt" || (priorShocks >= 3 && epinephrineGiven && antiarrhythmicDoses >= 2);
       next.environment.cprActive = false;
-      if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.observations = {}; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
+      if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.observations = {}; applyRoscStart(next); next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); { const d = derivePatient(next.patient); next.patient = { ...next.patient, spo2: d.spo2, systolicBp: d.systolicBp, diastolicBp: d.diastolicBp, respiratoryRate: d.respiratoryRate }; } return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.08);
       next.environment.cprActive = true; // compressions resume immediately after the shock
       return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; rhythm remains shockable pending reassessment");

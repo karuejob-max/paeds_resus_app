@@ -214,12 +214,15 @@ export function responseCoach(state: AdultAclsState, target: "spo2" | "blood_pre
   const p = state.patient;
   const on = state.environment.oxygen;
   if (target === "blood_pressure") {
+    const slow = p.phase === "post_rosc" && p.heartRate > 0 && p.heartRate < 55 && (state.scenarioId === "hyperkalaemia-arrest" || state.scenarioId === "hypothermia-arrest")
+      ? ` The pulse is slow (${p.heartRate}): keep treating the cause (${state.scenarioId === "hyperkalaemia-arrest" ? "calcium, and shifting the potassium" : "active rewarming"}) while you support the pressure; if the slow rate keeps the pressure down, pacing or a chronotropic infusion is the next step.` : "";
+    if (p.systolicBp >= 90 && slow) return `Systolic pressure is ${p.systolicBp}: at or above the 90 you want after an arrest.${slow}`;
     if (p.systolicBp >= 90) return `Systolic pressure is ${p.systolicBp}: at or above the 90 you want after an arrest.`;
     const pf = state.environment.perfusion;
-    if (!pf || (!pf.fluidMl && !pf.noradrenalineMcgKgMin)) return `Systolic pressure is ${p.systolicBp}, below 90. Support the circulation, then check it again.`;
+    if (!pf || (!pf.fluidMl && !pf.noradrenalineMcgKgMin)) return `Systolic pressure is ${p.systolicBp}, below 90. Support the circulation, then check it again.${slow}`;
     return `Still ${p.systolicBp}, below 90. What you have given is not enough yet: give more fluid, or turn the noradrenaline up, then check again.`;
   }
-  if (p.spo2 > 98 && p.phase === "post_rosc") return `Saturation is ${p.spo2}%: a little above the 90 to 98% window. After an arrest, too much oxygen can harm the brain and heart, so in practice you would turn the flow down until it settles inside the window.`;
+  if (p.spo2 > 98 && p.phase === "post_rosc") return `Saturation is ${p.spo2}%: a little above the 90 to 98% window. After an arrest, too much oxygen can harm the brain and heart, so turn the oxygen down until it settles inside the window.`;
   if (p.spo2 >= ADULT_ACLS_TARGET_SPO2) return `Saturation is ${p.spo2}%: at or above the ${ADULT_ACLS_TARGET_SPO2} you aim for.`;
   if (!on) return `Saturation is ${p.spo2}%, below ${ADULT_ACLS_TARGET_SPO2}. ${p.breathing === "apnoeic" ? "She is not breathing, so a mask will not help: give breaths with a bag-mask." : "Give oxygen: choose a device and a flow rate, then check the saturation again."}`;
   if (p.breathing === "apnoeic" && on.device !== "bag_mask") return `Still ${p.spo2}%. The chest is not moving, so oxygen on the face is not getting in. Breaths from a bag-mask are what is needed.`;

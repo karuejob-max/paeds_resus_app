@@ -21,6 +21,7 @@ describe("no dead ends: any arrest can be resuscitated by the algorithm", () => 
         const treatable = (cause === "hypoxia" ? "prolonged_hypoxia" : cause) as keyof typeof ADULT_ACLS_CAUSE_CUE_TARGETS;
         cmds.push({ type: "assess", target: ADULT_ACLS_CAUSE_CUE_TARGETS[treatable][0] } as AdultAclsCommand, { type: "treat_reversible_cause", cause: treatable } as AdultAclsCommand);
       }
+      if (!shockable) cmds.push({ type: "resume_cpr" } as AdultAclsCommand, { type: "resume_cpr" } as AdultAclsCommand);
       cmds.push({ type: "reassess" });
       for (const c of cmds) s = step(s, c);
       for (let i = 0; i < 3 && arrestNow(s); i++) s = step(s, { type: "reassess" });
