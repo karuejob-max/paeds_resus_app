@@ -43,3 +43,14 @@ describe("clinical review fixes", () => {
     expect(s.events[s.events.length - 1].type).toBe("not_done");
   });
 });
+
+describe("critical care plan follows the 12-lead", () => {
+  const planFor = (s: AdultAclsState, items: string[]) => run(s, { type: "assess", target: "mental_status" } as AdultAclsCommand, { type: "obtain_ecg" }, { type: "plan_critical_care", items } as AdultAclsCommand);
+  it("hypothermia (no ST elevation): angiography is not required", () => {
+    let s = nonShockRosc("hypothermia-arrest", "hypothermia", "airway_history");
+    s = run(s, { type: "give_oxygen", device: "non_rebreather", flowLpm: 15 }, { type: "assist_ventilation", ratePerMin: 10 }, { type: "support_perfusion", method: "fluid", volumeMl: 1000 } as AdultAclsCommand, { type: "reassess" });
+    const p = planFor(s, ["icu_transfer", "temperature_control", "glucose", "eeg", "ct_head", "seizures", "neuro_review"]);
+    expect(p.events[p.events.length - 1].type, p.events[p.events.length - 1].description).toBe("critical_care_plan");
+    expect(p.events[p.events.length - 1].correct).toBe(true);
+  });
+});
