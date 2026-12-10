@@ -108,4 +108,12 @@ describe("AclsSystematicGuide (story)", () => {
       expect(screen.getByText(/taking longer than usual/)).toBeTruthy();
     } finally { vi.useRealTimers(); }
   });
+
+  it("asks what now once after a check, and not again on the next step", () => {
+    const fresh = createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard");
+    const state = { ...fresh, events: [event("assessment"), event("oxygen"), event("reassessment", "Reassessed")] } as unknown as AdultAclsState;
+    render(<AclsSystematicGuide {...base(state)} />);
+    fireEvent.click(screen.getByText("Move on"));
+    expect(screen.queryByText(/What now for/)).toBeNull();
+  });
 });
