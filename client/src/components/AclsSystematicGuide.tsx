@@ -239,7 +239,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [plan, setPlan] = useState<AdultAclsCareItem[]>([]);
   const planDone = state.events.some((e) => e.type === "critical_care_plan" && e.correct);
   const planTried = state.events.some((e) => e.type === "critical_care_plan");
-  const careBlock = state.patient.phase === "post_rosc" && stage !== "first" && adultAclsPostRoscMissing(state).length === 0 && !planDone
+  const careBlock = state.patient.phase === "post_rosc" && (stage === "disability" || stage === "cause") && adultAclsPostRoscMissing(state).length === 0 && !planDone
     ? <Step question={`Handover: ${w.name} is moving to critical care. What goes in the plan? Tick everything that applies.`}>
         {ADULT_ACLS_CARE_ITEMS.map((i) => <Pill key={i} disabled={busy} current={plan.includes(i)} onClick={() => setPlan((p) => p.includes(i) ? p.filter((x) => x !== i) : [...p, i])}>{ADULT_ACLS_CARE_LABEL[i].charAt(0).toUpperCase() + ADULT_ACLS_CARE_LABEL[i].slice(1)}</Pill>)}
         <Pill disabled={busy || plan.length === 0} onClick={async () => { const next = await act({ type: "plan_critical_care", items: plan }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "critical_care_plan"); if (last) { say(last.description); if (!last.correct) setPlan([]); } }}>{planTried ? "Hand over with this plan" : "Hand over to critical care"}</Pill>
@@ -317,7 +317,10 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {responses}
       <Story>{STORY_STEP_PROMPT.cause(w)}</Story>
       <div className="flex flex-wrap gap-2">{assessChoices(STEP_ASSESSMENTS.cause ?? [])}</div>
-      <div className="flex flex-wrap gap-2">{treatChoices(visibleActions("cause", rhythmSeen))}</div>
+      <details className="rounded-md border border-slate-200 p-2" data-testid="cause-treatments">
+        <summary className="cursor-pointer text-sm font-medium text-slate-800">Treat a cause</summary>
+        <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("cause", rhythmSeen))}</div>
+      </details>
     </>;
 
     // cardiac arrest stages

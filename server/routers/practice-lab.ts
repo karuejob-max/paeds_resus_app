@@ -25,7 +25,7 @@ import {
 } from "../../shared/practice-lab-types";
 import { advanceSimulationWorld, createSimulationWorld, isSimulationWorldCommandAllowed, isSimulationWorldScenarioCompatible, reduceSimulationWorld, replaySimulationWorldAttempt, SIMULATION_WORLD_ROLES, SIMULATION_WORLD_SCENARIOS, type SimulationWorldEvent, type SimulationWorldRole, type SimulationWorldScenarioId, type SimulationWorldState, type SimulationWorldCommand } from "../../shared/simulation-world";
 import { challengePath } from "../lib/challenge-token";
-import { ADULT_ACLS_MAX_ACTION_ADVANCE_SECONDS, ADULT_ACLS_SCENARIOS, ADULT_ACLS_SCENARIO_VERSION, ADULT_ACLS_WORLD_VERSION, advanceAdultAclsSimulation, createAdultAclsSimulation, getAdultAclsScoreBreakdown, reduceAdultAclsSimulation, type AdultAclsCommand, type AdultAclsMode, type AdultAclsScenarioId, type AdultAclsState } from "../../shared/adult-acls-simulation-world";
+import { ADULT_ACLS_FREE_THINKING_SECONDS, ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, ADULT_ACLS_SCENARIOS, ADULT_ACLS_SCENARIO_VERSION, ADULT_ACLS_WORLD_VERSION, advanceAdultAclsSimulation, createAdultAclsSimulation, getAdultAclsScoreBreakdown, reduceAdultAclsSimulation, type AdultAclsCommand, type AdultAclsMode, type AdultAclsScenarioId, type AdultAclsState } from "../../shared/adult-acls-simulation-world";
 import { NRP_MAX_ACTION_ADVANCE_SECONDS, NRP_SCENARIOS, NRP_SCENARIO_VERSION, NRP_WORLD_VERSION, advanceNrpSimulation, calculateNrpTrainingEvidence, createNrpSimulation, reduceNrpSimulation, type NrpCommand, type NrpScenarioId, type NrpState } from "../../shared/nrp-simulation-world";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
 import { persistAdultAclsCompletion } from "../lib/persist-acls-completion";
@@ -295,13 +295,11 @@ export const practiceLabRouter = router({
       if (input.sequence !== expectedSequence) throw new TRPCError({ code: "CONFLICT", message: `Expected command sequence ${expectedSequence}` });
       const stored = (session.authoritativeStateJson ?? createAdultAclsSimulation(session.scenarioId as AdultAclsScenarioId, session.role as SimulationWorldRole)) as unknown as AdultAclsState;
       const command = input.commandJson as unknown as AdultAclsCommand;
-      const wallElapsedMs = Math.max(0, Math.min(30 * 60 * 1000, Date.now() - session.startedAt.getTime()));
-      // The reducer already advances the deterministic action clock. Apply only
-      // the remaining real-time delta afterwards; advancing before and inside
-      // the reducer double-counts latency and can make a correct intervention
-      // deteriorate before the learner can reassess.
+      // Real time between two actions: the first seconds are the learner reading and thinking and cost the patient nothing. A longer wait lets the patient slip, up to a cap per action.
+      const lastTouch = (session.lastReceiptAt ?? session.startedAt).getTime();
+      const idleSeconds = Math.max(0, (Date.now() - lastTouch) / 1000);
       const commandedState = reduceAdultAclsSimulation(stored, command);
-      const remainingWallSeconds = Math.min(ADULT_ACLS_MAX_ACTION_ADVANCE_SECONDS, Math.max(0, wallElapsedMs / 1000 - commandedState.elapsedSeconds));
+      const remainingWallSeconds = Math.min(ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, Math.max(0, idleSeconds - ADULT_ACLS_FREE_THINKING_SECONDS));
       const nextState = remainingWallSeconds > 0
         ? advanceAdultAclsSimulation(commandedState, remainingWallSeconds)
         : commandedState;
@@ -336,11 +334,15 @@ export const practiceLabRouter = router({
       }
       const scoreBreakdown = getAdultAclsScoreBreakdown(state);
       const automatedScore = scoreBreakdown.score;
+      // The learner's fastest earlier passing run of this case, read before this run is saved: the time to beat.
+      const [earlier] = await db.select({ best: sql<number | null>`min(${ahaPracticeLabAttempts.durationSeconds})` }).from(ahaPracticeLabAttempts)
+        .where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.programType, "acls"), eq(ahaPracticeLabAttempts.scenarioId, session.scenarioId), eq(ahaPracticeLabAttempts.passed, true), gte(ahaPracticeLabAttempts.durationSeconds, 1)));
+      const previousBestSeconds = earlier?.best != null ? Number(earlier.best) : null;
       const persisted = await persistAdultAclsCompletion({ db, session, state, score: automatedScore, scoreBreakdown, userId: ctx.user.id });
       await db.update(simulationWorldSessions).set({ status: "completed", completedAt: new Date() }).where(eq(simulationWorldSessions.id, session.id));
       // A signed "Run my code" link, only for a run that ended with the patient safe.
       const challengePathForRun = state.patient.phase === "ended" ? challengePath({ scenarioId: state.scenarioId, score: automatedScore, seconds: state.elapsedSeconds }, ctx.user.id) : null;
-      return { success: true, evidenceStatus: persisted.evidenceStatus, evidence: persisted.evidence, syntheticTrainingOnly: true, countsTowardPhase2: persisted.countsTowardPhase2, challengePath: challengePathForRun };
+      return { success: true, evidenceStatus: persisted.evidenceStatus, evidence: persisted.evidence, syntheticTrainingOnly: true, countsTowardPhase2: persisted.countsTowardPhase2, challengePath: challengePathForRun, previousBestSeconds };
     }),
 
   startNrpSession: protectedProcedure
