@@ -218,12 +218,19 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const rhythmQuestion = askRhythm && <Step question="What rhythm is this?">
     {(arrestNow ? arrestOptions : pulseOptions).map(([r, label]) => <Pill key={r} disabled={busy} onClick={async () => { const next = await act({ type: "identify_rhythm", rhythm: r }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "rhythm_identified"); if (last) say(last.description); }}>{label}</Pill>)}
   </Step>;
+  const justChecked = !refusal && state.patient.phase !== "cardiac_arrest" && lastEvent?.type === "reassessment" && state.events.slice(0, -1).some((e) => ["oxygen", "ventilation", "perfusion_support"].includes(e.type));
+  const decisionStep = justChecked && <Step question={`What now for ${w.name}?`}>
+    <Pill disabled={busy} onClick={() => goStage("breathing")}>Change the breathing support</Pill>
+    <Pill disabled={busy} onClick={() => goStage("circulation")}>Change the circulation support</Pill>
+    <Pill disabled={busy} onClick={() => goStage((stage !== "first" ? nextStep(stage as ApproachStep) ?? "disability" : "disability") as Stage)}>Happy with the response: move on</Pill>
+  </Step>;
   const responses = <>
     {lines.length > KEEP && <details className="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600" data-testid="earlier-lines"><summary className="cursor-pointer font-medium">Earlier in this step ({lines.length - KEEP})</summary><div className="mt-2 space-y-2">{lines.slice(0, lines.length - KEEP).map((l, i) => <p key={i} className="border-l-4 border-slate-200 px-2 py-1 italic">{l.text}</p>)}</div></details>}
     {lines.map((l, i) => { if (i < lines.length - KEEP) return null; const latest = i === lines.length - 1; const older = !!l.key && lines.slice(i + 1).some((x) => x.key === l.key); return <Story key={i} latest={latest} older={older} innerRef={latest ? lastLineRef : undefined}>{l.key ? boldValues(l.text) : l.text}</Story>; })}
     {refusal && <Story innerRef={refusalRef}>{refusal}</Story>}
     {rhythmQuestion}
     {!refusal && lastEvent && ["oxygen", "ventilation", "perfusion_support"].includes(lastEvent.type) && <div className="space-y-2" data-testid="check-response-nudge"><p className="text-xs text-slate-600">The numbers only change on the monitor when you look. One check reads everything together.</p><Choice disabled={busy} onClick={checkResponse}>{`Check how ${w.name} is responding`}</Choice></div>}
+    {decisionStep}
     {coach && guided && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coach}</p>}
     {coachLine && <p className="text-xs text-slate-600"><span className="font-semibold">Coach:</span> {coachLine}</p>}
     {voiceBlock}
