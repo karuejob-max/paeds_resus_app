@@ -162,8 +162,8 @@ export const aclsDrillsRouter = router({
   /** Where learners get stuck: the moments that repeat across failed runs, per scenario. Owner only. */
   adminStuckPoints: adminProcedure.query(async () => {
     const db = await requireDb();
-    const rows = rowsOf(await db.execute(sql`SELECT scenarioId, passed, criticalFailure, eventLog FROM ahaPracticeLabAttempts WHERE programType = 'acls' AND trackId = 'adult_acls_world' AND createdAt >= DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id DESC LIMIT 3000`));
-    const attempts = rows.map((r) => { let log: unknown = r.eventLog; if (typeof log === "string") { try { log = JSON.parse(log); } catch { log = null; } } return { scenarioId: String(r.scenarioId), passed: Number(r.passed) === 1 && Number(r.criticalFailure) === 0, eventLog: log }; });
+    const rows = rowsOf(await db.execute(sql`SELECT programType, scenarioId, passed, criticalFailure, eventLog FROM ahaPracticeLabAttempts WHERE programType IN ('acls','pals','bls','nrp','heartsaver') AND createdAt >= DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id DESC LIMIT 3000`));
+    const attempts = rows.map((r) => { let log: unknown = r.eventLog; if (typeof log === "string") { try { log = JSON.parse(log); } catch { log = null; } } return { scenarioId: `${String(r.programType).toUpperCase()} · ${String(r.scenarioId)}`, passed: Number(r.passed) === 1 && Number(r.criticalFailure) === 0, eventLog: log }; });
     return { attempts: attempts.length, scenarios: summariseStuckPoints(attempts) };
   }),
 

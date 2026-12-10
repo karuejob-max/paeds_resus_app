@@ -13,9 +13,12 @@ export function summariseStuckPoints(attempts: readonly StuckAttempt[], perScena
     g.failed += 1;
     const seen = new Set<string>();
     for (const e of a.eventLog as Array<Record<string, unknown>>) {
-      const text = typeof e.description === "string" ? clean(e.description) : "";
+      // Adult ACLS logs a description and a judgement; the PALS, BLS and NRP step rooms log a text, a type and the action tried.
+      const raw = typeof e.description === "string" ? e.description : typeof e.text === "string" ? e.text : "";
+      const doing = typeof e.action === "string" ? `${e.action.replace(/_/g, " ")}: ` : "";
+      const text = raw ? doing + clean(raw) : "";
       if (!text) continue;
-      const kind = e.judgement === "critical" ? "critical" : e.judgement === "poor_choice" ? "poor_choice" : e.type === "not_done" ? "blocked" : null;
+      const kind = e.judgement === "critical" || e.type === "critical" ? "critical" : e.judgement === "poor_choice" || e.type === "poor" ? "poor_choice" : e.type === "not_done" ? "blocked" : null;
       if (!kind) continue;
       const key = `${kind}:${text}`;
       if (seen.has(key)) continue;
