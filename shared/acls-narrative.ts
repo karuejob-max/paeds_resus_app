@@ -109,6 +109,23 @@ export const STORY_STEP_PROMPT = {
   causes: (w: Who) => `A few minutes have passed. The nurse asks: “What could have caused this for ${w.name}?”`,
 } as const;
 
+/** What the trace looks like, never what it is called: naming it is the learner's job. */
+export function rhythmTrace(rhythm: string, rate: number): string {
+  switch (rhythm) {
+    case "ventricular_fibrillation": return "a chaotic, wavy line with no recognisable complexes";
+    case "asystole": return "a flat line, apart from a little wander of the baseline";
+    case "ventricular_tachycardia": return `wide, regular, fast complexes at about ${rate} a minute`;
+    case "pulseless_electrical_activity": return `organised complexes on the screen at about ${rate} a minute`;
+    case "sinus_rhythm": return `regular narrow complexes, each preceded by a P wave, at about ${rate} a minute`;
+    case "sinus_tachycardia": return `regular narrow complexes, each preceded by a P wave, fast, at about ${rate} a minute`;
+    case "sinus_bradycardia": return `regular narrow complexes, each preceded by a P wave, slow, at about ${rate} a minute`;
+    case "complete_heart_block": return `P waves and QRS complexes marching along independently of each other, with a slow ventricular rate of about ${rate} a minute`;
+    case "supraventricular_tachycardia": return `very fast, regular, narrow complexes with no visible P waves at about ${rate} a minute`;
+    case "atrial_fibrillation": return `an irregularly irregular rhythm with narrow complexes and no P waves, at about ${rate} a minute`;
+    case "atrial_flutter": return `a regular narrow-complex rhythm with sawtooth baseline waves, at about ${rate} a minute`;
+    default: return `a trace at about ${rate} a minute`;
+  }
+}
 /** Assessment results as things seen or heard, not as table rows. */
 export function assessStory(w: Who, target: string, state: AdultAclsState): string | null {
   const p = state.patient;
@@ -120,7 +137,7 @@ export function assessStory(w: Who, target: string, state: AdultAclsState): stri
     case "spo2": { const on = state.environment.oxygen; return `The probe reads oxygen saturation ${p.spo2} percent${on ? `, on ${describeAdultAclsOxygen(on)}` : ", on room air"}.`; }
     case "heart_rate": return `The monitor shows a heart rate of ${p.heartRate}.`;
     case "blood_pressure": return `The nurse reads out the pressure: ${p.systolicBp} over ${p.diastolicBp}.`;
-    case "rhythm": return typeof seen === "string" ? `On the screen: ${seen}.` : `On the screen you see ${p.rhythm.replaceAll("_", " ")}.`;
+    case "rhythm": return `On the screen: ${rhythmTrace(p.rhythm, p.heartRate)}. What rhythm is it?`;
     case "mental_status": return `${w.name} is ${p.mentalStatus === "alert" ? "awake and talking" : p.mentalStatus === "confused" ? "awake but confused" : p.mentalStatus === "altered" ? "drowsy, responding only to voice or pain" : "completely unresponsive"}.`;
     case "etco2": return `The nurse reads the capnography out loud: “${sentence(seen)}”`;
     case "trachea": return `You feel where the windpipe sits. ${sentence(seen)}`;
