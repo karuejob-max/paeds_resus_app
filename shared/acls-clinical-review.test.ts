@@ -27,8 +27,10 @@ describe("clinical review fixes", () => {
     if (r) expect(r.mmHg).toBeLessThan(40);
   });
   it("oxygen can be turned down when the saturation is above 98 after ROSC, and lands inside 90 to 98", () => {
-    let s = run(vfRosc(), { type: "give_oxygen", device: "non_rebreather", flowLpm: 15 }, { type: "assist_ventilation", ratePerMin: 10 });
-    if (s.patient.spo2 <= 98) return;
+    let s = vfRosc();
+    s = { ...s, patient: { ...s.patient, hidden: { ...s.patient.hidden, oxygenation: 0.97, oxygenDebt: 0 } } };
+    s = run(s, { type: "give_oxygen", device: "non_rebreather", flowLpm: 15 }, { type: "assist_ventilation", ratePerMin: 10 });
+    expect(s.patient.spo2).toBeGreaterThan(98);
     const before = s.patient.spo2;
     s = run(s, { type: "reduce_oxygen" });
     expect(s.patient.spo2).toBeLessThan(before);
