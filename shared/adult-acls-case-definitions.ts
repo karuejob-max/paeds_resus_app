@@ -91,7 +91,7 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
       "2025: amiodarone or lidocaine may be considered for refractory VF/pVT (COR 2b).",
       "Shockable algorithm: shock, resume CPR at once, epinephrine, shock, first antiarrhythmic dose, shock, second antiarrhythmic dose, shock; the simulation returns circulation only after this whole sequence.",
     ],
-    requiredEvents: [{ type: "cpr" }, { type: "defibrillation" }, { type: "medication", code: "medication.epinephrine" }, { type: "medication", code: "medication.antiarrhythmic_effect" }, { type: "medication", code: "medication.antiarrhythmic_second_dose" }],
+    requiredEvents: [{ type: "cpr" }, { type: "defibrillation" }, { type: "medication", code: "medication.epinephrine" }, { type: "medication", code: "medication.antiarrhythmic_effect" }, { type: "medication", code: "medication.antiarrhythmic_second_dose", unlessEventType: "rosc" }],
     requiresPostRoscCare: true,
     requiresRhythmAssessment: true,
     poorChoices: [{ type: "medication", code: "medication.epinephrine", beforeEventType: "defibrillation", reason: "In a shockable rhythm, 2025 AHA guidance is to defibrillate first and give epinephrine after initial shocks fail." }],

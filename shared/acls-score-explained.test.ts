@@ -45,6 +45,14 @@ describe("the debrief says exactly what held the score back", () => {
   });
 });
 
+describe("VF that reaches a pulse early", () => {
+  it("is not held back for a second antiarrhythmic dose the patient no longer needs", () => {
+    const state = play("vf-pulseless-vt", [A("rhythm"), { type: "start_cpr" }, { type: "defibrillate" }, { type: "give_epinephrine" }, { type: "defibrillate" }, { type: "give_antiarrhythmic" }, { type: "defibrillate" }, REASSESS]);
+    expect(state.events.some((e) => e.type === "rosc")).toBe(true);
+    expect(getAdultAclsScoreBreakdown(state).missing).not.toContain("Give the second antiarrhythmic dose (amiodarone 150 mg)");
+  });
+});
+
 describe("symptomatic bradycardia: three different right answers", () => {
   const win = (id: AdultAclsScenarioId, path: AdultAclsCommand[]) => { const s = play(id, path); expect(s.criticalFailures).toHaveLength(0); expect(getAdultAclsScoreBreakdown(s).score).toBe(100); };
   it("atropine works", () => win("unstable-bradycardia", [A("rhythm"), { type: "give_atropine" }, REASSESS, END]));
