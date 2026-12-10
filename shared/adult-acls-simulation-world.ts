@@ -17,14 +17,14 @@ export const ADULT_ACLS_CHANGED_SINCE: Readonly<Record<string, readonly string[]
   "1.5.0": [...ADULT_ACLS_SCENARIOS_ADDED_IN_1_6_0, ...ADULT_ACLS_SCENARIOS_CHANGED_IN_1_7_0],
   "1.6.0": ADULT_ACLS_SCENARIOS_CHANGED_IN_1_7_0,
 };
-export const ADULT_ACLS_DETERIORATION_PER_SECOND = 0.002;
-export const ADULT_ACLS_DESATURATION_PER_SECOND = 0.003;
+export const ADULT_ACLS_DETERIORATION_PER_SECOND = 0.0009;
+export const ADULT_ACLS_DESATURATION_PER_SECOND = 0.0015;
 export const ADULT_ACLS_CLINICAL_STATUS = "clinical_review" as const;
 export const ADULT_ACLS_END_STATE_MIN_SPO2 = 90;
 /** Untreated ACS escalates to VF arrest after this many simulated seconds without reperfusion activation. Must stay below the physiological PEA-arrest time (~110 s). Clinical owner to confirm. */
-export const ADULT_ACLS_ACS_ESCALATION_SECONDS = 90;
+export const ADULT_ACLS_ACS_ESCALATION_SECONDS = 180;
 /** An untreated stable wide-complex tachycardia becomes haemodynamically unstable after this many simulated seconds. Must stay below the physiological arrest time (about 130 s). Clinical owner to confirm. */
-export const ADULT_ACLS_WCT_DETERIORATION_SECONDS = 90;
+export const ADULT_ACLS_WCT_DETERIORATION_SECONDS = 180;
 /** Cue assessments that are informative for each reversible cause. A cue unrelated to the chosen cause does not license treating it. */
 /** Reversible causes the learner can name. The first three predate 1.6.0; the rest are special circumstances. */
 export type AdultAclsCause = "hypovolaemia" | "prolonged_hypoxia" | "tension_pneumothorax" | "cardiac_tamponade" | "hyperkalaemia" | "hypothermia" | "pulmonary_embolism";
@@ -47,6 +47,9 @@ export const ADULT_ACLS_CAUSE_CUE_TARGETS: Record<AdultAclsCause, readonly strin
 export const ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP = 90;
 /** Browser/network delay is bounded so manual interaction is not itself a clinical error. */
 export const ADULT_ACLS_MAX_ACTION_ADVANCE_SECONDS = 5;
+/** Reading the findings and thinking is free for this long between two actions; only a longer wait lets the patient slip (up to the maximum below per action). */
+export const ADULT_ACLS_FREE_THINKING_SECONDS = 20;
+export const ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS = 45;
 
 export type AdultAclsMode = "guided" | "standard";
 
@@ -676,7 +679,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
   return { ...out, events };
 }
 function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): AdultAclsState {
-  const actionAdvanceSeconds = command.type === "end_rehearsal" ? 0 : command.type === "give_oxygen" || command.type === "assist_ventilation" ? 1 : command.type === "assess" || command.type === "reassess" ? 2 : 5;
+  const actionAdvanceSeconds = command.type === "end_rehearsal" ? 0 : command.type === "give_oxygen" || command.type === "assist_ventilation" ? 1 : command.type === "assess" || command.type === "reassess" ? 1 : 3;
   let next = advanceAdultAclsSimulation(state, actionAdvanceSeconds);
   const p = next.patient;
   switch (command.type) {

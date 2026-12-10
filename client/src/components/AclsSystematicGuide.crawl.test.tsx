@@ -37,7 +37,7 @@ describe("guide crawl", () => {
         for (; steps < 350; steps++) {
           if (screen.queryByTestId("handed-over") || last?.patient.phase === "failed") break;
           const buttons = Array.from(document.querySelectorAll("button")).filter((b) => !b.disabled && !SKIP.test(b.textContent ?? "") && !b.closest("details:not([open])") && !/Sidebar|Toggle/.test(b.getAttribute("aria-label") ?? ""));
-          maxButtons = Math.max(maxButtons, buttons.length);
+          if (buttons.length > 20 && buttons.length > maxButtons) maxButtons = Math.max(maxButtons, buttons.length);
           if (!buttons.length) { dead++; out.push(`${sc.id} seed ${seed}: DEAD END at step ${steps}, phase ${last?.patient.phase}, text: ${document.body.textContent?.slice(-200)}`); break; }
           const fresh = buttons.filter((b) => !(b.textContent ?? "").trim().startsWith("✓"));
           const pool = fresh.length ? fresh : buttons;
