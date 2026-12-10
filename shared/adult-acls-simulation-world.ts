@@ -293,10 +293,8 @@ const RESOLVED_CAUSE_CUES: Partial<Record<string, string>> = {
 export function getAdultAclsCurrentCue(state: AdultAclsState, target: AdultAclsAssessmentTarget): string | number {
   const cause = getAdultAclsScenario(state.scenarioId).cause as string;
   const treated = state.events.some((event) => event.type === "cause_treatment");
-  const targets = (ADULT_ACLS_CAUSE_CUE_TARGETS as Record<string, readonly string[]>)[cause] ?? [];
-  if (treated && targets.includes(target) && ["breath_sounds", "trachea", "neck_veins", "bleeding", "airway_history"].includes(target)) {
-    return RESOLVED_CAUSE_CUES[`${cause}.${target}`] ?? "Improving since the cause was treated";
-  }
+  // Only a finding that is on the patient's body can change when the cause is treated, and only where we know how it changes. The history (what the family said) never changes, and an unknown finding is never replaced by a vague line.
+  if (treated) { const changed = RESOLVED_CAUSE_CUES[`${cause}.${target}`]; if (changed) return changed; }
   return getAdultAclsAssessmentCue(state.scenarioId, target);
 }
 export function getAdultAclsAssessmentCue(scenarioId: AdultAclsScenarioId, target: AdultAclsAssessmentTarget): string | number {
@@ -574,7 +572,11 @@ export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: numbe
   next.elapsedSeconds = Number((state.elapsedSeconds + seconds).toFixed(2));
   const h = next.patient.hidden;
   const arrested = next.patient.phase === "cardiac_arrest";
-  h.oxygenDebt = clamp(h.oxygenDebt + seconds * (next.environment.ventilationAvailable && next.patient.breathing !== "apnoeic" ? 0.08 : 0.42), 0, 100);
+  // The oxygen debt built up during the arrest is paid back once oxygen is really going in. Without this, the best possible care could never reach the target saturation.
+  const oxygenGoingIn = !!next.environment.oxygen && !arrested && (next.environment.oxygen.device === "bag_mask" ? next.environment.airway ? next.environment.airway.inTrachea : true : h.ventilation >= 0.4);
+  h.oxygenDebt = oxygenGoingIn
+    ? clamp(h.oxygenDebt - seconds * 0.8, 0, 100)
+    : clamp(h.oxygenDebt + seconds * (next.environment.ventilationAvailable && next.patient.breathing !== "apnoeic" ? 0.08 : 0.42), 0, 100);
   h.metabolicDebt = clamp(h.metabolicDebt + seconds * (arrested && next.environment.cprActive ? 0.12 : 0.35), 0, 100);
   if (!next.environment.cprActive && arrested) h.coronaryPerfusion = clamp(h.coronaryPerfusion - seconds * 0.01);
   // Delay costs, but slowly enough for a learner still finding their way around: about three times gentler than the original rate.
@@ -635,6 +637,13 @@ function announceVitalChanges(state: AdultAclsState): AdultAclsState {
   const bpWas = last("bp", initial.systolicBp);
   if (p.systolicBp <= bpWas - 6 && p.systolicBp < 100) say.push({ code: `alert.bp.${p.systolicBp}`, text: p.systolicBp < 65 ? `Nurse: “Pressure has dropped to ${p.systolicBp}/${p.diastolicBp}, from ${bpWas} systolic. The patient is greying out and may arrest at any moment.”` : `Nurse: “Pressure is now ${p.systolicBp}/${p.diastolicBp}, down from ${bpWas} systolic.”` });
   else if (p.systolicBp >= bpWas + 8) say.push({ code: `alert.bp.${p.systolicBp}`, text: `Nurse: “Pressure is improving: ${p.systolicBp}/${p.diastolicBp}, from ${bpWas} systolic.”` });
+  // A learner at the top of the treatment ladder with the number still wrong must never be left stuck: the team names what to look for, without giving the answer.
+  const ox = state.environment.oxygen;
+  if (p.spo2 < 92 && ox && ox.flowLpm >= 15 && (ox.device === "bag_mask" || ox.device === "non_rebreather") && !state.events.some((e) => e.code === "alert.maxoxygen.1"))
+    say.push({ code: "alert.maxoxygen.1", text: `Nurse: “Sats are still ${p.spo2}% on 15 litres. The oxygen is at its maximum, so something is stopping it getting in. Is the tube or mask where it should be? Is anything blocking the airway? Is air going in on both sides? Is the equipment working? Is the bag being squeezed too fast or too slowly?”` });
+  const pf = state.environment.perfusion;
+  if (p.systolicBp < 90 && pf && (pf.fluidMl ?? 0) >= 1000 && (pf.noradrenalineMcgKgMin ?? 0) >= 0.1 && !state.events.some((e) => e.code === "alert.maxbp.1"))
+    say.push({ code: "alert.maxbp.1", text: `Nurse: “Pressure is still ${p.systolicBp}/${p.diastolicBp} after ${pf.fluidMl} mL and noradrenaline. More fluid and drug is not working, so what is still wrong? Is something in the chest or around the heart stopping the blood returning, is there bleeding, is the rhythm the problem, is the infusion running?”` });
   const order = ["alert", "confused", "altered", "unresponsive"];
   const mentalWas = state.events.filter((e) => e.type === "deterioration_alert" && e.code.startsWith("alert.mental.")).map((e) => e.code.split(".")[2]).at(-1) ?? initial.mentalStatus;
   if (order.indexOf(p.mentalStatus) > order.indexOf(mentalWas) && order.indexOf(p.mentalStatus) >= 0 && order.indexOf(mentalWas) >= 0) say.push({ code: `alert.mental.${p.mentalStatus}`, text: p.mentalStatus === "unresponsive" ? "Nurse: “The patient has stopped responding to me.”" : "Nurse: “The patient is getting drowsier and less responsive.”" });
@@ -924,11 +933,12 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       const lastCheck = [...next.events].reverse().findIndex((e) => e.code === "assessment.rhythm");
       const lastId = [...next.events].reverse().findIndex((e) => e.type === "rhythm_identified" && e.correct);
       if (lastId >= 0 && lastId < lastCheck && prior.length > 0) return notDone(next, "You have already named this rhythm. Look at the monitor again if you think it has changed.");
-      if (command.rhythm === actual) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "rhythm_identified", "rhythm_identified", "ok", `Correct: this is ${RHYTHM_NAME[actual] ?? actual}. ${ADULT_ACLS_RHYTHM_MEANING[actual] ?? ""}`.trim());
+      if (command.rhythm === actual) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "rhythm_identified", "rhythm_identified", "ok", `Correct: this is ${RHYTHM_NAME[actual] ?? actual}. ${ADULT_ACLS_RHYTHM_MEANING[actual] ?? ""}`.trim(), undefined, [`rhythm.${actual}`]);
       return addEvent(next, "rhythm_identified", "rhythm_identified", "poor_choice", `Not quite: you called it ${RHYTHM_NAME[command.rhythm] ?? command.rhythm}, but this trace is ${RHYTHM_NAME[actual] ?? actual}. ${ADULT_ACLS_RHYTHM_MEANING[actual] ?? ""}`.trim());
     }
     case "plan_critical_care": {
       if (!(p.phase === "rosc" || p.phase === "post_rosc" || p.phase === "stable" || p.phase === "unstable")) return notDone(next, "Make the critical care plan once the patient has a pulse and is stable enough to move.");
+      { const missing = p.phase === "post_rosc" || p.phase === "rosc" ? adultAclsPostRoscMissing(next) : []; if (missing.length) return notDone(next, `Not yet: the patient is not ready to move. Still needed first: ${missing.join(", ")}.`); }
       const picked = new Set((Array.isArray(command.items) ? command.items : []).filter((i): i is AdultAclsCareItem => (ADULT_ACLS_CARE_ITEMS as readonly string[]).includes(i)));
       const coma = adultAclsComatose(next);
       const required: AdultAclsCareItem[] = coma ? ["icu_transfer", "temperature_control", "glucose", "eeg", "ct_head", "seizures", "neuro_review", "pci"] : ["icu_transfer", "glucose", "pci"];
@@ -968,6 +978,20 @@ export function calculateAdultAclsTrainingEvidence(state: AdultAclsState) {
  * intervention for its scenario family. Critical failures or a patient death
  * make the attempt fail regardless of the other components.
  */
+/** What immediate post-cardiac-arrest care is still missing after the pulse came back. Empty means the patient is ready to be handed over. */
+export function adultAclsPostRoscMissing(state: AdultAclsState): string[] {
+  const at = (pred: (e: AdultAclsEvent) => boolean) => { for (let i = state.events.length - 1; i >= 0; i--) if (pred(state.events[i])) return i; return -1; };
+  const rosc = at((e) => e.type === "rosc" || e.code === "rosc");
+  const after = (types: string[]) => at((e) => types.includes(e.type)) > rosc;
+  const out: string[] = [];
+  if (!after(["oxygen"])) out.push("oxygen");
+  if (!after(["ventilation"])) out.push("ventilation");
+  if (!after(["perfusion_support"])) out.push("blood pressure support");
+  if (!after(["reassessment"])) out.push("a reassessment");
+  if (state.patient.spo2 < ADULT_ACLS_END_STATE_MIN_SPO2) out.push(`oxygen saturation of at least ${ADULT_ACLS_END_STATE_MIN_SPO2}%`);
+  if (state.patient.systolicBp < ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP) out.push(`a systolic pressure of at least ${ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP}`);
+  return out;
+}
 export function getAdultAclsScoreBreakdown(state: AdultAclsState): AdultAclsScoreBreakdown {
   const eventTypes = new Set(state.events.map((event) => event.type));
   const hasAssessment = eventTypes.has("assessment");
