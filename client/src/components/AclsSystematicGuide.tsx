@@ -102,7 +102,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     const last = [...state.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert");
     if (last?.type !== "reassessment") return;
     pendingReassess.current = false;
-    setLines((l) => [...l, { text: reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? { ...state.patient, mentalStatus: state.patient.mentalStatus } : null, state.events.some((e) => e.code === "medication.epinephrine")) }]);
+    setLines((l) => [...l, { text: reassessStory(w, state.patient.phase === "cardiac_arrest", obs.rhythm !== undefined ? { ...state.patient, mentalStatus: state.patient.mentalStatus } : { heartRate: obs.heart_rate !== undefined ? state.patient.heartRate : undefined, systolicBp: obs.blood_pressure !== undefined ? state.patient.systolicBp : undefined, diastolicBp: obs.blood_pressure !== undefined ? state.patient.diastolicBp : undefined, spo2: obs.spo2 !== undefined ? state.patient.spo2 : undefined, mentalStatus: obs.mental_status !== undefined ? state.patient.mentalStatus : undefined }, state.events.some((e) => e.code === "medication.epinephrine")) }]);
   }, [state.events.length]);
   const goStage = (to: Stage) => { setStage(to); setLines([]); setCoach(null); setStageStart(state.events.length); if (ABCDE.includes(to as ApproachStep)) setFurthest((f) => Math.max(f, APPROACH_STEPS.indexOf(to as ApproachStep))); };
 

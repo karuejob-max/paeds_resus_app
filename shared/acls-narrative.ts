@@ -116,7 +116,7 @@ export function rhythmTrace(rhythm: string, rate: number): string {
     case "asystole": return "a flat line, apart from a little wander of the baseline";
     case "ventricular_tachycardia": return `wide, regular, fast complexes at about ${rate} a minute`;
     case "pulseless_electrical_activity": return `organised complexes on the screen at about ${rate} a minute`;
-    case "sinus_rhythm": return `regular narrow complexes, each preceded by a P wave, at about ${rate} a minute`;
+    case "sinus_rhythm": return `regular narrow complexes, each preceded by a P wave, ${rate > 100 ? "fast, " : rate < 60 ? "slow, " : ""}at about ${rate} a minute`;
     case "sinus_tachycardia": return `regular narrow complexes, each preceded by a P wave, fast, at about ${rate} a minute`;
     case "sinus_bradycardia": return `regular narrow complexes, each preceded by a P wave, slow, at about ${rate} a minute`;
     case "complete_heart_block": return `P waves and QRS complexes marching along independently of each other, with a slow ventricular rate of about ${rate} a minute`;
@@ -297,10 +297,17 @@ export function failureStory(w: Who, message: string): string {
 }
 
 /** What the leader sees when they pause to look at the patient again. Vitals are read out only once the monitor is on. */
-export type VitalsSnapshot = { heartRate: number; systolicBp: number; diastolicBp: number; spo2: number; mentalStatus?: string };
+export type VitalsSnapshot = { heartRate?: number; systolicBp?: number; diastolicBp?: number; spo2?: number; mentalStatus?: string };
 export function reassessStory(w: Who, arrest: boolean, vitals?: VitalsSnapshot | null, epinephrineGiven = true): string {
   if (arrest) return `You pause compressions for a few seconds and check. ${w.name} still has no pulse and the rhythm has not changed. You restart compressions.${epinephrineGiven ? "" : ` The nurse asks: “Has ${w.he} had any epinephrine yet?”`}`;
-  if (vitals) return `You take a moment to look at ${w.name} again. The monitor now reads: heart rate ${Math.round(vitals.heartRate)}, blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}, saturation ${Math.round(vitals.spo2)} percent. ${!vitals.mentalStatus ? "" : `${w.name} is ${vitals.mentalStatus === "alert" ? "awake and talking" : vitals.mentalStatus === "confused" ? "awake but confused" : vitals.mentalStatus === "altered" ? "drowsy, responding only to voice or pain" : "not responding"}.`}`;
+  const mind = !vitals?.mentalStatus ? "" : ` ${w.name} is ${vitals.mentalStatus === "alert" ? "awake and talking" : vitals.mentalStatus === "confused" ? "awake but confused" : vitals.mentalStatus === "altered" ? "drowsy, responding only to voice or pain" : "not responding"}.`;
+  if (vitals && vitals.heartRate !== undefined && vitals.systolicBp !== undefined && vitals.diastolicBp !== undefined && vitals.spo2 !== undefined) return `You take a moment to look at ${w.name} again. The monitor now reads: heart rate ${Math.round(vitals.heartRate)}, blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}, saturation ${Math.round(vitals.spo2)} percent.${mind}`;
+  // Only some instruments are on: read out just those, never claim there is no monitor when a probe or cuff is already on.
+  const parts: string[] = [];
+  if (vitals?.heartRate !== undefined) parts.push(`heart rate ${Math.round(vitals.heartRate)}`);
+  if (vitals?.systolicBp !== undefined && vitals.diastolicBp !== undefined) parts.push(`blood pressure ${Math.round(vitals.systolicBp)}/${Math.round(vitals.diastolicBp)}`);
+  if (vitals?.spo2 !== undefined) parts.push(`saturation ${Math.round(vitals.spo2)} percent`);
+  if (parts.length) return `You take a moment to look at ${w.name} again. What you have on ${w.him} now reads: ${parts.join(", ")}.${mind}`;
   return `You take a moment to look at ${w.name} again. Without the monitor on, you can only judge by how ${w.he} looks and feels.`;
 }
 

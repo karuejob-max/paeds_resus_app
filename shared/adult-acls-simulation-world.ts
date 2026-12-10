@@ -948,12 +948,13 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
     }
     case "identify_rhythm": {
       if (!hasRhythmAssessment(next)) return notDone(next, "Put the monitor on and look at the rhythm first; then say what you see.");
-      const actual = next.patient.rhythm;
+      // A sinus rhythm outside 60 to 100 a minute is, by definition, a sinus tachycardia or bradycardia (post-ROSC rates vary by cause).
+      const actual: AdultAclsRhythm = next.patient.rhythm === "sinus_rhythm" ? (next.patient.heartRate > 100 ? "sinus_tachycardia" : next.patient.heartRate < 60 ? "sinus_bradycardia" : "sinus_rhythm") : next.patient.rhythm;
       const prior = next.events.filter((e) => e.type === "rhythm_identified");
       const lastCheck = [...next.events].reverse().findIndex((e) => e.code === "assessment.rhythm");
       const lastId = [...next.events].reverse().findIndex((e) => e.type === "rhythm_identified" && e.correct);
       if (lastId >= 0 && lastId < lastCheck && prior.length > 0) return notDone(next, "You have already named this rhythm. Look at the monitor again if you think it has changed.");
-      if (command.rhythm === actual) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "rhythm_identified", "rhythm_identified", "ok", `Correct: this is ${RHYTHM_NAME[actual] ?? actual}. ${rhythmMeaning(actual)}`.trim(), undefined, [`rhythm.${actual}`]);
+      if (command.rhythm === actual) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "rhythm_identified", "rhythm_identified", "ok", `Correct: this is ${RHYTHM_NAME[actual] ?? actual}. ${rhythmMeaning(actual)}`.trim(), undefined, [`rhythm.${actual}`, `rhythm.${next.patient.rhythm}`]);
       return addEvent(next, "rhythm_identified", "rhythm_identified", "poor_choice", `Not quite: you called it ${RHYTHM_NAME[command.rhythm] ?? command.rhythm}, but this trace is ${RHYTHM_NAME[actual] ?? actual}. ${rhythmMeaning(actual)}`.trim());
     }
     case "plan_critical_care": {

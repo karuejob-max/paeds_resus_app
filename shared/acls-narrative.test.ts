@@ -51,6 +51,8 @@ describe("treatment and finding wording", () => {
     expect(reassessStory(f, true, null, false)).toContain("epinephrine yet");
     expect(reassessStory(f, true, null, true)).not.toContain("epinephrine");
     expect(reassessStory(f, false)).toContain("only judge by how she looks");
+    expect(reassessStory(f, false, { spo2: 93 })).toContain("saturation 93 percent");
+    expect(reassessStory(f, false, { spo2: 93 })).not.toContain("Without the monitor");
     expect(reassessStory(f, false, { heartRate: 112, systolicBp: 96, diastolicBp: 58, spo2: 93 })).toContain("heart rate 112, blood pressure 96/58, saturation 93 percent");
   });
 
@@ -58,5 +60,24 @@ describe("treatment and finding wording", () => {
     const x = postShockStory(f);
     expect(x).toContain("Akinyi");
     expect(x).not.toMatch(/fibrillation|asystole|tachycardia|arrest/i);
+  });
+});
+
+import { rhythmTrace } from "./acls-narrative";
+import { createAdultAclsSimulation, reduceAdultAclsSimulation } from "./adult-acls-simulation-world";
+
+describe("sinus rhythm outside 60 to 100 is named by its rate", () => {
+  it("describes a fast or slow sinus trace as fast or slow", () => {
+    expect(rhythmTrace("sinus_rhythm", 108)).toContain("fast");
+    expect(rhythmTrace("sinus_rhythm", 42)).toContain("slow");
+    expect(rhythmTrace("sinus_rhythm", 80)).not.toMatch(/fast|slow/);
+  });
+  it("accepts sinus tachycardia for a post-ROSC rate of 108 and rejects normal sinus rhythm", () => {
+    let s = createAdultAclsSimulation("rosc-post-arrest", "learner", "standard");
+    s = reduceAdultAclsSimulation(s, { type: "assess", target: "rhythm" } as never);
+    const wrong = reduceAdultAclsSimulation(s, { type: "identify_rhythm", rhythm: "sinus_rhythm" } as never);
+    expect(wrong.events.at(-1)?.correct).not.toBe(true);
+    const right = reduceAdultAclsSimulation(s, { type: "identify_rhythm", rhythm: "sinus_tachycardia" } as never);
+    expect(right.events.at(-1)?.correct).toBe(true);
   });
 });
