@@ -165,6 +165,7 @@ export type AdultAclsCommand =
   | { type: "assess"; target: "rhythm" | "pulse" | "blood_pressure" | "breathing" | "mental_status" | "spo2" | "heart_rate" | "breath_sounds" | "trachea" | "neck_veins" | "bleeding" | "airway_history" | "etco2" }
   | { type: "reassess" }
   | { type: "start_cpr" }
+  | { type: "resume_cpr" }
   | { type: "give_oxygen"; device?: AdultAclsOxygenDevice; flowLpm?: number }
   | { type: "assist_ventilation"; ratePerMin?: number; ratio?: AdultAclsCompressionRatio }
   | { type: "place_advanced_airway"; airway?: "ett" | "supraglottic" }
@@ -797,6 +798,11 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       next.patient.hidden.coronaryPerfusion = clamp(next.patient.hidden.coronaryPerfusion + 0.22);
       next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.12);
       return addEvent(next, "cpr", "cpr", "ok", "CPR started; perfusion is supported but not normal");
+    case "resume_cpr":
+      // Hands back on the chest straight after a rhythm check or a shock. Optional: it is never required for the score, it only makes the cycle visible.
+      if (p.phase !== "cardiac_arrest") return notDone(next, "There is no arrest to resume compressions for.");
+      next.environment.cprActive = true;
+      return addEvent(next, "cpr_resumed", "cpr.resumed", "ok", "Compressions resume straight away after the check");
     case "defibrillate":
       if (p.phase !== "cardiac_arrest" || !["ventricular_fibrillation", "ventricular_tachycardia"].includes(p.rhythm)) return fail(next, "Defibrillation is not therapeutically indicated for this state");
       if (!next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") || !next.environment.cprActive) return notDone(next, "Confirm the shockable rhythm and start CPR before defibrillation");

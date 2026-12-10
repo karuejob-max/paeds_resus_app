@@ -54,9 +54,6 @@ describe("AclsSystematicGuide (story)", () => {
   it("explains a rejected cause treatment in the team's voice, without naming the right cause", () => {
     const resumed = { ...createAdultAclsSimulation("pea", "team_leader", "standard"), events: [event("assessment"), event("critical_failure", "Assess at least one cue relevant to the selected cause before treating it")] } as unknown as AdultAclsState;
     const { rerender } = render(<AclsSystematicGuide {...base(resumed)} />);
-    fireEvent.click(screen.getByText("Move on"));
-    fireEvent.click(screen.getByText("Move on"));
-    fireEvent.click(screen.getByText("Move on"));
     const later = { ...resumed, events: [...resumed.events, event("critical_failure", "Assess at least one cue relevant to the selected cause before treating it")] } as unknown as AdultAclsState;
     rerender(<AclsSystematicGuide {...base(later)} />);
     expect(screen.getByText(/Do we know why this happened to Akinyi/)).toBeTruthy();
@@ -64,10 +61,9 @@ describe("AclsSystematicGuide (story)", () => {
   });
 
   it("lets the quietest person on the team speak up in the causes step, and the learner can listen or decline", async () => {
-    const resumed = { ...createAdultAclsSimulation("reversible-cause-arrest", "team_leader", "standard"), events: [event("assessment")] } as unknown as AdultAclsState;
+    const resumed = { ...createAdultAclsSimulation("reversible-cause-arrest", "team_leader", "standard"), events: [event("assessment"), event("cpr_resumed")] } as unknown as AdultAclsState;
     const act = vi.fn(async () => ({ ...resumed, observations: { trachea: "x" } }) as unknown);
     const { rerender } = render(<AclsSystematicGuide {...base(resumed, act)} seed="5" />);
-    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByText("Move on"));
     expect(screen.queryByText(/speaks up/)).toBeNull();
     const busyLater = { ...resumed, events: [...resumed.events, event("assessment"), event("cause_assessment"), event("assessment")] } as unknown as AdultAclsState;
     rerender(<AclsSystematicGuide {...base(busyLater, act)} seed="5" />);

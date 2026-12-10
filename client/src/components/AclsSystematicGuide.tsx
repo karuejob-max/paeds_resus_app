@@ -14,6 +14,7 @@ import {
   advancedAirwayStory, airwayActionStory, bagStory, capnographyAttachedStory, coachCprStory, fixAirwayStory, fluidStory, helpStory, openingStory, oxygenStory, perfusionStory, postShockStory, pressorStory, reassessStory, responseCoach, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
 import { pendingVoice } from "@shared/acls-team-voices";
+import { airwayOfferedFromCycle, arrestCycle, causeFocus, checkBeatStory, cprBeatStory, cycleRibbon, isShockable, resumeStory } from "@shared/acls-code-cycle";
 
 type Stage = "first" | ApproachStep | ArrestStep;
 const ABCDE: readonly ApproachStep[] = ["airway", "breathing", "circulation", "disability", "cause"];
@@ -71,6 +72,9 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const [stimDone, setStimDone] = useState(resumed);
   const [helpDone, setHelpDone] = useState(resumed);
   const [heard, setHeard] = useState<string[]>([]);
+  /** In an arrest the case runs in beats: compressions running, then a rhythm check, then hands back on the chest. */
+  const [beat, setBeat] = useState<"cpr" | "check">("cpr");
+  const cycle = arrestCycle(state.events);
 
   const cardRef = useRef<HTMLDivElement | null>(null);
   const lastLineRef = useRef<HTMLParagraphElement | null>(null);
@@ -112,6 +116,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   // A pulse came back: the arrest steps no longer apply. Return to the ABCDE assessment for the post-ROSC patient.
   if (!arrestNow && inArrestStages && state.patient.pulse !== "absent") {
     goStage("airway");
+    setBeat("cpr");
     setLines([{ text: `${w.name} gasps, and you feel a pulse return at ${w.his} neck. The room breathes out, but ${w.he} is far from safe. The next minutes decide whether ${w.he} stays alive: oxygen and ventilation, blood pressure, then look again. Check the rhythm and pulse afresh, because the earlier readings were taken during the arrest. You go back to ${w.his} airway.` }]);
   }
 
@@ -157,7 +162,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   };
   /** The team will not change a treatment until the leader has looked: assess first, then treat. */
   const askToLookFirst = (what: string) => say(`The nurse waits with the equipment in ${w.his} hands. “Before I change anything: ${what}”`);
-  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); if (label === "Defibrillate" && next.patient.phase === "cardiac_arrest") say(postShockStory(w)); };
+  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); };
 
   const onFirst = async (a: FirstAction) => {
     setCoach(null);
@@ -195,7 +200,8 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
   const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert").length;
   const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
-  const voice = voiceStages.includes(stage)
+  const voiceStage: Stage = arrestNow && stage !== "first" ? (beat === "cpr" && cycle >= 2 ? "causes" : "cpr") : stage;
+  const voice = voiceStages.includes(voiceStage)
     ? pendingVoice({ scenarioId: state.scenarioId, seed, observed: new Set(Object.keys(obs)), handled: new Set(heard), actionsInStage, who: w })
     : null;
   const voiceBlock = voice ? <div className="space-y-2 rounded-md border border-slate-300 bg-white p-3">
@@ -323,25 +329,55 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       </details>
     </>;
 
-    // cardiac arrest stages
-    const s = stage as ArrestStep;
-    if (s === "capno") return <>
+    // cardiac arrest: a running code, one beat at a time
+    const goBeat = (to: "cpr" | "check") => { setBeat(to); setLines([]); setCoach(null); setStageStart(state.events.length); };
+    const rhythmFresh = lastIndex((e) => e.code === "assessment.rhythm") > lastIndex((e) => e.type === "cpr_resumed");
+    const shockedNow = lastIndex((e) => e.type === "defibrillation") > lastIndex((e) => e.code === "assessment.rhythm");
+    const resume = async () => {
+      const next = await act({ type: "resume_cpr" }) as AdultAclsState | undefined;
+      if (!next || next.patient.phase !== "cardiac_arrest") return;
+      goBeat("cpr");
+      setLines([{ text: resumeStory(w, shockedNow) }]);
+    };
+    const shockable = isShockable(state.patient.rhythm);
+    const showAirway = cycle >= airwayOfferedFromCycle(shockable) || !!state.environment.airway;
+    const focus = causeFocus(cycle);
+    const causeItems = ARREST_ASSESSMENTS.causes;
+    const focused = focus ? causeItems.filter((a) => focus.targets.includes(a.target as never)) : [];
+    const others = focus ? causeItems.filter((a) => !focus.targets.includes(a.target as never)) : [];
+    const ribbon = <p data-testid="cycle-ribbon" className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold tracking-wide text-white">{cycleRibbon(cycle, beat)}</p>;
+
+    if (beat === "check") return <>
+      {ribbon}
       {responses}
-      <Story>{STORY_STEP_PROMPT.capno(w, !!state.environment.airway)}</Story>
-      <AirwayCapnoPanel state={state} busy={busy} onGive={(c) => void giveCapno(c)} />
-      {state.environment.airway && <BagPicker state={state} busy={busy} onGive={(c) => giveBreaths(c, true)} />}
-      {!state.environment.airway && <Story>You can carry on with 30 compressions to 2 breaths and skip the advanced airway for now. It is your call.</Story>}
+      <Story>{checkBeatStory(w, cycle)}</Story>
+      <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS.rhythm)}</div>
+      {rhythmFresh && monitor}
+      {rhythmFresh && !shockedNow && <div className="flex flex-wrap gap-2">{treatChoices(["Defibrillate"])}<Choice disabled={busy} onClick={checkResponse}>Check for a pulse</Choice></div>}
+      {!rhythmFresh && <Story>The defibrillator is switched off until you have looked at the rhythm.</Story>}
+      {rhythmFresh && <Button type="button" disabled={busy} onClick={() => void resume()}>{shockedNow ? "Resume CPR now" : "No shock: resume CPR"}</Button>}
     </>;
+
     return <>
+      {ribbon}
       {responses}
-      <Story>{s === "cpr" ? STORY_STEP_PROMPT.cpr(w) : s === "rhythm" ? STORY_STEP_PROMPT.rhythm() : s === "treat" ? STORY_STEP_PROMPT.treat() : STORY_STEP_PROMPT.causes(w)}</Story>
-      <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS[s])}</div>
-      {rhythmSeen && s !== "cpr" && monitor}
-      <div className="flex flex-wrap gap-2">{treatChoices(visibleArrestActions(s, rhythmSeen).filter((l) => l !== "Give oxygen" && l !== "Assist ventilation" && !(l === "Start CPR" && state.environment.cprActive) && !(s === "causes" && l.startsWith("Treat ") && !state.events.some((e) => e.type === "cause_assessment"))))}</div>
-      {s === "cpr" && state.environment.cprActive && <Story>Compressions are going. Keep them going and move on to the rhythm check.</Story>}
-      {s === "causes" && !state.events.some((e) => e.type === "cause_assessment") && <Story>Look for the cause first. Choose a finding above; the treatments appear once you have a clue.</Story>}
-      {s === "cpr" && <BagPicker state={state} busy={busy} label="Give breaths with a bag-mask and oxygen" onGive={(c) => giveBreaths(c, true)} />}
-      {s === "treat" && !rhythmSeen && <Story>Nobody has looked at the rhythm yet. The defibrillator is still switched off.</Story>}
+      <Story>{cprBeatStory(w, cycle, state.environment.cprActive)}</Story>
+      {!state.environment.cprActive && <div className="flex flex-wrap gap-2">{treatChoices(["Start CPR"])}</div>}
+      {!state.environment.airway && <BagPicker state={state} busy={busy} label="Give breaths with a bag-mask and oxygen" onGive={(c) => giveBreaths(c, true)} />}
+      {rhythmSeen && cycle >= 2 && <div className="space-y-2" data-testid="while-compressing-drugs"><p className="text-xs font-semibold text-slate-700">Drugs, while the chest keeps moving</p><div className="flex flex-wrap gap-2">{treatChoices(["Epinephrine", "Antiarrhythmic"])}</div></div>}
+      {showAirway && !state.environment.airway && <Story>{STORY_STEP_PROMPT.capno(w, false)}</Story>}
+      {showAirway && <details open={!!state.environment.airway} className="rounded-md border border-slate-300 p-2" data-testid="airway-during-arrest"><summary className="cursor-pointer text-sm font-semibold text-slate-800">{state.environment.airway ? "Airway and capnography" : "Secure the advanced airway"}</summary><div className="mt-2 space-y-2">
+        {state.environment.airway && <Story>{STORY_STEP_PROMPT.capno(w, true)}</Story>}
+        <AirwayCapnoPanel state={state} busy={busy} onGive={(c) => void giveCapno(c)} />
+        {state.environment.airway && <BagPicker state={state} busy={busy} onGive={(c) => giveBreaths(c, true)} />}
+        {!state.environment.airway && <p className="text-xs text-slate-600">You can carry on with 30 compressions to 2 breaths and skip the advanced airway for now. It is your call.</p>}
+      </div></details>}
+      {focus && <div className="space-y-2" data-testid="cause-focus"><p className="text-xs font-semibold text-slate-700">{focus.title}</p><Story>{focus.prompt(w)}</Story>
+        <div className="flex flex-wrap gap-2">{assessChoices(focused)}</div>
+        {others.length > 0 && <details className="text-xs text-slate-600"><summary className="cursor-pointer">Other findings</summary><div className="mt-2 flex flex-wrap gap-2">{assessChoices(others)}</div></details>}
+        {state.events.some((e) => e.type === "cause_assessment") && <div className="flex flex-wrap gap-2">{treatChoices(ARREST_ACTIONS.causes)}</div>}
+      </div>}
+      <Button type="button" disabled={busy || !state.environment.cprActive} onClick={() => { goBeat("check"); }}>{cycle === 1 ? "Two minutes are up: pause for the rhythm check" : "Two minutes are up: pause for the next rhythm check"}</Button>
     </>;
   };
 
@@ -352,14 +388,14 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
   return <Card ref={cardRef} className="border-slate-300">
     <CardContent className="space-y-4 pt-5 text-sm">
-      {guided && stage !== "first" && !planDone && <nav aria-label="Systematic approach" className="flex flex-wrap gap-1">
+      {guided && stage !== "first" && !planDone && !arrestNow && <nav aria-label="Systematic approach" className="flex flex-wrap gap-1">
         {(isArrest ? ARREST_STEPS : ABCDE).map((s, i) => <button key={s} type="button" onClick={() => goStage(s)} aria-current={s === stage ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${s === stage ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"}`} data-i={i}>{isArrest ? ARREST_LABEL[s as ArrestStep] : APPROACH_LABEL[s as ApproachStep]}</button>)}
       </nav>}
       {state.patient.phase === "post_rosc" && stage !== "first" && !planDone && <div role="note" data-testid="post-rosc-plan" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Pulse is back: now post-ROSC care</p><p>Give oxygen, support ventilation, support blood pressure, then reassess. Targets after ROSC: oxygen saturation 90 to 98%, carbon dioxide 35 to 45 mmHg, and a mean arterial pressure of at least 65 (systolic at least 90). Re-check the rhythm and pulse: the earlier readings were from the arrest. When all of these are done and {w.name} is stable, you can finish.</p></div>}
       {planDone ? <div className="space-y-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="handed-over"><p className="font-semibold">Handed over to critical care.</p><p>{w.name} is on the way with a complete plan. Nothing more is needed for this case: finish it when you are ready.</p></div> : <>{body()}{careBlock}</>}
       {busy && <p role="status" className="text-xs italic text-slate-500">The team is on it…</p>}
       {busy && slow && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">This is taking longer than usual, probably your connection. Your case is saved. If nothing happens in a few seconds, refresh the page and you will return to the same patient.</p>}
-      {stage !== "first" && !planDone && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+      {stage !== "first" && !planDone && !arrestNow && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {(upNextB || upNextA) && <Button type="button" variant="outline" onClick={() => goStage((upNextB ?? upNextA) as Stage)}>{guided ? `Next: ${upNextB ? APPROACH_LABEL[upNextB] : ARREST_LABEL[upNextA as ArrestStep]}` : "Move on"}</Button>}
         {canBack && stage !== "airway" && stage !== "cpr" && <Button type="button" variant="ghost" size="sm" onClick={() => goStage(isArrest ? "cpr" : "airway")}>{isArrest ? "Back to compressions" : "Back to the airway"}</Button>}
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={checkResponse}>Check how {w.name} is responding</Button>
