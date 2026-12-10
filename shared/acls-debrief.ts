@@ -27,6 +27,17 @@ export type DebriefInput = {
 const tone = (e: AdultAclsEvent): DebriefMoment["tone"] => (e.judgement === "critical" ? "bad" : e.judgement === "poor_choice" ? "warn" : e.correct ? "good" : "warn");
 
 /** Turns the server-authoritative event record into a plain-language debrief. Presentation only; scoring stays in the engine. */
+/** The press log keeps the machine wording for the owner; the learner reads plain words. */
+const PLAIN: Record<string, string> = {
+  interpret_capnography: "a capnography read", identify_rhythm: "a rhythm", defibrillate: "a shock", give_epinephrine: "epinephrine", give_antiarrhythmic: "an antiarrhythmic",
+  place_advanced_airway: "an advanced airway", fix_airway: "an airway fix", attach_capnography: "capnography", treat_reversible_cause: "a cause treatment", resume_cpr: "resuming CPR",
+  start_cpr: "starting CPR", give_oxygen: "oxygen", assist_ventilation: "breaths", support_perfusion: "circulation support", plan_critical_care: "the critical care plan", handover_sbar: "the SBAR handover",
+};
+export function plainPressed(pressed: string): string {
+  const type = pressed.split(/[\s(]/)[0];
+  return PLAIN[type] ?? type.replace(/_/g, " ");
+}
+
 export function buildDebrief({ state, breakdown, score }: DebriefInput): Debrief {
   const events = state.events.filter((e) => !NOISE.has(e.type));
   const firstAssess = events.find((e) => e.type === "assessment");
@@ -53,7 +64,7 @@ export function buildDebrief({ state, breakdown, score }: DebriefInput): Debrief
   if (state.criticalFailures.length) nextTime.push("Critical errors cap your score. Slow down and check the patient before each high-risk action.");
   // Only the learner's own mistakes belong here (never team call-outs, readings or story lines), each tied to what was pressed and why it was wrong.
   const slips = events.filter((e) => e.type !== CALLOUT && !ASSESS.has(e.type) && e.type !== "rhythm_identified" && (e.judgement === "critical" || e.judgement === "poor_choice" || (!e.correct && e.type !== "not_done"))).slice(0, 4);
-  for (const e of slips) nextTime.push(`At ${e.timestamp}s${e.pressed ? ` you chose ${e.pressed}` : ""}: ${e.consequence ? `${e.description} ${e.consequence}` : e.description}`.replace(/\s+/g, " ").trim());
+  for (const e of slips) nextTime.push(`At ${e.timestamp}s${e.pressed ? ` you chose ${plainPressed(e.pressed)}` : ""}: ${e.consequence ? `${e.description} ${e.consequence}` : e.description}`.replace(/\s+/g, " ").trim());
   for (const e of events.filter((x) => x.type === "rhythm_identified" && !x.correct).slice(0, 2)) nextTime.push(`At ${e.timestamp}s ${e.description}`);
   for (const e of events.filter((x) => x.type === "critical_care_plan" && !x.correct).slice(0, 1)) nextTime.push(`Transfer plan: ${e.description}`);
   for (const r of b.reasons ?? []) if (/^Order:/.test(r)) nextTime.push(r);

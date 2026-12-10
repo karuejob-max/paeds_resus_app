@@ -45,7 +45,7 @@ describe("guide crawl", () => {
           await rtlAct(async () => { fireEvent.click(pick); });
         }
         out.push(`${sc.id} seed ${seed}: steps ${steps}, phase ${last?.patient.phase ?? "start"}, handedOver ${!!screen.queryByTestId("handed-over")}, maxButtons ${maxButtons}`);
-        expect(dead).toBe(0);
+        expect(dead, out.join(" // ")).toBe(0);
         expect(maxButtons).toBeLessThanOrEqual(20);
       }
       console.log(out.join("\n"));
