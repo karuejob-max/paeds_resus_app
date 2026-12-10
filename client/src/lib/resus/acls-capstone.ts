@@ -136,7 +136,7 @@ export const ACLS_CAPSTONE_SCENARIOS: Record<ACLSPhase, ACLSScenario> = {
     correctOrder: ["optimize-ventilation", "treat-hypotension", "12-lead-ekg", "prevent-fever-pca", "neuro-prognostication"],
     shuffledOrder: ["prevent-fever-pca", "12-lead-ekg", "treat-hypotension", "neuro-prognostication", "optimize-ventilation"],
     interventions: {
-      "optimize-ventilation": { id: "optimize-ventilation", description: "Optimize ventilation (SpO2 94-98%, ETCO2 35-45)", priority: 1, critical: true },
+      "optimize-ventilation": { id: "optimize-ventilation", description: "Optimize ventilation (SpO2 90-98%, PaCO2 35-45)", priority: 1, critical: true },
       "treat-hypotension": { id: "treat-hypotension", description: "Treat hypotension (IV bolus, vasopressors)", priority: 2, critical: true },
       "12-lead-ekg": { id: "12-lead-ekg", description: "Obtain 12-lead EKG (Check for STEMI)", priority: 3, critical: true },
       "prevent-fever-pca": { id: "prevent-fever-pca", description: "Prevent fever (>37.5°C) for 36-72 hours PCA", priority: 4, critical: true },

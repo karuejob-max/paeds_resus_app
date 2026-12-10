@@ -2442,7 +2442,7 @@ export function CPRClockStreamlined({
                   />
                   <div className="flex-1">
                     <div className="font-bold">Ventilation Targets</div>
-                    <div className="text-sm text-gray-400">SpO₂ 94-98%, EtCO₂ 35-40 mmHg, avoid hyperventilation</div>
+                    <div className="text-sm text-gray-400">SpO₂ 94-99%, PaCO₂ 35-45 mmHg, avoid hyperventilation</div>
                   </div>
                 </div>
 

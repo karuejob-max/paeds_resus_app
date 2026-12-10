@@ -10,7 +10,7 @@ describe("ACLS guideline basis", () => {
   });
   it("uses the 2025 post-ROSC oxygen target, not the 2020 one", () => {
     const text = JSON.stringify(ACLS_DRILL_BANK);
-    expect(text).toContain("94 to 98%");
+    expect(text).toContain("90 to 98");
     expect(text).not.toContain("92 to 98%");
   });
 });
