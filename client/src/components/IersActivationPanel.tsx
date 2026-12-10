@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { EMPTY_DEBRIEF, IersDebriefFields, toStructuredDebrief, type DebriefDraft } from "@/components/IersDebriefFields";
 
 function label(value: string) {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -29,6 +30,8 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
   const [location, setLocation] = useState("");
   const [department, setDepartment] = useState("");
   const [notes, setNotes] = useState("");
+  const [debriefNoteById, setDebriefNoteById] = useState<Record<number, string>>({});
+  const [debriefById, setDebriefById] = useState<Record<number, DebriefDraft>>({});
 
   const activationsQuery = trpc.iers.listInstitutionActivations.useQuery(
     { institutionId, limit: 25 },
@@ -46,9 +49,10 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
     onError: (error) => toast.error(error.message || "Could not create activation."),
   });
   const advanceActivation = trpc.iers.advance.useMutation({
-    onSuccess: async () => {
-      toast.success("Activation timeline updated.");
+    onSuccess: async (_result, variables) => {
+      toast.success(variables.state === "closed" ? "Activation closed. Debrief saved as evidence and fixes added to the action queue." : "Activation timeline updated.");
       await utils.iers.listInstitutionActivations.invalidate();
+      if (variables.state === "closed") await utils.iers.listActions.invalidate({ institutionId });
     },
     onError: (error) => toast.error(error.message || "Could not update activation."),
   });
@@ -175,14 +179,45 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
                   <Badge variant="outline" className={activation.status === "failed_escalation" ? "border-amber-300 text-amber-800" : "border-teal-200 text-teal-800"}>{label(activation.status)}</Badge>
                 </div>
                 {activation.status === "failed_escalation" && <p className="text-xs text-amber-800 flex items-center gap-2"><AlertTriangle className="h-4 w-4" />No active responder membership was available when this event was triggered.</p>}
-                {action && (
+                {action?.state === "closed" ? (
+                  <div className="space-y-2" data-testid={`activation-debrief-${activation.id}`}>
+                    <Label htmlFor={`activation-debrief-note-${activation.id}`}>Debrief summary</Label>
+                    <Textarea
+                      id={`activation-debrief-note-${activation.id}`}
+                      rows={2}
+                      value={debriefNoteById[activation.id] ?? ""}
+                      onChange={(event) => setDebriefNoteById((current) => ({ ...current, [activation.id]: event.target.value }))}
+                      placeholder="What happened, what was delayed, and what was unsafe? No patient identifiers."
+                    />
+                    <IersDebriefFields
+                      idPrefix={`activation-${activation.id}`}
+                      value={debriefById[activation.id] ?? EMPTY_DEBRIEF}
+                      onChange={(next) => setDebriefById((current) => ({ ...current, [activation.id]: next }))}
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={advanceActivation.isPending || (debriefNoteById[activation.id] ?? "").trim().length < 5}
+                      onClick={() => advanceActivation.mutate({
+                        institutionId,
+                        activationEventId: activation.id,
+                        state: "closed",
+                        note: (debriefNoteById[activation.id] ?? "").trim(),
+                        debrief: toStructuredDebrief(debriefById[activation.id] ?? EMPTY_DEBRIEF),
+                      })}
+                    >
+                      <CheckCircle2 className="h-4 w-4 mr-2" />
+                      {action.label}
+                    </Button>
+                  </div>
+                ) : action && (
                   <Button
                     size="sm"
-                    variant={action.state === "closed" ? "secondary" : "outline"}
+                    variant="outline"
                     disabled={advanceActivation.isPending}
                     onClick={() => advanceActivation.mutate({ institutionId, activationEventId: activation.id, state: action.state })}
                   >
-                    {action.state === "closed" ? <CheckCircle2 className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                    <RefreshCw className="h-4 w-4 mr-2" />
                     {action.label}
                   </Button>
                 )}
