@@ -296,8 +296,8 @@ export const practiceLabRouter = router({
       const stored = (session.authoritativeStateJson ?? createAdultAclsSimulation(session.scenarioId as AdultAclsScenarioId, session.role as SimulationWorldRole)) as unknown as AdultAclsState;
       const command = input.commandJson as unknown as AdultAclsCommand;
       // Real time between two actions: the first seconds are the learner reading and thinking and cost the patient nothing. A longer wait lets the patient slip, up to a cap per action.
-      const lastTouch = (session.lastReceiptAt ?? session.startedAt).getTime();
-      const idleSeconds = Math.max(0, (Date.now() - lastTouch) / 1000);
+      // Before the first action the learner is reading the opening story, so nothing is counted yet.
+      const idleSeconds = session.lastReceiptAt ? Math.max(0, (Date.now() - session.lastReceiptAt.getTime()) / 1000) : 0;
       const commandedState = reduceAdultAclsSimulation(stored, command);
       const remainingWallSeconds = Math.min(ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, Math.max(0, idleSeconds - ADULT_ACLS_FREE_THINKING_SECONDS));
       const nextState = remainingWallSeconds > 0

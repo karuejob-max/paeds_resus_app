@@ -98,3 +98,32 @@ describe("ACLS case definition harness", () => {
     });
   });
 });
+
+describe("a learner who checks the response often can still score full marks", () => {
+  const R: AdultAclsCommand = { type: "reassess" };
+  const ARREST_ONLY = new Set(["defibrillate", "give_epinephrine", "give_antiarrhythmic", "start_cpr", "coach_cpr"]);
+  /** Like a real learner: once a pulse is back, no more arrest drugs or shocks. */
+  const playAdaptive = (id: AdultAclsScenarioId, commands: readonly AdultAclsCommand[]) => {
+    let state = createAdultAclsSimulation(id);
+    for (const command of commands) {
+      if (ARREST_ONLY.has(command.type) && state.events.some((e) => e.type === "rosc") && state.patient.phase !== "cardiac_arrest") continue;
+      state = reduceAdultAclsSimulation(state, command);
+      if (state.patient.phase === "failed") break;
+    }
+    return { state, breakdown: getAdultAclsScoreBreakdown(state) };
+  };
+  describe.each(ADULT_ACLS_CASE_DEFINITIONS.map((d) => [d.id, d] as [AdultAclsScenarioId, AdultAclsCaseDefinition]))("%s", (id, definition) => {
+    const body = definition.honestPath.filter((c) => c.type !== "end_rehearsal");
+    const end = definition.honestPath.filter((c) => c.type === "end_rehearsal");
+    it("scores 100 on the honest path", () => { const { breakdown } = play(id, definition.honestPath); expect(breakdown.score, breakdown.reasons.join(" | ")).toBe(100); });
+    it("scores 100 when the learner presses Check response after every action", () => {
+      const { state, breakdown } = playAdaptive(id, [...body.flatMap((c) => [c, R]), ...end]);
+      expect(state.patient.phase).toBe("ended");
+      expect(breakdown.score, breakdown.reasons.join(" | ")).toBe(100);
+    });
+    it("scores 100 when the learner checks only after treatments", () => {
+      const { breakdown } = playAdaptive(id, [...body.flatMap((c) => (c.type === "assess" ? [c] : [c, R])), ...end]);
+      expect(breakdown.score, breakdown.reasons.join(" | ")).toBe(100);
+    });
+  });
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ADULT_ACLS_FREE_THINKING_SECONDS, ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, advanceAdultAclsSimulation, createAdultAclsSimulation, reduceAdultAclsSimulation, type AdultAclsCommand } from "./adult-acls-simulation-world";
+import { ADULT_ACLS_CASE_DEFINITIONS } from "./adult-acls-case-definitions";
+import { getAdultAclsScoreBreakdown, ADULT_ACLS_FREE_THINKING_SECONDS, ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, advanceAdultAclsSimulation, createAdultAclsSimulation, reduceAdultAclsSimulation, type AdultAclsCommand } from "./adult-acls-simulation-world";
 
 const targets = ["rhythm", "pulse", "blood_pressure", "breathing", "mental_status", "spo2", "heart_rate"] as const;
 
@@ -22,5 +23,17 @@ describe("fair timing", () => {
     let s = createAdultAclsSimulation("unstable-bradycardia", "team_leader", "standard");
     for (let i = 0; i < 12; i++) s = advanceAdultAclsSimulation(s, ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS);
     expect(["cardiac_arrest", "failed"]).toContain(s.patient.phase);
+  });
+
+  it("every case can still be scored 100 by a learner who takes a full minute over every action", () => {
+    for (const d of ADULT_ACLS_CASE_DEFINITIONS) {
+      let s = createAdultAclsSimulation(d.id, "team_leader", "standard");
+      for (const c of d.honestPath) {
+        s = reduceAdultAclsSimulation(s, c);
+        if (s.patient.phase !== "ended" && s.patient.phase !== "failed") s = advanceAdultAclsSimulation(s, 30);
+      }
+      const b = getAdultAclsScoreBreakdown(s);
+      expect(b.score, `${d.id}: ${b.reasons.join(" | ")}`).toBe(100);
+    }
   });
 });

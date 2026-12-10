@@ -48,7 +48,7 @@ export const ADULT_ACLS_END_STATE_MIN_SYSTOLIC_BP = 90;
 /** Browser/network delay is bounded so manual interaction is not itself a clinical error. */
 export const ADULT_ACLS_MAX_ACTION_ADVANCE_SECONDS = 5;
 /** Reading the findings and thinking is free for this long between two actions; only a longer wait lets the patient slip (up to the maximum below per action). */
-export const ADULT_ACLS_FREE_THINKING_SECONDS = 20;
+export const ADULT_ACLS_FREE_THINKING_SECONDS = 30;
 export const ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS = 45;
 
 export type AdultAclsMode = "guided" | "standard";
@@ -582,7 +582,7 @@ export function advanceAdultAclsSimulation(state: AdultAclsState, seconds: numbe
   h.oxygenDebt = oxygenGoingIn
     ? clamp(h.oxygenDebt - seconds * 0.8, 0, 100)
     : clamp(h.oxygenDebt + seconds * (next.environment.ventilationAvailable && next.patient.breathing !== "apnoeic" ? 0.08 : 0.42), 0, 100);
-  h.metabolicDebt = clamp(h.metabolicDebt + seconds * (arrested && next.environment.cprActive ? 0.12 : 0.35), 0, 100);
+  h.metabolicDebt = clamp(h.metabolicDebt + seconds * (arrested ? (next.environment.cprActive ? 0.06 : 0.25) : 0.35), 0, 100);
   if (!next.environment.cprActive && arrested) h.coronaryPerfusion = clamp(h.coronaryPerfusion - seconds * 0.01);
   // Delay costs, but slowly enough for a learner still finding their way around: about three times gentler than the original rate.
   if (h.causeLoad > 0.3 && !next.environment.cprActive) h.cardiacOutput = clamp(h.cardiacOutput - seconds * (next.patient.phase === "post_rosc" ? 0.001 : ADULT_ACLS_DETERIORATION_PER_SECOND));
