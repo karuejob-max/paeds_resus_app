@@ -360,6 +360,8 @@ export const ADULT_ACLS_RHYTHM_MEANING: Record<string, string> = {
   atrial_fibrillation: "atrial fibrillation is irregularly irregular with no P waves",
   atrial_flutter: "atrial flutter is a regular rhythm with sawtooth baseline waves",
 };
+/** The one-line definition as a sentence: capital first letter and a full stop. */
+function rhythmMeaning(rhythm: string): string { const m = ADULT_ACLS_RHYTHM_MEANING[rhythm]; return m ? `${m.charAt(0).toUpperCase()}${m.slice(1)}.` : ""; }
 export const ADULT_ACLS_CARE_LABEL: Record<AdultAclsCareItem, string> = {
   icu_transfer: "transfer to critical care", temperature_control: "temperature control: keep the temperature at or below 37.5 °C for at least 36 hours",
   glucose: "keep the blood glucose in the normal range (avoid both low and high)", eeg: "continuous EEG monitoring", ct_head: "CT of the head to look for the cause",
@@ -948,8 +950,8 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       const lastCheck = [...next.events].reverse().findIndex((e) => e.code === "assessment.rhythm");
       const lastId = [...next.events].reverse().findIndex((e) => e.type === "rhythm_identified" && e.correct);
       if (lastId >= 0 && lastId < lastCheck && prior.length > 0) return notDone(next, "You have already named this rhythm. Look at the monitor again if you think it has changed.");
-      if (command.rhythm === actual) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "rhythm_identified", "rhythm_identified", "ok", `Correct: this is ${RHYTHM_NAME[actual] ?? actual}. ${ADULT_ACLS_RHYTHM_MEANING[actual] ?? ""}`.trim(), undefined, [`rhythm.${actual}`]);
-      return addEvent(next, "rhythm_identified", "rhythm_identified", "poor_choice", `Not quite: you called it ${RHYTHM_NAME[command.rhythm] ?? command.rhythm}, but this trace is ${RHYTHM_NAME[actual] ?? actual}. ${ADULT_ACLS_RHYTHM_MEANING[actual] ?? ""}`.trim());
+      if (command.rhythm === actual) return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 4) } }, "rhythm_identified", "rhythm_identified", "ok", `Correct: this is ${RHYTHM_NAME[actual] ?? actual}. ${rhythmMeaning(actual)}`.trim(), undefined, [`rhythm.${actual}`]);
+      return addEvent(next, "rhythm_identified", "rhythm_identified", "poor_choice", `Not quite: you called it ${RHYTHM_NAME[command.rhythm] ?? command.rhythm}, but this trace is ${RHYTHM_NAME[actual] ?? actual}. ${rhythmMeaning(actual)}`.trim());
     }
     case "plan_critical_care": {
       if (!(p.phase === "rosc" || p.phase === "post_rosc" || p.phase === "stable" || p.phase === "unstable")) return notDone(next, "Make the critical care plan once the patient has a pulse and is stable enough to move.");
