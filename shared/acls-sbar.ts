@@ -61,10 +61,11 @@ export function buildSbarCards(state: Ctx, w: Pron, comatose: boolean): SbarCard
   const info = CAUSE[state.scenarioId] ?? { arrest: "cardiac arrest", cause: "The cause is still being worked out." };
   const shocks = state.events.filter((e) => e.type === "defibrillation").length;
   const epi = state.events.filter((e) => e.code === "medication.epinephrine").length;
+  const amio = state.events.filter((e) => e.code === "medication.antiarrhythmic_effect" || e.code === "medication.antiarrhythmic_second_dose").length;
   const tube = state.environment.airway;
   const p = state.patient;
   const stemi = ecgShowsStemi(state.scenarioId);
-  const course = [`${shocks ? `${shocks} shock${shocks > 1 ? "s" : ""}` : "no shocks"}`, `${epi} dose${epi === 1 ? "" : "s"} of epinephrine`, tube ? `an ${tube.type === "supraglottic" ? "supraglottic airway" : "endotracheal tube"} confirmed with capnography` : "bag-mask breaths"];
+  const course = [`${shocks ? `${shocks} shock${shocks > 1 ? "s" : ""}` : "no shocks"}`, `${epi} dose${epi === 1 ? "" : "s"} of epinephrine${amio ? ` and ${amio} of an antiarrhythmic` : ""}`, tube ? `an ${tube.type === "supraglottic" ? "supraglottic airway" : "endotracheal tube"} confirmed with capnography` : "bag-mask breaths"];
   const text: Record<string, string> = {
     s_event: `${w.name} had a cardiac arrest (${info.arrest}) and has a pulse back after CPR.`,
     s_need: `${w.name} is not safe on the ward and needs a critical care bed now.`,

@@ -64,6 +64,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const obs = state.observations as Record<string, unknown>;
   const [resumed] = useState(() => state.events.some((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert"));
   const arrestNow = state.patient.phase === "cardiac_arrest";
+  const afterRosc = state.patient.phase === "post_rosc" || state.patient.phase === "rosc";
   const [stage, setStage] = useState<Stage>(resumed ? (arrestNow ? "cpr" : "airway") : "first");
   const [furthest, setFurthest] = useState(0);
   const [stageStart, setStageStart] = useState(state.events.length);
@@ -203,7 +204,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert").length;
   const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
   const voiceStage: Stage = arrestNow && stage !== "first" ? (beat === "cpr" && cycle >= 2 ? "causes" : "cpr") : stage;
-  const voice = state.patient.phase !== "post_rosc" && voiceStages.includes(voiceStage)
+  const voice = !afterRosc && voiceStages.includes(voiceStage)
     ? pendingVoice({ scenarioId: state.scenarioId, seed, observed: new Set(Object.keys(obs)), handled: new Set(heard), actionsInStage, who: w })
     : null;
   const voiceBlock = voice ? <div className="space-y-2 rounded-md border border-slate-300 bg-white p-3">
@@ -220,7 +221,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const rhythmAskedAt = lastIndex((e) => e.code === "assessment.rhythm");
   // The rhythm is named once, and again only when it has changed: re-checking the same rhythm after each treatment is not a new question.
   const namedNow = state.events.some((e) => e.type === "rhythm_identified" && e.correct && e.codes.includes(`rhythm.${state.patient.rhythm}`));
-  const askRhythm = rhythmAskedAt >= 0 && !namedNow && lastIndex((e) => e.type === "rhythm_identified") < rhythmAskedAt;
+  const askRhythm = rhythmAskedAt >= 0 && rhythmSeen && !namedNow && lastIndex((e) => e.type === "rhythm_identified") < rhythmAskedAt;
   const arrestOptions: [AdultAclsRhythm, string][] = [["sinus_rhythm", "Normal sinus rhythm"], ["ventricular_tachycardia", "Ventricular tachycardia"], ["ventricular_fibrillation", "Ventricular fibrillation"], ["pulseless_electrical_activity", "Pulseless electrical activity (PEA)"], ["asystole", "Asystole"]];
   const pulseOptions: [AdultAclsRhythm, string][] = [["sinus_rhythm", "Normal sinus rhythm"], ["sinus_tachycardia", "Sinus tachycardia"], ["sinus_bradycardia", "Sinus bradycardia"], ["complete_heart_block", "Complete heart block"], ["supraventricular_tachycardia", "Supraventricular tachycardia"], ["atrial_fibrillation", "Atrial fibrillation"], ["atrial_flutter", "Atrial flutter"], ["ventricular_tachycardia", "Ventricular tachycardia"]];
   const rhythmQuestion = askRhythm && <Step question="What rhythm is this?">
@@ -256,13 +257,13 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       </Step>
     : null;
   // After ROSC the heart comes next: the 12-lead ECG, then the decision about emergency coronary angiography.
-  const postRosc = state.patient.phase === "post_rosc";
+  const postRosc = state.patient.phase === "post_rosc" || state.patient.phase === "rosc";
   const ecgDone = state.events.some((e) => e.type === "ecg");
   const heartDecided = state.events.some((e) => e.type === "reperfusion") || heartDeclined;
   const heartBlock = postRosc && !planDone && (!ecgDone || !heartDecided)
     ? <Step question={!ecgDone ? `Now ${w.his} heart. What do you want to know?` : `What does the ECG mean for the next hour?`}>
         {!ecgDone && <Pill disabled={busy} onClick={async () => { const next = await act({ type: "obtain_ecg" }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "ecg"); if (last) say(last.description); }}>Obtain a 12-lead ECG</Pill>}
-        {ecgDone && <Pill disabled={busy} onClick={() => void act({ type: "activate_reperfusion" })}>Call the cath lab for emergency coronary angiography</Pill>}
+        {ecgDone && <Pill disabled={busy} onClick={async () => { const next = await act({ type: "activate_reperfusion" }) as AdultAclsState | undefined; const last = next && [...next.events].reverse().find((e) => e.type === "reperfusion"); if (last) say(`You call the cath lab and give them the story: ${w.name} arrested, the pulse is back, and the 12-lead ECG shows ST elevation. They will prepare for emergency angiography.`); }}>Call the cath lab for emergency coronary angiography</Pill>}
         {ecgDone && <Pill disabled={busy} onClick={() => { setHeartDeclined(true); say("No emergency angiography for now. You will keep looking for the cause and repeat the ECG if anything changes."); }}>No emergency angiography now: keep looking for the cause</Pill>}
       </Step>
     : null;
@@ -321,9 +322,9 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       </div>
       {rhythmSeen && monitor}
       <CirculationPicker state={state} busy={busy} onGive={(c) => (obs.blood_pressure !== undefined || obs.heart_rate !== undefined || obs.pulse !== undefined) ? giveCirculation(c) : askToLookFirst(`what is ${w.his} blood pressure?`)} />
-      <details className="rounded-md border border-slate-200 p-2" data-testid="rhythm-treatments" open={rhythmSeen && namedNow && state.patient.phase !== "post_rosc"}>
+      <details className="rounded-md border border-slate-200 p-2" data-testid="rhythm-treatments" open={rhythmSeen && namedNow && !afterRosc}>
         <summary className="cursor-pointer text-sm font-medium text-slate-800">Medicines, pacing and electrical treatment</summary>
-        <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion" && !(state.patient.phase === "post_rosc" && ["Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"].includes(l))))}</div>
+        <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion" && !(afterRosc && ["Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"].includes(l))))}</div>
       </details>
       {noPacer && <Story>There is no pacer or pacing pads on this ward. You will have to raise the heart rate another way.</Story>}
       {heartBlock}
@@ -349,7 +350,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
     // cardiac arrest: a running code, one beat at a time
     const goBeat = (to: "cpr" | "check") => { setBeat(to); setLines([]); setCoach(null); setStageStart(state.events.length); };
     const rhythmFresh = lastIndex((e) => e.code === "assessment.rhythm") > lastIndex((e) => e.type === "cpr_resumed");
-    const shockedNow = lastIndex((e) => e.type === "defibrillation") > lastIndex((e) => e.code === "assessment.rhythm");
+    const shockedNow = lastIndex((e) => e.type === "defibrillation") > Math.max(lastIndex((e) => e.code === "assessment.rhythm"), lastIndex((e) => e.type === "cpr_resumed"));
     const resume = async () => {
       const next = await act({ type: "resume_cpr" }) as AdultAclsState | undefined;
       if (!next || next.patient.phase !== "cardiac_arrest") return;
@@ -366,9 +367,9 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
 
     if (beat === "check") return <>
       {ribbon}
-      {responses}
       <Story>{checkBeatStory(w, cycle)}</Story>
-      <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS.rhythm)}</div>
+      {responses}
+      {!shockedNow && <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS.rhythm)}</div>}
       {rhythmFresh && monitor}
       {rhythmFresh && !shockedNow && <div className="flex flex-wrap gap-2">{treatChoices(["Defibrillate"])}<Choice disabled={busy} onClick={checkResponse}>Check for a pulse</Choice></div>}
       {!rhythmFresh && <Story>The defibrillator is switched off until you have looked at the rhythm.</Story>}

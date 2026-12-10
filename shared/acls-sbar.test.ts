@@ -56,3 +56,11 @@ describe("post-ROSC heart step", () => {
     for (const sc of ADULT_ACLS_SCENARIOS) expect(postRoscEcgFinding(sc.id).length).toBeGreaterThan(5);
   });
 });
+
+describe("learner-facing wording", () => {
+  it("the debrief never shows the raw command name", async () => {
+    const { plainPressed } = await import("./acls-debrief");
+    expect(plainPressed("interpret_capnography (reading=adequate)")).toBe("a capnography read");
+    expect(plainPressed("some_new_command (x=1)")).toBe("some new command");
+  });
+});
