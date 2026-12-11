@@ -167,6 +167,7 @@
     "db:apply-0221": "node scripts/apply-0221-cpd-nck-form.mjs",
     "db:apply-0222": "node scripts/apply-0222-iers-drill-programme.mjs",
     "db:apply-0223": "node scripts/apply-0223-unified-action-list.mjs",
+    "db:apply-0224": "node scripts/apply-0224-nurse-cpd-points-target.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
     "kmhfl:import": "node scripts/import-kmhfl-csv.mjs",

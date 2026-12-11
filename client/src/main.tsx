@@ -147,6 +147,15 @@ if (swEnabled) {
   void disableServiceWorkersAndClearCaches();
 }
 
+// Start downloading the page's own code at once instead of after sign-in is checked (saves a round trip,
+// which on Kenyan mobile networks is about half a second or more).
+if (typeof window !== "undefined") {
+  const p = window.location.pathname;
+  if (p === "/institution" || p.startsWith("/institution/")) void import("./pages/InstitutionWorkspace").catch(() => undefined);
+  else if (p === "/learn") void import("./pages/ProviderLearn").catch(() => undefined);
+  else if (p === "/my-cpd") void import("./pages/MyCpdCertificates").catch(() => undefined);
+}
+
 createRoot(document.getElementById("root")!).render(
   <trpc.Provider client={trpcClient} queryClient={queryClient}>
     <QueryClientProvider client={queryClient}>

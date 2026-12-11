@@ -48,6 +48,7 @@ const COURSE_LABELS: Record<(typeof COURSE_TYPES)[number], string> = {
   paeds_resus_ils: "Institutional Life Support (Paeds Resus)",
 };
 const METRICS = [
+  ["nurse_cpd_points", "CPD points per nurse (NCK)"],
   ["cpd_sessions", "CPD sessions"],
   ["cpd_attendance_rate", "CPD attendance rate (%)"],
   ["cne_sessions", "Nursing CNE sessions"],
@@ -1062,7 +1063,7 @@ export default function InstitutionLearningGovernancePanel({
                 onChange={event => setPeriodEnd(event.target.value)}
               />
             </Field>
-            <Field label="Target value">
+            <Field label={metricKey === "nurse_cpd_points" ? "Points each nurse should earn (NCK asks 20 a year)" : "Target value"}>
               <input
                 className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
                 type="number"
@@ -1159,7 +1160,7 @@ export default function InstitutionLearningGovernancePanel({
                         {String(target.periodStart)} —{" "}
                         {String(target.periodEnd)}
                       </td>
-                      <td className="px-3 py-3">{target.targetValue}</td>
+                      <td className="px-3 py-3">{target.metricKey === "nurse_cpd_points" ? `${Number(target.targetValue)} points per nurse` : target.targetValue}</td>
                       <td className="px-3 py-3">v{target.revisionNumber ?? 1}</td>
                       <td className="px-3 py-3">
                         <Button

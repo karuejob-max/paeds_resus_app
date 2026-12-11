@@ -22,7 +22,7 @@ import { CohortProgressWidget } from "@/components/CohortProgressWidget";
 import { Phase1ProofReviewWidget } from "@/components/Phase1ProofReviewWidget";
 import { InstitutionIersCompetencyPanel } from "@/components/InstitutionIersCompetencyPanel";
 import CpdPanel from "@/components/CpdPanel";
-import { CalendarPlus } from "lucide-react";
+import { ArrowRight, CalendarPlus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import InstitutionLearningIntelligencePanel from "@/components/InstitutionLearningIntelligencePanel";
 import InstitutionLearningGovernancePanel from "@/components/InstitutionLearningGovernancePanel";
@@ -50,6 +50,15 @@ function getInitialLearningTab(): LearningTab {
   if (params.get("cpdTab")) return "cpd";
   return "overview";
 }
+
+/** One list drives the tabs, the overview tiles and (by the same names) the workspace sidebar. */
+export const LEARNING_TABS: Array<{ value: LearningTab; label: string; detail: string; when: (f: { cpdEnabled: boolean; iersEnabled: boolean }) => boolean }> = [
+  { value: "overview", label: "Today", detail: "What needs you now.", when: () => true },
+  { value: "cpd", label: "Sessions", detail: "Create sessions, check people in, verify attendance, NCK codes and certificates.", when: f => f.cpdEnabled },
+  { value: "intelligence", label: "Reports", detail: "Who has been reached, by department and person, for any period.", when: f => f.cpdEnabled },
+  { value: "governance", label: "People & targets", detail: "Departmental CPD Coordinators and learning targets.", when: f => f.cpdEnabled },
+  { value: "competency", label: "Life support", detail: "BLS/ACLS status by staff group, cohorts and coursework proof.", when: f => f.cpdEnabled || f.iersEnabled },
+];
 
 export default function InstitutionLearningOperationsPanel({
   institutionId,
@@ -107,101 +116,17 @@ export default function InstitutionLearningOperationsPanel({
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* The orientation card belongs on the overview only; repeating it on every tab pushed the work below the fold. */}
-      {activeTab === "overview" && (
-      <Card className="border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <GraduationCap className="h-5 w-5 text-blue-700" />
-            Learning Operations
-          </CardTitle>
-          <CardDescription>
-            Learning for the whole institution, every cadre and department:
-            CNEs, departmental CPDs, grand rounds, induction and life support
-            training. Staff complete their own learning in their individual
-            portal; this workspace runs the institution’s sessions, cohorts and
-            records.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 text-xs sm:grid-cols-3">
-          <div>
-            <p className="font-semibold text-blue-950 dark:text-blue-100">
-              Cohorts & competency
-            </p>
-            <p className="text-muted-foreground">
-              Life support cohorts, coursework proof review and staff training progress.
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-blue-950 dark:text-blue-100">
-              Institutional Life Support
-            </p>
-            <p className="text-muted-foreground">
-              Enrol linked providers at KES {PAEDS_RESUS_ILS_INSTITUTIONAL_PRICE_KES.toLocaleString()} per provider (list price KES {PAEDS_RESUS_ILS_BASE_PRICE_KES.toLocaleString()}, less {PAEDS_RESUS_ILS_AUTOMATIC_DISCOUNT_PERCENT}% for institution-paid cohorts) for Paeds Resus competency training.
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-blue-950 dark:text-blue-100">
-              CPD Portal
-            </p>
-            <p className="text-muted-foreground">
-              Professional-development sessions, certificates, and
-              staff-development records.
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-blue-950 dark:text-blue-100">
-              Boundary
-            </p>
-            <p className="text-muted-foreground">
-              Attendance and completion record learning; they do not by
-              themselves prove bedside competence.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-      )}
 
       <Tabs
         value={activeTab}
         onValueChange={value => setLearningTab(value as LearningTab)}
       >
-        {!hideNavigation && <TabsList className="sticky top-2 z-20 grid h-auto min-w-0 w-full grid-cols-1 gap-1 bg-background/95 p-1 shadow-sm backdrop-blur min-[420px]:grid-cols-2 sm:grid-cols-5 sm:static sm:bg-transparent sm:p-0 sm:shadow-none">
-          <TabsTrigger value="overview" className="min-h-10 min-w-0 whitespace-normal px-2 text-center text-xs leading-tight sm:text-sm">
-            <BookOpenCheck className="mr-2 hidden h-4 w-4 sm:block" />
-            Learning overview
-          </TabsTrigger>
-          {(iersEnabled || cpdEnabled) && (
-            <TabsTrigger
-              value="competency"
-              className="min-h-10 min-w-0 whitespace-normal px-2 text-center text-xs leading-tight sm:text-sm"
-            >
-              <CalendarDays className="mr-2 hidden h-4 w-4 sm:block" />
-              Cohorts & competency
+        {!hideNavigation && <TabsList className="sticky top-2 z-20 grid h-auto min-w-0 w-full grid-cols-2 gap-1 bg-background/95 p-1 shadow-sm backdrop-blur sm:grid-cols-5 sm:static sm:bg-transparent sm:p-0 sm:shadow-none">
+          {LEARNING_TABS.filter(tab => tab.when({ cpdEnabled, iersEnabled })).map(tab => (
+            <TabsTrigger key={tab.value} value={tab.value} className="min-h-10 min-w-0 whitespace-normal px-2 text-center text-xs leading-tight sm:text-sm">
+              {tab.label}
             </TabsTrigger>
-          )}
-          {cpdEnabled && (
-            <TabsTrigger value="cpd" className="min-h-10 min-w-0 whitespace-normal px-2 text-center text-xs leading-tight sm:text-sm">
-              <Award className="mr-2 hidden h-4 w-4 sm:block" />
-              CPD sessions
-            </TabsTrigger>
-          )}
-          {cpdEnabled && (
-            <TabsTrigger
-              value="intelligence"
-              className="min-h-10 min-w-0 whitespace-normal px-2 text-center text-xs leading-tight sm:text-sm"
-            >
-              Reports & insights
-            </TabsTrigger>
-          )}
-          {cpdEnabled && (
-            <TabsTrigger
-              value="governance"
-              className="min-h-10 min-w-0 whitespace-normal px-2 text-center text-xs leading-tight sm:text-sm"
-            >
-              People & targets
-            </TabsTrigger>
-          )}
+          ))}
         </TabsList>}
 
         <TabsContent value="overview" className="mt-6 space-y-6">
@@ -215,53 +140,35 @@ export default function InstitutionLearningOperationsPanel({
               }}
             />
           ) : null}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                Institutional learning journey
-              </CardTitle>
-              <CardDescription>
-                Use the stages in order; do not treat any one stage as proof of
-                clinical performance.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3 text-sm md:grid-cols-5">
-              {[
-                ["1", "Need", "Find the learning or development gap, in any department or cadre."],
-                ["2", "Enrol", "Import or invite the right staff."],
-                ["3", "Train", "Schedule competency or CPD activity."],
-                ["4", "Verify", "Review attendance, completion, and records."],
-                [
-                  "5",
-                  "Improve",
-                  "Use attendance, results and reports to plan the next session.",
-                ],
-              ].map(([step, label, detail]) => (
-                <div key={step} className="rounded-lg border bg-background p-3">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs text-blue-800 dark:bg-blue-900 dark:text-blue-100">
-                      {step}
-                    </span>
-                    {label}
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">{detail}</p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {LEARNING_TABS.filter(tab => tab.value !== "overview" && tab.when({ cpdEnabled, iersEnabled })).map(tab => (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => setLearningTab(tab.value)}
+                className="flex items-start justify-between gap-3 rounded-lg border bg-background p-4 text-left transition hover:border-blue-300 hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <span>
+                  <span className="block font-semibold">{tab.label}</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">{tab.detail}</span>
+                </span>
+                <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+              </button>
+            ))}
+          </div>
         </TabsContent>
 
         <TabsContent value="competency" className="mt-6 space-y-6">
           <Card className="border-amber-200 bg-amber-50/40 dark:border-amber-900 dark:bg-amber-950/20">
             <CardHeader>
               <CardTitle className="text-base">
-                Cohorts & institutional competency
+                Life support training
               </CardTitle>
               <CardDescription>
                 Life support training for your staff: enrol cohorts through
                 Institutional Life Support, review coursework proof, and follow
-                each staff group's BLS/ACLS status. CPD sessions are recorded
-                separately under CPD sessions.
+                each staff group's BLS/ACLS status. CPD sessions are under
+                Sessions.
               </CardDescription>
             </CardHeader>
           </Card>
@@ -286,9 +193,9 @@ export default function InstitutionLearningOperationsPanel({
         <TabsContent value="cpd" className="mt-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold">CPD sessions</h2>
+              <h2 className="text-lg font-semibold">Sessions</h2>
               <p className="text-sm text-muted-foreground">
-                Find, run and edit sessions below. Create a new one in a focused panel, so this page stays short.
+                CNEs, departmental CPDs and other sessions: check-in, attendance, NCK codes and certificates.
               </p>
             </div>
             <Button onClick={() => setNewSessionOpen(true)}>

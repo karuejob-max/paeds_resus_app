@@ -1,6 +1,6 @@
 import { InstitutionBanner } from "@/components/InstitutionBrand";
 import { InviteColleagues } from "@/components/InviteColleagues";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
-import { DepartmentRolesPanel } from "@/components/DepartmentRolesPanel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
@@ -33,29 +32,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { IersActivationPanel } from "@/components/IersActivationPanel";
-import { IersDrillPanel } from "@/components/IersDrillPanel";
-import { IersEvidencePanel } from "@/components/IersEvidencePanel";
-import { IersExecutiveReportPanel } from "@/components/IersExecutiveReportPanel";
-import { IersImplementationPlanPanel } from "@/components/IersImplementationPlanPanel";
-import { ErtRosterPanel } from "@/components/ErtRosterPanel";
-import { EquipmentAuditPanel } from "@/components/EquipmentAuditPanel";
-import IersReadinessTemplateAdminPanel from "@/components/IersReadinessTemplateAdminPanel";
-import IersAdaptiveLearningPanel from "@/components/IersAdaptiveLearningPanel";
-import { InstitutionErcoGovernancePanel } from "@/components/InstitutionErcoGovernancePanel";
-import { IersDepartmentSetupPanel } from "@/components/IersDepartmentSetupPanel";
-import InstitutionAdministrationPanel from "@/components/InstitutionAdministrationPanel";
-import InstitutionConnectedServicesPanel from "@/components/InstitutionConnectedServicesPanel";
-import InstitutionLearningOperationsPanel from "@/components/InstitutionLearningOperationsPanel";
 import InstitutionHomePanel from "@/components/InstitutionHomePanel";
-import { InstitutionAccountabilityPanel } from "@/components/InstitutionAccountabilityPanel";
-import { InstitutionReadinessBrief } from "@/components/ReadinessBriefView";
-import { InstitutionReportsInsightsCenter } from "@/components/InstitutionReportsInsightsCenter";
-import { InstitutionalQualityBillingPanel } from "@/components/InstitutionalQualityBillingPanel";
-import InstitutionalQiImprovementPanel from "@/components/InstitutionalQiImprovementPanel";
-import DutyRotaPanel from "@/components/DutyRotaPanel";
-import { DepartmentPeopleBrowser } from "@/components/DepartmentPeopleBrowser";
-import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { Fold } from "@/components/Fold";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { setActiveWorkspaceLens } from "@/lib/workspace-lens-store";
@@ -64,6 +41,61 @@ import { StepSwitcher } from "@/components/StepSwitcher";
 import { IersWorkforceTab, resolveIersTab, workforceAnchor } from "@/lib/institution-readiness-navigation";
 import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-access";
 import { buildAdministrationUrl, resolveAdministrationLocation } from "@shared/institution-administration-location";
+
+
+// Each workspace area loads its own code when first opened, so the first screen arrives sooner
+// (the whole workspace used to be one ~1 MB bundle). The rest is fetched in the background once idle.
+const workspaceChunkLoaders = {
+  DepartmentRolesPanel: () => import("@/components/DepartmentRolesPanel"),
+  IersActivationPanel: () => import("@/components/IersActivationPanel"),
+  IersDrillPanel: () => import("@/components/IersDrillPanel"),
+  IersEvidencePanel: () => import("@/components/IersEvidencePanel"),
+  IersExecutiveReportPanel: () => import("@/components/IersExecutiveReportPanel"),
+  IersImplementationPlanPanel: () => import("@/components/IersImplementationPlanPanel"),
+  ErtRosterPanel: () => import("@/components/ErtRosterPanel"),
+  EquipmentAuditPanel: () => import("@/components/EquipmentAuditPanel"),
+  InstitutionErcoGovernancePanel: () => import("@/components/InstitutionErcoGovernancePanel"),
+  IersDepartmentSetupPanel: () => import("@/components/IersDepartmentSetupPanel"),
+  InstitutionAccountabilityPanel: () => import("@/components/InstitutionAccountabilityPanel"),
+  InstitutionReadinessBrief: () => import("@/components/ReadinessBriefView"),
+  InstitutionReportsInsightsCenter: () => import("@/components/InstitutionReportsInsightsCenter"),
+  InstitutionalQualityBillingPanel: () => import("@/components/InstitutionalQualityBillingPanel"),
+  DepartmentPeopleBrowser: () => import("@/components/DepartmentPeopleBrowser"),
+  InternPlacementsPanel: () => import("@/components/InternPlacementsPanel"),
+  IersReadinessTemplateAdminPanel: () => import("@/components/IersReadinessTemplateAdminPanel"),
+  IersAdaptiveLearningPanel: () => import("@/components/IersAdaptiveLearningPanel"),
+  InstitutionAdministrationPanel: () => import("@/components/InstitutionAdministrationPanel"),
+  InstitutionConnectedServicesPanel: () => import("@/components/InstitutionConnectedServicesPanel"),
+  InstitutionLearningOperationsPanel: () => import("@/components/InstitutionLearningOperationsPanel"),
+  InstitutionalQiImprovementPanel: () => import("@/components/InstitutionalQiImprovementPanel"),
+  DutyRotaPanel: () => import("@/components/DutyRotaPanel"),
+} as const;
+const DepartmentRolesPanel = lazy(() => workspaceChunkLoaders.DepartmentRolesPanel().then(m => ({ default: m.DepartmentRolesPanel })));
+const IersActivationPanel = lazy(() => workspaceChunkLoaders.IersActivationPanel().then(m => ({ default: m.IersActivationPanel })));
+const IersDrillPanel = lazy(() => workspaceChunkLoaders.IersDrillPanel().then(m => ({ default: m.IersDrillPanel })));
+const IersEvidencePanel = lazy(() => workspaceChunkLoaders.IersEvidencePanel().then(m => ({ default: m.IersEvidencePanel })));
+const IersExecutiveReportPanel = lazy(() => workspaceChunkLoaders.IersExecutiveReportPanel().then(m => ({ default: m.IersExecutiveReportPanel })));
+const IersImplementationPlanPanel = lazy(() => workspaceChunkLoaders.IersImplementationPlanPanel().then(m => ({ default: m.IersImplementationPlanPanel })));
+const ErtRosterPanel = lazy(() => workspaceChunkLoaders.ErtRosterPanel().then(m => ({ default: m.ErtRosterPanel })));
+const EquipmentAuditPanel = lazy(() => workspaceChunkLoaders.EquipmentAuditPanel().then(m => ({ default: m.EquipmentAuditPanel })));
+const InstitutionErcoGovernancePanel = lazy(() => workspaceChunkLoaders.InstitutionErcoGovernancePanel().then(m => ({ default: m.InstitutionErcoGovernancePanel })));
+const IersDepartmentSetupPanel = lazy(() => workspaceChunkLoaders.IersDepartmentSetupPanel().then(m => ({ default: m.IersDepartmentSetupPanel })));
+const InstitutionAccountabilityPanel = lazy(() => workspaceChunkLoaders.InstitutionAccountabilityPanel().then(m => ({ default: m.InstitutionAccountabilityPanel })));
+const InstitutionReadinessBrief = lazy(() => workspaceChunkLoaders.InstitutionReadinessBrief().then(m => ({ default: m.InstitutionReadinessBrief })));
+const InstitutionReportsInsightsCenter = lazy(() => workspaceChunkLoaders.InstitutionReportsInsightsCenter().then(m => ({ default: m.InstitutionReportsInsightsCenter })));
+const InstitutionalQualityBillingPanel = lazy(() => workspaceChunkLoaders.InstitutionalQualityBillingPanel().then(m => ({ default: m.InstitutionalQualityBillingPanel })));
+const DepartmentPeopleBrowser = lazy(() => workspaceChunkLoaders.DepartmentPeopleBrowser().then(m => ({ default: m.DepartmentPeopleBrowser })));
+const InternPlacementsPanel = lazy(() => workspaceChunkLoaders.InternPlacementsPanel().then(m => ({ default: m.InternPlacementsPanel })));
+const IersReadinessTemplateAdminPanel = lazy(workspaceChunkLoaders.IersReadinessTemplateAdminPanel);
+const IersAdaptiveLearningPanel = lazy(workspaceChunkLoaders.IersAdaptiveLearningPanel);
+const InstitutionAdministrationPanel = lazy(workspaceChunkLoaders.InstitutionAdministrationPanel);
+const InstitutionConnectedServicesPanel = lazy(workspaceChunkLoaders.InstitutionConnectedServicesPanel);
+const InstitutionLearningOperationsPanel = lazy(workspaceChunkLoaders.InstitutionLearningOperationsPanel);
+const InstitutionalQiImprovementPanel = lazy(workspaceChunkLoaders.InstitutionalQiImprovementPanel);
+const DutyRotaPanel = lazy(workspaceChunkLoaders.DutyRotaPanel);
+function prefetchWorkspaceChunks() {
+  for (const load of Object.values(workspaceChunkLoaders)) void load().catch(() => undefined);
+}
 
 type ProductKey = "iers" | "cpd_portal" | "ils_program";
 type WorkspaceSection = "overview" | "iers" | "learning" | "reports" | "accountability" | "administration" | "connected" | "team";
@@ -107,6 +139,11 @@ function statusLabel(status: ProductStatus | undefined): string {
 }
 
 export default function InstitutionWorkspace() {
+  useEffect(() => {
+    const idle = (window as any).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+    const handle = idle(() => prefetchWorkspaceChunks());
+    return () => { (window as any).cancelIdleCallback?.(handle); };
+  }, []);
   const { isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
   const initialWorkspaceState = getInitialWorkspaceState();
@@ -418,6 +455,7 @@ export default function InstitutionWorkspace() {
           </Button>
         </div>
 
+        <Suspense fallback={<div className="rounded-lg border bg-muted/30 p-6 text-sm text-muted-foreground">Opening…</div>}>
         <Tabs value={visibleSection} onValueChange={(value) => setSection(value as WorkspaceSection)} className="min-w-0">
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:items-start">
             {navigationOpen ? <InstitutionPortalNavigation
@@ -554,6 +592,7 @@ export default function InstitutionWorkspace() {
             </div>
           </div>
         </Tabs>
+        </Suspense>
       </div>
     </div>
     </>
@@ -644,19 +683,18 @@ function InstitutionPortalNavigation({
     ...(iersEnabled || cpdEnabled ? [{
       value: "learning" as const,
       label: "Learning",
-      description: "Cohorts, CPD, competency, and workforce insight",
+      description: "CPD sessions, reports and life support training",
       icon: ClipboardCheck,
       children: [
-        { label: "Learning overview", value: "overview", kind: "learning" },
+        { label: "Today", value: "overview", kind: "learning" },
         ...(cpdEnabled
           ? [
-              { label: "CPD sessions", value: "cpd", kind: "learning" as const },
-              { label: "Learning reports", value: "intelligence", kind: "learning" as const },
+              { label: "Sessions", value: "cpd", kind: "learning" as const },
+              { label: "Reports", value: "intelligence", kind: "learning" as const },
               { label: "People & targets", value: "governance", kind: "learning" as const },
             ]
           : []),
-        { label: "Cohorts & competency", value: "competency", kind: "learning" as const },
-        { label: "Institutional Life Support", href: "/training/institutional-life-support", kind: "external" },
+        { label: "Life support", value: "competency", kind: "learning" as const },
       ] as PortalNavChild[],
     }] : []),
     ...(canManageDepartmentRoles

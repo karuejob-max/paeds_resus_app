@@ -565,6 +565,7 @@ Provider identity (users + providerProfiles)
     │          and cadre rather than trusting free text
     │
     ├── NCK CPD code lifecycle (cpdEvents NCK form columns, migration 0221)
+    ├── Learning target "CPD points per nurse" (institutionLearningTargets.metricKey nurse_cpd_points, migration 0224, applied at startup)
     │       └── every new institutional session captures the NCK CPD Secret Code Award
     │          Application Form fields (venue, outcome, >=3 objectives, audience, numbers,
     │          strategy, mode, activities, evaluation, start/end times); the Word form is

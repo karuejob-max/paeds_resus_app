@@ -54,17 +54,20 @@ export const credentialCheckRouter = router({
     const institutions = await requiredInstitutions(db, ctx.user.id);
     if (institutions.length === 0) return empty;
 
-    const licence = await licenceStateOf(db, ctx.user.id);
-    const life = (await loadLifeSupportStatus(db, [ctx.user.id])).get(ctx.user.id);
-    const lifeRows = await db.select({ status: professionalCredentials.status, type: professionalCredentials.credentialType })
-      .from(professionalCredentials).where(and(eq(professionalCredentials.userId, ctx.user.id), eq(professionalCredentials.status, "pending")));
-    const lifePending = lifeRows.some(r => /(_bls|_acls|_pals|_nrp)/.test(r.type));
-    let declared: Array<{ kind: "licence" | "life_support" }> = [];
-    try {
-      declared = await db.select({ kind: userCredentialDeclarations.kind }).from(userCredentialDeclarations).where(eq(userCredentialDeclarations.userId, ctx.user.id));
-    } catch (error) {
-      if (!isMissingTableError(error)) throw error;
-    }
+    // Independent lookups run together: sequentially they made this the slowest call on every page.
+    const [licence, lifeMap, lifeRows, declared] = await Promise.all([
+      licenceStateOf(db, ctx.user.id),
+      loadLifeSupportStatus(db, [ctx.user.id]),
+      db.select({ status: professionalCredentials.status, type: professionalCredentials.credentialType })
+        .from(professionalCredentials).where(and(eq(professionalCredentials.userId, ctx.user.id), eq(professionalCredentials.status, "pending"))),
+      db.select({ kind: userCredentialDeclarations.kind }).from(userCredentialDeclarations).where(eq(userCredentialDeclarations.userId, ctx.user.id))
+        .catch((error: unknown) => {
+          if (!isMissingTableError(error)) throw error;
+          return [] as Array<{ kind: "licence" | "life_support" }>;
+        }) as Promise<Array<{ kind: "licence" | "life_support" }>>,
+    ]);
+    const life = lifeMap.get(ctx.user.id);
+    const lifePending = lifeRows.some((r: { type: string }) => /(_bls|_acls|_pals|_nrp)/.test(r.type));
     const result = evaluateCredentialCheck({
       licence,
       declaredLicenceNotCurrent: declared.some(d => d.kind === "licence"),
