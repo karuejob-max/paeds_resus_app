@@ -53,8 +53,12 @@ export default function LearningTodayCard({
       const d = dateOf(row);
       return d != null && d > today && d <= weekAhead;
     });
-    const nck = (queue.data ?? []).filter(row => !/\btest\b/i.test(row.name) && (row.eventDateAt ?? "") >= monthBack);
-    const needsDetails = nck.filter(row => row.status === "needs_details");
+    const forNck = (council: string | null | undefined) => !council || /\bnck\b|nursing council/i.test(council);
+    const nck = (queue.data ?? []).filter(row => !/\btest\b/i.test(row.name) && (row.eventDateAt ?? "") >= monthBack && forNck(row.approvingCouncil));
+    // NCK is asked weekly, so an incomplete form only matters for the last fortnight; older sessions
+    // (or ones that already carry a code, e.g. requested by email before the platform did it) are not a to-do.
+    const fortnightBack = addDays(today, -14);
+    const needsDetails = nck.filter(row => row.status === "needs_details" && !row.hasCode && (row.eventDateAt ?? "") >= fortnightBack);
     const awaitingCode = nck.filter(row => row.status === "awaiting_code");
     const unverifiedCount = awaitingVerification.reduce((sum, row) => sum + (row.attendeeCount - row.verifiedAttendanceCount), 0);
     const list: Item[] = [];

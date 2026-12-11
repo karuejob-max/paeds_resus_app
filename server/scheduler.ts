@@ -142,8 +142,27 @@ export function initializeScheduler() {
 
   // NCK claim reminders: the day before and on the claim-by date, for verified attendees who haven't opened their code.
   scheduleCpdClaimReminders();
+  scheduleCpdSessionHousekeeping();
 
   console.log("[Scheduler] All scheduled tasks initialized");
+}
+
+function scheduleCpdSessionHousekeeping() {
+  cron.schedule(
+    "40 5 * * *",
+    async () => {
+      try {
+        const db = await getDb();
+        if (!db) return;
+        const { runCpdSessionHousekeeping } = await import("./lib/cpd-session-housekeeping");
+        const r = await runCpdSessionHousekeeping(db);
+        if (r.changed > 0) console.log(`[Scheduler] CPD session housekeeping: checked=${r.checked} changed=${r.changed}`);
+      } catch (error) {
+        console.error("[Scheduler] CPD session housekeeping failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
 }
 
 function scheduleCpdClaimReminders() {
