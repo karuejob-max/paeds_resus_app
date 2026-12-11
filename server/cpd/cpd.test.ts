@@ -24,6 +24,10 @@ const { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb 
   return { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb };
 });
 
+// Overlap detection has its own tests; these router mocks only model the registration queries.
+vi.mock("../lib/cpd-session-overlap", () => ({
+  findOverlappingRegistration: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("../db", () => ({
   getDb: vi.fn().mockResolvedValue(mockDb),
 }));
@@ -352,7 +356,7 @@ describe("CPD Router Procedures", () => {
     );
   });
 
-  it("myCertificates query returns cpdCode field", async () => {
+  it("myCertificates returns the cpdCode only for verified attendance", async () => {
     // Mock select / join / where chain for myCertificates
     const mockOrderBy = vi.fn().mockResolvedValue([
       {
@@ -367,6 +371,21 @@ describe("CPD Router Procedures", () => {
         eventDate: "12 June 2026",
         institutionName: "Consolata Hospital Mathari",
         cpdCode: "TEST-CPD-123",
+        attendanceStatus: "attendance_verified",
+      },
+      {
+        attendeeId: 501,
+        eventId: 101,
+        fullName: "Test Jane Nurse",
+        cadre: "KRCHN",
+        cadreOther: null,
+        department: "Emergency",
+        submittedAt: new Date(),
+        eventName: "Registered but not verified",
+        eventDate: "13 June 2026",
+        institutionName: "Consolata Hospital Mathari",
+        cpdCode: "TEST-CPD-456",
+        attendanceStatus: "registered",
       },
     ]);
     const mockWhere = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
@@ -392,8 +411,10 @@ describe("CPD Router Procedures", () => {
     const res = await caller.cpd.myCertificates();
 
     expect(res.email).toBe("nurse@test.com");
-    expect(res.records).toHaveLength(1);
+    expect(res.records).toHaveLength(2);
     expect(res.records[0].cpdCode).toBe("TEST-CPD-123");
+    // Registering is not attending: the NCK code is withheld until attendance is verified.
+    expect(res.records[1].cpdCode).toBeNull();
   });
 
   it("allows submitting registration when authenticated and email matches session", async () => {
