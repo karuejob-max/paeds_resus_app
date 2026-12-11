@@ -1011,6 +1011,8 @@ export const cpdRouter = router({
           id: cpdEvents.id,
           name: cpdEvents.name,
           eventDate: cpdEvents.eventDate,
+          scheduledStartTime: cpdEvents.scheduledStartTime,
+          scheduledEndTime: cpdEvents.scheduledEndTime,
           institutionalAccountId: cpdEvents.institutionalAccountId,
           lifecycleStatus: cpdEvents.lifecycleStatus,
           isOpen: cpdEvents.isOpen,
@@ -1214,6 +1216,8 @@ export const cpdRouter = router({
           id: event.id,
           name: event.name,
           eventDate: event.eventDate,
+          scheduledStartTime: event.scheduledStartTime ?? null,
+          scheduledEndTime: event.scheduledEndTime ?? null,
           lifecycleStatus: event.lifecycleStatus,
           isOpen: event.isOpen,
           audienceScope: event.audienceScope,
@@ -1914,6 +1918,24 @@ export const cpdRouter = router({
       }
     }
 
+    // When each code was first opened in My CPD (used to show "opened" and to target claim reminders).
+    const attendeeIds = rows.map((r) => r.attendeeId);
+    const openedAt = new Map<number, Date>();
+    if (attendeeIds.length) {
+      try {
+        const reveals: Array<{ attendeeId: number; revealedAt: Date }> = await db
+          .select({ attendeeId: cpdCodeRevealLogs.cpdAttendeeId, revealedAt: cpdCodeRevealLogs.revealedAt })
+          .from(cpdCodeRevealLogs)
+          .where(inArray(cpdCodeRevealLogs.cpdAttendeeId, attendeeIds));
+        for (const row of reveals) {
+          const prev = openedAt.get(row.attendeeId);
+          if (!prev || new Date(row.revealedAt) < prev) openedAt.set(row.attendeeId, new Date(row.revealedAt));
+        }
+      } catch (error) {
+        console.error("[cpd.myCertificates] code-opened lookup failed", error);
+      }
+    }
+
     return {
       email,
       records: rows.map((r) => ({
@@ -1935,6 +1957,7 @@ export const cpdRouter = router({
         approvingCouncil: r.approvingCouncil ?? null,
           cpdPoints: r.cpdPoints ?? null,
           attendanceStatus: r.attendanceStatus,
+          codeOpenedAt: openedAt.get(r.attendeeId) ?? null,
       })),
       attendanceStats: {
         totalCnes,
