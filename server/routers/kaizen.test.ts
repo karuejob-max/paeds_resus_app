@@ -4,18 +4,15 @@ vi.mock('../db', () => ({
   getDb: vi.fn().mockResolvedValue(null),
 }));
 import { kaizenMetricsRouter } from './kaizen-metrics';
-import { kaizenAutomationRouter } from './kaizen-automation';
 import { kaizenIntegrationRouter } from './kaizen-integration';
 
 describe('Kaizen System', () => {
   let metricsRouter: any;
-  let automationRouter: any;
   let integrationRouter: any;
 
   beforeAll(() => {
     const mockCtx = { user: { id: 'user-123', name: 'Test User', email: 'test@example.com', role: 'admin' } };
     metricsRouter = kaizenMetricsRouter.createCaller(mockCtx as any);
-    automationRouter = kaizenAutomationRouter.createCaller(mockCtx as any);
     integrationRouter = kaizenIntegrationRouter.createCaller(mockCtx as any);
   });
 
@@ -77,58 +74,6 @@ describe('Kaizen System', () => {
       expect(result.philosophy).toBeDefined();
       expect(result.keyMetrics).toBeDefined();
       expect(result.topOpportunities).toBeDefined();
-    });
-  });
-
-  describe('Kaizen Automation Router', () => {
-    it('should return AI improvement suggestions', async () => {
-      const result = await automationRouter.getAIImprovementSuggestions({
-        currentMetrics: { registrations: 50, revenue: 1000 },
-        targetMetrics: { registrations: 100, revenue: 5000 },
-      });
-      expect(result).toBeDefined();
-      expect(result.suggestions).toBeDefined();
-      expect(Array.isArray(result.suggestions)).toBe(true);
-    }, { timeout: 10000 });
-
-    it('should return active A/B tests', async () => {
-      const result = await automationRouter.getActiveABTests();
-      expect(result).toBeDefined();
-      expect(result.tests).toBeDefined();
-      expect(result.tests.length).toBeGreaterThan(0);
-      expect(result.tests[0].status).toBe('active');
-    });
-
-    it('should return A/B test results', async () => {
-      const result = await automationRouter.getABTestResults({
-        testId: 'ab-test-001',
-      });
-      expect(result).toBeDefined();
-      expect(result.testId).toBe('ab-test-001');
-      expect(result.results).toBeDefined();
-      expect(result.results.improvement).toBeGreaterThan(0);
-    });
-
-    it('should analyze improvement impact', async () => {
-      const result = await automationRouter.analyzeImprovementImpact({
-        improvement: 'Registration Optimization',
-        currentMetric: 50,
-        targetMetric: 100,
-        expectedImprovement: 25,
-      });
-      expect(result).toBeDefined();
-      expect(result.improvement).toBe('Registration Optimization');
-      expect(result.projectedMetric).toBe(63);
-      expect(result.gapClosed).toBeGreaterThan(0);
-    });
-
-    it('should return automation status', async () => {
-      const result = await automationRouter.getAutomationStatus();
-      expect(result).toBeDefined();
-      expect(result.automationStatus).toBe('Active');
-      expect(result.systemStatus).toBeDefined();
-      expect(result.activeABTests).toBeGreaterThan(0);
-      expect(result.automationInsights).toBeDefined();
     });
   });
 

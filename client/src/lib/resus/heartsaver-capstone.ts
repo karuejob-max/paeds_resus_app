@@ -1,3 +1,4 @@
+import { CAPSTONE_PASS_PERCENT } from "@shared/capstone-passmark";
 /**
  * Heartsaver Capstone Simulation Implementation (2025 Guidelines)
  * 
@@ -156,12 +157,12 @@ export function calculateHeartsaverScore(
   const criticalPenalty = (missingCritical.length / criticalIds.length) * 40;
   const finalScore = Math.max(0, Math.round(baseScore - criticalPenalty));
   
-  const passed = finalScore >= 50 && missingCritical.length === 0;
+  const passed = finalScore >= CAPSTONE_PASS_PERCENT && missingCritical.length === 0;
   
   const feedbackMessages = [];
   if (missingCritical.length > 0) {
     feedbackMessages.push(`Missing critical steps: ${missingCritical.map(id => scenario.interventions[id].description).join(", ")}.`);
-  } else if (finalScore < 50) {
+  } else if (finalScore < CAPSTONE_PASS_PERCENT) {
     feedbackMessages.push("Heartsaver response requires simple but correct steps. Focus on safety and speed.");
   } else {
     feedbackMessages.push("Well done! You responded correctly to the emergency.");
