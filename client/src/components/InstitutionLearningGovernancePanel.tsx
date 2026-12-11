@@ -146,11 +146,13 @@ export default function InstitutionLearningGovernancePanel({
   const canManageCoordinatorAssignments = isInstitutionAdmin || learningAuthority?.roleKey === "institution_admin" || learningAuthority?.roleKey === "cpd_coordinator" || learningAuthority?.roleKey === "cpd_department_head";
   const { data: departments = [] } =
     trpc.institutionLearning.listDepartments.useQuery(
-      { institutionId },
+      { institutionId, forSessions: mode !== "people" },
       { staleTime: 60_000 }
     );
   // A department-scoped coordinator creates sessions for their own department only; facility-wide is for institution-level roles.
-  const departmentScoped = Array.isArray((learningAuthority as { departmentIds?: number[] | null } | undefined)?.departmentIds);
+  // Anyone who can run CPD sessions may host one for any department (owner decision 2026-12-11),
+  // so the session form never narrows to the creator's own department.
+  const departmentScoped = mode === "people" && Array.isArray((learningAuthority as { departmentIds?: number[] | null } | undefined)?.departmentIds);
   useEffect(() => {
     if (departmentScoped && !sessionDepartmentId && departments.length > 0) setSessionDepartmentId(String(departments[0].id));
   }, [departmentScoped, sessionDepartmentId, departments]);

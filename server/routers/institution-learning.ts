@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { resolveInstitutionScope } from "../lib/institution-scope";
+import { resolveCpdSessionOperator } from "../lib/cpd-session-authority";
 import {
   cpdAttendees,
   cpdEventCoPresenters,
@@ -137,6 +138,19 @@ async function assertLearningAccess(
   options?: { allowDepartmentHead?: boolean; allowScopeRoles?: boolean }
 ) {
   return applyLensToDepartmentAccess(db, user, institutionId, await assertLearningAccessFull(db, user, institutionId, requiredRoles, options));
+}
+
+/** Session work is open to every CPD-capable role for every department (cpd-session-authority.ts). */
+async function assertLearningSessionAccess(
+  db: any,
+  user: any,
+  institutionId: number,
+  requiredRoles: readonly InstitutionalProductRoleKey[],
+  options?: { allowDepartmentHead?: boolean; allowScopeRoles?: boolean }
+): Promise<{ roleKey: string; departmentIds: number[] | null }> {
+  const operator = await resolveCpdSessionOperator(db, user, institutionId);
+  if (operator) return operator;
+  return assertLearningAccess(db, user, institutionId, requiredRoles, options);
 }
 
 async function assertLearningAccessFull(
@@ -450,7 +464,7 @@ const NCK_LEARNING_ROLES = ["cpd_coordinator", "cpd_education_coordinator"] as c
 /** Load one institution session for the NCK workflow, enforcing the same authority as creating it. */
 async function loadNckEvent(db: any, user: any, institutionId: number, eventId: number) {
   await assertInstitutionProductCapability(db, institutionId, "cpd_portal", "cpd.sessions.operate");
-  const access = await assertLearningAccess(db, user, institutionId, NCK_LEARNING_ROLES, {
+  const access = await assertLearningSessionAccess(db, user, institutionId, NCK_LEARNING_ROLES, {
     allowDepartmentHead: true,
     allowScopeRoles: true,
   });
@@ -527,10 +541,14 @@ export const institutionLearningRouter = router({
     }),
 
   listDepartments: protectedProcedure
-    .input(z.object({ institutionId: z.number().int().positive() }))
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      /** Session creation lists every department: any CPD-capable role may host for any department. */
+      forSessions: z.boolean().optional(),
+    }))
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
-      const access = await assertLearningAccess(
+      const access = await (input.forSessions ? assertLearningSessionAccess : assertLearningAccess)(
         db,
         ctx.user,
         input.institutionId,
@@ -960,7 +978,7 @@ export const institutionLearningRouter = router({
         "cpd_portal",
         "cpd.sessions.operate"
       );
-      const access = await assertLearningAccess(
+      const access = await assertLearningSessionAccess(
         db,
         ctx.user,
         input.institutionId,
@@ -1126,7 +1144,7 @@ export const institutionLearningRouter = router({
     )
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
-      const access = await assertLearningAccess(
+      const access = await assertLearningSessionAccess(
         db,
         ctx.user,
         input.institutionId,
@@ -1207,7 +1225,7 @@ export const institutionLearningRouter = router({
         "cpd_portal",
         "cpd.sessions.operate"
       );
-      const access = await assertLearningAccess(
+      const access = await assertLearningSessionAccess(
         db,
         ctx.user,
         input.institutionId,
@@ -1290,7 +1308,7 @@ export const institutionLearningRouter = router({
         "cpd_portal",
         "cpd.sessions.operate"
       );
-      const access = await assertLearningAccess(
+      const access = await assertLearningSessionAccess(
         db,
         ctx.user,
         input.institutionId,
@@ -1731,7 +1749,7 @@ export const institutionLearningRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      const access = await assertLearningAccess(db, ctx.user, input.institutionId, NCK_LEARNING_ROLES, {
+      const access = await assertLearningSessionAccess(db, ctx.user, input.institutionId, NCK_LEARNING_ROLES, {
         allowDepartmentHead: true,
         allowScopeRoles: true,
       });
@@ -1876,7 +1894,7 @@ export const institutionLearningRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      const access = await assertLearningAccess(db, ctx.user, input.institutionId, NCK_LEARNING_ROLES, {
+      const access = await assertLearningSessionAccess(db, ctx.user, input.institutionId, NCK_LEARNING_ROLES, {
         allowDepartmentHead: true,
         allowScopeRoles: true,
       });

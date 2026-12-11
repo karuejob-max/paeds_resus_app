@@ -24,6 +24,10 @@ const { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb 
   return { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb };
 });
 
+// Session-operator authority has its own tests; here the router falls back to the role checks it mocks.
+vi.mock("../lib/cpd-session-authority", () => ({
+  resolveCpdSessionOperator: vi.fn().mockResolvedValue(null),
+}));
 // Overlap detection has its own tests; these router mocks only model the registration queries.
 vi.mock("../lib/cpd-session-overlap", () => ({
   findOverlappingRegistration: vi.fn().mockResolvedValue(null),
