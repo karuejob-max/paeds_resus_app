@@ -7,7 +7,7 @@ const REASSESS: AdultAclsCommand = { type: "reassess" };
 const END: AdultAclsCommand = { type: "end_rehearsal" };
 const UP: AdultAclsCommand = { type: "adjust_pacer", deltaMa: 10 };
 /** Pace at 20 mA, step up to `ma`, confirm both captures, add 10 mA, confirm again. */
-const paceUntil = (steps: number): AdultAclsCommand[] => [{ type: "pace" }, ...Array(steps).fill(UP), { type: "check_pacer", kind: "electrical" }, { type: "check_pacer", kind: "mechanical" }, UP, { type: "check_pacer", kind: "mechanical" }];
+const paceUntil = (steps: number): AdultAclsCommand[] => [{ type: "give_sedation", drug: "analgesia" }, { type: "pace" }, ...Array(steps).fill(UP), { type: "check_pacer", kind: "electrical" }, { type: "check_pacer", kind: "mechanical" }, UP, { type: "check_pacer", kind: "mechanical" }];
 const play = (id: AdultAclsScenarioId, commands: AdultAclsCommand[]) => commands.reduce((s, c) => reduceAdultAclsSimulation(s, c), createAdultAclsSimulation(id));
 
 describe("a refused button is explained, never punished", () => {
