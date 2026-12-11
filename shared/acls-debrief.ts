@@ -31,7 +31,7 @@ const tone = (e: AdultAclsEvent): DebriefMoment["tone"] => (e.judgement === "cri
 const PLAIN: Record<string, string> = {
   interpret_capnography: "a capnography read", identify_rhythm: "a rhythm", defibrillate: "a shock", give_epinephrine: "epinephrine", give_antiarrhythmic: "an antiarrhythmic",
   place_advanced_airway: "an advanced airway", fix_airway: "an airway fix", attach_capnography: "capnography", treat_reversible_cause: "a cause treatment", resume_cpr: "resuming CPR",
-  start_cpr: "starting CPR", give_oxygen: "oxygen", pace: "starting the pacer", adjust_pacer: "changing the pacer current", check_pacer: "checking for capture", reduce_oxygen: "turning the oxygen down", assist_ventilation: "breaths", support_perfusion: "circulation support", plan_critical_care: "the critical care plan", handover_sbar: "the SBAR handover",
+  start_cpr: "starting CPR", give_oxygen: "oxygen", pace: "starting the pacer", give_sedation: "analgesia or sedation", give_calcium: "calcium", adjust_pacer: "changing the pacer current", check_pacer: "checking for capture", reduce_oxygen: "turning the oxygen down", assist_ventilation: "breaths", support_perfusion: "circulation support", plan_critical_care: "the critical care plan", handover_sbar: "the SBAR handover",
 };
 export function plainPressed(pressed: string): string {
   const type = pressed.split(/[\s(]/)[0];
