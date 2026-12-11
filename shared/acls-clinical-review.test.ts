@@ -86,3 +86,30 @@ describe("pacing", () => {
     expect(s.patient.heartRate).toBe(30);
   });
 });
+
+describe("pacing that never captures, and analgesia", () => {
+  const up = (s: AdultAclsState, n: number) => run(s, ...Array.from({ length: n }, () => ({ type: "adjust_pacer", deltaMa: 10 }) as AdultAclsCommand));
+  const last = (s: AdultAclsState) => s.events[s.events.length - 1];
+  const start = () => run(createAdultAclsSimulation("pacing-failure"), { type: "assess", target: "rhythm" }, { type: "give_sedation", drug: "analgesia" }, { type: "pace" });
+  it("electrical capture comes but no pulse, and at maximum output pacing is declared failed", () => {
+    const s = up(start(), 12); // 140 mA
+    expect(last(run(s, { type: "check_pacer", kind: "electrical" })).code).toBe("pacing.check.electrical.captured");
+    const f = run(s, { type: "check_pacer", kind: "mechanical" });
+    expect(last(f).type).toBe("pacing_failed");
+    expect(f.patient.systolicBp).toBeLessThan(90);
+  });
+  it("calcium lets the heart capture, and the output is then set 10 mA above the new level", () => {
+    let s = run(up(start(), 12), { type: "give_calcium" });
+    s = run(s, ...Array.from({ length: 5 }, () => ({ type: "adjust_pacer", deltaMa: -10 }) as AdultAclsCommand)); // 90 mA
+    s = run(s, { type: "check_pacer", kind: "electrical" }, { type: "check_pacer", kind: "mechanical" }, { type: "adjust_pacer", deltaMa: 10 }, { type: "check_pacer", kind: "mechanical" });
+    expect(last(s).type).toBe("pacing_secured");
+  });
+  it("calcium is refused where there is no high potassium", () => {
+    const s = run(createAdultAclsSimulation("high-grade-av-block"), { type: "give_calcium" });
+    expect(last(s).type).toBe("not_done");
+  });
+  it("sedation is refused for an unresponsive patient and accepted for an awake one", () => {
+    expect(last(run(createAdultAclsSimulation("vf-pulseless-vt"), { type: "give_sedation", drug: "sedation" })).type).toBe("not_done");
+    expect(last(run(createAdultAclsSimulation("high-grade-av-block"), { type: "give_sedation", drug: "sedation" })).type).toBe("sedation");
+  });
+});

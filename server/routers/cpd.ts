@@ -1,4 +1,5 @@
 import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
+import { findOverlappingRegistration } from "../lib/cpd-session-overlap";
 import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { checkFullName } from "../../shared/person-name";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
@@ -1007,7 +1008,41 @@ export const cpdRouter = router({
         )
         .orderBy(desc(cpdEvents.id))
         .limit(1);
-      if (!event) return { event: null };
+      if (!event) return { event: null, openEvents: [] };
+      if (!input.eventId) {
+        // Several sessions may be open at once; never guess which one a person is in.
+        const openRows = await db
+          .select({
+            id: cpdEvents.id,
+            name: cpdEvents.name,
+            eventDate: cpdEvents.eventDate,
+            scheduledStartTime: cpdEvents.scheduledStartTime,
+            scheduledEndTime: cpdEvents.scheduledEndTime,
+            presenterName: cpdEvents.presenterName,
+            presenterDepartment: cpdEvents.presenterDepartment,
+            lifecycleStatus: cpdEvents.lifecycleStatus,
+            isOpen: cpdEvents.isOpen,
+          })
+          .from(cpdEvents)
+          .where(and(eq(cpdEvents.institutionalAccountId, input.institutionId), eq(cpdEvents.isOpen, true)))
+          .orderBy(desc(cpdEvents.id))
+          .limit(20);
+        const choices = openRows.filter(row => canRegisterForEvent(row.lifecycleStatus, row.isOpen));
+        if (choices.length > 1) {
+          return {
+            event: null,
+            openEvents: choices.map(row => ({
+              id: row.id,
+              name: row.name,
+              eventDate: row.eventDate,
+              scheduledStartTime: row.scheduledStartTime,
+              scheduledEndTime: row.scheduledEndTime,
+              presenterName: row.presenterName,
+              presenterDepartment: row.presenterDepartment,
+            })),
+          };
+        }
+      }
       // Public-facing institution name for the form header.
       const [inst] = await db
         .select({ institutionName: institutionalAccounts.companyName })
@@ -1172,6 +1207,15 @@ export const cpdRouter = router({
         registrationDepartments,
         myAttendee,
         quiz,
+        openEvents: [] as Array<{
+          id: number;
+          name: string;
+          eventDate: string;
+          scheduledStartTime: string | null;
+          scheduledEndTime: string | null;
+          presenterName: string | null;
+          presenterDepartment: string | null;
+        }>,
       };
     }),
 
@@ -1394,7 +1438,9 @@ export const cpdRouter = router({
         audienceLabel: event.audienceLabel,
         attendeeCadre: input.cadre,
         attendeeDepartmentId: resolvedFacilityDepartmentId,
-        eventDepartmentId: event.facilityDepartmentId,
+        // A session's department is the department hosting it, not a guest list:
+        // anyone may attend a departmental CPD, so the host never limits registration.
+        eventDepartmentId: null,
       })) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -1415,6 +1461,17 @@ export const cpdRouter = router({
         throw new TRPCError({
           code: "CONFLICT",
           message: "You have already registered for this event with this email.",
+        });
+      }
+      const overlapping = await findOverlappingRegistration(db, {
+        eventId: event.id,
+        userId: ctx.user.id,
+        email: normalizedEmail,
+      });
+      if (overlapping) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `You are already registered for "${overlapping.name}", which runs at the same time. One person can attend only one session at a time.`,
         });
       }
       const attendanceType: "primary_facility" | "locum_outreach" = input.facilityRelationship === "permanent_facility"
@@ -2309,6 +2366,13 @@ export const cpdRouter = router({
       if (row.attendanceStatus === "attendance_verified") return { success: true as const, attendanceStatus: row.attendanceStatus };
       if (["checked_in", "excused", "cancelled"].includes(row.attendanceStatus)) {
         return { success: true as const, attendanceStatus: row.attendanceStatus };
+      }
+      const overlapping = await findOverlappingRegistration(db, { eventId: row.eventId, userId: ctx.user.id, email });
+      if (overlapping) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `You are already in "${overlapping.name}", which runs at the same time. One person can attend only one session at a time.`,
+        });
       }
       const now = new Date();
       await db.update(cpdAttendees).set({

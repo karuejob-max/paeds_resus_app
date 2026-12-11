@@ -971,17 +971,9 @@ export const institutionLearningRouter = router({
       if (minutesOf(input.scheduledEndTime) <= minutesOf(input.scheduledStartTime)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "The session must end after it starts." });
       }
-      if (
-        (access.roleKey === "cpd_education_coordinator" ||
-          access.roleKey === "cpd_department_head") &&
-        input.audienceScope === "facility_wide"
-      ) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message:
-            "Department Education Coordinators must create department-scoped learning sessions.",
-        });
-      }
+      // A departmental session is one hosted by a department (facilityDepartmentId,
+      // required for department-level roles above), not one limited to that
+      // department's staff: its audience may still be the whole facility.
       if (input.facilityDepartmentId != null) {
         const [department] = await db
           .select({ id: facilityDepartments.id })

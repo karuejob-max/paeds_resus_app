@@ -115,7 +115,7 @@ export const STEP_ASSESSMENTS: Partial<Record<ApproachStep, readonly ApproachAss
 /** Treatment buttons per step, by the existing command label. */
 export const STEP_ACTIONS: Partial<Record<ApproachStep, readonly string[]>> = {
   breathing: ["Give oxygen", "Assist ventilation", "Treat tension pneumothorax"],
-  circulation: ["Support perfusion", "Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Epinephrine infusion", "Dopamine infusion", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic", "Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"],
+  circulation: ["Support perfusion", "Vagal manoeuvre", "Adenosine 6 mg", "Adenosine 12 mg", "Atropine", "Pace", "Analgesia (fentanyl)", "Sedation (midazolam)", "Calcium", "Epinephrine infusion", "Dopamine infusion", "Prepare synchronized cardioversion", "Synchronized cardioversion", "Antiarrhythmic", "Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"],
   cause: ["Treat hypovolaemia", "Treat prolonged hypoxia", "Treat cardiac tamponade", "Treat hyperkalaemia", "Treat hypothermia", "Treat pulmonary embolism"],
 };
 
