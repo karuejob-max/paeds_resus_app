@@ -40,6 +40,19 @@ import {
 import { loadInstitutionLearningDashboard } from "../lib/institution-learning-dashboard";
 import { departmentLabelsMatch } from "../../shared/clinical-departments";
 import { createInstitutionalCpdSession } from "../lib/institutional-cpd-session";
+import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
+import {
+  institutionInitials,
+  missingNckFields,
+  minutesOf,
+  nckCodeNotice,
+  nckFormFileName,
+  nckSessionDetailsSchema,
+  parseLearningObjectives,
+  recordNckCodeSchema,
+  type NckFormSession,
+} from "../../shared/cpd-nck-form";
+import { buildNckFormDocx } from "../lib/nck-cpd-form-docx";
 
 const sessionEventTypes = [
   "cne",
@@ -445,6 +458,74 @@ const targetInput = z.object({
   coursePhase: z.enum(LEARNING_PHASES).nullable().optional(),
 });
 
+
+const NCK_LEARNING_ROLES = ["cpd_coordinator", "cpd_education_coordinator"] as const;
+
+/** Load one institution session for the NCK workflow, enforcing the same authority as creating it. */
+async function loadNckEvent(db: any, user: any, institutionId: number, eventId: number) {
+  await assertInstitutionProductCapability(db, institutionId, "cpd_portal", "cpd.sessions.operate");
+  const access = await assertLearningSessionAccess(db, user, institutionId, NCK_LEARNING_ROLES, {
+    allowDepartmentHead: true,
+    allowScopeRoles: true,
+  });
+  const [event] = await db
+    .select()
+    .from(cpdEvents)
+    .where(and(eq(cpdEvents.id, eventId), eq(cpdEvents.institutionalAccountId, institutionId)))
+    .limit(1);
+  if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "CPD session not found for this institution." });
+  if (access.departmentIds !== null) assertCoordinatorDepartment(access, event.facilityDepartmentId);
+  return { event, access };
+}
+
+function dateOnlyText(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const text = String(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
+}
+
+async function toNckFormSession(db: any, event: any): Promise<NckFormSession & { institutionShortName: string }> {
+  const [account] = await db
+    .select({ companyName: institutionalAccounts.companyName, cpdCoordinatorName: institutionalAccounts.cpdCoordinatorName })
+    .from(institutionalAccounts)
+    .where(eq(institutionalAccounts.id, event.institutionalAccountId))
+    .limit(1);
+  const coPresenters: { fullName: string }[] = await db
+    .select({ fullName: cpdEventCoPresenters.fullName })
+    .from(cpdEventCoPresenters)
+    .where(eq(cpdEventCoPresenters.cpdEventId, event.id));
+  const institutionName = account?.companyName ?? "";
+  return {
+    name: event.name,
+    eventDateAt: dateOnlyText(event.eventDateAt),
+    scheduledStartTime: event.scheduledStartTime ?? null,
+    scheduledEndTime: event.scheduledEndTime ?? null,
+    presenterName: event.presenterName ?? null,
+    coPresenterNames: coPresenters.map(row => row.fullName),
+    institutionName,
+    institutionShortName: institutionInitials(institutionName),
+    coordinatorName: account?.cpdCoordinatorName?.trim() || "",
+    venue: event.venue ?? null,
+    mainOutcome: event.mainOutcome ?? null,
+    learningObjectives: parseLearningObjectives(event.learningObjectives),
+    targetParticipants: event.targetParticipants ?? null,
+    expectedParticipants: event.expectedParticipants ?? null,
+    teachingStrategy: event.teachingStrategy ?? null,
+    deliveryMode: event.deliveryMode ?? null,
+    learnerActivities: event.learnerActivities ?? null,
+    evaluationMethod: event.evaluationMethod ?? null,
+  };
+}
+
+type NckStatus = "needs_details" | "ready_to_request" | "awaiting_code" | "code_recorded";
+
+function nckStatusOf(event: any, missing: string[]): NckStatus {
+  if (event.cpdCode && event.nckCodeReceivedAt) return "code_recorded";
+  if (event.nckRequestedAt) return "awaiting_code";
+  return missing.length > 0 ? "needs_details" : "ready_to_request";
+}
+
 export const institutionLearningRouter = router({
   getMyAuthority: protectedProcedure
     .input(z.object({ institutionId: z.number().int().positive() }))
@@ -847,11 +928,12 @@ export const institutionLearningRouter = router({
         institutionId: z.number().int().positive(),
         name: z.string().trim().min(1).max(256),
         eventDate: z.string().trim().min(1).max(64),
-        eventDateAt: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .nullable()
-          .optional(),
+        eventDateAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the session date."),
+        /** Facility-local 24-hour times; the NCK form needs date, time and duration. */
+        scheduledStartTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a start time, e.g. 07:30."),
+        scheduledEndTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter an end time, e.g. 09:30."),
+        /** Every field the NCK CPD Secret Code Award Application Form asks for. */
+        nckDetails: nckSessionDetailsSchema,
         eventType: z.enum(sessionEventTypes),
         audienceScope: z.enum(audienceScopes),
         audienceLabel: z.string().trim().max(128).nullable().optional(),
@@ -904,17 +986,12 @@ export const institutionLearningRouter = router({
         { allowDepartmentHead: true, allowScopeRoles: true }
       );
       assertCoordinatorDepartment(access, input.facilityDepartmentId);
-      if (
-        (access.roleKey === "cpd_education_coordinator" ||
-          access.roleKey === "cpd_department_head") &&
-        input.audienceScope === "facility_wide"
-      ) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message:
-            "Department Education Coordinators must create department-scoped learning sessions.",
-        });
+      if (minutesOf(input.scheduledEndTime) <= minutesOf(input.scheduledStartTime)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "The session must end after it starts." });
       }
+      // A departmental session is one hosted by a department (facilityDepartmentId,
+      // required for department-level roles above), not one limited to that
+      // department's staff: its audience may still be the whole facility.
       if (input.facilityDepartmentId != null) {
         const [department] = await db
           .select({ id: facilityDepartments.id })
@@ -1018,7 +1095,7 @@ export const institutionLearningRouter = router({
         actorUserId: ctx.user.id,
         name: input.name,
         eventDate: input.eventDate,
-        eventDateAt: input.eventDateAt ? parseDateOnly(input.eventDateAt) : null,
+        eventDateAt: parseDateOnly(input.eventDateAt),
         eventType: input.eventType,
         audienceScope: input.audienceScope,
         audienceLabel: normalizedAudienceLabel,
@@ -1034,6 +1111,9 @@ export const institutionLearningRouter = router({
         },
         approvingCouncil: input.approvingCouncil ?? null,
         cpdPoints: input.cpdPoints ?? null,
+        scheduledStartTime: input.scheduledStartTime,
+        scheduledEndTime: input.scheduledEndTime,
+        nckDetails: input.nckDetails,
         coPresenters: coPresenterDirectory.map((member) => {
           if (!member) {
             throw new TRPCError({
@@ -1586,4 +1666,270 @@ export const institutionLearningRouter = router({
       );
       return { ...dashboard, csv: buildLearningReportCsv(dashboard) };
     }),
+  /** NCK form: current values, what is missing, and where the code request stands. */
+  getNckDetails: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), eventId: z.number().int().positive() }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const { event } = await loadNckEvent(db, ctx.user, input.institutionId, input.eventId);
+      const form = await toNckFormSession(db, event);
+      const missing = missingNckFields(form);
+      return {
+        eventId: event.id,
+        form,
+        missing,
+        status: nckStatusOf(event, missing),
+        nckRequestedAt: event.nckRequestedAt ?? null,
+        nckCodeReceivedAt: event.nckCodeReceivedAt ?? null,
+        nckClaimByDate: dateOnlyText(event.nckClaimByDate),
+        nckCodeNotifiedAt: event.nckCodeNotifiedAt ?? null,
+        cpdCode: event.cpdCode ?? null,
+        fileName: nckFormFileName(form.institutionShortName, form.eventDateAt),
+      };
+    }),
+
+  /** NCK form: fill in or correct the details on an existing session (older sessions were created without them). */
+  updateNckDetails: protectedProcedure
+    .input(
+      z.object({
+        institutionId: z.number().int().positive(),
+        eventId: z.number().int().positive(),
+        eventDateAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the session date."),
+        scheduledStartTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a start time, e.g. 07:30."),
+        scheduledEndTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter an end time, e.g. 09:30."),
+        nckDetails: nckSessionDetailsSchema,
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const { event } = await loadNckEvent(db, ctx.user, input.institutionId, input.eventId);
+      if (["cancelled", "voided"].includes(event.lifecycleStatus ?? "")) {
+        throw new TRPCError({ code: "CONFLICT", message: "This session was cancelled or voided." });
+      }
+      if (minutesOf(input.scheduledEndTime) <= minutesOf(input.scheduledStartTime)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "The session must end after it starts." });
+      }
+      const d = input.nckDetails;
+      await db
+        .update(cpdEvents)
+        .set({
+          eventDateAt: new Date(`${parseDateOnly(input.eventDateAt)}T00:00:00.000Z`),
+          scheduledStartTime: input.scheduledStartTime,
+          scheduledEndTime: input.scheduledEndTime,
+          venue: d.venue,
+          mainOutcome: d.mainOutcome,
+          learningObjectives: JSON.stringify(d.learningObjectives),
+          targetParticipants: d.targetParticipants,
+          expectedParticipants: d.expectedParticipants,
+          teachingStrategy: d.teachingStrategy,
+          deliveryMode: d.deliveryMode,
+          learnerActivities: d.learnerActivities,
+          evaluationMethod: d.evaluationMethod,
+        })
+        .where(eq(cpdEvents.id, event.id));
+      await db.insert(cpdEventAuditEvents).values({
+        institutionalAccountId: input.institutionId,
+        cpdEventId: event.id,
+        action: "updated",
+        previousStatus: event.lifecycleStatus,
+        nextStatus: event.lifecycleStatus,
+        reason: "NCK form details updated",
+        changedFields: JSON.stringify(["eventDateAt", "scheduledStartTime", "scheduledEndTime", "nckDetails"]),
+        actorUserId: ctx.user.id,
+      });
+      return { success: true as const };
+    }),
+
+  /**
+   * NCK queue: every live session in scope with its NCK status, newest first.
+   * This is what the weekly request to NCK is built from.
+   */
+  listNckQueue: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), sinceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
+      const access = await assertLearningSessionAccess(db, ctx.user, input.institutionId, NCK_LEARNING_ROLES, {
+        allowDepartmentHead: true,
+        allowScopeRoles: true,
+      });
+      const conditions = [eq(cpdEvents.institutionalAccountId, input.institutionId)];
+      if (input.sinceDate) conditions.push(gte(cpdEvents.eventDateAt, new Date(`${input.sinceDate}T00:00:00.000Z`)));
+      if (access.departmentIds !== null) {
+        if (access.departmentIds.length === 0) return [];
+        conditions.push(inArray(cpdEvents.facilityDepartmentId, access.departmentIds));
+      }
+      const events = await db
+        .select()
+        .from(cpdEvents)
+        .where(and(...conditions))
+        .orderBy(desc(cpdEvents.eventDateAt), desc(cpdEvents.id))
+        .limit(60);
+      const live = events.filter((event: any) => !["cancelled", "voided", "archived"].includes(event.lifecycleStatus ?? ""));
+      return Promise.all(
+        live.map(async (event: any) => {
+          const form = await toNckFormSession(db, event);
+          const missing = missingNckFields(form);
+          return {
+            eventId: event.id,
+            name: event.name,
+            eventDateAt: form.eventDateAt,
+            presenterName: event.presenterName ?? null,
+            lifecycleStatus: event.lifecycleStatus,
+            status: nckStatusOf(event, missing),
+            missing,
+            nckRequestedAt: event.nckRequestedAt ?? null,
+            nckClaimByDate: dateOnlyText(event.nckClaimByDate),
+            hasCode: Boolean(event.cpdCode),
+            fileName: nckFormFileName(form.institutionShortName, form.eventDateAt),
+          };
+        })
+      );
+    }),
+
+  /** NCK form as a Word document (base64), filled from the session record. */
+  downloadNckForm: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), eventId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const { event } = await loadNckEvent(db, ctx.user, input.institutionId, input.eventId);
+      const form = await toNckFormSession(db, event);
+      const missing = missingNckFields(form);
+      if (missing.length > 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Complete these NCK form fields first: ${missing.join(", ")}.`,
+        });
+      }
+      const docx = buildNckFormDocx(form);
+      return {
+        fileName: nckFormFileName(form.institutionShortName, form.eventDateAt),
+        mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        base64: docx.toString("base64"),
+      };
+    }),
+
+  /** Record that the code request for these sessions has been sent to NCK. */
+  markNckRequested: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), eventIds: z.array(z.number().int().positive()).min(1).max(20) }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const now = new Date();
+      for (const eventId of Array.from(new Set(input.eventIds))) {
+        const { event } = await loadNckEvent(db, ctx.user, input.institutionId, eventId);
+        await db.update(cpdEvents).set({ nckRequestedAt: now }).where(eq(cpdEvents.id, event.id));
+        await db.insert(cpdEventAuditEvents).values({
+          institutionalAccountId: input.institutionId,
+          cpdEventId: event.id,
+          action: "updated",
+          previousStatus: event.lifecycleStatus,
+          nextStatus: event.lifecycleStatus,
+          reason: "NCK code requested",
+          changedFields: JSON.stringify(["nckRequestedAt"]),
+          actorUserId: ctx.user.id,
+        });
+      }
+      return { success: true as const, requestedAt: now };
+    }),
+
+  /**
+   * Record the code NCK issued and its claim-by date, then tell verified attendees.
+   * Unlike the check-in code box, this works after a session is closed, because NCK
+   * usually replies after the session has happened.
+   */
+  recordNckCode: protectedProcedure
+    .input(
+      z.object({ institutionId: z.number().int().positive(), eventId: z.number().int().positive() }).merge(recordNckCodeSchema)
+    )
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const { event } = await loadNckEvent(db, ctx.user, input.institutionId, input.eventId);
+      if (["cancelled", "voided"].includes(event.lifecycleStatus ?? "")) {
+        throw new TRPCError({ code: "CONFLICT", message: "This session was cancelled or voided." });
+      }
+      const changed = event.cpdCode !== input.code || dateOnlyText(event.nckClaimByDate) !== input.claimByDate;
+      await db
+        .update(cpdEvents)
+        .set({
+          cpdCode: input.code,
+          approvingCouncil: event.approvingCouncil?.trim() ? event.approvingCouncil : "NCK",
+          nckCodeReceivedAt: new Date(),
+          nckClaimByDate: new Date(`${input.claimByDate}T00:00:00.000Z`),
+          nckRequestedAt: event.nckRequestedAt ?? new Date(),
+        })
+        .where(eq(cpdEvents.id, event.id));
+      await db.insert(cpdEventAuditEvents).values({
+        institutionalAccountId: input.institutionId,
+        cpdEventId: event.id,
+        action: "updated",
+        previousStatus: event.lifecycleStatus,
+        nextStatus: event.lifecycleStatus,
+        reason: changed ? "NCK code recorded" : "NCK code re-confirmed",
+        changedFields: JSON.stringify(["cpdCode", "nckClaimByDate"]),
+        actorUserId: ctx.user.id,
+      });
+      const result = await notifyNckCodeAvailable(db, { eventId: event.id });
+      const counts: { status: string }[] = await db
+        .select({ status: cpdAttendees.attendanceStatus })
+        .from(cpdAttendees)
+        .where(eq(cpdAttendees.cpdEventId, event.id));
+      const verified = counts.filter(row => row.status === "attendance_verified").length;
+      const awaitingVerification = counts.filter(row => row.status === "registered" || row.status === "checked_in").length;
+      return {
+        success: true as const,
+        notified: result.notified,
+        claimWindowClosed: result.skippedReason === "claim_window_closed",
+        verified,
+        awaitingVerification,
+      };
+    }),
+
+  /**
+   * Starting values for the NCK fields on a new session: the institution's name and
+   * CPD coordinator, plus the details of the most recent session of the same kind
+   * (facility-wide, or this department), so a weekly CNE is not retyped each time.
+   */
+  getNckDefaults: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), facilityDepartmentId: z.number().int().positive().nullable() }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
+      const access = await assertLearningSessionAccess(db, ctx.user, input.institutionId, NCK_LEARNING_ROLES, {
+        allowDepartmentHead: true,
+        allowScopeRoles: true,
+      });
+      if (access.departmentIds !== null && input.facilityDepartmentId != null) {
+        assertCoordinatorDepartment(access, input.facilityDepartmentId);
+      }
+      const [account] = await db
+        .select({ companyName: institutionalAccounts.companyName, cpdCoordinatorName: institutionalAccounts.cpdCoordinatorName })
+        .from(institutionalAccounts)
+        .where(eq(institutionalAccounts.id, input.institutionId))
+        .limit(1);
+      const scope = input.facilityDepartmentId == null
+        ? sql`${cpdEvents.facilityDepartmentId} IS NULL`
+        : eq(cpdEvents.facilityDepartmentId, input.facilityDepartmentId);
+      const [previous] = await db
+        .select({
+          venue: cpdEvents.venue,
+          targetParticipants: cpdEvents.targetParticipants,
+          expectedParticipants: cpdEvents.expectedParticipants,
+          teachingStrategy: cpdEvents.teachingStrategy,
+          deliveryMode: cpdEvents.deliveryMode,
+          learnerActivities: cpdEvents.learnerActivities,
+          evaluationMethod: cpdEvents.evaluationMethod,
+          scheduledStartTime: cpdEvents.scheduledStartTime,
+          scheduledEndTime: cpdEvents.scheduledEndTime,
+        })
+        .from(cpdEvents)
+        .where(and(eq(cpdEvents.institutionalAccountId, input.institutionId), scope, sql`${cpdEvents.venue} IS NOT NULL`))
+        .orderBy(desc(cpdEvents.id))
+        .limit(1);
+      return {
+        institutionName: account?.companyName ?? "",
+        coordinatorName: account?.cpdCoordinatorName ?? null,
+        previous: previous ?? null,
+      };
+    }),
+
 });

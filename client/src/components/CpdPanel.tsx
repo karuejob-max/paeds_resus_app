@@ -1,3 +1,4 @@
+import NckCodePanel from "@/components/NckCodePanel";
 import { downloadFile } from "@/lib/download-file";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { askReason, askConfirm } from "@/lib/ask-reason";
@@ -299,8 +300,10 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
   const effectiveEventId = selectedEventId ?? openEvent?.id ?? events[0]?.id ?? null;
   const filteredEvents = filterCpdSessions(events, sessionFilter, sessionQuery);
   const selectedEvent = events.find((e) => e.id === effectiveEventId) ?? null;
+  // Several sessions can be open at once; the QR code always belongs to one named session.
+  const qrEvent = selectedEvent && selectedEvent.isOpen ? selectedEvent : openEvent;
+  const openSessionCount = events.filter(e => e.isOpen).length;
 
-  const [cpdCodeInput, setCpdCodeInput] = useState("");
   const [staffSearch, setStaffSearch] = useState("");
 
   // Navigation Tabs for new users (avoid vertical scrolling fatigue)
@@ -331,13 +334,6 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
     failed: Array<{ attendeeId: number; reason: string }>;
   } | null>(null);
 
-  useEffect(() => {
-    if (selectedEvent) {
-      setCpdCodeInput(selectedEvent.cpdCode ?? "");
-    } else {
-      setCpdCodeInput("");
-    }
-  }, [selectedEvent]);
 
   const attendeesQuery = trpc.cpd.listAttendees.useQuery(
     { institutionId, eventId: effectiveEventId ?? undefined },
@@ -348,9 +344,9 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
   const coordinatorValue = coordinatorName ?? settingsQuery.data?.coordinatorName ?? "";
 
   const publicUrl = useMemo(() => {
-    if (typeof window === "undefined" || !openEvent?.id) return "";
-    return `${window.location.origin}/cpd/register/${institutionId}?eventId=${openEvent.id}`;
-  }, [institutionId, openEvent?.id]);
+    if (typeof window === "undefined" || !qrEvent?.id) return "";
+    return `${window.location.origin}/cpd/register/${institutionId}?eventId=${qrEvent.id}`;
+  }, [institutionId, qrEvent?.id]);
 
   const updateCoordinatorMutation = trpc.cpd.updateCoordinator.useMutation({
     onSuccess: () => {
@@ -360,26 +356,6 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
     onError: (err) => toast.error(err.message || "Failed to update coordinator"),
   });
 
-  const createSessionMutation = trpc.institutionLearning.createSession.useMutation({
-    onSuccess: () => {
-      toast.success("Event opened for registration");
-      setNewEventName("");
-      setNewEventDate("");
-      setPresenterUserId(null);
-      setPresenterName("");
-      setPresenterCadre("");
-      setPresenterSubSpecialty("");
-      setPresenterCustomOther("");
-      setPresenterDepartment("");
-      setApprovingCouncil("NCK");
-      setCustomCouncil("");
-      setCpdPoints("");
-      setPresenterSearch("");
-      void utils.cpd.listEvents.invalidate({ institutionId });
-      void utils.cpd.getInstitutionalCpdAnalytics.invalidate({ institutionId });
-    },
-    onError: (err) => toast.error(err.message || "Failed to create CPD session"),
-  });
 
   const updateEventPresenterMutation = trpc.cpd.updateEventPresenter.useMutation({
     onSuccess: () => {
@@ -446,13 +422,6 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
     onError: (err) => toast.error(err.message || "Failed to void event"),
   });
 
-  const updateCpdCodeMutation = trpc.cpd.updateCpdCode.useMutation({
-    onSuccess: () => {
-      toast.success("CPD secret code updated");
-      void utils.cpd.listEvents.invalidate({ institutionId });
-    },
-    onError: (err) => toast.error(err.message || "Failed to update CPD code"),
-  });
 
   const updateSignatureMutation = trpc.cpd.updateSignature.useMutation({
     onSuccess: (res) => {
@@ -486,8 +455,8 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
       toast.error("Pop-up blocked.");
       return;
     }
-    const eventLabel = openEvent
-      ? `${openEvent.name} — ${openEvent.eventDate}`
+    const eventLabel = qrEvent
+      ? `${qrEvent.name} — ${qrEvent.eventDate}`
       : selectedEvent
         ? `${selectedEvent.name} — ${selectedEvent.eventDate}`
         : "";
@@ -964,8 +933,8 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                       </Button>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {openEvent
-                        ? `Open event: ${openEvent.name} (${openEvent.eventDate})`
+                      {qrEvent
+                        ? `This QR code is for: ${qrEvent.name} (${qrEvent.eventDate}).${openSessionCount > 1 ? ` ${openSessionCount} sessions are open; each has its own QR code. Press View on a session to show its code.` : ""}`
                         : "No event is currently open. Open one below to accept registrations."}
                     </p>
                   </div>
@@ -1330,219 +1299,12 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
         {!compact && cpdSubTab === "new_session" && (
           <Card>
             <CardHeader>
-              <CardTitle>Open CPD Event</CardTitle>
+              <CardTitle>New CPD session</CardTitle>
               <CardDescription>
-                Configure CNE/CME classification, presenter attributes, and points for upcoming or live sessions.
+                Create sessions from Learning, then CPD sessions, then New session. That form collects every detail the
+                NCK CPD Secret Code Award Application Form needs, so the request to NCK can be generated from it.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                <div>
-                  <Label htmlFor="cpd-event-name">Event title *</Label>
-                  <Input
-                    id="cpd-event-name"
-                    placeholder="e.g. Pediatric Shock & Fluid Resuscitation"
-                    value={newEventName}
-                    onChange={(e) => setNewEventName(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="cpd-event-date">Event date *</Label>
-                  <Input
-                    id="cpd-event-date"
-                    placeholder="e.g. 12 August 2026"
-                    value={newEventDate}
-                    onChange={(e) => setNewEventDate(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="cpd-event-type">Category / Type *</Label>
-                  <select
-                    id="cpd-event-type"
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={eventType}
-                    onChange={(e) => setEventType(e.target.value as any)}
-                  >
-                    <option value="cne">CNE (Continuing Nursing Education)</option>
-                    <option value="cme">CME (Continuing Medical Education)</option>
-                    <option value="cpd_general">CPD (General Interprofessional)</option>
-                    <option value="grand_rounds">Grand Rounds</option>
-                    <option value="journal_club">Journal Club / Audit</option>
-                    <option value="workshop">Skills Workshop</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="min-w-0">
-                  <Label htmlFor="cpd-presenter-name">
-                    Lead presenter {presenterUserId && <UserCheck className="inline h-3.5 w-3.5 text-emerald-600 ml-1" />}
-                  </Label>
-                  <SearchableDropdown
-                    id="cpd-lead-presenter"
-                    value={presenterUserId == null ? "" : String(presenterUserId)}
-                    onChange={(value) => {
-                      const user = (presenterSearchQuery.data ?? []).find(candidate => String(candidate.id) === value);
-                      if (!value || !user) {
-                        setPresenterSearch("");
-                        setPresenterUserId(null);
-                        setPresenterName("");
-                        setPresenterCadre("");
-                        setPresenterSubSpecialty("");
-                        setPresenterCustomOther("");
-                        setPresenterDepartment("");
-                        return;
-                      }
-                      setPresenterSearch("");
-                      setPresenterUserId(user.id);
-                      setPresenterName(user.fullName);
-                      setPresenterCadreFromUser(user.cadre, user.cadreOther, false);
-                      setPresenterDepartment(user.department || "");
-                    }}
-                    options={(presenterSearchQuery.data ?? []).map(user => ({
-                      value: String(user.id),
-                      label: user.fullName,
-                      description: [
-                        user.email || "No email",
-                        user.department || "Department not set",
-                        user.cadre || "Cadre not set",
-                        user.isInstitutionMember ? "Institution member" : "Paeds Resus account · not an institution member",
-                        user.departmentLinkStatus === "legacy_label_match" ? "Department link needs reconciliation" : null,
-                      ].join(" · "),
-                      searchText: [user.fullName, user.email, user.department, user.cadre].filter(Boolean).join(" "),
-                    }))}
-                    onSearchChange={setPresenterSearch}
-                    placeholder="Choose lead presenter"
-                    searchPlaceholder="Type name or email to search..."
-                    emptyText={debouncedPresenterSearch.length < 2 ? "Type at least 2 characters." : "No eligible presenter found in your authorised scope."}
-                    clearable
-                    searchAlwaysVisible
-                  />
-                  {debouncedPresenterSearch.length >= 2 && !presenterSearchQuery.isLoading && (presenterSearchQuery.data ?? []).length === 0 && presenterSearchDiagnosticsQuery.data && (
-                    <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-950">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
-                      <div>
-                        <p className="font-medium">No eligible presenter was found in this search scope.</p>
-                        {presenterSearchDiagnosticsQuery.data.missingCanonicalDepartmentLinkRows > 0 ? (
-                          <p className="mt-1">A matching staff record has a legacy department label without a canonical department link. It is shown only after safe label reconciliation; an administrator should repair the staff record.</p>
-                        ) : presenterSearchDiagnosticsQuery.data.excludedByDepartmentScope > 0 ? (
-                          <p className="mt-1">Matching staff exist outside your authorised department. Ask an institutional administrator to confirm the person’s department or appoint you to the correct scope.</p>
-                        ) : (
-                          <p className="mt-1">Confirm that the person has an active institution membership and a linked staff record. Do not broaden the search to another department.</p>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="cpd-presenter-cadre">Lead presenter cadre</Label>
-                  <Input
-                    id="cpd-presenter-cadre"
-                    value={presenterCadre || "Select a member to populate"}
-                    readOnly
-                    aria-readonly="true"
-                  />
-                </div>
-                <div className="sm:col-span-3 space-y-1">
-                  <Label htmlFor="cpd-presenter-department">Lead presenter department</Label>
-                  <Input
-                    id="cpd-presenter-department"
-                    value={presenterDepartment || "Select a member to populate"}
-                    readOnly
-                    aria-readonly="true"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-2">
-                <div>
-                  <Label htmlFor="cpd-approving-council">Approving Council</Label>
-                  <select
-                    id="cpd-approving-council"
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={approvingCouncil}
-                    onChange={(e) => setApprovingCouncil(e.target.value)}
-                  >
-                    <option value="NCK">NCK (Nursing Council of Kenya)</option>
-                    <option value="KMPDC">KMPDC (Medical Council)</option>
-                    <option value="COC">COC (Clinical Officers Council)</option>
-                    <option value="Other">Other / Custom</option>
-                    <option value="None">None / Not Approved</option>
-                  </select>
-                </div>
-                <div>
-                  <Label htmlFor="cpd-points">CPD Points</Label>
-                  <Input
-                    id="cpd-points"
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    placeholder="e.g. 2.0"
-                    value={cpdPoints}
-                    onChange={(e) => setCpdPoints(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {approvingCouncil === "Other" && (
-                <div className="max-w-md">
-                  <Label htmlFor="cpd-custom-council">Specify Council Name</Label>
-                  <Input
-                    id="cpd-custom-council"
-                    placeholder="e.g. Pharmacy and Poisons Board"
-                    value={customCouncil}
-                    onChange={(e) => setCustomCouncil(e.target.value)}
-                  />
-                </div>
-              )}
-
-              <div className="flex justify-end pt-2">
-                <Button
-                  onClick={() => {
-                    if (!presenterUserId) {
-                      toast.error("Choose the lead presenter from the active institution-member list.");
-                      return;
-                    }
-                    const finalCouncil = approvingCouncil === "None"
-                      ? null
-                      : approvingCouncil === "Other"
-                        ? customCouncil.trim()
-                        : approvingCouncil;
-                    const pointsNum = cpdPoints.trim() ? Number(cpdPoints) : null;
-
-                    createSessionMutation.mutate({
-                      institutionId,
-                      name: newEventName.trim(),
-                      eventDate: newEventDate.trim(),
-                      eventDateAt: /^\d{4}-\d{2}-\d{2}$/.test(newEventDate.trim()) ? newEventDate.trim() : null,
-                      eventType,
-                      audienceScope: "facility_wide",
-                      presenterUserId,
-                      presenterName: presenterName.trim() || null,
-                      presenterCadre: presenterCadre.trim() || null,
-                      presenterDepartment: presenterDepartment.trim() || null,
-                      approvingCouncil: finalCouncil,
-                      cpdPoints: pointsNum,
-                      coPresenters: [],
-                    });
-                  }}
-                  disabled={
-                    createSessionMutation.isPending ||
-                    newEventName.trim().length === 0 ||
-                    newEventDate.trim().length === 0 ||
-                    !presenterUserId ||
-                    (approvingCouncil === "Other" && customCouncil.trim().length === 0)
-                  }
-                >
-                  {createSessionMutation.isPending ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <PlusCircle className="mr-2 h-4 w-4" />
-                  )}
-                  Open Event
-                </Button>
-              </div>
-            </CardContent>
           </Card>
         )}
 
@@ -1632,38 +1394,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                 {selectedEvent && (
                   <div className="w-full mt-4 p-4 border border-border rounded-lg bg-muted/20 flex flex-col md:flex-row md:items-end gap-3">
                     <div className="flex-1">
-                      <Label htmlFor="cpd-code-input" className="text-sm font-medium">
-                        Verification Code (CPD Secret Code)
-                      </Label>
-                      <p className="text-xs text-muted-foreground mb-2">
-                        Setting this enables self-check-in verification logs for your attendees.
-                      </p>
-                      <div className="flex gap-2">
-                        <Input
-                          id="cpd-code-input"
-                          placeholder="e.g. Ready-Pals"
-                          value={cpdCodeInput}
-                          onChange={(e) => setCpdCodeInput(e.target.value)}
-                          className="max-w-xs font-mono"
-                        />
-                        <Button
-                          onClick={() =>
-                            updateCpdCodeMutation.mutate({
-                              institutionId,
-                              eventId: effectiveEventId,
-                              cpdCode: cpdCodeInput.trim(),
-                            })
-                          }
-                          disabled={updateCpdCodeMutation.isPending}
-                        >
-                          {updateCpdCodeMutation.isPending ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          ) : (
-                            <Save className="mr-2 h-4 w-4" />
-                          )}
-                          Save Code
-                        </Button>
-                      </div>
+                      <NckCodePanel institutionId={institutionId} eventId={selectedEvent.id} />
                     </div>
                     <div className="flex gap-2">
                       <Button

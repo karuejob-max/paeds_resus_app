@@ -24,7 +24,7 @@ describe("AclsHubHome", () => {
     render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
     expect(screen.getByRole("tabpanel", { name: "Today" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Start now/ })).toHaveLength(1);
-    expect(screen.queryByText("Cardiac tamponade arrest")).toBeNull();
+    expect(screen.queryByText("Slow heart that will not capture")).toBeNull();
     expect(screen.getAllByRole("tab")).toHaveLength(4);
   });
   it("shows every scenario in its room, including the special circumstances", async () => {

@@ -1,4 +1,5 @@
 import { cpdEventAuditEvents, cpdEventCoPresenters, cpdEvents } from "../../drizzle/schema";
+import type { NckSessionDetails } from "../../shared/cpd-nck-form";
 
 export type ResolvedInstitutionalPresenter = {
   userId: number;
@@ -24,9 +25,25 @@ export type CreateInstitutionalCpdSessionInput = {
   cpdPoints?: number | null;
   scheduledStartTime?: string | null;
   scheduledEndTime?: string | null;
+  /** NCK CPD Secret Code Award Application Form fields; required for new institutional sessions. */
+  nckDetails?: NckSessionDetails | null;
   presenter: ResolvedInstitutionalPresenter;
   coPresenters?: ResolvedInstitutionalPresenter[];
 };
+
+export function nckColumns(details: NckSessionDetails) {
+  return {
+    venue: details.venue,
+    mainOutcome: details.mainOutcome,
+    learningObjectives: JSON.stringify(details.learningObjectives),
+    targetParticipants: details.targetParticipants,
+    expectedParticipants: details.expectedParticipants,
+    teachingStrategy: details.teachingStrategy,
+    deliveryMode: details.deliveryMode,
+    learnerActivities: details.learnerActivities,
+    evaluationMethod: details.evaluationMethod,
+  };
+}
 
 /**
  * The single persistence path for institutional CPD sessions.
@@ -59,6 +76,7 @@ export async function createInstitutionalCpdSession(
     approvingCouncil: input.approvingCouncil ?? null,
     scheduledStartTime: input.scheduledStartTime ?? null,
     scheduledEndTime: input.scheduledEndTime ?? null,
+    ...(input.nckDetails ? nckColumns(input.nckDetails) : {}),
   });
   const eventId = Number((result as unknown as { insertId: number }).insertId);
 
@@ -69,7 +87,7 @@ export async function createInstitutionalCpdSession(
     previousStatus: null,
     nextStatus: "open",
     reason: "CPD session created",
-    changedFields: JSON.stringify(["name", "eventDate", "presenter", "audience", "cpdPoints"]),
+    changedFields: JSON.stringify(["name", "eventDate", "presenter", "audience", "cpdPoints", ...(input.nckDetails ? ["nckDetails"] : [])]),
     actorUserId: input.actorUserId,
   });
 

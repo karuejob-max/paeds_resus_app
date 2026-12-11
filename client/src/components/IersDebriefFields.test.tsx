@@ -16,4 +16,19 @@ describe("toStructuredDebrief", () => {
       improvements: [{ title: "Restock BVM", priority: "critical" }],
     });
   });
+
+  it("keeps a picked owner and leaves it out when it is the closer", () => {
+    expect(
+      toStructuredDebrief({
+        wentWell: "",
+        fixes: [
+          { title: "Restock BVM", priority: "high", ownerUserId: 42 },
+          { title: "Fix pager", priority: "medium" },
+        ],
+      }).improvements
+    ).toEqual([
+      { title: "Restock BVM", priority: "high", ownerUserId: 42 },
+      { title: "Fix pager", priority: "medium" },
+    ]);
+  });
 });

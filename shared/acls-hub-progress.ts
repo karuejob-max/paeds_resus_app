@@ -13,7 +13,7 @@ export type AclsZone = { id: "rhythm" | "arrest" | "beyond" | "special"; title: 
 
 /** The journey, in the order a learner should meet it. Every scenario here exists in the engine. */
 export const ACLS_ZONES: readonly AclsZone[] = [
-  { id: "rhythm", title: "Rhythm Room", tagline: "Read the monitor. Decide fast: shock, sync, pace or drug.", scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "bradycardia-no-pacer", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"] },
+  { id: "rhythm", title: "Rhythm Room", tagline: "Read the monitor. Decide fast: shock, sync, pace or drug.", scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "bradycardia-no-pacer", "pacing-failure", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"] },
   { id: "arrest", title: "Arrest Room", tagline: "No pulse. Run the code: CPR, shocks, drugs, reversible causes.", scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"] },
   { id: "special", title: "Special Circumstances", tagline: "The cause is the key. Find it, treat it, and keep the CPR going.", scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"] },
   { id: "beyond", title: "Beyond the Arrest", tagline: "Pulse is back. Now keep the patient alive.", scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest"] },

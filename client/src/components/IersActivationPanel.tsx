@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { EMPTY_DEBRIEF, IersDebriefFields, toStructuredDebrief, type DebriefDraft } from "@/components/IersDebriefFields";
 
 function label(value: string) {
@@ -26,6 +27,8 @@ const EVENT_TYPES = [
 
 export function IersActivationPanel({ institutionId }: { institutionId: number }) {
   const utils = trpc.useUtils();
+  const { user } = useAuth();
+  const ownersQuery = trpc.iers.listActionOwners.useQuery({ institutionId }, { staleTime: 60_000, retry: 1 });
   const [activationType, setActivationType] = useState<(typeof EVENT_TYPES)[number][0]>("code_blue");
   const [location, setLocation] = useState("");
   const [department, setDepartment] = useState("");
@@ -205,6 +208,8 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
                       idPrefix={`activation-${activation.id}`}
                       value={debriefById[activation.id] ?? EMPTY_DEBRIEF}
                       onChange={(next) => setDebriefById((current) => ({ ...current, [activation.id]: next }))}
+                      owners={ownersQuery.data}
+                      currentUserId={user?.id}
                     />
                     <Button
                       size="sm"
