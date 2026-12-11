@@ -56,8 +56,33 @@ describe("critical care plan follows the 12-lead", () => {
 });
 
 describe("pacing", () => {
-  it("raises the displayed rate to the paced rate", () => {
-    const s = run(createAdultAclsSimulation("high-grade-av-block"), { type: "assess", target: "rhythm" }, { type: "pace" });
-    expect(s.patient.heartRate).toBeGreaterThanOrEqual(70);
+  const start = () => run(createAdultAclsSimulation("high-grade-av-block"), { type: "assess", target: "rhythm" }, { type: "pace" });
+  const up = (s: AdultAclsState, n: number) => run(s, ...Array.from({ length: n }, () => ({ type: "adjust_pacer", deltaMa: 10 }) as AdultAclsCommand));
+  const last = (s: AdultAclsState) => s.events[s.events.length - 1];
+  it("starting the pacer alone captures nothing: the rate stays slow", () => {
+    const s = start();
+    expect(s.patient.heartRate).toBe(30);
+    expect(last(run(s, { type: "check_pacer", kind: "electrical" })).code).toBe("pacing.check.electrical.none");
+  });
+  it("electrical capture comes before mechanical capture: a QRS without a pulse", () => {
+    const s = up(start(), 3); // 50 mA
+    expect(s.patient.heartRate).toBe(70);
+    expect(last(run(s, { type: "check_pacer", kind: "electrical" })).code).toBe("pacing.check.electrical.captured");
+    expect(last(run(s, { type: "check_pacer", kind: "mechanical" })).code).toBe("pacing.check.mechanical.none");
+    expect(s.patient.systolicBp).toBeLessThan(90);
+  });
+  it("full capture at 60 mA, then 10 mA above secures it; sitting on the threshold or far above does not", () => {
+    let s = up(start(), 4);
+    s = run(s, { type: "check_pacer", kind: "electrical" });
+    expect(last(run(s, { type: "check_pacer", kind: "mechanical" })).code).toBe("pacing.check.mechanical.captured");
+    s = run(s, { type: "check_pacer", kind: "mechanical" });
+    const secured = run(s, { type: "adjust_pacer", deltaMa: 10 }, { type: "check_pacer", kind: "mechanical" });
+    expect(last(secured).type).toBe("pacing_secured");
+    const tooHigh = run(s, { type: "adjust_pacer", deltaMa: 10 }, { type: "adjust_pacer", deltaMa: 10 }, { type: "adjust_pacer", deltaMa: 10 }, { type: "check_pacer", kind: "mechanical" });
+    expect(last(tooHigh).type).not.toBe("pacing_secured");
+  });
+  it("turning the current back below threshold loses the capture", () => {
+    const s = run(up(start(), 4), { type: "adjust_pacer", deltaMa: -10 }, { type: "adjust_pacer", deltaMa: -10 });
+    expect(s.patient.heartRate).toBe(30);
   });
 });
