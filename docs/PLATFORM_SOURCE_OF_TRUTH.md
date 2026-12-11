@@ -545,6 +545,10 @@ Provider identity (users + providerProfiles)
     ├── Institutional Life Support state (enrollments + institutionalTrainingOrders + institutionalTrainingOrderProviders + ilsCredentialRequests)
     │       └── feeds Paeds Resus competency certification, institution-paid provider cohorts, and separately reviewed AHA credentialing requests
     │
+    ├── IERS drill programme (iers_drill_schedules + iers_drills.schedule_id / facility_department_id)
+    │       └── a standing drill rhythm per facility department and scenario; with iersActivationEvents feeds
+    │          time-to-first-responder trends (drills vs real activations, IERMS 1.5)
+    │
     ├── IERP programme state (ierpProgramEnrollments + ierpPhase1Evidence + ierpPayments)
     │       └── feeds intern readiness progression and programme payment reconciliation
     │          (does not grant IERS access and does not replace NERP state)
