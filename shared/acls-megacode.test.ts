@@ -17,10 +17,10 @@ describe("ACLS megacode", () => {
     const seen = new Set(Array.from({ length: 200 }, (_, i) => buildMegacode(i).join()));
     expect(seen.size).toBeGreaterThan(30);
   });
-  it("passes only with the mark, no critical error and no very low patient", () => {
+  it("passes only when every patient reaches the mark, with no critical error", () => {
     expect(megacodeVerdict([{ scenarioId: "a", score: 90, criticalFailures: 0 }, { scenarioId: "b", score: 80, criticalFailures: 0 }, { scenarioId: "c", score: 100, criticalFailures: 0 }]).passed).toBe(true);
     expect(megacodeVerdict([{ scenarioId: "a", score: 100, criticalFailures: 0 }, { scenarioId: "b", score: 100, criticalFailures: 1 }, { scenarioId: "c", score: 100, criticalFailures: 0 }]).passed).toBe(false);
-    expect(megacodeVerdict([{ scenarioId: "a", score: 100, criticalFailures: 0 }, { scenarioId: "b", score: 100, criticalFailures: 0 }, { scenarioId: "c", score: 40, criticalFailures: 0 }]).passed).toBe(false);
+    expect(megacodeVerdict([{ scenarioId: "a", score: 100, criticalFailures: 0 }, { scenarioId: "b", score: 100, criticalFailures: 0 }, { scenarioId: "c", score: 60, criticalFailures: 0 }]).passed).toBe(false);
     expect(megacodeVerdict([{ scenarioId: "a", score: 100, criticalFailures: 0 }]).passed).toBe(false);
   });
 });
