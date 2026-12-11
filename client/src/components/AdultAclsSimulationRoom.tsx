@@ -71,6 +71,7 @@ export const COMMANDS: readonly { label: string; command: AdultAclsCommand }[] =
   { label: "Analgesia (fentanyl)", command: { type: "give_sedation", drug: "analgesia" } },
   { label: "Sedation (midazolam)", command: { type: "give_sedation", drug: "sedation" } },
   { label: "Calcium", command: { type: "give_calcium" } },
+  { label: "Naloxone", command: { type: "give_naloxone" } },
   { label: "Unsynchronized high-energy shock", command: { type: "defibrillate" } },
   { label: "Magnesium sulfate", command: { type: "give_magnesium" } },
   { label: "Epinephrine", command: { type: "give_epinephrine" } },

@@ -317,6 +317,14 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     honestPath: [assess("breathing"), BAG_10, REASSESS, END],
   },
   {
+    id: "opioid-overdose",
+    family: "respiratory",
+    guidelines: ["2025 Opioid-Associated Emergencies: for a patient with a pulse who is not breathing normally, open the airway and give rescue breaths (one every 6 seconds) while naloxone is prepared; give naloxone, then keep watching because it can wear off before the opioid. If there is no pulse, start CPR: naloxone is secondary."],
+    requiredEvents: [{ type: "oxygen" }, { type: "ventilation" }, { type: "naloxone" }, { type: "assessment" }, { type: "reassessment" }],
+    honestPath: [assess("breathing"), BAG_10, { type: "give_naloxone" }, REASSESS, END],
+    mustNotPassPaths: [{ label: "naloxone alone, never supporting the breathing", path: [assess("breathing"), { type: "give_naloxone" }, REASSESS, END] }],
+  },
+  {
     id: "rosc-post-arrest",
     family: "post_arrest",
     guidelines: ["2025 Post-Cardiac Arrest Care: support oxygenation, ventilation and perfusion; reassess; avoid hypotension and hypoxaemia."],
@@ -339,6 +347,7 @@ const REQUIREMENT_LABELS: Readonly<Record<string, string>> = {
   "chronotrope.infusion": "Start an epinephrine or dopamine infusion to raise the rate",
   pacing: "Start transcutaneous pacing",
   calcium: "Give calcium for the high potassium",
+  naloxone: "Give naloxone to reverse the opioid",
   magnesium: "Give magnesium sulfate for torsades de pointes",
   pacing_secured: "Pace until there is both electrical and mechanical capture, then set the output 10 mA above the capture level",
   "medication.adenosine": "Give adenosine",

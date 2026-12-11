@@ -188,3 +188,17 @@ describe("torsades: unstable polymorphic VT", () => {
     expect(s.events.some((e) => e.type === "magnesium")).toBe(false);
   });
 });
+
+describe("opioid overdose", () => {
+  const start = () => reduceAdultAclsSimulation(createAdultAclsSimulation("opioid-overdose"), { type: "assess", target: "breathing" } as never);
+  it("naloxone improves the breathing, once, and is refused where there is no opioid problem", () => {
+    const a = start();
+    const b = reduceAdultAclsSimulation(a, { type: "give_naloxone" });
+    expect(b.events.some((e) => e.type === "naloxone")).toBe(true);
+    expect(b.patient.hidden.ventilation).toBeGreaterThan(a.patient.hidden.ventilation);
+    const c = reduceAdultAclsSimulation(b, { type: "give_naloxone" });
+    expect(c.events.filter((e) => e.type === "naloxone")).toHaveLength(1);
+    const d = reduceAdultAclsSimulation(createAdultAclsSimulation("pea"), { type: "give_naloxone" });
+    expect(d.events.some((e) => e.type === "naloxone")).toBe(false);
+  });
+});

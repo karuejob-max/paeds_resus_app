@@ -104,6 +104,7 @@ export type AdultAclsScenarioId =
   | "rosc-post-arrest"
   | "acs-to-vf"
   | "hypoxia-to-arrest"
+  | "opioid-overdose"
   | "reversible-cause-arrest"
   | "tamponade-arrest"
   | "hyperkalaemia-arrest"
@@ -196,6 +197,7 @@ export type AdultAclsCommand =
   | { type: "give_sedation"; drug: "analgesia" | "sedation" }
   | { type: "give_calcium" }
   | { type: "give_magnesium" }
+  | { type: "give_naloxone" }
   | { type: "check_pacer"; kind: "electrical" | "mechanical" }
   | { type: "give_epinephrine" }
   | { type: "give_antiarrhythmic" }
@@ -280,6 +282,7 @@ const ADULT_ACLS_BASE_SCENARIOS: readonly { id: AdultAclsScenarioId; title: stri
   { id: "rosc-post-arrest", title: "ROSC and post-arrest deterioration", subtitle: "Pulse returns, but ventilation and perfusion remain unstable.", cause: "post_arrest_shock", initial: { rhythm: "sinus_rhythm", pulse: "reduced", heartRate: 108, systolicBp: 92, diastolicBp: 51, spo2: 69, respiratoryRate: 8, breathing: "hypoventilating", mentalStatus: "altered", phase: "post_rosc", trajectory: "rosc", hidden: { cardiacOutput: 0.42, coronaryPerfusion: 0.5, cerebralPerfusion: 0.42, oxygenation: 0.48, ventilation: 0.32, circulatingVolume: 0.76, vascularTone: 0.5, myocardialFunction: 0.55, oxygenDebt: 38, metabolicDebt: 48, probabilityOfRosc: 0, probabilityOfReArrest: 0.5, causeLoad: 0.7 } } },
   { id: "acs-to-vf", title: "ACS to VF arrest", subtitle: "Chest discomfort progresses through ischaemia to ventricular arrest.", cause: "coronary_thrombosis", initial: { rhythm: "sinus_tachycardia", pulse: "adequate", heartRate: 104, systolicBp: 133, diastolicBp: 74, spo2: 95, respiratoryRate: 20, breathing: "adequate", mentalStatus: "alert", phase: "stable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.85, coronaryPerfusion: 0.5, cerebralPerfusion: 0.84, oxygenation: 0.93, ventilation: 0.9, circulatingVolume: 0.95, vascularTone: 0.82, myocardialFunction: 0.74, oxygenDebt: 8, metabolicDebt: 10, probabilityOfRosc: 0.2, probabilityOfReArrest: 0.35, causeLoad: 0.78 } } },
   { id: "hypoxia-to-arrest", title: "Hypoxia to arrest", subtitle: "Respiratory failure progresses to bradycardia and arrest when untreated.", cause: "hypoxia", initial: { rhythm: "sinus_tachycardia", pulse: "reduced", heartRate: 126, systolicBp: 110, diastolicBp: 61, spo2: 61, respiratoryRate: 32, breathing: "hypoventilating", mentalStatus: "confused", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.58, coronaryPerfusion: 0.62, cerebralPerfusion: 0.52, oxygenation: 0.35, ventilation: 0.38, circulatingVolume: 0.88, vascularTone: 0.68, myocardialFunction: 0.62, oxygenDebt: 48, metabolicDebt: 42, probabilityOfRosc: 0.25, probabilityOfReArrest: 0.55, causeLoad: 0.8 } } },
+  { id: "opioid-overdose", title: "Drowsy and hardly breathing", subtitle: "A very drowsy patient with a pulse who is hardly breathing.", cause: "hypoxia", initial: { rhythm: "sinus_bradycardia", pulse: "reduced", heartRate: 48, systolicBp: 106, diastolicBp: 59, spo2: 64, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.52, coronaryPerfusion: 0.6, cerebralPerfusion: 0.5, oxygenation: 0.4, ventilation: 0.18, circulatingVolume: 0.9, vascularTone: 0.7, myocardialFunction: 0.62, oxygenDebt: 40, metabolicDebt: 34, probabilityOfRosc: 0.25, probabilityOfReArrest: 0.5, causeLoad: 0.85 } } },
   { id: "reversible-cause-arrest", title: "Reversible-cause arrest", subtitle: "Arrest with evidence that must guide cause-specific treatment.", cause: "tension_pneumothorax", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 96, systolicBp: 0, diastolicBp: 0, spo2: 54, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.24, ventilation: 0, circulatingVolume: 0.88, vascularTone: 0.4, myocardialFunction: 0.64, oxygenDebt: 64, metabolicDebt: 68, probabilityOfRosc: 0.12, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
   { id: "tamponade-arrest", title: "Cardiac tamponade arrest", subtitle: "Arrest after penetrating chest trauma; the findings point to a cause that CPR alone will not fix.", cause: "cardiac_tamponade", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 104, systolicBp: 0, diastolicBp: 0, spo2: 58, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.3, ventilation: 0, circulatingVolume: 0.7, vascularTone: 0.4, myocardialFunction: 0.62, oxygenDebt: 60, metabolicDebt: 64, probabilityOfRosc: 0.14, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
   { id: "hyperkalaemia-arrest", title: "Hyperkalaemia arrest", subtitle: "A dialysis patient collapses; the history and rhythm point to a metabolic cause.", cause: "hyperkalaemia", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 42, systolicBp: 0, diastolicBp: 0, spo2: 58, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.03, coronaryPerfusion: 0.04, cerebralPerfusion: 0.02, oxygenation: 0.3, ventilation: 0, circulatingVolume: 0.9, vascularTone: 0.4, myocardialFunction: 0.62, oxygenDebt: 60, metabolicDebt: 64, probabilityOfRosc: 0.14, probabilityOfReArrest: 0.8, causeLoad: 0.92 } } },
@@ -494,6 +497,11 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
     if (!hasEvent(state, "vagal")) return { label: "Vagal manoeuvre", command: { type: "vagal_manoeuvre" }, reason: "Try a vagal manoeuvre first while perfusion remains adequate." };
     if (!state.events.some((event) => event.type === "medication" && event.code === "medication.adenosine_6mg")) return { label: "Adenosine 6 mg", command: { type: "give_adenosine", dose: 6 }, reason: "The rhythm persisted after vagal manoeuvre; give the first rapid IV adenosine dose." };
     if (!state.events.some((event) => event.type === "medication" && event.code === "medication.adenosine_12mg" || event.codes.includes("medication.adenosine_12mg"))) return { label: "Adenosine 12 mg", command: { type: "give_adenosine", dose: 12 }, reason: "The rhythm persisted after 6 mg; give the second 12 mg dose, then reassess." };
+  }
+  if (state.scenarioId === "opioid-overdose") {
+    if (!hasAssessmentTarget(state, "breathing")) return { label: "Assess breathing", command: { type: "assess", target: "breathing" }, reason: "Look at the breathing first." };
+    if (!hasEvent(state, "ventilation")) return { label: "Assist ventilation", command: { type: "assist_ventilation", ratePerMin: 10 }, reason: "Breathe for the patient with a bag-mask while the reversal drug is prepared." };
+    if (!hasEvent(state, "naloxone")) return { label: "Naloxone", command: { type: "give_naloxone" }, reason: "Reverse the opioid." };
   }
   if (state.scenarioId === "torsades-unstable") {
     if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Look at the rhythm first." };
@@ -953,6 +961,13 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       if (next.events.some((e) => e.type === "magnesium")) return notDone(next, "Magnesium has already been given.");
       next.patient.hidden.probabilityOfReArrest = 0.05; next.patient.hidden.causeLoad = clamp(next.patient.hidden.causeLoad - 0.4);
       return addEvent(next, "magnesium", "medication.magnesium", "ok", "The nurse gives 2 g of magnesium sulfate through the line over a few minutes. Torsades is much less likely to start again.");
+    }
+    case "give_naloxone": {
+      if (next.scenarioId !== "opioid-overdose") return notDone(next, "Naloxone reverses opioids. There is no sign of an opioid problem here.");
+      if (next.events.some((e) => e.type === "naloxone")) return notDone(next, "Naloxone has already been given. Keep breathing for the patient until they breathe well on their own.");
+      next.patient.hidden.ventilation = clamp(next.patient.hidden.ventilation + 0.4); next.patient.hidden.oxygenation = clamp(next.patient.hidden.oxygenation + 0.1); next.patient.hidden.causeLoad = clamp(next.patient.hidden.causeLoad - 0.5);
+      next.patient = { ...next.patient, mentalStatus: "confused" };
+      return addEvent(next, "naloxone", "medication.naloxone", "ok", "The nurse gives naloxone (0.4 to 2 mg, into the muscle or the nose, or through the line). Over a minute or two the patient starts to breathe on their own and stirs. It can wear off before the opioid does, so keep watching.");
     }
     case "give_calcium": {
       if (!["pacing-failure"].includes(next.scenarioId)) return notDone(next, "Calcium is not indicated here: there is nothing pointing to high potassium.");
