@@ -986,3 +986,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS: analgesia/sedation before pacing (scored in AV block) and noted at synchronized cardioversion; new case "Slow heart that will not capture" (failed mechanical capture: check pads, calcium, infusion bridge, expert help); calcium action | Merged |
 | #next | ACLS pacer panel: the "pacing failed" notice clears once the cause is treated with calcium | Merged |
 | #next | ACLS megacode: three different patients back to back in Standard mode (pulse patient, arrest, cause-driven arrest), names hidden, combined verdict at the 70% pass mark with no critical error; simulator practice, not a certificate | Merged |
+| #next | ACLS megacode: the address bar no longer shows the case name during a megacode | Merged |
