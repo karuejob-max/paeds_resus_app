@@ -19,6 +19,7 @@ import { ACLS_TEAM_DDL } from "../lib/acls-team-ddl";
 import { BLS_SKILLS_DDL } from "../lib/bls-skills-ddl";
 import { ACQUISITION_DDL } from "../lib/acquisition-ddl";
 import { ensureLearningTargetMetricKeys } from "../lib/learning-targets-ddl";
+import { fixGynaecologySpelling } from "../lib/department-spelling-fix";
 import { ACLS_REVIEW_DDL } from "../lib/acls-review-ddl";
 import { CAPSTONE_ATTEMPTS_DDL } from "../lib/capstone-attempts-ddl";
 import { ensureMicroCoursesCatalog, MICRO_COURSE_CATALOG } from "../lib/micro-course-catalog";
@@ -194,6 +195,7 @@ export async function runMigrations() {
     for (const statement of BLS_SKILLS_DDL) await db.execute(sql.raw(statement));
     for (const statement of ACQUISITION_DDL) await db.execute(sql.raw(statement));
     console.log(`[0224] learning target metrics: ${await ensureLearningTargetMetricKeys(db)}`);
+    console.log(`[department-spelling] Gynaecology fixed in ${await fixGynaecologySpelling(db)} rows`);
     for (const statement of ACLS_REVIEW_DDL) await db.execute(sql.raw(statement));
     for (const statement of CAPSTONE_ATTEMPTS_DDL) await db.execute(sql.raw(statement));
 
