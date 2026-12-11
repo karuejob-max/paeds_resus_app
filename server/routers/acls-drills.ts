@@ -5,6 +5,7 @@ import { integritySignals, type AttemptRow } from "@shared/acls-integrity";
 import { buildTeamBoard, MIN_TEAM_SIZE } from "@shared/acls-team-board";
 import { analyseItems } from "@shared/acls-item-analysis";
 import { describeRun, summariseStuckPoints } from "@shared/acls-stuck-points";
+import { summariseCapstoneStruggles } from "@shared/capstone-struggles";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -165,6 +166,18 @@ export const aclsDrillsRouter = router({
     const rows = rowsOf(await db.execute(sql`SELECT programType, scenarioId, passed, criticalFailure, eventLog FROM ahaPracticeLabAttempts WHERE programType IN ('acls','pals','bls','nrp','heartsaver') AND createdAt >= DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id DESC LIMIT 3000`));
     const attempts = rows.map((r) => { let log: unknown = r.eventLog; if (typeof log === "string") { try { log = JSON.parse(log); } catch { log = null; } } return { scenarioId: `${String(r.programType).toUpperCase()} · ${String(r.scenarioId)}`, passed: Number(r.passed) === 1 && Number(r.criticalFailure) === 0, eventLog: log }; });
     return { attempts: attempts.length, scenarios: summariseStuckPoints(attempts) };
+  }),
+
+  /** Capstone simulations: per programme and phase, the fail rate and the steps most often missed or misordered. Owner only. */
+  adminCapstoneStruggles: adminProcedure.query(async () => {
+    const db = await requireDb();
+    let rows: any[] = [];
+    try {
+      rows = rowsOf(await db.execute(sql`SELECT program_type, phase, passed, missing_critical_json, misplaced_json FROM capstone_step_attempts WHERE created_at >= DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id DESC LIMIT 5000`));
+    } catch { /* table is created at startup; an old database may not have it yet */ }
+    const list = (v: unknown): string[] => { try { const a = typeof v === "string" ? JSON.parse(v) : v; return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
+    const attempts = rows.map((r) => ({ programType: String(r.program_type), phase: String(r.phase), passed: Number(r.passed) === 1, missingCritical: list(r.missing_critical_json), misplaced: list(r.misplaced_json) }));
+    return { attempts: attempts.length, phases: summariseCapstoneStruggles(attempts) };
   }),
 
   /** What recent learners actually pressed, run by run, so a problem can be narrowed to the exact moment. Owner only. */

@@ -30,6 +30,7 @@ export default function NerpOfferPage() {
     description:
       "NERP is Paeds Resus's staged nursing emergency-readiness pathway in Kenya: six monthly KES 2,500 payments, BLS-first learning, ACLS progression, and verified professional eligibility.",
     path: "/programs/nerp-acls",
+    imagePath: "/og-nerp.png",
   });
   const jsonLd = buildJsonLdGraph([
     buildOrganizationJsonLd(),

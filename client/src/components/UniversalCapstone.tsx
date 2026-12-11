@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import { AlertCircle, ArrowDown, ArrowUp, CheckCircle2, GripVertical } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, CheckCircle2, GripVertical, RotateCcw } from "lucide-react";
+import { CAPSTONE_PASS_PERCENT, reviewCapstoneOrder } from "@shared/capstone-passmark";
 import { ACLS_CAPSTONE_SCENARIOS, calculateACLSScore } from "../lib/resus/acls-capstone";
 import { BLS_CAPSTONE_SCENARIOS, calculateBLSScore } from "../lib/resus/bls-capstone";
 import { NRP_CAPSTONE_SCENARIOS, calculateNRPScore } from "../lib/resus/nrp-capstone";
@@ -14,9 +15,11 @@ interface UniversalCapstoneProps {
   programType: ProgramType;
   onComplete: (score: number, passed: boolean) => void;
   onClose?: () => void;
+  /** Called after every submitted phase, pass or fail, so struggles can be tracked. Step names are the learner-facing descriptions. */
+  onPhaseAttempt?: (attempt: { phase: string; score: number; passed: boolean; userOrder: string[]; missingCritical: string[]; misplaced: string[] }) => void;
 }
 
-export function UniversalCapstone({ programType, onComplete, onClose }: UniversalCapstoneProps) {
+export function UniversalCapstone({ programType, onComplete, onClose, onPhaseAttempt }: UniversalCapstoneProps) {
   const config = {
     pals: { scenarios: PALS_CAPSTONE_SCENARIOS, scorer: calculatePALSScore, theme: "bg-emerald-600", title: "PALS Capstone Simulation" },
     acls: { scenarios: ACLS_CAPSTONE_SCENARIOS, scorer: calculateACLSScore, theme: "bg-red-600", title: "ACLS Megacode Simulation" },
@@ -30,6 +33,8 @@ export function UniversalCapstone({ programType, onComplete, onClose }: Universa
   const [userOrder, setUserOrder] = useState<string[]>([]);
   const [phaseScores, setPhaseScores] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<string[]>([]);
+  const [failedReview, setFailedReview] = useState<{ missingCritical: string[]; misplaced: string[] } | null>(null);
+  const [advancing, setAdvancing] = useState(false);
 
   const currentPhase = phases[currentPhaseIndex];
   const scenario = (config.scenarios as any)[currentPhase];
@@ -78,26 +83,52 @@ export function UniversalCapstone({ programType, onComplete, onClose }: Universa
     setUserOrder((currentOrder) => currentOrder.filter((item) => item !== id));
   };
 
+  const describe = (id: string) => scenario.interventions[id]?.description ?? id;
+
   const handleSubmitPhase = () => {
+    if (advancing || userOrder.length === 0) return;
     const result = (config.scorer as any)(currentPhase, userOrder);
+    const passed = result.passed === true && result.score >= CAPSTONE_PASS_PERCENT;
     const updatedScores = { ...phaseScores, [currentPhase]: result.score };
     setPhaseScores(updatedScores);
     setFeedback(result.feedback);
 
-    if (result.passed) {
-      setTimeout(() => {
-        if (currentPhaseIndex < phases.length - 1) {
-          setCurrentPhaseIndex(currentPhaseIndex + 1);
-          setUserOrder([]);
-          setFeedback([]);
-        } else {
-          const totalScore = Math.round(
-            Object.values(updatedScores).reduce((a, b) => a + b, 0) / phases.length
-          );
-          onComplete(totalScore, totalScore >= 50);
-        }
-      }, 2000);
+    const criticalIds = Object.keys(scenario.interventions).filter((id) => scenario.interventions[id].critical);
+    const review = reviewCapstoneOrder(scenario.correctOrder, criticalIds, userOrder);
+    onPhaseAttempt?.({
+      phase: currentPhase,
+      score: result.score,
+      passed,
+      userOrder: userOrder.map(describe),
+      missingCritical: review.missingCritical.map(describe),
+      misplaced: review.misplaced.map(describe),
+    });
+
+    if (!passed) {
+      setFailedReview(review);
+      return;
     }
+    setFailedReview(null);
+    setAdvancing(true);
+    setTimeout(() => {
+      setAdvancing(false);
+      if (currentPhaseIndex < phases.length - 1) {
+        setCurrentPhaseIndex(currentPhaseIndex + 1);
+        setUserOrder([]);
+        setFeedback([]);
+      } else {
+        const totalScore = Math.round(
+          phases.reduce((sum, phase) => sum + (updatedScores[phase] ?? 0), 0) / phases.length
+        );
+        onComplete(totalScore, totalScore >= CAPSTONE_PASS_PERCENT);
+      }
+    }, 2000);
+  };
+
+  const handleRetryPhase = () => {
+    setUserOrder([]);
+    setFeedback([]);
+    setFailedReview(null);
   };
 
   const progress = ((currentPhaseIndex + 1) / phases.length) * 100;
@@ -202,17 +233,31 @@ export function UniversalCapstone({ programType, onComplete, onClose }: Universa
 
         {feedback.length > 0 && (
           <Card className={`mb-6 p-4 border-l-4 ${
-            phaseScores[currentPhase] >= 50 
+            phaseScores[currentPhase] >= CAPSTONE_PASS_PERCENT && !failedReview 
               ? "bg-green-50 dark:bg-green-900/20 border-l-green-600 text-green-900 dark:text-green-100" 
               : "bg-red-50 dark:bg-red-900/20 border-l-red-600 text-red-900 dark:text-red-100"
           }`}>
             <div className="flex gap-3">
-              {phaseScores[currentPhase] >= 50 
+              {phaseScores[currentPhase] >= CAPSTONE_PASS_PERCENT && !failedReview 
                 ? <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-400 mt-0.5" /> 
                 : <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5" />}
               <div>
                 <p className="font-semibold mb-2">Score: {phaseScores[currentPhase]}%</p>
                 {feedback.map((msg, idx) => <p key={idx} className="text-sm">{msg}</p>)}
+                {failedReview && (
+                  <div className="mt-3 space-y-2 text-sm">
+                    <p>You need {CAPSTONE_PASS_PERCENT}% with every critical step included to pass this phase. Look at the order below, then try again.</p>
+                    {failedReview.misplaced.length > 0 && (
+                      <p><span className="font-semibold">Well out of order:</span> {failedReview.misplaced.map(describe).join(", ")}.</p>
+                    )}
+                    <div>
+                      <p className="font-semibold">Correct order</p>
+                      <ol className="ml-5 list-decimal">
+                        {scenario.correctOrder.map((id: string) => <li key={id}>{describe(id)}</li>)}
+                      </ol>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </Card>
@@ -220,7 +265,11 @@ export function UniversalCapstone({ programType, onComplete, onClose }: Universa
 
         <div className="flex gap-4 justify-end">
           {onClose && <Button variant="outline" onClick={onClose}>Close</Button>}
-          <Button onClick={handleSubmitPhase} disabled={userOrder.length === 0} className={config.theme + " text-white"}>Submit Phase</Button>
+          {failedReview ? (
+            <Button onClick={handleRetryPhase} className={config.theme + " text-white"}><RotateCcw className="w-4 h-4 mr-2" aria-hidden="true" />Try this phase again</Button>
+          ) : (
+            <Button onClick={handleSubmitPhase} disabled={userOrder.length === 0 || advancing} className={config.theme + " text-white"}>Submit Phase</Button>
+          )}
         </div>
       </div>
     </div>

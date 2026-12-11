@@ -77,8 +77,9 @@ export default function IerpLanding() {
   usePageMeta({
     title: "IERP Kenya — Intern Emergency Readiness Program | Paeds Resus",
     description:
-      "IERP is Paeds Resus's individual intern emergency-readiness pathway in Kenya: BLS, ACLS, evidence, online simulations, hands-on assessment, and a KES 15,000 programme fee.",
+      "IERP is Paeds Resus's individual intern emergency-readiness pathway in Kenya: BLS, ACLS, evidence, online simulations, hands-on assessment, and a KES 15,000 programme fee payable in instalments.",
     path: "/programs/ierp",
+    imagePath: "/og-ierp.png",
   });
   const jsonLd = buildJsonLdGraph([
     buildOrganizationJsonLd(),
