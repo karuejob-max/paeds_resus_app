@@ -96,6 +96,7 @@ const steps = [
   "db:apply-0176",
   "db:apply-0177",
   "db:apply-0178",
+  "db:apply-0221",
   "db:verify-iers",
 ];
 

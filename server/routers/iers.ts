@@ -34,6 +34,7 @@ import {
   facilityPoles,
   facilityDepartments,
 } from "../../drizzle/schema";
+import { defaultDueDate, withDueState } from "../lib/facility-actions";
 import { assertInstitutionAccess } from "../lib/institution-access";
 import { assertInstitutionScope, departmentNamesForScope } from "../lib/institution-scope";
 import { departmentLabelsMatch } from "../../shared/clinical-departments";
@@ -1282,7 +1283,7 @@ export const iersRouter = router({
         gapDescription: input.gapDescription,
         ownerUserId,
         priority: input.priority,
-        dueDate: input.dueDate ?? null,
+        dueDate: input.dueDate ?? defaultDueDate(),
         createdByUserId: ctx.user.id,
       });
       return { success: true, actionId: (result as unknown as { insertId: number }).insertId };
@@ -1301,7 +1302,9 @@ export const iersRouter = router({
       if (access.kind === "provider") {
         predicates.push(or(eq(iersActionItems.ownerUserId, ctx.user.id), eq(iersActionItems.createdByUserId, ctx.user.id)) as any);
       }
-      return db.select().from(iersActionItems).where(and(...predicates)).orderBy(desc(iersActionItems.updatedAt));
+      const now = new Date();
+      const rows = await db.select().from(iersActionItems).where(and(...predicates)).orderBy(desc(iersActionItems.updatedAt));
+      return rows.map(row => withDueState(row, now));
     }),
 
   /** Owner or institution leader updates progress and documents closure evidence. */

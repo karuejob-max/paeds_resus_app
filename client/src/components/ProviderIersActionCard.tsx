@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
+import { formatDue } from "@/lib/facility-actions";
 import { toast } from "sonner";
 
 function label(value: string) {
@@ -39,7 +40,7 @@ export default function ProviderIersActionCard() {
       <CardContent className="p-4 space-y-3">
         {activeActions.map((action) => (
           <div key={action.id} className="rounded-lg border border-amber-100 p-3 space-y-2">
-            <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-sm text-slate-900">{action.title}</p><p className="text-xs text-slate-600 mt-1">{action.gapDescription}</p></div><Badge variant="outline" className="border-amber-200 text-amber-800 shrink-0">{label(action.status)}</Badge></div>
+            <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-sm text-slate-900">{action.title}</p><p className="text-xs text-slate-600 mt-1">{action.gapDescription}</p><p className={`mt-1 text-[11px] ${action.overdue ? "font-semibold text-red-700" : "text-slate-500"}`}>Due {formatDue(action.effectiveDueDate)}{action.overdue ? ` · ${action.daysOverdue} day${action.daysOverdue === 1 ? "" : "s"} overdue` : ""}</p></div><Badge variant="outline" className="border-amber-200 text-amber-800 shrink-0">{label(action.status)}</Badge></div>
             <div className="flex flex-wrap gap-2">
               {action.status === "open" && <Button size="sm" variant="outline" disabled={updateAction.isPending} onClick={() => updateAction.mutate({ institutionId, actionId: action.id, status: "in_progress" })}><Loader2 className="h-4 w-4 mr-2" />Start work</Button>}
               {!["awaiting_verification"].includes(action.status) && <Button size="sm" variant="outline" disabled={updateAction.isPending} onClick={() => updateAction.mutate({ institutionId, actionId: action.id, status: "awaiting_verification", closureNote: notes[action.id]?.trim() || "Work completed; leader verification requested." })}><CheckCircle2 className="h-4 w-4 mr-2" />Request verification</Button>}
