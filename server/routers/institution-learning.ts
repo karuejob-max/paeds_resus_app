@@ -43,6 +43,7 @@ import { createInstitutionalCpdSession } from "../lib/institutional-cpd-session"
 import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
 import {
   institutionInitials,
+  durationHours,
   missingNckFields,
   minutesOf,
   nckCodeNotice,
@@ -944,6 +945,7 @@ export const institutionLearningRouter = router({
         presenterName: z.string().trim().max(255).nullable().optional(),
         presenterCadre: z.string().trim().max(128).nullable().optional(),
         presenterDepartment: z.string().trim().max(128).nullable().optional(),
+        /** Ignored: points are derived from the session's length (1 point per hour). Kept for old clients. */
         cpdPoints: z.number().min(0).nullable().optional(),
         approvingCouncil: z.string().trim().max(128).nullable().optional(),
         coPresenters: z.preprocess(
@@ -1110,7 +1112,8 @@ export const institutionLearningRouter = router({
           isInstitutionMember: leadPresenter.isInstitutionMember,
         },
         approvingCouncil: input.approvingCouncil ?? null,
-        cpdPoints: input.cpdPoints ?? null,
+        // One CPD point per hour of learning (owner rule); derived, never typed.
+        cpdPoints: durationHours(input.scheduledStartTime, input.scheduledEndTime),
         scheduledStartTime: input.scheduledStartTime,
         scheduledEndTime: input.scheduledEndTime,
         nckDetails: input.nckDetails,
@@ -1717,6 +1720,8 @@ export const institutionLearningRouter = router({
           // Keep the legacy display date (certificates, My CPD) in step with the corrected date.
           eventDate: parseDateOnly(input.eventDateAt),
           scheduledStartTime: input.scheduledStartTime,
+          // One CPD point per hour of learning (owner rule).
+          cpdPoints: String(durationHours(input.scheduledStartTime, input.scheduledEndTime) ?? 0),
           scheduledEndTime: input.scheduledEndTime,
           venue: d.venue,
           mainOutcome: d.mainOutcome,
