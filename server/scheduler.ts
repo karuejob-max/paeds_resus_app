@@ -140,7 +140,28 @@ export function initializeScheduler() {
   // Institutional Reports & Insights: preserve only closed whole-institution periods.
   scheduleInstitutionalPerformanceReports();
 
+  // NCK claim reminders: the day before and on the claim-by date, for verified attendees who haven't opened their code.
+  scheduleCpdClaimReminders();
+
   console.log("[Scheduler] All scheduled tasks initialized");
+}
+
+function scheduleCpdClaimReminders() {
+  cron.schedule(
+    "0 8 * * *",
+    async () => {
+      try {
+        const db = await getDb();
+        if (!db) return;
+        const { runCpdClaimReminders } = await import("./lib/cpd-claim-reminders");
+        const r = await runCpdClaimReminders(db);
+        if (r.reminded > 0) console.log(`[Scheduler] CPD claim reminders: sessions=${r.sessions} reminded=${r.reminded} emailed=${r.emailed}`);
+      } catch (error) {
+        console.error("[Scheduler] CPD claim reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
 }
 
 function scheduleInstitutionalPerformanceReports() {
