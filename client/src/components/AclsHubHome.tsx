@@ -11,14 +11,14 @@ import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-ac
 import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, eatDayKey, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, refreshDue, type AclsRun } from "@shared/acls-hub-progress";
 import type { Phase2AutomationStatus } from "@shared/phase2-automation";
 
-type Props = { phase2Status?: Phase2AutomationStatus | null; onPlay: (scenarioId: AdultAclsScenarioId) => void };
+type Props = { phase2Status?: Phase2AutomationStatus | null; onPlay: (scenarioId: AdultAclsScenarioId) => void; onMegacode?: () => void };
 
 function Stars({ n }: { n: number }) {
   return <span className="inline-flex" aria-label={`${n} of 3 stars`}>{[1, 2, 3].map((i) => <Star key={i} className={`h-3.5 w-3.5 ${i <= n ? "fill-amber-300 text-amber-300" : "text-slate-600"}`} />)}</span>;
 }
 
 /** The front door of the ACLS Hub: where you are, what is next, one tap to play. */
-export function AclsHubHome({ phase2Status, onPlay }: Props) {
+export function AclsHubHome({ phase2Status, onPlay, onMegacode }: Props) {
   const [teamOpen, setTeamOpen] = useState(false);
   const [tab, setTab] = useState<"today" | "cases" | "team" | "progress">("today");
   const reviewStatus = trpc.aclsReview.publicStatus.useQuery(undefined, { staleTime: 60_000 });
@@ -57,6 +57,12 @@ export function AclsHubHome({ phase2Status, onPlay }: Props) {
         <Button variant="outline" className="mt-3 border-amber-300/50 bg-transparent text-amber-100 hover:bg-amber-400/20" onClick={() => onPlay(daily)}><Zap className="mr-2 h-4 w-4" />{dailyDone ? "Play again" : "Play today's code"}</Button>
       </div>
     </div>
+    {onMegacode && <div className="rounded-2xl border border-rose-400/40 bg-rose-400/10 p-4" data-testid="megacode-card">
+      <p className="text-xs font-semibold uppercase tracking-wide text-rose-200">Megacode</p>
+      <p className="mt-1 text-lg font-semibold text-white">Three patients, back to back, no coaching</p>
+      <p className="text-sm text-slate-300">A different mix every time: a patient with a pulse, an arrest, and an arrest where the cause decides the outcome. You only see the names at the end. Pass mark 70%, with no critical error.</p>
+      <Button variant="outline" className="mt-3 border-rose-300/50 bg-transparent text-rose-100 hover:bg-rose-400/20" onClick={onMegacode}><Zap className="mr-2 h-4 w-4" />Start a megacode</Button>
+    </div>}
     {due.size > 0 && <div className="rounded-2xl border border-violet-400/40 bg-violet-400/10 p-3 text-sm text-violet-100">Skills fade. {due.size} scenario{due.size === 1 ? " is" : "s are"} due for a quick refresh (tagged below). Two minutes now saves you in a real code.</div>}
     {phase2Status && phase2Status.totalRequirements > 0 && <button type="button" onClick={() => setTab("progress")} className="flex w-full items-center justify-between rounded-2xl border border-slate-700 bg-slate-900 p-3 text-left text-sm text-slate-200 hover:border-cyan-300"><span>Phase 2: <strong className="text-white">{phase2Status.completedRequirements} of {phase2Status.totalRequirements}</strong> done</span><span className="text-cyan-300">See what is left</span></button>}
     <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-br from-rose-500/15 via-slate-900 to-slate-900 p-5">
