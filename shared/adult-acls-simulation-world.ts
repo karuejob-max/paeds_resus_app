@@ -371,7 +371,7 @@ export const ADULT_ACLS_RHYTHM_MEANING: Record<string, string> = {
 /** The one-line definition as a sentence: capital first letter and a full stop. */
 function rhythmMeaning(rhythm: string): string { const m = ADULT_ACLS_RHYTHM_MEANING[rhythm]; return m ? `${m.charAt(0).toUpperCase()}${m.slice(1)}.` : ""; }
 export const ADULT_ACLS_CARE_LABEL: Record<AdultAclsCareItem, string> = {
-  icu_transfer: "transfer to critical care", temperature_control: "temperature control: keep the temperature at or below 37.5 °C for at least 36 hours",
+  icu_transfer: "transfer to critical care", temperature_control: "temperature control: prevent fever and keep the temperature at or below 37.5 °C for at least 36 hours (a patient who is cold is rewarmed gradually to that range, never cooled further)",
   glucose: "keep the blood glucose in the normal range (avoid both low and high)", eeg: "continuous EEG monitoring", ct_head: "CT of the head to look for the cause",
   seizures: "treat any seizures", neuro_review: "neurology review, with prognosis judged late and by several findings, not early", pci: "coronary angiography and PCI if an acute coronary cause is likely",
   wake_and_extubate: "wake and extubate", prophylactic_antiarrhythmic: "prophylactic antiarrhythmic", hyperventilate: "hyperventilate", early_prognosis: "early prognosis",
@@ -859,7 +859,8 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       if (!["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm)) return notDone(next, p.rhythm === "sinus_rhythm" ? "The heart rate has already recovered, so pacing is not needed now. Reassess the patient." : "Pacing is for bradycardia and heart block; it does not apply to this rhythm.");
       next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.18);
       next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.2);
-      return addEvent(next, "pacing", "pacing", "ok", "Electrical pacing attempted; mechanical capture and pulse still require confirmation");
+      next.patient = { ...next.patient, heartRate: Math.max(next.patient.heartRate, 70) }; // the pacer sets the rate: the monitor no longer shows the 30 or 38 it started with
+      return addEvent(next, "pacing", "pacing", "ok", "Electrical pacing started at 70 a minute; confirm mechanical capture by feeling for a pulse and checking the pressure");
     case "give_epinephrine":
       if (p.phase !== "cardiac_arrest") return fail(next, "Arrest medication used outside a validated arrest state");
       next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.12);
@@ -999,7 +1000,9 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       { const missing = p.phase === "post_rosc" || p.phase === "rosc" ? adultAclsPostRoscMissing(next) : []; if (missing.length) return notDone(next, `Not yet: the patient is not ready to move. Still needed first: ${missing.join(", ")}.`); }
       const picked = new Set((Array.isArray(command.items) ? command.items : []).filter((i): i is AdultAclsCareItem => (ADULT_ACLS_CARE_ITEMS as readonly string[]).includes(i)));
       const coma = adultAclsComatose(next);
-      const required: AdultAclsCareItem[] = coma ? ["icu_transfer", "temperature_control", "glucose", "eeg", "ct_head", "seizures", "neuro_review", "pci"] : ["icu_transfer", "glucose", "pci"];
+      // Angiography is part of the plan only when the 12-lead pointed to a coronary cause; a patient with no ST elevation is not failed for leaving it out (nor for adding it).
+      const wantsPci = ecgShowsStemi(next.scenarioId) || next.events.some((e) => e.type === "reperfusion");
+      const required: AdultAclsCareItem[] = (coma ? ["icu_transfer", "temperature_control", "glucose", "eeg", "ct_head", "seizures", "neuro_review", "pci"] : ["icu_transfer", "glucose", "pci"]).filter((i) => i !== "pci" || wantsPci) as AdultAclsCareItem[];
       const wrong = [...picked].filter((i) => !required.includes(i) && ADULT_ACLS_CARE_WRONG[i]);
       const missed = required.filter((i) => !picked.has(i));
       const lines = [...missed.map((i) => `Missed: ${ADULT_ACLS_CARE_LABEL[i]}.`), ...wrong.map((i) => `Not right: ${ADULT_ACLS_CARE_WRONG[i]}`)];
