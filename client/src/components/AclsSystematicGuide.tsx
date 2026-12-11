@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AclsSbarHandover, SbarScript } from "@/components/AclsSbarHandover";
-import { ADULT_ACLS_CARE_ITEMS, adultAclsComatose, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
+import { ADULT_ACLS_CARE_ITEMS, ADULT_ACLS_SHOCK_ENERGIES, adultAclsComatose, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
 import { AirwayCapnoPanel, BagPicker, CirculationPicker, OxygenPicker, PacerPanel, Pill, Step } from "@/components/AclsCarePickers";
 import type { AclsPatientProfile } from "@shared/acls-patient-profile";
 import {
@@ -167,7 +167,8 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   };
   /** The team will not change a treatment until the leader has looked: assess first, then treat. */
   const askToLookFirst = (what: string) => say(`The nurse waits with the equipment in ${w.his} hands. “Before I change anything: ${what}”`);
-  const treat = async (label: string) => { const c = commands.get(label); if (!c) return; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); };
+  const [joules, setJoules] = useState<number>(200);
+  const treat = async (label: string) => { let c = commands.get(label); if (!c) return; if (c.type === "defibrillate") c = { type: "defibrillate", joules }; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); };
 
   const onFirst = async (a: FirstAction) => {
     setCoach(null);
@@ -375,7 +376,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       {responses}
       {!shockedNow && <div className="flex flex-wrap gap-2">{assessChoices(ARREST_ASSESSMENTS.rhythm)}</div>}
       {rhythmFresh && monitor}
-      {rhythmFresh && !shockedNow && <div className="flex flex-wrap gap-2">{treatChoices(["Defibrillate"])}<Choice disabled={busy} onClick={checkResponse}>Check for a pulse</Choice></div>}
+      {rhythmFresh && !shockedNow && <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-1 text-xs text-slate-600">Energy<select aria-label="Shock energy" data-testid="shock-energy" className="rounded border border-slate-300 bg-white px-1 py-1 text-sm" value={joules} onChange={(e) => setJoules(Number(e.target.value))}>{ADULT_ACLS_SHOCK_ENERGIES.map((j) => <option key={j} value={j}>{j} J</option>)}</select></label>{treatChoices(["Defibrillate"])}<Choice disabled={busy} onClick={checkResponse}>Check for a pulse</Choice></div>}
       {!rhythmFresh && <Story>The defibrillator is switched off until you have looked at the rhythm.</Story>}
       {rhythmFresh && <Button type="button" disabled={busy} onClick={() => void resume()}>{shockedNow ? "Resume CPR now" : "No shock: resume CPR"}</Button>}
     </>;

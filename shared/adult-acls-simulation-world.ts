@@ -187,7 +187,7 @@ export type AdultAclsCommand =
   | { type: "handover_sbar"; placements: Record<string, string> }
   | { type: "interpret_capnography"; reading: AdultAclsEtco2Category }
   | { type: "support_perfusion"; method?: "fluid_bolus" | "vasopressor"; volumeMl?: number; doseMcgKgMin?: number }
-  | { type: "defibrillate" }
+  | { type: "defibrillate"; joules?: number }
   | { type: "synchronized_cardioversion" }
   | { type: "pace"; rate?: number }
   | { type: "adjust_pacer"; deltaMa: number }
@@ -222,6 +222,8 @@ export type AdultAclsEvent = {
   consequence?: string;
   /** What the learner pressed to produce this event, so the owner can see exactly where a learner went wrong. */
   pressed?: string;
+  /** Energy chosen for a shock, when the learner chose one. */
+  joules?: number;
 };
 
 export type AdultAclsState = {
@@ -579,6 +581,12 @@ function addEvent(state: AdultAclsState, type: string, code: string, judgement: 
  * It is recorded and explained, but it is NOT a critical failure: only genuinely harmful actions cap a score.
  * Learners are never penalised for a button the patient's current state could not accept.
  */
+/** Records the energy a learner chose on the shock event, so later shocks can be compared with it. */
+function withJoules(state: AdultAclsState, joules: number | undefined): AdultAclsState {
+  if (typeof joules !== "number") return state;
+  const ev = state.events[state.events.length - 1];
+  return { ...state, events: [...state.events.slice(0, -1), { ...ev, joules }] };
+}
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 function notDone(state: AdultAclsState, message: string): AdultAclsState {
   return { ...state, events: [...state.events, { timestamp: state.elapsedSeconds, type: "not_done", code: "not_done", codes: ["not_done"], judgement: "ok", description: message, neutralText: message, correct: false, consequence: message }] };
@@ -589,6 +597,8 @@ function pacerThresholds(scenarioId: string, calciumGiven = false): { electrical
   if (scenarioId === "pacing-failure") return calciumGiven ? { electrical: 50, mechanical: 90 } : { electrical: 60, mechanical: 9999 }; // hyperkalaemia: the heart will not contract until the potassium is treated
   return scenarioId === "high-grade-av-block" ? { electrical: 50, mechanical: 60 } : { electrical: 40, mechanical: 50 };
 }
+export const ADULT_ACLS_SHOCK_ENERGIES = [120, 150, 200, 360] as const;
+export const ADULT_ACLS_SHOCK_MIN_J = 120;
 export const ADULT_ACLS_PACER_MAX_MA = 140;
 /** The monitor follows electrical capture; the circulation follows mechanical capture. */
 function applyPacerEffect(next: AdultAclsState) {
@@ -872,6 +882,11 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
     case "defibrillate":
       if (p.phase !== "cardiac_arrest" || !["ventricular_fibrillation", "ventricular_tachycardia"].includes(p.rhythm)) return fail(next, "Defibrillation is not therapeutically indicated for this state");
       if (!next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") || !next.environment.cprActive) return notDone(next, "Confirm the shockable rhythm and start CPR before defibrillation");
+      if (typeof command.joules === "number") {
+        if (command.joules < ADULT_ACLS_SHOCK_MIN_J) return notDone(next, `${command.joules} J is too low. For a biphasic defibrillator use the manufacturer's dose (usually 120 to 200 J); if you do not know it, use the maximum.`);
+        const lastJ = [...next.events].reverse().find((e) => e.type === "defibrillation" && typeof e.joules === "number")?.joules;
+        if (typeof lastJ === "number" && command.joules < lastJ) return notDone(next, `The last shock was ${lastJ} J. Later shocks use the same energy or higher, not lower.`);
+      }
       // Shockable algorithm (AHA): shock, resume CPR at once, epinephrine, shock again, antiarrhythmic, shock. The first VF case teaches the repeated cycle, so circulation cannot return on the first or second shock, and not before epinephrine has been given.
       const priorShocks = next.events.filter((event) => event.type === "defibrillation").length;
       const epinephrineGiven = next.events.some((event) => event.code === "medication.epinephrine");
@@ -879,10 +894,10 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       // Full shockable algorithm: shock, epinephrine, shock, antiarrhythmic, shock, second antiarrhythmic dose, shock. Circulation can return only after the whole sequence.
       const sequenceMet = next.scenarioId !== "vf-pulseless-vt" || (priorShocks >= 3 && epinephrineGiven && antiarrhythmicDoses >= 2);
       next.environment.cprActive = false;
-      if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.observations = {}; applyRoscStart(next); next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); { const d = derivePatient(next.patient); next.patient = { ...next.patient, spo2: d.spo2, systolicBp: d.systolicBp, diastolicBp: d.diastolicBp, respiratoryRate: d.respiratoryRate }; } return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"); }
+      if (sequenceMet && next.patient.hidden.probabilityOfRosc >= 0.3 && next.patient.hidden.coronaryPerfusion >= 0.2) { next.patient = { ...next.patient, phase: "rosc", rhythm: "sinus_rhythm", pulse: "reduced", mentalStatus: "altered" }; next.observations = {}; applyRoscStart(next); next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.35); { const d = derivePatient(next.patient); next.patient = { ...next.patient, spo2: d.spo2, systolicBp: d.systolicBp, diastolicBp: d.diastolicBp, respiratoryRate: d.respiratoryRate }; } return withJoules(addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; organised rhythm and pulse require reassessment"), command.joules); }
       next.patient.hidden.probabilityOfRosc = clamp(next.patient.hidden.probabilityOfRosc + 0.08);
       next.environment.cprActive = true; // compressions resume immediately after the shock
-      return addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; rhythm remains shockable pending reassessment");
+      return withJoules(addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; rhythm remains shockable pending reassessment"), command.joules);
     case "synchronized_cardioversion":
       if (p.phase === "cardiac_arrest" || p.pulse === "absent") return fail(next, "Synchronized cardioversion requires a pulse, appropriate rhythm, and synchronization");
       if (!next.environment.synchronized) return notDone(next, "The defibrillator is not in synchronized mode yet. Prepare synchronized cardioversion first.");
