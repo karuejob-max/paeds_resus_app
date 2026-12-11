@@ -113,6 +113,8 @@ export const REQUIRED_COLUMNS = [
   { tableKey: "actions", label: "action owner", names: ["owner_user_id", "ownerUserId"] },
   { tableKey: "actions", label: "action closure evidence", names: ["closure_evidence_id", "closureEvidenceId"] },
   { tableKey: "actions", label: "legacy QI action provenance", names: ["legacy_action_log_id", "legacyActionLogId"] },
+  { tableKey: "actions", label: "unified QI action provenance", names: ["legacy_qi_action_id", "legacyQiActionId"] },
+  { tableKey: "actions", label: "action escalation level", names: ["escalation_level", "escalationLevel"] },
   { tableKey: "drills", label: "drill debrief note", names: ["debrief_note", "debriefNote"] },
   { tableKey: "drills", label: "drill simulation safety", names: ["is_simulation", "isSimulation"] },
   { tableKey: "drills", label: "drill simulation label", names: ["simulation_label", "simulationLabel"] },

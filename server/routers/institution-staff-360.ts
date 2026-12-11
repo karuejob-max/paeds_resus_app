@@ -23,9 +23,10 @@ import {
   facilityDepartments,
   professionalCredentials,
   institutionalQiReports,
-  institutionalQiActions,
+  iersActionItems,
   institutionalActionLogs,
 } from "../../drizzle/schema";
+import { toQiActionView } from "../lib/facility-actions";
 import { resolveStaff360Scope, assertStaff360DepartmentScope } from "../lib/institution-staff-360-access";
 import { isInstitutionAdmin } from "../lib/institution-access";
 import { buildStaff360Responsibilities, type Staff360StandingAppointment, type Staff360DatedDuty } from "../lib/institution-staff-360-responsibilities";
@@ -237,7 +238,8 @@ export const institutionStaff360Router = router({
         .where(and(eq(shiftUtlRosters.institutionId, input.institutionId), eq(shiftUtlRosters.utlUserId, input.userId)))
         .orderBy(desc(shiftUtlRosters.shiftDate)).limit(50),
       optionalRead(db.select({ reportType: institutionalQiReports.sourceType, status: institutionalQiReports.status, title: institutionalQiReports.title, createdAt: institutionalQiReports.createdAt }).from(institutionalQiReports).where(and(eq(institutionalQiReports.institutionalAccountId, input.institutionId), eq(institutionalQiReports.reporterUserId, input.userId))).orderBy(desc(institutionalQiReports.createdAt)).limit(50), []),
-      optionalRead(db.select({ status: institutionalQiActions.status, priority: institutionalQiActions.priority, dueAt: institutionalQiActions.dueAt, actionText: institutionalQiActions.actionText }).from(institutionalQiActions).innerJoin(institutionalQiReports, eq(institutionalQiActions.reportId, institutionalQiReports.id)).where(and(eq(institutionalQiActions.institutionalAccountId, input.institutionId), eq(institutionalQiActions.ownerUserId, input.userId))).orderBy(desc(institutionalQiActions.createdAt)).limit(50), []),
+      optionalRead(db.select().from(iersActionItems).where(and(eq(iersActionItems.institutionId, input.institutionId), eq(iersActionItems.sourceType, "qi_report"), eq(iersActionItems.ownerUserId, input.userId))).orderBy(desc(iersActionItems.createdAt)).limit(50)
+        .then(rows => rows.map(row => { const v = toQiActionView(row); return { status: v.status, priority: v.priority, dueAt: v.dueAt as Date | null, actionText: v.actionText }; })), []),
     ]);
     const headRow = departmentHeadRows[0];
     const departmentalAppointment = headRow

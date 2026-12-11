@@ -9262,12 +9262,15 @@ export const iersActionItems = mysqlTable(
       "incident",
       "drill",
       "manual",
+      "qi_report",
     ])
       .default("manual")
       .notNull(),
     sourceId: int("source_id"),
     /** One-way compatibility link to the legacy institutionalActionLogs row. */
     legacyActionLogId: int("legacy_action_log_id").unique(),
+    /** One-way compatibility link to the legacy institutionalQiActions row (migration 0223). */
+    legacyQiActionId: int("legacy_qi_action_id").unique(),
     title: varchar("title", { length: 255 }).notNull(),
     gapDescription: text("gap_description").notNull(),
     ownerUserId: int("owner_user_id"),
@@ -9289,6 +9292,10 @@ export const iersActionItems = mysqlTable(
     closureEvidenceId: int("closure_evidence_id"),
     closedByUserId: int("closed_by_user_id"),
     closedAt: timestamp("closed_at"),
+    /** 0 = none, 1 = owner reminded before due, 2 = due date missed (leaders alerted), 3 = 14+ days overdue (admins alerted). */
+    escalationLevel: int("escalation_level").default(0).notNull(),
+    lastReminderAt: timestamp("last_reminder_at"),
+    escalatedAt: timestamp("escalated_at"),
     createdByUserId: int("created_by_user_id").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
