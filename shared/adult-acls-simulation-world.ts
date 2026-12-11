@@ -93,6 +93,7 @@ export type AdultAclsScenarioId =
   | "unstable-bradycardia"
   | "high-grade-av-block"
   | "bradycardia-no-pacer"
+  | "pacing-failure"
   | "stable-narrow-tachycardia"
   | "unstable-tachycardia"
   | "vf-pulseless-vt"
@@ -189,6 +190,8 @@ export type AdultAclsCommand =
   | { type: "synchronized_cardioversion" }
   | { type: "pace"; rate?: number }
   | { type: "adjust_pacer"; deltaMa: number }
+  | { type: "give_sedation"; drug: "analgesia" | "sedation" }
+  | { type: "give_calcium" }
   | { type: "check_pacer"; kind: "electrical" | "mechanical" }
   | { type: "give_epinephrine" }
   | { type: "give_antiarrhythmic" }
@@ -261,6 +264,7 @@ const ADULT_ACLS_BASE_SCENARIOS: readonly { id: AdultAclsScenarioId; title: stri
   { id: "unstable-bradycardia", title: "Unstable sinus bradycardia", subtitle: "A slow sinus rhythm with hypotension and altered mental status; atropine is first-line before pacing escalation.", cause: "conduction_failure", initial: { rhythm: "sinus_bradycardia", pulse: "severely_reduced", heartRate: 38, systolicBp: 87, diastolicBp: 48, spo2: 90, respiratoryRate: 18, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.35, coronaryPerfusion: 0.42, cerebralPerfusion: 0.4, oxygenation: 0.86, ventilation: 0.8, circulatingVolume: 0.9, vascularTone: 0.5, myocardialFunction: 0.52, oxygenDebt: 18, metabolicDebt: 20, probabilityOfRosc: 0, probabilityOfReArrest: 0.2, causeLoad: 0.7 } } },
   { id: "high-grade-av-block", title: "High-grade AV block", subtitle: "Mobitz II / complete heart block with instability; pacing or an infusion is the escalation. Atropine is ineffective but not a critical failure.", cause: "conduction_failure", initial: { rhythm: "complete_heart_block", pulse: "severely_reduced", heartRate: 30, systolicBp: 87, diastolicBp: 48, spo2: 90, respiratoryRate: 18, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.3, coronaryPerfusion: 0.38, cerebralPerfusion: 0.34, oxygenation: 0.86, ventilation: 0.8, circulatingVolume: 0.9, vascularTone: 0.58, myocardialFunction: 0.45, oxygenDebt: 20, metabolicDebt: 23, probabilityOfRosc: 0, probabilityOfReArrest: 0.25, causeLoad: 0.75 } } },
   { id: "bradycardia-no-pacer", title: "Bradycardia not responding to atropine, no pacer", subtitle: "Beta-blocker overdose: a slow rhythm with hypotension and confusion. The pacer is not available; atropine is the first step, and a chronotropic infusion is the way to raise the rate.", cause: "conduction_failure", initial: { rhythm: "sinus_bradycardia", pulse: "severely_reduced", heartRate: 34, systolicBp: 88, diastolicBp: 49, spo2: 91, respiratoryRate: 16, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.34, coronaryPerfusion: 0.4, cerebralPerfusion: 0.38, oxygenation: 0.88, ventilation: 0.82, circulatingVolume: 0.9, vascularTone: 0.55, myocardialFunction: 0.5, oxygenDebt: 18, metabolicDebt: 20, probabilityOfRosc: 0, probabilityOfReArrest: 0.2, causeLoad: 0.7 } } },
+  { id: "pacing-failure", title: "Slow heart that will not capture", subtitle: "A dialysis patient with complete heart block. Pacing gives a QRS on the monitor but never a pulse: the cause must be treated, and an infusion bridges the rate.", cause: "hyperkalaemia", initial: { rhythm: "complete_heart_block", pulse: "severely_reduced", heartRate: 34, systolicBp: 87, diastolicBp: 48, spo2: 91, respiratoryRate: 18, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.32, coronaryPerfusion: 0.4, cerebralPerfusion: 0.36, oxygenation: 0.88, ventilation: 0.8, circulatingVolume: 0.9, vascularTone: 0.55, myocardialFunction: 0.45, oxygenDebt: 20, metabolicDebt: 24, probabilityOfRosc: 0, probabilityOfReArrest: 0.3, causeLoad: 0.8 } } },
   { id: "stable-narrow-tachycardia", title: "Stable narrow-complex tachycardia", subtitle: "A regular narrow-complex tachycardia with currently adequate perfusion.", cause: "reentry_tachycardia", initial: { rhythm: "supraventricular_tachycardia", pulse: "adequate", heartRate: 176, systolicBp: 128, diastolicBp: 71, spo2: 96, respiratoryRate: 20, breathing: "adequate", mentalStatus: "alert", phase: "stable", trajectory: "stable", hidden: { cardiacOutput: 0.78, coronaryPerfusion: 0.8, cerebralPerfusion: 0.82, oxygenation: 0.94, ventilation: 0.9, circulatingVolume: 0.95, vascularTone: 0.8, myocardialFunction: 0.86, oxygenDebt: 4, metabolicDebt: 5, probabilityOfRosc: 0, probabilityOfReArrest: 0.05, causeLoad: 0.5 } } },
   { id: "unstable-tachycardia", title: "Unstable tachycardia", subtitle: "A rapid rhythm with falling pressure and altered consciousness.", cause: "rapid_tachyarrhythmia", initial: { rhythm: "ventricular_tachycardia", pulse: "severely_reduced", heartRate: 188, systolicBp: 85, diastolicBp: 47, spo2: 81, respiratoryRate: 24, breathing: "hypoventilating", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.3, coronaryPerfusion: 0.28, cerebralPerfusion: 0.3, oxygenation: 0.7, ventilation: 0.55, circulatingVolume: 0.88, vascularTone: 0.54, myocardialFunction: 0.42, oxygenDebt: 28, metabolicDebt: 30, probabilityOfRosc: 0, probabilityOfReArrest: 0.3, causeLoad: 0.65 } } },
   { id: "vf-pulseless-vt", title: "VF / pulseless VT", subtitle: "A pulseless, unresponsive shockable arrest.", cause: "ventricular_instability", initial: { rhythm: "ventricular_fibrillation", pulse: "absent", heartRate: 0, systolicBp: 0, diastolicBp: 0, spo2: 61, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0, coronaryPerfusion: 0.08, cerebralPerfusion: 0.04, oxygenation: 0.35, ventilation: 0, circulatingVolume: 0.92, vascularTone: 0.45, myocardialFunction: 0.3, oxygenDebt: 55, metabolicDebt: 58, probabilityOfRosc: 0.35, probabilityOfReArrest: 0.45, causeLoad: 0.6 } } },
@@ -454,6 +458,11 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
     if (!state.events.some((event) => event.code === "medication.atropine_ineffective")) return { label: "Atropine", command: { type: "give_atropine" }, reason: "First-line treatment for symptomatic bradycardia; then watch the response." };
     if (!state.events.some((event) => event.type === "chronotrope")) return { label: "Epinephrine infusion", command: { type: "give_chronotrope", agent: "epinephrine" }, reason: "Atropine has not worked and no pacer is available: start a chronotropic infusion." };
   }
+  if (state.scenarioId === "pacing-failure") {
+    if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm complete heart block before pacing." };
+    if (!hasEvent(state, "calcium")) return { label: "Give calcium", command: { type: "give_calcium" }, reason: "Pacing will not give a pulse while the potassium is high: treat the cause." };
+    if (!hasEvent(state, "chronotrope")) return { label: "Epinephrine infusion", command: { type: "give_chronotrope", agent: "epinephrine" }, reason: "Bridge the rate with an infusion while the cause is treated." };
+  }
   if (state.scenarioId === "high-grade-av-block") {
     if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm high-grade AV block before selecting pacing or infusion support." };
     if (!hasEvent(state, "pacing")) return { label: "Pace", command: { type: "pace" }, reason: "High-grade AV block is unstable; pacing is the recommended escalation." };
@@ -574,7 +583,11 @@ function notDone(state: AdultAclsState, message: string): AdultAclsState {
 }
 function fail(state: AdultAclsState, message: string) { return addEvent({ ...state, criticalFailures: [...state.criticalFailures, message], competencies: { ...state.competencies, execution: Math.max(0, state.competencies.execution - 20) } }, "critical_failure", "critical_failure", "critical", message, message); }
 /** Where capture comes. Electrical capture can come at a lower output than mechanical capture, so a wide QRS alone is never proof of a pulse. */
-function pacerThresholds(scenarioId: string): { electrical: number; mechanical: number } { return scenarioId === "high-grade-av-block" ? { electrical: 50, mechanical: 60 } : { electrical: 40, mechanical: 50 }; }
+function pacerThresholds(scenarioId: string, calciumGiven = false): { electrical: number; mechanical: number } {
+  if (scenarioId === "pacing-failure") return calciumGiven ? { electrical: 50, mechanical: 90 } : { electrical: 60, mechanical: 9999 }; // hyperkalaemia: the heart will not contract until the potassium is treated
+  return scenarioId === "high-grade-av-block" ? { electrical: 50, mechanical: 60 } : { electrical: 40, mechanical: 50 };
+}
+export const ADULT_ACLS_PACER_MAX_MA = 140;
 /** The monitor follows electrical capture; the circulation follows mechanical capture. */
 function applyPacerEffect(next: AdultAclsState) {
   const pc = next.environment.pacer; if (!pc) return;
@@ -871,7 +884,7 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
     case "synchronized_cardioversion":
       if (p.phase === "cardiac_arrest" || p.pulse === "absent") return fail(next, "Synchronized cardioversion requires a pulse, appropriate rhythm, and synchronization");
       if (!next.environment.synchronized) return notDone(next, "The defibrillator is not in synchronized mode yet. Prepare synchronized cardioversion first.");
-      if (["supraventricular_tachycardia", "atrial_fibrillation", "atrial_flutter", "ventricular_tachycardia"].includes(p.rhythm)) { next.patient = { ...next.patient, rhythm: "sinus_rhythm", heartRate: 92 }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.22); next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.28); const stableWideCardioversion = next.scenarioId === "stable-wide-complex-tachycardia" && p.phase === "stable"; return addEvent(next, "cardioversion", stableWideCardioversion ? "cardioversion.poor_choice" : "cardioversion.delivered", stableWideCardioversion ? "poor_choice" : "ok", stableWideCardioversion ? "Synchronized cardioversion delivered to a stable patient; this is a poor choice because an antiarrhythmic infusion is preferred and cardioversion needs sedation. Reassess rhythm and perfusion" : "Synchronized cardioversion delivered; reassess rhythm and perfusion"); }
+      if (["supraventricular_tachycardia", "atrial_fibrillation", "atrial_flutter", "ventricular_tachycardia"].includes(p.rhythm)) { next.patient = { ...next.patient, rhythm: "sinus_rhythm", heartRate: 92 }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.22); next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.28); const stableWideCardioversion = next.scenarioId === "stable-wide-complex-tachycardia" && p.phase === "stable"; return addEvent(next, "cardioversion", stableWideCardioversion ? "cardioversion.poor_choice" : "cardioversion.delivered", stableWideCardioversion ? "poor_choice" : "ok", stableWideCardioversion ? "Synchronized cardioversion delivered to a stable patient; this is a poor choice because an antiarrhythmic infusion is preferred and cardioversion needs sedation. Reassess rhythm and perfusion" : `Synchronized cardioversion delivered${p.mentalStatus === "unresponsive" ? "" : next.events.some((e) => e.type === "sedation") ? " after a small dose of sedation" : ". The patient was awake and had no analgesia or sedation: a shock hurts, so when it does not delay the shock and the pressure allows, a small dose first makes it bearable"}; reassess rhythm and perfusion`); }
       return fail(next, "Rhythm is not an appropriate synchronized-cardioversion target");
     case "pace": {
       if (!hasRhythmAssessment(next)) return notDone(next, "Assess the rhythm before pacing");
@@ -880,15 +893,29 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       if (!["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm) && !next.environment.pacer) return notDone(next, p.rhythm === "sinus_rhythm" ? "The heart rate has already recovered, so pacing is not needed now. Reassess the patient." : "Pacing is for bradycardia and heart block; it does not apply to this rhythm.");
       if (next.environment.pacer) return notDone(next, `The pacer is already running (${next.environment.pacer.rate} a minute, ${next.environment.pacer.currentMa} mA). Check for capture, and turn the current up if there is none.`);
       const rate = ADULT_ACLS_PACER_RATES.includes(Number(command.rate)) ? Number(command.rate) : 70;
-      const thr = pacerThresholds(next.scenarioId);
+      const thr = pacerThresholds(next.scenarioId, next.events.some((e) => e.type === "calcium"));
       next.environment.pacer = { rate, currentMa: ADULT_ACLS_PACER_START_MA, electricalMa: thr.electrical, mechanicalMa: thr.mechanical, baseRate: p.heartRate };
       return addEvent(next, "pacing", "pacing", "ok", `Pacing pads on and the pacer started at ${rate} a minute with ${ADULT_ACLS_PACER_START_MA} mA. Nothing is certain yet: look for a wide QRS after every spike (electrical capture) and a pulse with every paced beat (mechanical capture), and turn the current up until both are there`);
+    }
+    case "give_sedation": {
+      if (p.mentalStatus === "unresponsive") return notDone(next, "The patient is unresponsive, so there is nothing to sedate or to take pain from.");
+      if (next.events.some((e) => e.code === `sedation.${command.drug}`)) return notDone(next, "That has already been given. Give a second dose only if the patient is still in pain, and check the pressure first.");
+      const analgesia = command.drug === "analgesia";
+      return addEvent({ ...next, competencies: { ...next.competencies, teamPerformance: Math.min(100, next.competencies.teamPerformance + 2) } }, "sedation", `sedation.${command.drug}`, "ok", analgesia ? "A small dose of fentanyl is given for the pain (25 to 50 micrograms, repeated if needed). It is quick and gentle on the blood pressure" : `A small dose of midazolam is given to take the edge off (1 to 2 mg)${p.systolicBp < 90 ? ". The pressure is low, so keep the dose small and watch it: sedatives can drop it further" : ""}`);
+    }
+    case "give_calcium": {
+      if (!["pacing-failure"].includes(next.scenarioId)) return notDone(next, "Calcium is not indicated here: there is nothing pointing to high potassium.");
+      if (next.events.some((e) => e.type === "calcium")) return notDone(next, "Calcium has already been given. Reassess the rhythm and the pulse.");
+      next.patient.hidden.causeLoad = clamp(next.patient.hidden.causeLoad - 0.45);
+      next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.12);
+      if (next.environment.pacer) { const t = pacerThresholds(next.scenarioId, true); next.environment.pacer.electricalMa = t.electrical; next.environment.pacer.mechanicalMa = t.mechanical; applyPacerEffect(next); }
+      return addEvent(next, "calcium", "calcium.given", "ok", "Calcium is given into the line to protect the heart from the high potassium (the potassium is then shifted with insulin and glucose, and removed). The heart responds to the pacer more easily now. Reassess");
     }
     case "adjust_pacer": {
       const pc = next.environment.pacer;
       if (!pc) return notDone(next, "The pacer is not on yet. Start pacing first.");
       const delta = Number(command.deltaMa) >= 0 ? ADULT_ACLS_PACER_STEP_MA : -ADULT_ACLS_PACER_STEP_MA;
-      const target = Math.max(ADULT_ACLS_PACER_STEP_MA, Math.min(140, pc.currentMa + delta));
+      const target = Math.max(ADULT_ACLS_PACER_STEP_MA, Math.min(ADULT_ACLS_PACER_MAX_MA, pc.currentMa + delta));
       if (target === pc.currentMa) return notDone(next, delta > 0 ? "The pacer is already at its maximum output." : "The pacer cannot go lower than 10 mA.");
       pc.currentMa = target;
       applyPacerEffect(next);
@@ -904,6 +931,7 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
           elec ? `On the monitor every pacing spike is followed by a wide QRS, and the rate is ${pc.rate}: electrical capture. That is not yet proof the heart is pumping, so feel for a pulse` : `On the monitor the pacing spikes march across the screen at ${pc.rate} but no QRS follows them, and the heart's own rate is still ${pc.baseRate}: no electrical capture at ${pc.currentMa} mA. Turn the current up`);
       }
       if (!elec) return addEvent(next, "pacing_check", "pacing.check.mechanical.none", "ok", `There is no pulse with the paced beats at ${pc.currentMa} mA, and no capture on the monitor either. Turn the current up`);
+      if (!mech && pc.mechanicalMa > ADULT_ACLS_PACER_MAX_MA && pc.currentMa >= ADULT_ACLS_PACER_MAX_MA) return addEvent(next, "pacing_failed", "pacing.check.mechanical.failed", "ok", `Even at the maximum output (${ADULT_ACLS_PACER_MAX_MA} mA) there is a wide QRS after every spike but no pulse at the groin and a flat pleth: electrical capture with no mechanical capture. More current will not fix this. Check the pads are well placed and in contact, then look for the cause (high potassium, acidosis, hypoxia, ischaemia), treat it, bridge the rate with an epinephrine or dopamine infusion, and call for expert help (transvenous pacing)`);
       if (!mech) return addEvent(next, "pacing_check", "pacing.check.mechanical.none", "ok", `The monitor shows wide QRS complexes at ${pc.rate}, but there is no pulse at the groin and the pleth trace is flat: electrical capture without mechanical capture, so the heart is not pumping yet. Turn the current up (the pulse in the neck cannot be trusted: the pacer makes the neck muscles twitch)`);
       const margin = pc.currentMa - pc.mechanicalMa;
       const seenElectrical = next.events.some((e) => e.code === "pacing.check.electrical.captured");
@@ -986,7 +1014,7 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
         next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.1);
         return addEvent(next, "chronotrope", "chronotrope.infusion", "ok", `${command.agent === "epinephrine" ? "Epinephrine infusion (2 to 10 mcg/min)" : "Dopamine infusion (5 to 20 mcg/kg/min)"} started; the heart rate and pressure are rising. Reassess.`);
       }
-      if (next.scenarioId === "high-grade-av-block") {
+      if (next.scenarioId === "high-grade-av-block" || next.scenarioId === "pacing-failure") {
         next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.2);
         next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.2);
         return addEvent(next, "chronotrope", "chronotrope.infusion", "ok", `${command.agent === "epinephrine" ? "Epinephrine infusion" : "Dopamine infusion"} started as a bridge; the rate is improving. Reassess.`);

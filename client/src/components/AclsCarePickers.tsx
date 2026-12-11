@@ -143,14 +143,18 @@ export function CirculationPicker({ state, busy, onGive }: Props) {
 export function PacerPanel({ state, busy, onGive }: Props) {
   const pc = state.environment.pacer;
   const secured = state.events.some((e) => e.type === "pacing_secured");
+  const failed = state.events.some((e) => e.type === "pacing_failed");
+  const sedated = state.events.some((e) => e.type === "sedation");
   if (!pc) {
-    return <Step question="Start transcutaneous pacing: at what rate?">
+    return <Step question="Start transcutaneous pacing: at what rate? Pacing hurts: if the patient is awake, a small dose of analgesia or sedation comes first.">
       {ADULT_ACLS_PACER_RATES.map((rate) => <Pill key={rate} disabled={busy} onClick={() => onGive({ type: "pace", rate })}>Start pacing at {rate} a minute</Pill>)}
     </Step>;
   }
   return <div className="min-w-0 max-w-full space-y-2 rounded-md border border-slate-300 bg-white p-3" data-testid="pacer-panel">
     <p className="text-sm font-medium">Pacer: {pc.rate} a minute, <span data-testid="pacer-ma">{pc.currentMa} mA</span>{secured ? " · capture confirmed" : ""}</p>
     <p className="text-xs text-slate-600">Turn the current up until you see a wide QRS after every spike on the monitor AND feel a pulse with every paced beat (at the groin, or on the pleth: the neck twitches with the pacer). Then leave the output 10 mA above where capture came.</p>
+    {failed && <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-950" data-testid="pacer-failed">A QRS with no pulse at full output is not capture. More current will not fix it: check the pads, treat the cause, bridge with an infusion and call for expert help.</p>}
+    {!sedated && <p className="text-xs text-slate-600" data-testid="pacer-pain">Pacing hurts. If {state.patient.mentalStatus === "unresponsive" ? "they" : "the patient is awake, "}a small dose of analgesia or sedation comes first (under "Medicines" below).</p>}
     <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">
       <Pill disabled={busy} onClick={() => onGive({ type: "adjust_pacer", deltaMa: 10 })}>Turn the current up by 10 mA</Pill>
       <Pill disabled={busy} onClick={() => onGive({ type: "adjust_pacer", deltaMa: -10 })}>Turn the current down by 10 mA</Pill>
