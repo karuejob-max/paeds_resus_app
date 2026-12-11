@@ -12,6 +12,7 @@ export default function AdminAclsProgress() {
   const q = trpc.aclsDrills.adminOverview.useQuery();
   const ia = trpc.aclsDrills.adminItemAnalysis.useQuery();
   const stuck = trpc.aclsDrills.adminStuckPoints.useQuery();
+  const capstone = trpc.aclsDrills.adminCapstoneStruggles.useQuery();
   const [onlyFailed, setOnlyFailed] = useState(true);
   const runs = trpc.aclsDrills.adminRecentRuns.useQuery({ onlyFailed });
   const integ = trpc.aclsDrills.adminIntegrity.useQuery();
@@ -36,6 +37,11 @@ export default function AdminAclsProgress() {
       <div><p className="text-sm font-semibold">Where learners get stuck</p><p className="text-xs text-slate-500">From {stuck.data.attempts} recent runs across ACLS, PALS, BLS and NRP. For each scenario, the moments that repeat most across runs that did not pass. Fix the wording or the flow where one point appears in many runs.</p></div>
       {stuck.data.scenarios.length === 0 ? <p className="text-sm text-slate-500">No unsuccessful runs recorded yet.</p> : stuck.data.scenarios.map((sc) => <div key={sc.scenarioId}><p className="text-sm font-medium">{sc.scenarioId.replace(/-/g, " ").replace(/_/g, " ")} <span className="text-xs text-slate-500">· {sc.failedRuns} runs not passed</span></p>
         <ul className="mt-1 space-y-1 text-xs text-slate-700">{sc.points.map((p) => <li key={p.kind + p.text} className="flex gap-2"><Badge variant="outline" className="shrink-0">{p.share}% of runs</Badge><span><span className="font-semibold">{p.kind === "blocked" ? "Tried too early or twice" : p.kind === "critical" ? "Critical error" : "Poor choice"}:</span> {p.text}</span></li>)}</ul></div>)}
+    </CardContent></Card>}
+    {capstone.data && <Card data-testid="capstone-struggles"><CardContent className="space-y-3 p-4">
+      <div><p className="text-sm font-semibold">Capstone simulations: where learners struggle</p><p className="text-xs text-slate-500">From {capstone.data.attempts} submitted phases in the last 120 days across BLS, ACLS, PALS, NRP and Heartsaver. The pass mark is 70% with every critical step present. For each phase, the steps most often left out or placed well out of order in attempts that did not pass. Teach to the step that appears most.</p></div>
+      {capstone.data.phases.length === 0 ? <p className="text-sm text-slate-500">No capstone attempts recorded yet.</p> : capstone.data.phases.map((ph) => <div key={ph.programType + ph.phase}><p className="text-sm font-medium">{ph.programType.toUpperCase()} · {ph.phase.replace(/[-_]/g, " ")} <span className="text-xs text-slate-500">· {ph.attempts} attempts · {ph.failRate}% not passed</span></p>
+        <ul className="mt-1 space-y-1 text-xs text-slate-700">{ph.missedCritical.map((m) => <li key={"m" + m.step} className="flex gap-2"><Badge variant="outline" className="shrink-0">{m.share}% of fails</Badge><span><span className="font-semibold">Critical step left out:</span> {m.step}</span></li>)}{ph.misordered.map((m) => <li key={"o" + m.step} className="flex gap-2"><Badge variant="outline" className="shrink-0">{m.share}% of fails</Badge><span><span className="font-semibold">Out of order:</span> {m.step}</span></li>)}</ul></div>)}
     </CardContent></Card>}
     {runs.data && <Card data-testid="acls-recent-runs"><CardContent className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">What learners pressed</p><p className="text-xs text-slate-500">The latest runs, press by press, with the reply each press got. Open a run to see exactly where it went wrong.</p></div>

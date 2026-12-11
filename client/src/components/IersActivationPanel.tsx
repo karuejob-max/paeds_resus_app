@@ -35,6 +35,7 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
   const [notes, setNotes] = useState("");
   const [debriefNoteById, setDebriefNoteById] = useState<Record<number, string>>({});
   const [debriefById, setDebriefById] = useState<Record<number, DebriefDraft>>({});
+  const [callOffById, setCallOffById] = useState<Record<number, { state: "cancelled" | "false_alarm"; reason: string }>>({});
 
   const activationsQuery = trpc.iers.listInstitutionActivations.useQuery(
     { institutionId, limit: 25 },
@@ -53,7 +54,16 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
   });
   const advanceActivation = trpc.iers.advance.useMutation({
     onSuccess: async (_result, variables) => {
-      toast.success(variables.state === "closed" ? "Activation closed. Debrief saved as evidence and fixes added to the action queue." : "Activation timeline updated.");
+      toast.success(variables.state === "closed"
+        ? "Activation closed. Debrief saved as evidence and fixes added to the action queue."
+        : variables.state === "false_alarm"
+          ? "Marked as a false alarm. Responders' alerts are being dismissed."
+          : variables.state === "cancelled"
+            ? "Activation called off. Responders' alerts are being dismissed."
+            : "Activation timeline updated.");
+      if (variables.state === "cancelled" || variables.state === "false_alarm") {
+        setCallOffById((current) => { const next = { ...current }; delete next[variables.activationEventId]; return next; });
+      }
       await utils.iers.listInstitutionActivations.invalidate();
       if (variables.state === "closed") await utils.iers.listActions.invalidate({ institutionId });
     },
@@ -95,6 +105,8 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
     if (status === "debrief_pending") return { state: "closed" as const, label: "Close after debrief" };
     return null;
   };
+  // Matches the server state machine: an activation can be called off until it is stabilized.
+  const canCallOff = (status: string) => ["notifying", "acknowledged", "responding", "at_scene", "failed_escalation"].includes(status);
 
   return (
     <div className="space-y-6">
@@ -226,6 +238,48 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
                     {action.label}
                   </Button>
                 )}
+                {canCallOff(activation.status) && (() => {
+                  const draft = callOffById[activation.id];
+                  if (!draft) {
+                    return (
+                      <Button size="sm" variant="ghost" className="text-slate-700" onClick={() => setCallOffById((current) => ({ ...current, [activation.id]: { state: "cancelled", reason: "" } }))}>
+                        Call off this activation
+                      </Button>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3" data-testid={`activation-calloff-${activation.id}`}>
+                      <Label htmlFor={`activation-calloff-kind-${activation.id}`}>Why is it being called off?</Label>
+                      <select
+                        id={`activation-calloff-kind-${activation.id}`}
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        value={draft.state}
+                        onChange={(event) => setCallOffById((current) => ({ ...current, [activation.id]: { ...draft, state: event.target.value as "cancelled" | "false_alarm" } }))}
+                      >
+                        <option value="cancelled">Response no longer needed</option>
+                        <option value="false_alarm">False alarm</option>
+                      </select>
+                      <Textarea
+                        rows={2}
+                        aria-label="Reason for calling off"
+                        value={draft.reason}
+                        onChange={(event) => setCallOffById((current) => ({ ...current, [activation.id]: { ...draft, reason: event.target.value } }))}
+                        placeholder="e.g. Patient stable on review, team stood down. No patient identifiers."
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          className="bg-amber-700 text-white hover:bg-amber-800"
+                          disabled={advanceActivation.isPending || draft.reason.trim().length < 5}
+                          onClick={() => advanceActivation.mutate({ institutionId, activationEventId: activation.id, state: draft.state, note: draft.reason.trim() })}
+                        >
+                          {draft.state === "false_alarm" ? "Mark as false alarm" : "Call off and stand the team down"}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setCallOffById((current) => { const next = { ...current }; delete next[activation.id]; return next; })}>Keep it active</Button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

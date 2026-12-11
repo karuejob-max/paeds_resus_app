@@ -780,6 +780,8 @@ export default function MicroCoursePlayerDB() {
     },
   });
 
+  // Every submitted capstone phase is saved so the owner can see which steps learners struggle with. Failures here are silent.
+  const recordCapstoneStepAttemptMutation = trpc.learning.recordCapstoneStepAttempt.useMutation({ onError: () => undefined });
   const recordCapstoneMutation = trpc.learning.recordCapstoneSimulation.useMutation({
     onError: (err) => {
       toast.error(err.message || "Could not save the simulation result. Please try again.");
@@ -1759,6 +1761,9 @@ export default function MicroCoursePlayerDB() {
         ) : showCapstoneSim ? (
           <UniversalCapstone
             programType={programType as any}
+            onPhaseAttempt={(attempt) => {
+              if (enrollment?.id) recordCapstoneStepAttemptMutation.mutate({ enrollmentId: enrollment.id, ...attempt });
+            }}
             onComplete={(score, passed) => {
               if (passed) {
                 recordCapstoneMutation.mutate({
