@@ -7,7 +7,7 @@ import { trpc } from "@/lib/trpc";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { fireIersForegroundAlert, showIersUrgentNotification } from "@/lib/iers-notification-client";
+import { closeIersUrgentNotification, fireIersForegroundAlert, showIersUrgentNotification } from "@/lib/iers-notification-client";
 
 function label(value: string) {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -21,7 +21,8 @@ export default function ProviderActivationAlert() {
   const enabled = Boolean(user && role === "provider");
   const activationsQuery = trpc.iers.getMyActivations.useQuery(undefined, { enabled, refetchInterval: enabled ? 5_000 : false, staleTime: 2_000, retry: 1 });
   const receiveActivation = trpc.iers.receiveActivation.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_result, variables) => {
+      void closeIersUrgentNotification(`iers-activation-${variables.activationEventId}`);
       toast.success("Activation receipt recorded.");
       await utils.iers.getMyActivations.invalidate();
     },
@@ -29,7 +30,8 @@ export default function ProviderActivationAlert() {
   });
   const alertKeyRef = useRef<string | null>(null);
   const acknowledge = trpc.iers.acknowledge.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_result, variables) => {
+      void closeIersUrgentNotification(`iers-activation-${variables.activationEventId}`);
       toast.success("Response commitment recorded.");
       await utils.iers.getMyActivations.invalidate();
     },
@@ -42,6 +44,9 @@ export default function ProviderActivationAlert() {
 
   useEffect(() => {
     if (!activation) {
+      // The activation left the live list (called off, false alarm or closed): dismiss its device notification too.
+      const previousId = alertKeyRef.current?.split(":")[0];
+      if (previousId) void closeIersUrgentNotification(`iers-activation-${previousId}`);
       alertKeyRef.current = null;
       return;
     }

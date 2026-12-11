@@ -14,11 +14,11 @@ describe("owner alerts", () => {
   });
   it("formats money", () => { expect(kes(15000)).toBe("KES 15,000"); });
   it("renders a digest with every section", () => {
-    const d = renderDigest({ programs: [{ label: "IERP", enrolled: 10, paidInFull: 1, collectedKes: 15000, outstandingKes: 135000 }], newEnrolments: ["A enrolled"], newPayments: ["B paid"], credentialsWaiting: 2, profilesWaiting: 1, needSimulation: ["C (ACLS)"] });
+    const d = renderDigest({ programs: [{ label: "IERP", enrolled: 10, paidInFull: 1, collectedKes: 15000, outstandingKes: 135000 }], newEnrolments: ["A enrolled"], newPayments: ["B paid"], credentialsWaiting: 2, profilesWaiting: 1, needSimulation: ["C"] });
     expect(d.subject).toContain("1 new");
     expect(d.text).toContain("IERP: 10 enrolled");
     expect(d.text).toContain("WAITING FOR YOU: 2 credential(s), 1 intern posting letter(s)");
-    expect(d.text).toContain("C (ACLS)");
+    expect(d.text).toContain("• C");
   });
   it("creates both tables idempotently", () => {
     expect(OWNER_ALERT_DDL).toHaveLength(2);

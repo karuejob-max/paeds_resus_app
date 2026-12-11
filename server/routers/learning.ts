@@ -8,7 +8,8 @@ import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { isAhaProgramType, assertAhaAccess } from "../lib/aha-access";
 import { getIerpInternProfile, getIerpInternProfileAccessMessage, getIerpPaymentAccessForUser, isIerpInternProfileReady } from "../lib/ierp-program-state";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
+import { CAPSTONE_PASS_PERCENT } from "@shared/capstone-passmark";
 import { invokeLLM } from "../_core/llm";
 import {
   courses,
@@ -1332,7 +1333,39 @@ export const learningRouter = router({
         });
       }
 
-      return { success: true, score, passed: score >= 50, passingScore: 50 };
+      return { success: true, score, passed: score >= CAPSTONE_PASS_PERCENT, passingScore: CAPSTONE_PASS_PERCENT };
+    }),
+
+  /**
+   * Save one submitted capstone phase (pass or fail) so the owner can see where learners struggle.
+   * Analytics only: it does not grant or block progression.
+   */
+  recordCapstoneStepAttempt: protectedProcedure
+    .input(
+      z.object({
+        enrollmentId: z.number().int().positive(),
+        phase: z.string().trim().min(1).max(64),
+        score: z.number().int().min(0).max(100),
+        passed: z.boolean(),
+        userOrder: z.array(z.string().max(200)).max(30),
+        missingCritical: z.array(z.string().max(200)).max(30),
+        misplaced: z.array(z.string().max(200)).max(30),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { recorded: false };
+      const [enrollment] = await db
+        .select({ id: enrollments.id, programType: enrollments.programType })
+        .from(enrollments)
+        .where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user.id)))
+        .limit(1);
+      if (!enrollment || !isAhaProgramType(enrollment.programType)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This capstone is not available for the selected enrolment." });
+      }
+      await db.execute(sql`INSERT INTO capstone_step_attempts (user_id, enrollment_id, program_type, phase, score, passed, user_order_json, missing_critical_json, misplaced_json)
+        VALUES (${ctx.user.id}, ${enrollment.id}, ${enrollment.programType}, ${input.phase}, ${input.score}, ${input.passed ? 1 : 0}, ${JSON.stringify(input.userOrder)}, ${JSON.stringify(input.missingCritical)}, ${JSON.stringify(input.misplaced)})`);
+      return { recorded: true };
     }),
 
   completeFellowshipSimulation: protectedProcedure
