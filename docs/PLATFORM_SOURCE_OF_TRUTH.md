@@ -558,6 +558,13 @@ Provider identity (users + providerProfiles)
     │          directory, while server-side session creation derives participant identity
     │          and cadre rather than trusting free text
     │
+    ├── NCK CPD code lifecycle (cpdEvents NCK form columns, migration 0221)
+    │       └── every new institutional session captures the NCK CPD Secret Code Award
+    │          Application Form fields (venue, outcome, >=3 objectives, audience, numbers,
+    │          strategy, mode, activities, evaluation, start/end times); the Word form is
+    │          generated from the record; the NCK code + NCK claim-by date are recorded on the
+    │          session and only attendance_verified attendees see the code or are notified
+    │
     ├── Professional credential ledger (professionalCredentials)
     │       └── feeds provider verification + institution compliance reporting
     │          (Paeds Resus-derived Life Support records are read-only projections;

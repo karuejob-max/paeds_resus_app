@@ -20,6 +20,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { SearchableDropdown } from "@/components/CadreProgressiveSelector";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import NckSessionDetailsFields, {
+  applyNckSuggestions,
+  emptyNckDraft,
+  validateNckDraft,
+  type NckDraft,
+  type NckDraftKey,
+} from "@/components/NckSessionDetailsFields";
 
 const COURSE_TYPES = [
   "bls",
@@ -110,6 +117,8 @@ export default function InstitutionLearningGovernancePanel({
   const [debouncedPresenterSearch, setDebouncedPresenterSearch] = useState("");
   const [cpdPoints, setCpdPoints] = useState("1");
   const [coPresenters, setCoPresenters] = useState<Array<{ userId: string }>>([]);
+  const [nckDraft, setNckDraft] = useState<NckDraft>(emptyNckDraft);
+  const [nckTouched, setNckTouched] = useState<Set<NckDraftKey>>(() => new Set());
   const [quizEnabled, setQuizEnabled] = useState(false);
   const [quizPassingScore, setQuizPassingScore] = useState("80");
   const [quizQuestions, setQuizQuestions] = useState<QuizDraftQuestion[]>([emptyQuizQuestion()]);
@@ -145,6 +154,27 @@ export default function InstitutionLearningGovernancePanel({
   useEffect(() => {
     if (departmentScoped && !sessionDepartmentId && departments.length > 0) setSessionDepartmentId(String(departments[0].id));
   }, [departmentScoped, sessionDepartmentId, departments]);
+  const nckDepartmentId = sessionDepartmentId ? Number(sessionDepartmentId) : null;
+  const { data: nckDefaults } = trpc.institutionLearning.getNckDefaults.useQuery(
+    { institutionId, facilityDepartmentId: nckDepartmentId },
+    { enabled: mode !== "people", staleTime: 60_000 },
+  );
+  const nckDepartmentName = departments.find(department => department.id === nckDepartmentId)?.departmentName ?? null;
+  const isCaseReview = /case\s*review/i.test(sessionName);
+  useEffect(() => {
+    if (mode === "people") return;
+    setNckDraft(draft =>
+      applyNckSuggestions(draft, nckTouched, {
+        departmentScoped: nckDepartmentId != null,
+        departmentName: nckDepartmentName,
+        institutionName: nckDefaults?.institutionName,
+        isCaseReview,
+        previous: nckDefaults?.previous ?? null,
+      }),
+    );
+    // Re-suggest when the session's kind changes; edited fields are never overwritten.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, nckDepartmentId, nckDepartmentName, nckDefaults, isCaseReview]);
   const participantDepartmentId = mode === "sessions"
     ? sessionDepartmentId ? Number(sessionDepartmentId) : undefined
     : selectedDepartmentId ? Number(selectedDepartmentId) : undefined;
@@ -295,6 +325,8 @@ export default function InstitutionLearningGovernancePanel({
       setPresenterUserId("");
       setAudienceLabel("");
       setCoPresenters([]);
+      setNckDraft(emptyNckDraft());
+      setNckTouched(new Set());
       setQuizEnabled(false);
       setQuizPassingScore("80");
       setQuizQuestions([emptyQuizQuestion()]);
@@ -335,6 +367,11 @@ export default function InstitutionLearningGovernancePanel({
       toast.error("Choose a presenter for every co-presenter row or remove the empty row.");
       return;
     }
+    const nck = validateNckDraft(nckDraft);
+    if (!nck.ok) {
+      toast.error(nck.message);
+      return;
+    }
     const selectedCoPresenters = coPresenters
       .map(presenter => presenter.userId)
       .filter(Boolean)
@@ -345,6 +382,9 @@ export default function InstitutionLearningGovernancePanel({
         name: sessionName,
         eventDate: sessionDate,
         eventDateAt: sessionDate,
+        scheduledStartTime: nck.times.scheduledStartTime,
+        scheduledEndTime: nck.times.scheduledEndTime,
+        nckDetails: nck.details,
         eventType: eventType as any,
         audienceScope: audienceScope as any,
         audienceLabel: audienceLabel.trim() || null,
@@ -660,6 +700,14 @@ export default function InstitutionLearningGovernancePanel({
               />
             </Field>
           </div>
+          <NckSessionDetailsFields
+            idPrefix="new-session-nck"
+            value={nckDraft}
+            onChange={(key, next) => {
+              setNckDraft(next);
+              setNckTouched(current => (current.has(key) ? current : new Set(current).add(key)));
+            }}
+          />
           <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
             <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">

@@ -164,6 +164,7 @@
     "db:report-acquisition": "node scripts/report-acquisition.mjs",
     "db:report-intern-cohort": "node scripts/report-intern-cohort.mjs",
     "db:apply-0220": "node scripts/apply-0220-phase2-mastery-bls.mjs",
+    "db:apply-0221": "node scripts/apply-0221-cpd-nck-form.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
     "kmhfl:import": "node scripts/import-kmhfl-csv.mjs",
