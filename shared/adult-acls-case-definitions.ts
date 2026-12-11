@@ -64,6 +64,7 @@ const assess = (target: Extract<AdultAclsCommand, { type: "assess" }>["target"])
 const repeat = (command: AdultAclsCommand, times: number): AdultAclsCommand[] => Array.from({ length: times }, () => command);
 /** Pace at 20 mA, turn up in 10 mA steps to 60 mA, confirm both captures, add 10 mA, confirm again. */
 const PACE_TO_CAPTURE: AdultAclsCommand[] = [...Array(4).fill({ type: "adjust_pacer", deltaMa: 10 }), { type: "check_pacer", kind: "electrical" }, { type: "check_pacer", kind: "mechanical" }, { type: "adjust_pacer", deltaMa: 10 }, { type: "check_pacer", kind: "mechanical" }];
+const SEDATE: AdultAclsCommand = { type: "give_sedation", drug: "analgesia" };
 const REASSESS: AdultAclsCommand = { type: "reassess" };
 const END: AdultAclsCommand = { type: "end_rehearsal" };
 /** Post-ROSC care as an instructor would say it: name the device and the dose, once each. */
@@ -185,6 +186,22 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     mustNotPassPaths: [{ label: "pacing first, skipping atropine", path: [assess("rhythm"), { type: "pace" }, REASSESS, END] }],
   },
   {
+    id: "pacing-failure",
+    family: "bradycardia",
+    guidelines: [
+      "2025: for symptomatic bradycardia, pacing is the escalation, and capture is confirmed both electrically (a QRS after each spike) and mechanically (a pulse with each paced beat). Electrical capture without a pulse is not capture.",
+      "When pacing fails to give a pulse: check pad position and contact, raise the output, then treat the cause (hyperkalaemia: calcium, insulin with glucose, remove potassium), bridge with epinephrine or dopamine, and call for expert help (transvenous pacing).",
+    ],
+    requiredEvents: [{ type: "calcium" }, { type: "pacing_secured", unlessEventType: "chronotrope" }],
+    requiresRhythmAssessment: true,
+    poorChoices: [{ type: "medication", code: "medication.atropine_high_grade_poor", reason: "Atropine is unlikely to work in complete heart block." }, { type: "pacing", beforeEventType: "sedation", reason: "Pacing is painful. An awake patient needs a small dose of analgesia or sedation before the pacer is started." }],
+    honestPath: [assess("rhythm"), { type: "give_calcium" }, { type: "give_chronotrope", agent: "epinephrine" }, REASSESS, END],
+    mustNotPassPaths: [
+      { label: "pacing at full output, never treating the cause", path: [assess("rhythm"), SEDATE, { type: "pace" }, ...Array(12).fill({ type: "adjust_pacer", deltaMa: 10 }), { type: "check_pacer", kind: "electrical" }, { type: "check_pacer", kind: "mechanical" }, REASSESS, END] },
+      { label: "treating the cause but never bridging or securing the rate", path: [assess("rhythm"), { type: "give_calcium" }, REASSESS, END] },
+    ],
+  },
+  {
     id: "bradycardia-no-pacer",
     family: "bradycardia",
     guidelines: [
@@ -208,9 +225,9 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     ],
     requiredEvents: [{ type: "pacing_secured", unlessEventType: "chronotrope" }],
     requiresRhythmAssessment: true,
-    poorChoices: [{ type: "medication", code: "medication.atropine_high_grade_poor", reason: "Atropine is unlikely to work in high-grade AV block and risks delaying pacing." }],
-    honestPath: [assess("rhythm"), { type: "pace" }, ...PACE_TO_CAPTURE, REASSESS, END],
-    mustNotPassPaths: [{ label: "pacing with no capture check or margin", path: [assess("rhythm"), { type: "pace" }, REASSESS, END] }, { label: "atropine first, then pacing", path: [assess("rhythm"), { type: "give_atropine" }, { type: "pace" }, REASSESS, END] }],
+    poorChoices: [{ type: "medication", code: "medication.atropine_high_grade_poor", reason: "Atropine is unlikely to work in high-grade AV block and risks delaying pacing." }, { type: "pacing", beforeEventType: "sedation", reason: "Pacing is painful. An awake patient needs a small dose of analgesia or sedation before the pacer is started." }],
+    honestPath: [assess("rhythm"), SEDATE, { type: "pace" }, ...PACE_TO_CAPTURE, REASSESS, END],
+    mustNotPassPaths: [{ label: "pacing with no capture check or margin", path: [assess("rhythm"), SEDATE, { type: "pace" }, REASSESS, END] }, { label: "pacing with no analgesia or sedation", path: [assess("rhythm"), { type: "pace" }, ...PACE_TO_CAPTURE, REASSESS, END] }, { label: "atropine first, then pacing", path: [assess("rhythm"), { type: "give_atropine" }, { type: "pace" }, REASSESS, END] }],
   },
   {
     id: "stable-narrow-tachycardia",
@@ -306,6 +323,7 @@ const REQUIREMENT_LABELS: Readonly<Record<string, string>> = {
   "medication.atropine_ineffective": "Try atropine 1 mg first",
   "chronotrope.infusion": "Start an epinephrine or dopamine infusion to raise the rate",
   pacing: "Start transcutaneous pacing",
+  calcium: "Give calcium for the high potassium",
   pacing_secured: "Pace until there is both electrical and mechanical capture, then set the output 10 mA above the capture level",
   "medication.adenosine": "Give adenosine",
   "medication.adenosine_6mg": "Give adenosine 6 mg first",
