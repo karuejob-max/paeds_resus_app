@@ -58,6 +58,13 @@ const METRICS = [
   ["course_phase_completion", "Course phase completions"],
 ] as const;
 
+/** Dates come back as Date objects (shown as "Fri Jan 01 2027 03:00:00 GMT+0300…"); show "1 Jan 2027". */
+function formatTargetDate(value: unknown): string {
+  const d = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(d.getTime())) return String(value ?? "");
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" });
+}
+
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -1157,8 +1164,7 @@ export default function InstitutionLearningGovernancePanel({
                               : target.targetScope}
                       </td>
                       <td className="px-3 py-3">
-                        {String(target.periodStart)} —{" "}
-                        {String(target.periodEnd)}
+                        {formatTargetDate(target.periodStart)} – {formatTargetDate(target.periodEnd)}
                       </td>
                       <td className="px-3 py-3">{target.metricKey === "nurse_cpd_points" ? `${Number(target.targetValue)} points per nurse` : target.targetValue}</td>
                       <td className="px-3 py-3">v{target.revisionNumber ?? 1}</td>
