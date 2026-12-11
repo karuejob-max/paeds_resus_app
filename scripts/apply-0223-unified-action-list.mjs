@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Migration 0221 — one action list per facility.
+ * Migration 0223 — one action list per facility.
  *
  * - iers_action_items becomes the single canonical action table: adds source_type 'qi_report'
  *   and legacy_qi_action_id so institutionalQiActions rows can be carried in.
@@ -10,7 +10,7 @@
  *
  * institutionalQiActions is left in place, read-only, as history.
  *
- * Run: pnpm run db:apply-0221
+ * Run: pnpm run db:apply-0223
  */
 import "dotenv/config";
 import mysql from "mysql2/promise";
@@ -18,17 +18,17 @@ import { createMysqlConnection } from "./db-connection-config.mjs";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
-  console.error("[0221] DATABASE_URL is required.");
+  console.error("[0223] DATABASE_URL is required.");
   process.exit(1);
 }
 
 async function addColumn(conn, sql, name) {
   try {
     await conn.query(sql);
-    console.log(`[0221] Added ${name}.`);
+    console.log(`[0223] Added ${name}.`);
   } catch (error) {
     if (!/duplicate column|already exists|ER_DUP_FIELDNAME|Duplicate key name/i.test(error?.message ?? "")) throw error;
-    console.log(`[0221] ${name} already exists; continuing.`);
+    console.log(`[0223] ${name} already exists; continuing.`);
   }
 }
 
@@ -41,7 +41,7 @@ async function main() {
       await conn.query(
         "ALTER TABLE iers_action_items MODIFY COLUMN source_type ENUM('evidence','activation','equipment','care_signal','code_signal','incident','drill','manual','qi_report') NOT NULL DEFAULT 'manual'"
       );
-      console.log("[0221] source_type now accepts 'qi_report'.");
+      console.log("[0223] source_type now accepts 'qi_report'.");
     }
 
     await addColumn(conn, "ALTER TABLE iers_action_items ADD COLUMN legacy_qi_action_id INT NULL UNIQUE", "legacy_qi_action_id");
@@ -77,9 +77,9 @@ async function main() {
         WHERE COALESCE(r.reporterUserId, r.reviewerUserId, a.ownerUserId, (SELECT MIN(id) FROM users)) IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM iers_action_items existing WHERE existing.legacy_qi_action_id = a.id);
       `);
-      console.log(`[0221] Carried ${result.affectedRows ?? 0} QI action(s) into iers_action_items.`);
+      console.log(`[0223] Carried ${result.affectedRows ?? 0} QI action(s) into iers_action_items.`);
     } else {
-      console.log("[0221] institutionalQiActions not present; nothing to carry over.");
+      console.log("[0223] institutionalQiActions not present; nothing to carry over.");
     }
 
     const [dueResult] = await conn.query(`
@@ -88,16 +88,16 @@ async function main() {
        WHERE due_date IS NULL
          AND status IN ('open','in_progress','blocked','awaiting_verification');
     `);
-    console.log(`[0221] Set the 30-day default due date on ${dueResult.affectedRows ?? 0} open action(s).`);
+    console.log(`[0223] Set the 30-day default due date on ${dueResult.affectedRows ?? 0} open action(s).`);
 
     const [rows] = await conn.query("SELECT COUNT(*) AS n FROM iers_action_items WHERE legacy_qi_action_id IS NOT NULL");
-    console.log(`[0221] Ready. Canonical actions linked to QI actions: ${rows[0]?.n ?? 0}`);
+    console.log(`[0223] Ready. Canonical actions linked to QI actions: ${rows[0]?.n ?? 0}`);
   } finally {
     await conn.end();
   }
 }
 
 main().catch((error) => {
-  console.error("[0221] Fatal error:", error);
+  console.error("[0223] Fatal error:", error);
   process.exit(1);
 });

@@ -9269,7 +9269,7 @@ export const iersActionItems = mysqlTable(
     sourceId: int("source_id"),
     /** One-way compatibility link to the legacy institutionalActionLogs row. */
     legacyActionLogId: int("legacy_action_log_id").unique(),
-    /** One-way compatibility link to the legacy institutionalQiActions row (migration 0221). */
+    /** One-way compatibility link to the legacy institutionalQiActions row (migration 0223). */
     legacyQiActionId: int("legacy_qi_action_id").unique(),
     title: varchar("title", { length: 255 }).notNull(),
     gapDescription: text("gap_description").notNull(),
