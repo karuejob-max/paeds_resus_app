@@ -20,7 +20,7 @@ describe("systematic approach", () => {
     expect(visibleActions("circulation", false)).toContain("Support perfusion");
   });
   it("only offers each step its own actions", () => {
-    expect(visibleActions("breathing", true, true)).toEqual(["Give oxygen", "Assist ventilation", "Treat tension pneumothorax"]);
+    expect(visibleActions("breathing", true, true)).toEqual(["Give oxygen", "Assist ventilation", "Naloxone", "Treat tension pneumothorax"]);
     expect(visibleActions("airway", true)).toEqual([]);
     expect(visibleActions("disability", true)).toEqual([]);
   });

@@ -254,6 +254,7 @@ export function treatmentStory(w: Who, label: string, scenarioId = ""): string {
     "Sedation (midazolam)": `The nurse gives a small dose of midazolam through the line, slowly, watching the pressure.`,
     "Unsynchronized high-energy shock": `You charge the defibrillator to its full dose, check that everyone is clear and press the shock button.`,
     "Magnesium sulfate": `The nurse draws up 2 g of magnesium sulfate and gives it slowly through the line.`,
+    "Naloxone": `The nurse draws up naloxone and gives it, then watches the chest.`,
     "Calcium": `The nurse draws up calcium and gives it slowly through the line, watching the monitor.`,
     "Epinephrine infusion": `The nurse starts an epinephrine infusion through a pump.`,
     "Dopamine infusion": `The nurse starts a dopamine infusion through a pump.`,
