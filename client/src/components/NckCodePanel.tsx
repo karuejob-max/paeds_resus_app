@@ -152,7 +152,7 @@ export default function NckCodePanel({ institutionId, eventId }: { institutionId
 
       {!data.form.coordinatorName ? (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-          Set the CPD Coordinator name in CPD settings; NCK's form needs it.
+          Set the CPD Coordinator name under Certificate settings above; the NCK form needs it.
         </p>
       ) : null}
       {data.missing.length > 0 ? (

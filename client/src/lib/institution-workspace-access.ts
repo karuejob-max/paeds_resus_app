@@ -19,7 +19,9 @@ export function deriveInstitutionWorkspaceAccess(
   const hasInstitutionCpd = roleKeys.some(key => ["cpd_coordinator", "institutional_cpd_coordinator"].includes(key));
   const hasInstitutionIers = roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance", "institutional_erco"].includes(key));
   const hasIersRole = isInstitutionAdmin || hasInstitutionIers || hasDepartmentLeadership || hasDepartmentErco || roleKeys.some(key => key.startsWith("iers_"));
-  const hasCpdRole = isInstitutionAdmin || hasInstitutionCpd || hasDepartmentCpd || hasDepartmentLeadership || roleKeys.some(key => key.startsWith("cpd_"));
+  // Learning is for the whole institution: every role that may run CPD sessions (owner decision 2026-12-07/11),
+  // including ERCos and the Emergency Readiness Chair, gets the CPD workspace.
+  const hasCpdRole = isInstitutionAdmin || hasInstitutionCpd || hasDepartmentCpd || hasDepartmentLeadership || hasDepartmentErco || hasInstitutionIers || roleKeys.some(key => key.startsWith("cpd_") || key.startsWith("iers_"));
   const canOperateIers = isInstitutionAdmin || hasInstitutionIers || hasDepartmentLeadership || hasDepartmentErco || roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance"].includes(key));
 
   return {

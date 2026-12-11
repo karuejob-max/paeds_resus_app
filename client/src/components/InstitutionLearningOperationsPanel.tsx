@@ -26,6 +26,7 @@ import { CalendarPlus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import InstitutionLearningIntelligencePanel from "@/components/InstitutionLearningIntelligencePanel";
 import InstitutionLearningGovernancePanel from "@/components/InstitutionLearningGovernancePanel";
+import LearningTodayCard from "@/components/LearningTodayCard";
 import { StaffPerformanceRoster } from "@/components/StaffPerformanceRoster";
 
 type LearningTab =
@@ -74,8 +75,8 @@ export default function InstitutionLearningOperationsPanel({
   );
   const [internalActiveTab, setInternalActiveTab] = useState<LearningTab>(() => {
     const requested = getInitialLearningTab();
-    if (requested === "competency" && !iersEnabled) {
-      return cpdEnabled ? "cpd" : "overview";
+    if (requested === "competency" && !iersEnabled && !cpdEnabled) {
+      return "overview";
     }
     if ((requested === "cpd" || requested === "governance") && !cpdEnabled) {
       return iersEnabled ? "competency" : "overview";
@@ -113,19 +114,20 @@ export default function InstitutionLearningOperationsPanel({
             Learning Operations
           </CardTitle>
           <CardDescription>
-            Organise institutional learning from enrolment through completion
-            and records. Providers complete their personal learning in the
-            individual portal; this workspace manages the institution’s cohort
-            and evidence view.
+            Learning for the whole institution, every cadre and department:
+            CNEs, departmental CPDs, grand rounds, induction and life support
+            training. Staff complete their own learning in their individual
+            portal; this workspace runs the institution’s sessions, cohorts and
+            records.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 text-xs sm:grid-cols-3">
           <div>
             <p className="font-semibold text-blue-950 dark:text-blue-100">
-              Institutional competency
+              Cohorts & competency
             </p>
             <p className="text-muted-foreground">
-              Schedules, attendance, readiness competency, and proof review.
+              Training cohorts, coursework proof review and skills progress.
             </p>
           </div>
           <div>
@@ -150,8 +152,8 @@ export default function InstitutionLearningOperationsPanel({
               Boundary
             </p>
             <p className="text-muted-foreground">
-              Completion or attendance does not prove emergency readiness or
-              bedside competence.
+              Attendance and completion record learning; they do not by
+              themselves prove bedside competence.
             </p>
           </div>
         </CardContent>
@@ -166,7 +168,7 @@ export default function InstitutionLearningOperationsPanel({
             <BookOpenCheck className="mr-2 hidden h-4 w-4 sm:block" />
             Learning overview
           </TabsTrigger>
-          {iersEnabled && (
+          {(iersEnabled || cpdEnabled) && (
             <TabsTrigger
               value="competency"
               className="min-h-10 min-w-0 whitespace-normal px-2 text-center text-xs leading-tight sm:text-sm"
@@ -200,19 +202,16 @@ export default function InstitutionLearningOperationsPanel({
         </TabsList>}
 
         <TabsContent value="overview" className="mt-6 space-y-6">
-          <Card className="border-blue-200 bg-blue-50/40 dark:border-blue-900 dark:bg-blue-950/20">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Learning operations at a glance</CardTitle>
-              <CardDescription>
-                Use the left navigation to move directly to cohorts, CPD sessions, reports, targets, or the Institutional Life Support programme. This page stays focused on the learning journey instead of repeating every destination as a launcher.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3 text-sm sm:grid-cols-3">
-              <div><p className="font-semibold">Cohorts & competency</p><p className="text-muted-foreground">Enrol, schedule, verify attendance, and review evidence.</p></div>
-              <div><p className="font-semibold">CPD & workforce</p><p className="text-muted-foreground">Run sessions, monitor targets, and compare departments.</p></div>
-              <div><p className="font-semibold">Records & follow-up</p><p className="text-muted-foreground">Keep completion evidence and next actions visible without changing individual clinical records.</p></div>
-            </CardContent>
-          </Card>
+          {cpdEnabled ? (
+            <LearningTodayCard
+              institutionId={institutionId}
+              onOpenCpd={() => setLearningTab("cpd")}
+              onNewSession={() => {
+                setLearningTab("cpd");
+                setNewSessionOpen(true);
+              }}
+            />
+          ) : null}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
@@ -225,14 +224,14 @@ export default function InstitutionLearningOperationsPanel({
             </CardHeader>
             <CardContent className="grid gap-3 text-sm md:grid-cols-5">
               {[
-                ["1", "Need", "Identify the readiness or development gap."],
+                ["1", "Need", "Find the learning or development gap, in any department or cadre."],
                 ["2", "Enrol", "Import or invite the right staff."],
                 ["3", "Train", "Schedule competency or CPD activity."],
                 ["4", "Verify", "Review attendance, completion, and records."],
                 [
                   "5",
                   "Improve",
-                  "Use readiness evidence and actions to follow up.",
+                  "Use attendance, results and reports to plan the next session.",
                 ],
               ].map(([step, label, detail]) => (
                 <div key={step} className="rounded-lg border bg-background p-3">
@@ -256,13 +255,13 @@ export default function InstitutionLearningOperationsPanel({
                 Cohorts & institutional competency
               </CardTitle>
               <CardDescription>
-                Enrol staff, schedule institutional competency, record
-                attendance, and review proof. These records remain separate from
-                CPD and individual bedside activity.
+                Training cohorts for any cadre: enrol staff, follow coursework
+                and skills progress, and review proof. These records remain
+                separate from CPD sessions.
               </CardDescription>
             </CardHeader>
           </Card>
-          {iersEnabled && (
+          {(iersEnabled || cpdEnabled) && (
             <>
               <Card className="border-violet-200 bg-violet-50/40 dark:border-violet-900 dark:bg-violet-950/20">
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -273,7 +272,7 @@ export default function InstitutionLearningOperationsPanel({
                   <Button asChild variant="outline" className="shrink-0"><a href="/training/institutional-life-support">Open ILS operations <GraduationCap className="ml-2 h-4 w-4" /></a></Button>
                 </CardContent>
               </Card>
-              <InstitutionIersCompetencyPanel institutionId={institutionId} />
+              {iersEnabled ? <InstitutionIersCompetencyPanel institutionId={institutionId} /> : null}
               <CohortProgressWidget institutionId={institutionId} />
               <Phase1ProofReviewWidget institutionId={institutionId} />
             </>
@@ -297,7 +296,7 @@ export default function InstitutionLearningOperationsPanel({
             <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
               <SheetHeader>
                 <SheetTitle>New CPD session</SheetTitle>
-                <SheetDescription>Fill in the essentials. You can edit presenters and points later.</SheetDescription>
+                <SheetDescription>Any department, any audience. Points are set from the session length (1 point per hour).</SheetDescription>
               </SheetHeader>
               <div className="px-4 pb-8">
                 <InstitutionLearningGovernancePanel
