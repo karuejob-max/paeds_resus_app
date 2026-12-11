@@ -1,3 +1,4 @@
+import { formatNckDate } from "@shared/cpd-nck-form";
 import { downloadFile } from "@/lib/download-file";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -317,6 +318,11 @@ export default function MyCpdCertificates() {
                             Claim CPD Points
                           </Button>
                         )}
+                        {r.cpdCode && r.nckClaimByDate ? (
+                          <span className="self-center text-xs text-muted-foreground">
+                            Enter on NCK WCEA by {formatNckDate(r.nckClaimByDate)}
+                          </span>
+                        ) : null}
                         <Button
                           variant="outline"
                           size="sm"

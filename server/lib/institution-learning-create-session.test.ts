@@ -9,6 +9,19 @@ const createSessionInput = (overrides: Record<string, unknown> = {}) => ({
   eventType: "cpd_general",
   audienceScope: "facility_wide",
   presenterUserId: 42,
+  scheduledStartTime: "07:30",
+  scheduledEndTime: "09:30",
+  nckDetails: {
+    venue: "Main Hall",
+    mainOutcome: "Learners will be able to recognise paediatric sepsis early.",
+    learningObjectives: ["Recognise sepsis", "Start antibiotics on time", "Escalate care"],
+    targetParticipants: "All nurses",
+    expectedParticipants: 40,
+    teachingStrategy: "Interactive learning",
+    deliveryMode: "Lecture with discussion",
+    learnerActivities: "Active participation",
+    evaluationMethod: "Question and answers",
+  },
   ...overrides,
 });
 
@@ -45,5 +58,13 @@ describe("institution learning createSession contract", () => {
           issue.path.join(".") === "coPresenters.0.userId"
       )
     ).toBe(true);
+  });
+
+  it("rejects a session without the NCK form details", () => {
+    expect(inputParser.safeParse(createSessionInput({ nckDetails: undefined })).success).toBe(false);
+    const twoObjectives = createSessionInput();
+    (twoObjectives.nckDetails as any).learningObjectives = ["One", "Two"];
+    expect(inputParser.safeParse(twoObjectives).success).toBe(false);
+    expect(inputParser.safeParse(createSessionInput({ scheduledStartTime: undefined })).success).toBe(false);
   });
 });

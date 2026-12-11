@@ -7144,6 +7144,25 @@ export const cpdEvents = mysqlTable("cpdEvents", {
   presenterDepartment: varchar("presenterDepartment", { length: 128 }),
   scheduledStartTime: varchar("scheduledStartTime", { length: 10 }),
   scheduledEndTime: varchar("scheduledEndTime", { length: 10 }),
+  /** NCK CPD Secret Code Award Application Form fields (migration 0221; see shared/cpd-nck-form.ts). */
+  venue: varchar("venue", { length: 256 }),
+  mainOutcome: text("mainOutcome"),
+  /** JSON array of at least three learning objectives. */
+  learningObjectives: text("learningObjectives"),
+  targetParticipants: varchar("targetParticipants", { length: 512 }),
+  expectedParticipants: int("expectedParticipants"),
+  teachingStrategy: varchar("teachingStrategy", { length: 256 }),
+  deliveryMode: varchar("deliveryMode", { length: 256 }),
+  learnerActivities: varchar("learnerActivities", { length: 256 }),
+  evaluationMethod: varchar("evaluationMethod", { length: 256 }),
+  /** When the code request was sent to NCK (set by whoever sends it). */
+  nckRequestedAt: timestamp("nckRequestedAt"),
+  /** When the NCK code was recorded in cpdCode. */
+  nckCodeReceivedAt: timestamp("nckCodeReceivedAt"),
+  /** Last day NCK accepts the code on the WCEA portal, as NCK stated it. */
+  nckClaimByDate: date("nckClaimByDate"),
+  /** When verified attendees were told the code is available. */
+  nckCodeNotifiedAt: timestamp("nckCodeNotifiedAt"),
 }, table => ({
   institutionEventDateIndex: index("cpd_events_institution_event_date_idx").on(
     table.institutionalAccountId,

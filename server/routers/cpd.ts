@@ -1,3 +1,4 @@
+import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
 import { findOverlappingRegistration } from "../lib/cpd-session-overlap";
 import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { checkFullName } from "../../shared/person-name";
@@ -1736,6 +1737,7 @@ export const cpdRouter = router({
           and(
             eq(cpdAttendees.id, input.attendeeId),
             eq(cpdAttendees.cpdEventId, input.eventId),
+            eq(cpdAttendees.attendanceStatus, "attendance_verified"),
             or(
               eq(cpdAttendees.userId, ctx.user.id),
               sql`LOWER(TRIM(${cpdAttendees.email})) = LOWER(TRIM(${email}))`
@@ -1790,6 +1792,7 @@ export const cpdRouter = router({
         cpdCode: cpdEvents.cpdCode,
         approvingCouncil: cpdEvents.approvingCouncil,
         cpdPoints: cpdEvents.cpdPoints,
+        nckClaimByDate: cpdEvents.nckClaimByDate,
       })
       .from(cpdAttendees)
       .leftJoin(cpdEvents, eq(cpdAttendees.cpdEventId, cpdEvents.id))
@@ -1889,7 +1892,11 @@ export const cpdRouter = router({
         eventName: r.eventName ?? "CPD Session",
         eventDate: r.eventDate ?? "",
         institutionName: r.institutionName ?? "Healthcare Institution",
-        cpdCode: r.cpdCode ?? null,
+        // The NCK code is only for people whose attendance was verified; registering is not attending.
+        cpdCode: r.attendanceStatus === "attendance_verified" ? r.cpdCode ?? null : null,
+        nckClaimByDate: r.attendanceStatus === "attendance_verified" && r.nckClaimByDate
+          ? (r.nckClaimByDate instanceof Date ? r.nckClaimByDate.toISOString().slice(0, 10) : String(r.nckClaimByDate).slice(0, 10))
+          : null,
         approvingCouncil: r.approvingCouncil ?? null,
           cpdPoints: r.cpdPoints ?? null,
           attendanceStatus: r.attendanceStatus,
@@ -2500,6 +2507,9 @@ export const cpdRouter = router({
           eventClosed = true;
         }
       }
+      if (input.attendanceStatus === "attendance_verified") {
+        await notifyNckCodeAvailable(db, { eventId: row.eventId, attendeeIds: [row.attendeeId] });
+      }
       return { success: true as const, attendanceStatus: input.attendanceStatus, eventClosed };
     }),
 
@@ -2586,6 +2596,14 @@ export const cpdRouter = router({
           actorUserId: ctx.user.id,
         });
         succeeded.push(attendeeId);
+      }
+      const succeededByEvent = new Map<number, number[]>();
+      for (const row of rows) {
+        if (!succeeded.includes(row.attendeeId)) continue;
+        succeededByEvent.set(row.eventId, [...(succeededByEvent.get(row.eventId) ?? []), row.attendeeId]);
+      }
+      for (const [eventId, attendeeIds] of Array.from(succeededByEvent)) {
+        await notifyNckCodeAvailable(db, { eventId, attendeeIds });
       }
       return { success: true as const, succeeded, skipped, failed };
     }),
