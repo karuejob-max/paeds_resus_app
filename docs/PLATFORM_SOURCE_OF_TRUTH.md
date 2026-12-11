@@ -543,6 +543,10 @@ Provider identity (users + providerProfiles)
     ├── Institutional Life Support state (enrollments + institutionalTrainingOrders + institutionalTrainingOrderProviders + ilsCredentialRequests)
     │       └── feeds Paeds Resus competency certification, institution-paid provider cohorts, and separately reviewed AHA credentialing requests
     │
+    ├── IERS drill programme (iers_drill_schedules + iers_drills.schedule_id / facility_department_id)
+    │       └── a standing drill rhythm per facility department and scenario; with iersActivationEvents feeds
+    │          time-to-first-responder trends (drills vs real activations, IERMS 1.5)
+    │
     ├── IERP programme state (ierpProgramEnrollments + ierpPhase1Evidence + ierpPayments)
     │       └── feeds intern readiness progression and programme payment reconciliation
     │          (does not grant IERS access and does not replace NERP state)
@@ -624,6 +628,7 @@ A provider who completes all three pillars over 24 months has demonstrated that 
 - A verified Phase 2 completion issues one **Paeds Resus Phase 2 — Online Simulations** certificate and unlocks the Phase 3 hands-on pathway. A verified Phase 3 completion issues the corresponding **Paeds Resus Certified BLS, ACLS, PALS, or NRP Provider** certificate. These are Paeds Resus completion credentials, not replacements for official AHA certificates.
 - Certificates are issued idempotently from authoritative completion sources, are downloadable through the existing owner-authenticated certificate route, and can be publicly verified by certificate number plus recipient name. The `professionalCredentials` ledger receives read-only derived projections.
 - Neither IERP, NERP, nor Open Enrolment certification grants IERS institutional membership, product roles, dated duties, responder permissions, or readiness sign-off. IERS remains the institutional emergency operations system.
+- **One action list per facility (migration `0223`, 2026-12-11):** `iers_action_items` is the single canonical action table for every source: evidence gaps, activations, drills/debriefs, equipment, Care/Code Signal, incidents, legacy action logs and QI reports (`source_type = qi_report`, `source_id` = report id). `institutionalQiActions` is retained read-only as history; QI procedures read and write the canonical table. Every action is held to a due date (default 30 days, IERMS 3.3) and a daily sweep (`server/lib/facility-actions.ts`) reminds the owner 7 days before, alerts ERC chair/ER coordinators when the date is missed, and alerts administrators/executives at 14 days overdue.
 - IERP promotional email infrastructure is consent-aware and previewable but remains draft/paused with sending disabled until a separately governed release.
 
 #### Simulation Hub (supplemental simulation)
