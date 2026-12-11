@@ -9,6 +9,7 @@ const { mutate, activations } = vi.hoisted(() => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 vi.mock("@/lib/trpc", () => ({
   trpc: {
     useUtils: () => ({ iers: { listInstitutionActivations: { invalidate: vi.fn() }, listActions: { invalidate: vi.fn() } } }),
@@ -16,6 +17,7 @@ vi.mock("@/lib/trpc", () => ({
       listInstitutionActivations: { useQuery: () => ({ data: activations, isLoading: false }) },
       triggerActivation: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
       advance: { useMutation: () => ({ mutate, isPending: false }) },
+      listActionOwners: { useQuery: () => ({ data: [] }) },
     },
   },
 }));
