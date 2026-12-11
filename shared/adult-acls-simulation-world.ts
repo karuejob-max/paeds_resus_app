@@ -1,3 +1,4 @@
+import { epinephrineTiming } from "./acls-code-cycle";
 import { ecgShowsStemi, evaluateSbar, postRoscEcgFinding } from "./acls-sbar";
 import { describeRequirement, getAdultAclsCaseDefinition, type AdultAclsEventRequirement } from "./adult-acls-case-definitions";
 import type { SimulationWorldRole } from "./simulation-world";
@@ -578,6 +579,7 @@ function addEvent(state: AdultAclsState, type: string, code: string, judgement: 
  * It is recorded and explained, but it is NOT a critical failure: only genuinely harmful actions cap a score.
  * Learners are never penalised for a button the patient's current state could not accept.
  */
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 function notDone(state: AdultAclsState, message: string): AdultAclsState {
   return { ...state, events: [...state.events, { timestamp: state.elapsedSeconds, type: "not_done", code: "not_done", codes: ["not_done"], judgement: "ok", description: message, neutralText: message, correct: false, consequence: message }] };
 }
@@ -946,6 +948,10 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
     }
     case "give_epinephrine":
       if (p.phase !== "cardiac_arrest") return fail(next, "Arrest medication used outside a validated arrest state");
+      {
+        const t = epinephrineTiming(next.events, next.elapsedSeconds);
+        if (t.state === "too_soon") return notDone(next, `Epinephrine was given at ${mmss(t.lastAt!)}. It is repeated every 3 to 5 minutes, so the next dose is due from ${mmss(t.dueFrom!)}. Keep compressing and look at the rhythm at the next check.`);
+      }
       next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.12);
       next.patient.hidden.coronaryPerfusion = clamp(next.patient.hidden.coronaryPerfusion + 0.1);
       return addEvent(next, "medication", "medication.epinephrine", "ok", "Protocol-governed epinephrine effect applied; ROSC is not automatic");

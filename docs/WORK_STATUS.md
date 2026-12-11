@@ -987,3 +987,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS pacer panel: the "pacing failed" notice clears once the cause is treated with calcium | Merged |
 | #next | ACLS megacode: three different patients back to back in Standard mode (pulse patient, arrest, cause-driven arrest), names hidden, combined verdict at the 70% pass mark with no critical error; simulator practice, not a certificate | Merged |
 | #next | ACLS megacode: the address bar no longer shows the case name during a megacode | Merged |
+| #next | ACLS arrests: epinephrine every 3 to 5 minutes. A repeat dose under 3 minutes is explained (not penalised); the guide shows the last dose time and when the next is due, and flags it overdue after 5 minutes | Merged |

@@ -51,3 +51,16 @@ export function cprBeatStory(w: Who, cycle: number, cprActive = true): string {
   return cycle === 1 ? `Compressions are going. Keep them going: hard, fast, with full recoil. When the two minutes are up, you pause for the rhythm check.`
     : `Compressions are going again: cycle ${cycle}. This is the time to give drugs, secure the airway and think about why ${w.name} arrested, all without stopping the chest.`;
 }
+
+/** Epinephrine in arrest is repeated every 3 to 5 minutes (AHA adult cardiac arrest algorithm). */
+export const EPINEPHRINE_MIN_SECONDS = 180;
+export const EPINEPHRINE_MAX_SECONDS = 300;
+export type EpinephrineTiming = { state: "none" | "too_soon" | "window" | "overdue"; lastAt: number | null; dueFrom: number | null; dueBy: number | null };
+
+export function epinephrineTiming(events: readonly { code: string; timestamp: number }[], now: number): EpinephrineTiming {
+  const doses = events.filter((e) => e.code === "medication.epinephrine");
+  if (!doses.length) return { state: "none", lastAt: null, dueFrom: null, dueBy: null };
+  const lastAt = doses[doses.length - 1].timestamp;
+  const since = now - lastAt;
+  return { state: since < EPINEPHRINE_MIN_SECONDS ? "too_soon" : since <= EPINEPHRINE_MAX_SECONDS ? "window" : "overdue", lastAt, dueFrom: lastAt + EPINEPHRINE_MIN_SECONDS, dueBy: lastAt + EPINEPHRINE_MAX_SECONDS };
+}
