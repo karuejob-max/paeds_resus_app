@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { resolveCpdSessionOperator } from "../lib/cpd-session-authority";
 import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { protectedProcedure, publicProcedure, adminProcedure, router } from "../_core/trpc";
@@ -253,7 +254,7 @@ export async function saveShiftUtlRosterRow(db: DbClient, user: Pick<typeof user
     assignmentStatus: "pending_acceptance",
     status: input.status ?? "active",
   });
-  const rosterId = (result as unknown as { insertId: number }).insertId;
+  const rosterId = insertIdOf(result);
   const [createdRoster] = await db.select().from(shiftUtlRosters).where(eq(shiftUtlRosters.id, rosterId)).limit(1);
   if (createdRoster) {
     await ensurePublishedTeamForLegacyUtlRoster(db, { roster: createdRoster, actorUserId: user.id });
@@ -973,7 +974,7 @@ export async function ensureProviderMembershipForStaff(
       responsibilityRole: "general_staff",
       invitedByUserId: actorUserId,
     });
-    membershipId = Number((inserted as unknown as { insertId: number }).insertId);
+    membershipId = Number(insertIdOf(inserted));
     if (!Number.isFinite(membershipId) || membershipId <= 0) {
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not record the institution invitation." });
     }
@@ -1502,7 +1503,7 @@ export const institutionRouter = router({
             enrollmentStatus: "pending",
             facilityLinkStatus: "pending",
           });
-          staffMemberId = Number((staffInsert as unknown as { insertId: number }).insertId);
+          staffMemberId = Number(insertIdOf(staffInsert));
         } else {
           await tx.update(institutionalStaffMembers).set({ userId: existingUser?.id ?? null, staffName: input.staffName, staffPhone: input.staffPhone || null, staffRole: input.staffRole, department: input.department || null, governanceRole: "general_staff", facilityLinkStatus: "pending", updatedAt: new Date() }).where(eq(institutionalStaffMembers.id, staffMemberId));
         }
@@ -1514,7 +1515,7 @@ export const institutionRouter = router({
           return [{ membershipId: existingMembership.id, status: "reinvited" as const }, input.staffName];
         }
         const [membershipInsert] = await tx.insert(institutionMemberships).values({ institutionalAccountId: input.institutionId, userId: existingUser?.id ?? null, invitedEmail: email, staffMemberId, responsibilityRole: "general_staff", membershipStatus: "invited", invitedByUserId: ctx.user.id });
-        const membershipId = Number((membershipInsert as unknown as { insertId: number }).insertId);
+        const membershipId = Number(insertIdOf(membershipInsert));
         await tx.insert(institutionMembershipEvents).values({ institutionalAccountId: input.institutionId, membershipId, staffMemberId, userId: existingUser?.id ?? null, eventType: "invited", previousMembershipStatus: null, currentMembershipStatus: "invited", actorUserId: ctx.user.id, reason: "General institution access invitation sent.", occurredAt: now });
         return [{ membershipId, status: "invited" as const }, input.staffName];
       });
@@ -2522,7 +2523,7 @@ export const institutionRouter = router({
         status: "prospect",
       });
 
-            const institutionId = (accountResult as unknown as { insertId: number }).insertId;
+            const institutionId = insertIdOf(accountResult);
       try {
         await ensureDefaultUtlReadinessTemplate(db, { institutionId, fallbackActorUserId: ctx.user.id });
       } catch (error) {
@@ -3142,7 +3143,7 @@ export const institutionRouter = router({
         enrollmentStatus: "pending",
         facilityLinkStatus: "pending", // linked only after the person accepts the invitation
       });
-      const staffId = Number(Array.isArray(result) ? (result[0] as { insertId?: number })?.insertId : (result as unknown as { insertId?: number }).insertId);
+      const staffId = Number(Array.isArray(result) ? (result[0] as { insertId?: number })?.insertId : insertIdOf(result));
       if (!Number.isFinite(staffId) || staffId <= 0) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not record the staff member." });
       }
@@ -3242,7 +3243,7 @@ export const institutionRouter = router({
               enrollmentStatus: "pending",
               facilityLinkStatus: "pending", // linked only after the person accepts the invitation
             });
-            staffId = Number((result as unknown as { insertId: number }).insertId);
+            staffId = Number(insertIdOf(result));
             if (!Number.isFinite(staffId) || staffId <= 0) throw new Error("Could not record the staff member.");
           }
           await ensureProviderMembershipForStaff(db, {
@@ -4596,7 +4597,7 @@ export const institutionRouter = router({
         notes: input.notes?.trim() ?? null,
       });
 
-      const insertId = (result as unknown as { insertId: number }).insertId;
+      const insertId = insertIdOf(result);
       await db.insert(iersActionItems).values({
         institutionId: input.institutionId,
         sourceType: input.careSignalEventId ? "care_signal" : input.codeSignalEventId ? "code_signal" : "manual",
@@ -5228,7 +5229,7 @@ export const institutionRouter = router({
         status: "open",
         notes: reportNotes,
       });
-      const reportId = Number((reportInsert as unknown as { insertId: number }).insertId);
+      const reportId = Number(insertIdOf(reportInsert));
       const actionUrl = buildAdministrationUrl({ institutionId: input.institutionId, lane: "institution", peopleView: "inbox", focus: { kind: "mismatch", id: reportId } });
       const [account] = await db
         .select({ ownerUserId: institutionalAccounts.userId })
@@ -5601,7 +5602,7 @@ export const institutionRouter = router({
             invitedByUserId: ctx.user.id,
             acceptedAt: now,
           });
-          membershipId = Number((inserted as unknown as { insertId: number }).insertId);
+          membershipId = Number(insertIdOf(inserted));
         }
 
         if (membershipId) {
@@ -7743,7 +7744,7 @@ export const institutionRouter = router({
           sortOrder: 0,
           createdByUserId: ctx.user.id,
         });
-        return { success: true, templateId: (result as unknown as { insertId: number }).insertId };
+        return { success: true, templateId: insertIdOf(result) };
       } catch (error) {
         if (isMissingTableError(error)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Shift templates are not available until migration 0118 is applied." });
         throw error;

@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { ensureAttendanceQuiz } from "../lib/cpd-attendance-quiz";
 import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { TRPCError } from "@trpc/server";
@@ -1547,7 +1548,10 @@ export const institutionLearningRouter = router({
         createdByUserId: ctx.user.id,
         status: "active",
       });
-      const targetId = Number((result as unknown as { insertId: number }).insertId);
+      // mysql2 returns [ResultSetHeader, fields]; reading .insertId off the array gave NaN, so every
+      // target save failed at its audit row and no institution could set a target.
+      const targetId = insertIdOf(result);
+      if (!targetId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The target could not be saved. Please try again." });
       await db.insert(institutionLearningTargetEvents).values({
         institutionalAccountId: input.institutionId,
         targetId,

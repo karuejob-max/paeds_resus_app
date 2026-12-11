@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -36,7 +37,7 @@ export const chatSupportRouter = router({
             status: "open",
           });
         
-        const conversationId = (result as any).insertId || 1;
+        const conversationId = insertIdOf(result);
         const [conversation] = await db
           .select()
           .from(chatConversations)
@@ -110,7 +111,7 @@ export const chatSupportRouter = router({
             messageType: input.messageType,
           });
         
-        const messageId = (result as any).insertId || 1;
+        const messageId = insertIdOf(result);
         const [message] = await db
           .select()
           .from(chatMessages)

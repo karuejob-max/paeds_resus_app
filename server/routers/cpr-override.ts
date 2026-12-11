@@ -5,6 +5,7 @@
  * Provides accountability for deviations from standard protocols.
  */
 
+import { insertIdOf } from "../lib/insert-id";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { db } from "../db";
@@ -120,7 +121,7 @@ export const cprOverrideRouter = router({
         isHighRisk,
         ...rest,
       });
-      const insertId = Number((result as unknown as { insertId?: number }).insertId ?? 0);
+      const insertId = Number(insertIdOf(result));
 
       return {
         success: true,
@@ -303,7 +304,7 @@ export const cprOverrideRouter = router({
         ...input,
         createdBy: ctx.user.id,
       });
-      const templateId = Number((result as unknown as { insertId?: number }).insertId ?? 0);
+      const templateId = Number(insertIdOf(result));
 
       return { success: true, templateId };
     }),

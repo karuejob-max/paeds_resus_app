@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { z } from "zod";
 import { emitOwnerAlert } from "../lib/owner-alerts";
 import { ilsInvoiceNumber } from "../lib/ils-invoice";
@@ -283,7 +284,7 @@ export const institutionalLifeSupportRouter = router({
         institutionalTrainingOrderId: input.orderId,
         status: "completed",
       });
-      const paymentId = (paymentInsert as unknown as { insertId: number }).insertId;
+      const paymentId = insertIdOf(paymentInsert);
       await db.update(institutionalTrainingOrders).set({ paymentId, paymentReceiptReference: input.transactionReference, updatedAt: new Date() }).where(eq(institutionalTrainingOrders.id, input.orderId));
       await applyInstitutionalLifeSupportPaymentCompletion(db, paymentId);
       await db.insert(institutionalPricingAuditEvents).values({

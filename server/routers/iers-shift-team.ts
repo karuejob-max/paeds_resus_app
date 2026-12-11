@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
@@ -300,11 +301,11 @@ export const iersShiftTeamRouter = router({
         await db.update(iersShiftTeams).set({ status: "superseded" }).where(eq(iersShiftTeams.id, previous.id));
       }
       const teamInsert = await db.insert(iersShiftTeams).values({ institutionId: input.institutionId, poleId: input.poleId, shiftDate: input.shiftDate, shiftType: input.shiftType, shiftStartTime: interval.startTime, shiftEndTime: interval.endTime, shiftEndDayOffset: interval.endDayOffset, teamVersion, status: "published", createdByUserId: ctx.user.id, publishedAt: new Date() });
-      const teamId = Number((teamInsert as unknown as { insertId: number }).insertId);
+      const teamId = Number(insertIdOf(teamInsert));
 
       for (const assignment of validatedAssignments) {
         const inserted = await db.insert(iersShiftRoleAssignments).values({ teamId, institutionId: input.institutionId, poleId: input.poleId, departmentId: assignment.departmentId, providerUserId: assignment.providerUserId, shiftUtlRosterId: assignment.shiftUtlRosterId, roleScope: assignment.roleScope, roleKey: assignment.roleKey, assignmentStatus: "pending_acceptance", proposedByUserId: ctx.user.id });
-        const assignmentId = Number((inserted as unknown as { insertId: number }).insertId);
+        const assignmentId = Number(insertIdOf(inserted));
         await recordRoleEvent(db, { assignmentId, teamId, institutionId: input.institutionId, actorUserId: ctx.user.id, eventType: "role_published", fromStatus: "proposed", toStatus: "pending_acceptance", toRoleKey: assignment.roleKey });
         await notifyUser(db, assignment.providerUserId, "New IERS shift role requires acceptance", `You were nominated as ${assignment.roleKey.replaceAll("_", " ")} for the ${input.shiftType} shift on ${input.shiftDate.toISOString().slice(0, 10)}. Review and accept or decline.`, assignmentId, "/home");
         void sendRoleOutreach(db, assignmentId, "initial");

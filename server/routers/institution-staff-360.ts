@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -76,7 +77,7 @@ export const institutionStaff360Router = router({
       status: "open",
       notes: JSON.stringify({ staffMemberId: staff.id, subjectUserId: input.userId, field: input.field, reason: input.reason.trim(), requestedByUserId: ctx.user.id }),
     });
-    const requestId = Number((inserted as unknown as { insertId: number }).insertId);
+    const requestId = Number(insertIdOf(inserted));
     void insertAdminAuditLog({ adminUserId: ctx.user.id, procedurePath: "institutionStaff360.requestReview", inputSummary: JSON.stringify({ institutionId: input.institutionId, userId: input.userId, field: input.field, requestId }), createdAt: new Date() });
     return { success: true as const, requestId, duplicate: false as const };
   }),

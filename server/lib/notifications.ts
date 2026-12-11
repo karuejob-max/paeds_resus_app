@@ -1,3 +1,4 @@
+import { insertIdOf } from "./insert-id";
 import { and, count, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { getDb } from "../db";
 import { inAppNotifications } from "../../drizzle/schema";
@@ -89,7 +90,7 @@ export async function createCanonicalNotification(input: CreateNotificationInput
     read: false,
   });
 
-  const id = Number((inserted as unknown as { insertId?: number }).insertId ?? 0);
+  const id = Number(insertIdOf(inserted));
   const [notification] = id
     ? await db.select().from(inAppNotifications).where(eq(inAppNotifications.id, id)).limit(1)
     : [];

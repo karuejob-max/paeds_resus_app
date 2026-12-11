@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { publicProcedure, adminProcedure, router } from "../_core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -68,7 +69,7 @@ export const institutionRecoveryRouter = router({
         status: "pending",
       });
 
-      const requestId = (result as unknown as { insertId: number }).insertId;
+      const requestId = insertIdOf(result);
       return { success: true, requestId };
     }),
 

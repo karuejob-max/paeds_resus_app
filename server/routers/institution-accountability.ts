@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { describeMyRoles, resolveInstitutionScope } from "../lib/institution-scope";
 import { randomUUID } from "crypto";
 import { courseCodeFor, courseLabel, findCourse } from "../../shared/life-support-courses";
@@ -1035,7 +1036,7 @@ export const institutionAccountabilityRouter = router({
       });
       return {
         success: true as const,
-        credentialId: (result as unknown as { insertId: number }).insertId,
+        credentialId: insertIdOf(result),
         status: "pending" as const,
       };
     }),
@@ -2030,7 +2031,7 @@ export const institutionAccountabilityRouter = router({
               ),
               assignedByUserId: ctx.user.id,
             });
-            const insertedId = Number((result as unknown as { insertId?: number | string }).insertId);
+            const insertedId = Number(insertIdOf(result));
             if (Number.isInteger(insertedId) && insertedId > 0) {
               assignmentId = insertedId;
             } else {

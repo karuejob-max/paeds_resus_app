@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { and, asc, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -171,7 +172,7 @@ export const iersReadinessRouter = router({
       const existing = await db.select({ id: iersUtlReadinessChecks.id }).from(iersUtlReadinessChecks).where(and(eq(iersUtlReadinessChecks.teamId, input.teamId), eq(iersUtlReadinessChecks.checkedByUserId, ctx.user.id), ne(iersUtlReadinessChecks.status, "superseded")));
       if (existing.length > 0) await db.update(iersUtlReadinessChecks).set({ status: "superseded" }).where(eq(iersUtlReadinessChecks.id, existing[0].id));
       const insertedCheck = await db.insert(iersUtlReadinessChecks).values({ institutionId: team.institutionId, poleId: team.poleId, departmentId: departmentId, teamId: team.id, shiftUtlRosterId: assignment.shiftUtlRosterId ?? null, templateId: template.id, checkedByUserId: ctx.user.id, idempotencyKey: input.clientRequestId, status, attestation: input.attestation, generalNote: input.generalNote ?? null, checkedAt: new Date() });
-      const checkId = Number((insertedCheck as unknown as { insertId: number }).insertId);
+      const checkId = Number(insertIdOf(insertedCheck));
       for (const item of input.items) {
         const definition = itemMap.get(item.templateItemId)!;
         await db.insert(iersUtlReadinessCheckItems).values({ checkId, templateItemId: item.templateItemId, itemStatus: item.itemStatus, observedQuantity: item.observedQuantity ?? null, expiryDate: item.expiryDate ? new Date(`${item.expiryDate}T00:00:00.000Z`) : null, functionTested: item.functionTested ?? null, note: item.note ?? null, isCriticalGap: isCriticalReadinessGap(definition, item) });

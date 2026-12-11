@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { z } from "zod";
 import { paymentService } from "../payments";
@@ -340,7 +341,7 @@ export const paymentsRouter = router({
 
         return {
           success: true,
-          paymentId: (result as any).insertId,
+          paymentId: insertIdOf(result),
           checkoutRequestId: input.checkoutRequestId,
           message: "Payment request stored",
         };
