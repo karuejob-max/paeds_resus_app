@@ -3,7 +3,7 @@ import mysql from "mysql2/promise";
 import { getConnectionConfig } from "./db-connection-config.mjs";
 
 /**
- * Migration 0221: IERS drill programme. Adds iers_drill_schedules (a standing
+ * Migration 0222: IERS drill programme. Adds iers_drill_schedules (a standing
  * drill rhythm per unit and scenario) and links drills to their schedule and
  * unit. Idempotent: safe to re-run.
  */
@@ -12,27 +12,27 @@ const connection = await mysql.createConnection(await getConnectionConfig(proces
 async function addColumnIfMissing(table, column, definition) {
   const [rows] = await connection.query(`SHOW COLUMNS FROM \`${table}\` LIKE ?`, [column]);
   if (rows.length) {
-    console.log(`[0221] ✓ ${table}.${column} exists`);
+    console.log(`[0222] ✓ ${table}.${column} exists`);
     return;
   }
   await connection.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
-  console.log(`[0221] ✓ added ${table}.${column}`);
+  console.log(`[0222] ✓ added ${table}.${column}`);
 }
 
 async function addIndexIfMissing(table, name, columns) {
   const [rows] = await connection.query(`SHOW INDEX FROM \`${table}\` WHERE Key_name = ?`, [name]);
   if (rows.length) {
-    console.log(`[0221] ✓ ${table}.${name} exists`);
+    console.log(`[0222] ✓ ${table}.${name} exists`);
     return;
   }
   await connection.query(`CREATE INDEX \`${name}\` ON \`${table}\` ${columns}`);
-  console.log(`[0221] ✓ created ${table}.${name}`);
+  console.log(`[0222] ✓ created ${table}.${name}`);
 }
 
 try {
   const [drills] = await connection.query("SHOW TABLES LIKE ?", ["iers_drills"]);
   if (drills.length === 0) {
-    throw new Error("[0221] iers_drills is missing; run pnpm run db:apply-iers first.");
+    throw new Error("[0222] iers_drills is missing; run pnpm run db:apply-iers first.");
   }
   await connection.query(`CREATE TABLE IF NOT EXISTS iers_drill_schedules (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -48,11 +48,11 @@ try {
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX iersDrillSchedules_institution_active_idx (institution_id, is_active)
   )`);
-  console.log("[0221] ✓ iers_drill_schedules ready");
+  console.log("[0222] ✓ iers_drill_schedules ready");
   await addColumnIfMissing("iers_drills", "schedule_id", "INT NULL");
   await addColumnIfMissing("iers_drills", "facility_department_id", "INT NULL");
   await addIndexIfMissing("iers_drills", "iersDrills_schedule_status_idx", "(schedule_id, status)");
-  console.log("[0221] IERS drill programme schema is ready.");
+  console.log("[0222] IERS drill programme schema is ready.");
 } finally {
   await connection.end();
 }

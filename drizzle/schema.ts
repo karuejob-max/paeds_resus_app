@@ -9348,7 +9348,7 @@ export const iersDrills = mysqlTable(
       .default("planned")
       .notNull(),
     facilitatorUserId: int("facilitator_user_id").notNull(),
-    /** Drill programme (migration 0221): the standing schedule that created this drill, if any. */
+    /** Drill programme (migration 0222): the standing schedule that created this drill, if any. */
     scheduleId: int("schedule_id"),
     /** Unit the drill tests; a canonical facility_departments row. Null for legacy drills. */
     facilityDepartmentId: int("facility_department_id"),
@@ -9382,7 +9382,7 @@ export type IersDrill = typeof iersDrills.$inferSelect;
 export type InsertIersDrill = typeof iersDrills.$inferInsert;
 
 /**
- * Drill programme (migration 0221): a standing drill rhythm for one unit and
+ * Drill programme (migration 0222): a standing drill rhythm for one unit and
  * one scenario. Each active schedule keeps one open drill; completing or
  * cancelling it creates the next on the same rhythm.
  */
