@@ -112,12 +112,9 @@ import { institutionalNotificationsRouter } from "./routers/institutional-notifi
 import { institutionalLifeSupportRouter } from "./routers/institutional-life-support";
 import { ilsContractsRouter } from "./routers/ils-contracts";
 import { productionSecurityRouter } from "./routers/production-security";
-import { predictiveAnalyticsRouter } from "./routers/predictive-analytics";
 import { localizationRouter } from "./routers/localization";
 import { mobileSyncRouter } from "./routers/mobile-sync";
-import { incidentAlertsRouter } from "./routers/incident-alerts";
 import { emrIntegrationRouter } from "./routers/emr-integration";
-import { telemedicineRouter } from "./routers/telemedicine";
 import { vitalsRouter } from "./routers/vitals";
 import { cprClockRouter } from "./routers/cprClock";
 import { cprOverrideRouter } from "./routers/cpr-override";
@@ -129,7 +126,6 @@ import { outcomesRouter } from "./routers/outcomes";
 import { investigationsRouter } from "./routers/investigations";
 import { curriculumRouter } from "./routers/curriculum";
 import { videoGenerationRouter } from "./routers/video-generation";
-import { liveInstructorRouter } from "./routers/live-instructor";
 import { hospitalLeaderboardsRouter } from "./routers/hospital-leaderboards";
 import { realTimeAnalyticsRouter } from "./routers/real-time-analytics";
 import { smsWhatsappRouter } from "./routers/sms-whatsapp";
@@ -141,11 +137,8 @@ import { kaizenContinuousImprovementRouter } from "./routers/kaizen-continuous-i
 import { alutaContinuaRouter } from "./routers/aluta-continua";
 import { regionalHubsRouter } from "./routers/regional-hubs";
 import { complianceAutomationRouter } from "./routers/compliance-automation";
-import { clinicalDecisionSupportRouter } from "./routers/clinical-decision-support";
-import { patientMonitoringRouter } from "./routers/patient-monitoring";
 import { researchSynthesisRouter } from "./routers/research-synthesis";
 import { capacityBuildingRouter } from "./routers/capacity-building";
-import { qualityImprovementRouter } from "./routers/quality-improvement";
 import { continentalScalingRouter } from "./routers/continental-scaling";
 import { automatedGradingRouter } from "./routers/automated-grading";
 // Removed non-existent router imports to fix TypeScript errors
@@ -167,7 +160,6 @@ import { aclsTeamRouter } from "./routers/acls-team";
 import { acquisitionRouter } from "./routers/acquisition";
 import { aclsReviewRouter } from "./routers/acls-review";
 import { institutionDepartmentReconciliation } from "./routers/institution-department-reconciliation";
-import { facilityBenchmarking } from "./routers/facility-benchmarking";
 import { coursesRouter } from "./routers/courses";
 import { ierpRouter } from "./routers/ierp";
 import { ierpCampaignsRouter } from "./routers/ierp-campaigns";
@@ -520,7 +512,6 @@ export const appRouter = router({
         analytics: analyticsRouter,
         email: emailRouter,
         predictions: predictionsRouter,
-        predictiveAnalytics: predictiveAnalyticsRouter,
         realTimeAnalytics: realTimeAnalyticsRouter,
         autonomousOperations: autonomousOperationsRouter,
         executionTracking: executionTrackingRouter,
@@ -545,24 +536,18 @@ export const appRouter = router({
         marketplace: marketplaceRouter,
         localization: localizationRouter,
         mobileSync: mobileSyncRouter,
-        incidentAlerts: incidentAlertsRouter,
         emrIntegration: emrIntegrationRouter,
-        telemedicine: telemedicineRouter,
         recommendationEngine: recommendationEngineRouter,
         smsWhatsapp: smsWhatsappRouter,
         // Moved here: these return invented data (e.g. a fake hospital leaderboard naming real hospitals), unused by the client.
         curriculum: curriculumRouter,
         videoGeneration: videoGenerationRouter,
-        liveInstructor: liveInstructorRouter,
         hospitalLeaderboards: hospitalLeaderboardsRouter,
         alutaContinua: alutaContinuaRouter,
         regionalHubs: regionalHubsRouter,
         complianceAutomation: complianceAutomationRouter,
-        clinicalDecisionSupport: clinicalDecisionSupportRouter,
-        patientMonitoring: patientMonitoringRouter,
         researchSynthesis: researchSynthesisRouter,
         capacityBuilding: capacityBuildingRouter,
-        qualityImprovement: qualityImprovementRouter,
         continentalScaling: continentalScalingRouter,
         automatedGrading: automatedGradingRouter,
       }
@@ -670,7 +655,6 @@ export const appRouter = router({
   acquisition: acquisitionRouter,
   aclsReview: aclsReviewRouter,
   institutionDepartmentReconciliation,
-  facilityBenchmarking,
   securityIntegration: securityIntegrationRouter,
   microCourses: microCoursesRouter,
   courses: coursesRouter,
