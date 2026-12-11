@@ -1714,6 +1714,8 @@ export const institutionLearningRouter = router({
         .update(cpdEvents)
         .set({
           eventDateAt: new Date(`${parseDateOnly(input.eventDateAt)}T00:00:00.000Z`),
+          // Keep the legacy display date (certificates, My CPD) in step with the corrected date.
+          eventDate: parseDateOnly(input.eventDateAt),
           scheduledStartTime: input.scheduledStartTime,
           scheduledEndTime: input.scheduledEndTime,
           venue: d.venue,
