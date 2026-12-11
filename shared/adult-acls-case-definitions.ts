@@ -62,6 +62,8 @@ export type AdultAclsCaseDefinition = {
 
 const assess = (target: Extract<AdultAclsCommand, { type: "assess" }>["target"]): AdultAclsCommand => ({ type: "assess", target });
 const repeat = (command: AdultAclsCommand, times: number): AdultAclsCommand[] => Array.from({ length: times }, () => command);
+/** Pace at 20 mA, turn up in 10 mA steps to 60 mA, confirm both captures, add 10 mA, confirm again. */
+const PACE_TO_CAPTURE: AdultAclsCommand[] = [...Array(4).fill({ type: "adjust_pacer", deltaMa: 10 }), { type: "check_pacer", kind: "electrical" }, { type: "check_pacer", kind: "mechanical" }, { type: "adjust_pacer", deltaMa: 10 }, { type: "check_pacer", kind: "mechanical" }];
 const REASSESS: AdultAclsCommand = { type: "reassess" };
 const END: AdultAclsCommand = { type: "end_rehearsal" };
 /** Post-ROSC care as an instructor would say it: name the device and the dose, once each. */
@@ -204,11 +206,11 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
       "2025: atropine is first-line for symptomatic bradycardia, but it is unlikely to work in Mobitz II / third-degree (infranodal) block.",
       "Transcutaneous pacing, or dopamine/epinephrine infusion, is the escalation; do not delay pacing to give atropine.",
     ],
-    requiredEvents: [{ type: "pacing", unlessEventType: "chronotrope" }],
+    requiredEvents: [{ type: "pacing_secured", unlessEventType: "chronotrope" }],
     requiresRhythmAssessment: true,
     poorChoices: [{ type: "medication", code: "medication.atropine_high_grade_poor", reason: "Atropine is unlikely to work in high-grade AV block and risks delaying pacing." }],
-    honestPath: [assess("rhythm"), { type: "pace" }, REASSESS, END],
-    mustNotPassPaths: [{ label: "atropine first, then pacing", path: [assess("rhythm"), { type: "give_atropine" }, { type: "pace" }, REASSESS, END] }],
+    honestPath: [assess("rhythm"), { type: "pace" }, ...PACE_TO_CAPTURE, REASSESS, END],
+    mustNotPassPaths: [{ label: "pacing with no capture check or margin", path: [assess("rhythm"), { type: "pace" }, REASSESS, END] }, { label: "atropine first, then pacing", path: [assess("rhythm"), { type: "give_atropine" }, { type: "pace" }, REASSESS, END] }],
   },
   {
     id: "stable-narrow-tachycardia",
@@ -304,6 +306,7 @@ const REQUIREMENT_LABELS: Readonly<Record<string, string>> = {
   "medication.atropine_ineffective": "Try atropine 1 mg first",
   "chronotrope.infusion": "Start an epinephrine or dopamine infusion to raise the rate",
   pacing: "Start transcutaneous pacing",
+  pacing_secured: "Pace until there is both electrical and mechanical capture, then set the output 10 mA above the capture level",
   "medication.adenosine": "Give adenosine",
   "medication.adenosine_6mg": "Give adenosine 6 mg first",
   "medication.adenosine_12mg": "Give adenosine 12 mg if the rhythm persists",

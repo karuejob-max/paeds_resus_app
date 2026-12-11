@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AclsSbarHandover, SbarScript } from "@/components/AclsSbarHandover";
 import { ADULT_ACLS_CARE_ITEMS, adultAclsComatose, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
-import { AirwayCapnoPanel, BagPicker, CirculationPicker, OxygenPicker, Pill, Step } from "@/components/AclsCarePickers";
+import { AirwayCapnoPanel, BagPicker, CirculationPicker, OxygenPicker, PacerPanel, Pill, Step } from "@/components/AclsCarePickers";
 import type { AclsPatientProfile } from "@shared/acls-patient-profile";
 import {
   AIRWAY_ACTIONS, APPROACH_LABEL, APPROACH_STEPS, ARREST_ACTIONS, ARREST_ASSESSMENTS, ARREST_LABEL, ARREST_STEPS, STEP_ASSESSMENTS,
@@ -151,6 +151,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   };
   const giveOxygen = (c: AdultAclsCommand) => c.type === "give_oxygen" && void give(c, (b) => oxygenStory(w, c.device ?? "non_rebreather", c.flowLpm ?? 15, b.environment.oxygen));
   const reduceOxygen = () => void give({ type: "reduce_oxygen" }, () => `The nurse turns the oxygen down, and a minute later the numbers settle back inside the window.`);
+  const pacerAct = async (c: AdultAclsCommand) => { const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert"); if (!last || last.type === "critical_failure" || last.type === "not_done") return; setCoach(null); say(last.description); };
   const giveBreaths = (c: AdultAclsCommand, arrest = false) => c.type === "assist_ventilation" && void give(c, (b) => bagStory(w, c.ratePerMin ?? 10, arrest, c.ratio, !!b.environment.airway));
   const giveCirculation = (c: AdultAclsCommand) => c.type === "support_perfusion" && void give(c, (b) => c.method === "vasopressor" ? pressorStory(w, c.doseMcgKgMin ?? 0.1, b.environment.perfusion?.noradrenalineMcgKgMin ?? 0) : fluidStory(w, c.volumeMl ?? 500));
   /** Advanced airway and capnography: each step is its own decision, and the trace is read and interpreted by the learner. */
@@ -200,7 +201,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   const rhythmNow = state.patient.rhythm;
   const recovered = rhythmNow === "sinus_rhythm" || (rhythmNow === "sinus_bradycardia" && state.patient.phase !== "unstable");
   const noPacer = !state.environment.pacingAvailable;
-  const treatChoices = (labels: readonly string[]) => labels.filter((l) => commands.has(l) && !(causeDone && l.startsWith("Treat ")) && !(l === "Pace" && (noPacer || recovered)) && !((l === "Atropine" || l === "Epinephrine infusion" || l === "Dopamine infusion") && recovered && state.patient.phase !== "cardiac_arrest")).map((l) => <Choice key={l} disabled={busy} onClick={() => void treat(l)}>{l}</Choice>);
+  const treatChoices = (labels: readonly string[]) => labels.filter((l) => commands.has(l) && !(causeDone && l.startsWith("Treat ")) && l !== "Pace" && !(l === "Pace" && (noPacer || recovered)) && !((l === "Atropine" || l === "Epinephrine infusion" || l === "Dopamine infusion") && recovered && state.patient.phase !== "cardiac_arrest")).map((l) => <Choice key={l} disabled={busy} onClick={() => void treat(l)}>{l}</Choice>);
 
   const actionsInStage = state.events.slice(stageStart).filter((e) => e.type !== "time_advanced" && e.type !== "deterioration_alert").length;
   const voiceStages: readonly Stage[] = ["breathing", "circulation", "cause", "causes"];
@@ -326,6 +327,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       <CirculationPicker state={state} busy={busy} onGive={(c) => (obs.blood_pressure !== undefined || obs.heart_rate !== undefined || obs.pulse !== undefined) ? giveCirculation(c) : askToLookFirst(`what is ${w.his} blood pressure?`)} />
       <details className="rounded-md border border-slate-200 p-2" data-testid="rhythm-treatments" open={rhythmSeen && namedNow && !afterRosc}>
         <summary className="cursor-pointer text-sm font-medium text-slate-800">Medicines, pacing and electrical treatment</summary>
+        {rhythmSeen && !noPacer && (!recovered || !!state.environment.pacer) && visibleActions("circulation", rhythmSeen).includes("Pace") && <div className="mt-2"><PacerPanel state={state} busy={busy} onGive={(c) => void pacerAct(c)} /></div>}
         <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion" && !(afterRosc && ["Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"].includes(l))))}</div>
       </details>
       {noPacer && <Story>There is no pacer or pacing pads on this ward. You will have to raise the heart rate another way.</Story>}
