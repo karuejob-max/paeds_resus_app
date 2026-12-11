@@ -113,3 +113,23 @@ describe("pacing that never captures, and analgesia", () => {
     expect(last(run(createAdultAclsSimulation("high-grade-av-block"), { type: "give_sedation", drug: "sedation" })).type).toBe("sedation");
   });
 });
+
+import { epinephrineTiming } from "./acls-code-cycle";
+describe("epinephrine every 3 to 5 minutes", () => {
+  it("classifies the time since the last dose", () => {
+    const ev = [{ code: "medication.epinephrine", timestamp: 100 }];
+    expect(epinephrineTiming([], 50).state).toBe("none");
+    expect(epinephrineTiming(ev, 200).state).toBe("too_soon");
+    expect(epinephrineTiming(ev, 300).state).toBe("window");
+    expect(epinephrineTiming(ev, 450).state).toBe("overdue");
+  });
+  it("explains, without a penalty, a repeat dose that comes too soon", () => {
+    let s = createAdultAclsSimulation("pea");
+    s = reduceAdultAclsSimulation(s, { type: "give_epinephrine" });
+    const n = s.events.filter((e) => e.code === "medication.epinephrine").length;
+    s = reduceAdultAclsSimulation(s, { type: "give_epinephrine" });
+    expect(s.events.filter((e) => e.code === "medication.epinephrine").length).toBe(n);
+    expect(s.events[s.events.length - 1].description).toMatch(/every 3 to 5 minutes/);
+    expect(s.criticalFailures).toHaveLength(0);
+  });
+});

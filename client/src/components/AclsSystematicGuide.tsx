@@ -15,7 +15,7 @@ import {
   advancedAirwayStory, airwayActionStory, bagStory, capnographyAttachedStory, coachCprStory, fixAirwayStory, fluidStory, helpStory, openingStory, oxygenStory, perfusionStory, postShockStory, pressorStory, reassessStory, responseCoach, rushedStory, sceneStory, stimulateStory, treatmentStory, whoFrom, type FirstAction,
 } from "@shared/acls-narrative";
 import { pendingVoice } from "@shared/acls-team-voices";
-import { airwayOfferedFromCycle, arrestCycle, causeFocus, checkBeatStory, cprBeatStory, cycleRibbon, isShockable, resumeStory } from "@shared/acls-code-cycle";
+import { airwayOfferedFromCycle, arrestCycle, causeFocus, checkBeatStory, cprBeatStory, cycleRibbon, epinephrineTiming, isShockable, resumeStory } from "@shared/acls-code-cycle";
 
 type Stage = "first" | ApproachStep | ArrestStep;
 const ABCDE: readonly ApproachStep[] = ["airway", "breathing", "circulation", "disability", "cause"];
@@ -386,7 +386,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       <Story>{cprBeatStory(w, cycle, state.environment.cprActive)}</Story>
       {!state.environment.cprActive && <div className="flex flex-wrap gap-2">{treatChoices(["Start CPR"])}</div>}
       {!state.environment.airway && <BagPicker state={state} busy={busy} label="Give breaths with a bag-mask and oxygen" onGive={(c) => giveBreaths(c, true)} />}
-      {rhythmSeen && cycle >= 2 && <div className="space-y-2" data-testid="while-compressing-drugs"><p className="text-xs font-semibold text-slate-700">Drugs, while the chest keeps moving</p><div className="flex flex-wrap gap-2">{treatChoices(["Epinephrine", "Antiarrhythmic"])}</div></div>}
+      {rhythmSeen && cycle >= 2 && <div className="space-y-2" data-testid="while-compressing-drugs"><p className="text-xs font-semibold text-slate-700">Drugs, while the chest keeps moving</p>{(() => { const t = epinephrineTiming(state.events, state.elapsedSeconds); const f = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`; if (t.state === "none") return null; return <p className={`text-xs ${t.state === "overdue" ? "font-semibold text-amber-800" : "text-slate-600"}`} data-testid="epi-timing">{t.state === "too_soon" ? `Epinephrine given at ${f(t.lastAt!)}. Next dose due from ${f(t.dueFrom!)}.` : t.state === "window" ? `Epinephrine given at ${f(t.lastAt!)}. The next dose is due now (every 3 to 5 minutes).` : `Epinephrine given at ${f(t.lastAt!)}. The next dose is overdue (due by ${f(t.dueBy!)}).`}</p>; })()}<div className="flex flex-wrap gap-2">{treatChoices(["Epinephrine", "Antiarrhythmic"])}</div></div>}
       {showAirway && !state.environment.airway && <Story>{STORY_STEP_PROMPT.capno(w, false)}</Story>}
       {showAirway && <details open={!!state.environment.airway} className="rounded-md border border-slate-300 p-2" data-testid="airway-during-arrest"><summary className="cursor-pointer text-sm font-semibold text-slate-800">{state.environment.airway ? "Airway and capnography" : "Secure the advanced airway"}</summary><div className="mt-2 space-y-2">
         {state.environment.airway && <Story>{STORY_STEP_PROMPT.capno(w, true)}</Story>}
