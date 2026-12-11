@@ -35,3 +35,12 @@ describe("shared clinical department catalog", () => {
     expect(labels).toContain("Critical Care: PICU");
   });
 });
+
+describe("Gynaecology spelling", () => {
+  it("uses the correct spelling and still resolves the old one", async () => {
+    const mod = await import("./clinical-departments");
+    expect(mod.getPresetDepartmentLabels()).toContain("Obstetrics and Gynaecology (Maternity): Maternity");
+    expect(mod.departmentLabelsMatch("Obstetrics and Gyenocology (Maternity): Maternity", "Obstetrics and Gynaecology (Maternity): Maternity")).toBe(true);
+    expect(mod.canonicalizeDepartmentLabel("Obstetrics and Gyenocology (Maternity): Maternity")).toBe("Obstetrics and Gynaecology (Maternity): Maternity");
+  });
+});

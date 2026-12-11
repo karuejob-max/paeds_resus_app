@@ -28,7 +28,7 @@ export const GLOBAL_DEPARTMENTS: ParentDepartmentOption[] = [
     subs: ["Male Surgical", "Female Surgical", "Private Ward", "Theatre"]
   },
   {
-    name: "Obstetrics and Gyenocology (Maternity)",
+    name: "Obstetrics and Gynaecology (Maternity)",
     subs: ["Maternity"]
   },
   {
@@ -92,7 +92,7 @@ export const CANONICAL_CLINICAL_DEPARTMENTS: ClinicalDepartmentOption[] = [
   { id: "male_surgical", name: "Male Surgical", category: "clinical" },
   { id: "female_surgical", name: "Female Surgical", category: "clinical" },
   { id: "theatre", name: "Theatre", category: "clinical" },
-  { id: "obstetrics", name: "Obstetrics and Gyenocology (Maternity)", category: "clinical" },
+  { id: "obstetrics", name: "Obstetrics and Gynaecology (Maternity)", category: "clinical" },
   { id: "maternity", name: "Maternity", category: "clinical" },
   { id: "critical_care", name: "Critical Care", category: "clinical" },
   { id: "icu", name: "ICU", category: "clinical" },
@@ -256,7 +256,7 @@ export const DEPARTMENT_ALIASES: Record<string, string[]> = {
   "Male Surgical": ["male surgical", "male surgery", "surgical ward"],
   "Female Surgical": ["female surgical", "female surgery", "surgical ward"],
   "Theatre": ["theatre", "or", "operating", "operation", "ot"],
-  "Obstetrics and Gyenocology (Maternity)": ["obstetrics", "gynecology", "gynaecology", "maternity", "obs", "gyn", "obgyn", "delivery", "labour"],
+  "Obstetrics and Gynaecology (Maternity)": ["obstetrics", "gynecology", "gynaecology", "maternity", "obs", "gyn", "obgyn", "delivery", "labour"],
   "Maternity": ["maternity", "delivery", "labour", "postnatal", "antenatal", "obs", "gyn", "obgyn"],
   "Critical Care": ["icu", "hdu", "nicus", "picus", "critical", "intensive"],
   "ICU": ["icu", "intensive care", "itu"],
@@ -395,6 +395,9 @@ export interface PresetDepartmentResolution {
 const LEGACY_PRESET_LABEL_ALIASES: Record<string, string> = {
   "male surgical ward": "male surgical",
   "female surgical ward": "female surgical",
+  // The preset was misspelled until 2026-12-11; stored labels with the old spelling still resolve.
+  "obstetrics and gyenocology (maternity)": "obstetrics and gynaecology (maternity)",
+  "obstetrics and gyenocology (maternity): maternity": "obstetrics and gynaecology (maternity): maternity",
 };
 
 /**
