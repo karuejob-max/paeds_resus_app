@@ -52,7 +52,7 @@ import { classifyShiftInterval } from "../lib/iers-shift-current";
 import { createActivationQrNonce, createActivationQrToken, parseActivationQrToken } from "../lib/iers-activation-qr";
 import { ensurePublishedTeamForLegacyUtlRoster } from "../services/iers-utl-sync.service";
 import { assertCurrentClinicalLicence } from "../lib/professional-credential-safety";
-import { dispatchIersActivationPush } from "./iers-notifications";
+import { dispatchIersActivationClosurePush, dispatchIersActivationPush } from "./iers-notifications";
 
 type DbClient = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type ActivationStatus =
@@ -1791,6 +1791,10 @@ export const iersRouter = router({
       if (input.state === "closed" && !input.note?.trim()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Document the debrief finding before closing the activation." });
       }
+      const callingOff = input.state === "cancelled" || input.state === "false_alarm";
+      if (callingOff && !input.note?.trim()) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Say why the activation is being called off." });
+      }
 
       const now = new Date();
       const timestamps: Record<string, Date> = {};
@@ -1802,6 +1806,7 @@ export const iersRouter = router({
           status: input.state as ActivationStatus,
           ...timestamps,
           closedByUserId: input.state === "closed" ? ctx.user.id : event.closedByUserId,
+          cancellationReason: callingOff ? input.note!.trim() : event.cancellationReason,
           updatedAt: now,
         })
         .where(eq(iersActivationEvents.id, event.id));
@@ -1814,6 +1819,18 @@ export const iersRouter = router({
         toStatus: input.state,
         note: input.note || null,
       });
+      if (callingOff || input.state === "closed") {
+        // Best effort: tell every notified responder's device to dismiss the alert. The database status stays authoritative.
+        const responders = await db
+          .select({ userId: iersActivationResponders.userId })
+          .from(iersActivationResponders)
+          .where(eq(iersActivationResponders.activationEventId, event.id));
+        void dispatchIersActivationClosurePush(
+          db,
+          { activationEventId: event.id, status: input.state as "closed" | "cancelled" | "false_alarm", tag: `iers-activation-${event.id}` },
+          responders.map((responder) => responder.userId),
+        ).catch((error) => console.warn("[IERS] Closure push failed without affecting the activation:", error));
+      }
       if (input.state === "closed") {
         // IERMS 1.5: trigger to first responder at the bedside within 3 minutes.
         const timing = computeResponseTiming(event.triggeredAt, event.atSceneAt ?? event.firstResponderAt, IERMS_RESPONSE_TARGET_SECONDS);
