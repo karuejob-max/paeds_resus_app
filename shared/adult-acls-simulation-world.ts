@@ -188,7 +188,7 @@ export type AdultAclsCommand =
   | { type: "interpret_capnography"; reading: AdultAclsEtco2Category }
   | { type: "support_perfusion"; method?: "fluid_bolus" | "vasopressor"; volumeMl?: number; doseMcgKgMin?: number }
   | { type: "defibrillate"; joules?: number }
-  | { type: "synchronized_cardioversion" }
+  | { type: "synchronized_cardioversion"; joules?: number }
   | { type: "pace"; rate?: number }
   | { type: "adjust_pacer"; deltaMa: number }
   | { type: "give_sedation"; drug: "analgesia" | "sedation" }
@@ -599,6 +599,9 @@ function pacerThresholds(scenarioId: string, calciumGiven = false): { electrical
 }
 export const ADULT_ACLS_SHOCK_ENERGIES = [120, 150, 200, 360] as const;
 export const ADULT_ACLS_SHOCK_MIN_J = 120;
+/** First synchronized shock, from the 2025 AHA electrical cardioversion algorithm. Polymorphic VT is not cardioverted: it gets an unsynchronized high-energy shock. */
+export const ADULT_ACLS_CARDIOVERSION_FIRST_J: Record<string, number> = { supraventricular_tachycardia: 100, atrial_fibrillation: 200, atrial_flutter: 200, ventricular_tachycardia: 100 };
+export const ADULT_ACLS_CARDIOVERSION_ENERGIES = [50, 100, 150, 200] as const;
 export const ADULT_ACLS_PACER_MAX_MA = 140;
 /** The monitor follows electrical capture; the circulation follows mechanical capture. */
 function applyPacerEffect(next: AdultAclsState) {
@@ -901,6 +904,11 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
     case "synchronized_cardioversion":
       if (p.phase === "cardiac_arrest" || p.pulse === "absent") return fail(next, "Synchronized cardioversion requires a pulse, appropriate rhythm, and synchronization");
       if (!next.environment.synchronized) return notDone(next, "The defibrillator is not in synchronized mode yet. Prepare synchronized cardioversion first.");
+      if (typeof command.joules === "number" && ADULT_ACLS_CARDIOVERSION_FIRST_J[p.rhythm] !== undefined) {
+        const first = ADULT_ACLS_CARDIOVERSION_FIRST_J[p.rhythm];
+        const name = ({ supraventricular_tachycardia: "a regular narrow-complex tachycardia", atrial_fibrillation: "atrial fibrillation", atrial_flutter: "atrial flutter", ventricular_tachycardia: "monomorphic ventricular tachycardia" } as Record<string, string>)[p.rhythm];
+        if (command.joules < first) return notDone(next, `${command.joules} J is below the recommended first shock for ${name}: ${first} J. Use the device's own recommended energy; if you do not know it, use the maximum.`);
+      }
       if (["supraventricular_tachycardia", "atrial_fibrillation", "atrial_flutter", "ventricular_tachycardia"].includes(p.rhythm)) { next.patient = { ...next.patient, rhythm: "sinus_rhythm", heartRate: 92 }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.22); next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.28); const stableWideCardioversion = next.scenarioId === "stable-wide-complex-tachycardia" && p.phase === "stable"; return addEvent(next, "cardioversion", stableWideCardioversion ? "cardioversion.poor_choice" : "cardioversion.delivered", stableWideCardioversion ? "poor_choice" : "ok", stableWideCardioversion ? "Synchronized cardioversion delivered to a stable patient; this is a poor choice because an antiarrhythmic infusion is preferred and cardioversion needs sedation. Reassess rhythm and perfusion" : `Synchronized cardioversion delivered${p.mentalStatus === "unresponsive" ? "" : next.events.some((e) => e.type === "sedation") ? " after a small dose of sedation" : ". The patient was awake and had no analgesia or sedation: a shock hurts, so when it does not delay the shock and the pressure allows, a small dose first makes it bearable"}; reassess rhythm and perfusion`); }
       return fail(next, "Rhythm is not an appropriate synchronized-cardioversion target");
     case "pace": {

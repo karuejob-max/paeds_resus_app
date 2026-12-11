@@ -150,3 +150,20 @@ describe("shock energy", () => {
     expect(s.events.some((e) => e.type === "defibrillation")).toBe(true);
   });
 });
+
+describe("cardioversion energy (2025 AHA)", () => {
+  const prepared = (id: Parameters<typeof createAdultAclsSimulation>[0]) => reduceAdultAclsSimulation(reduceAdultAclsSimulation(createAdultAclsSimulation(id), { type: "assess", target: "rhythm" } as never), { type: "prepare_synchronized_cardioversion" });
+  it("refuses a first shock below the recommended energy, explaining it, without penalty", () => {
+    let s = prepared("unstable-tachycardia");
+    s = reduceAdultAclsSimulation(s, { type: "synchronized_cardioversion", joules: 50 });
+    expect(s.events.some((e) => e.type === "cardioversion")).toBe(false);
+    expect(s.events[s.events.length - 1].description).toMatch(/100 J/);
+    expect(s.criticalFailures).toHaveLength(0);
+    s = reduceAdultAclsSimulation(s, { type: "synchronized_cardioversion", joules: 100 });
+    expect(s.events.some((e) => e.type === "cardioversion")).toBe(true);
+  });
+  it("still works with no energy chosen", () => {
+    const s = reduceAdultAclsSimulation(prepared("unstable-tachycardia"), { type: "synchronized_cardioversion" });
+    expect(s.events.some((e) => e.type === "cardioversion")).toBe(true);
+  });
+});

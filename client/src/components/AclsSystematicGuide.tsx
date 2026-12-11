@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AclsSbarHandover, SbarScript } from "@/components/AclsSbarHandover";
-import { ADULT_ACLS_CARE_ITEMS, ADULT_ACLS_SHOCK_ENERGIES, adultAclsComatose, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
+import { ADULT_ACLS_CARE_ITEMS, ADULT_ACLS_CARDIOVERSION_ENERGIES, ADULT_ACLS_SHOCK_ENERGIES, adultAclsComatose, adultAclsPostRoscMissing, ADULT_ACLS_CARE_LABEL, type AdultAclsCareItem, type AdultAclsCommand, type AdultAclsRhythm, type AdultAclsState } from "@shared/adult-acls-simulation-world";
 import { AirwayCapnoPanel, BagPicker, CirculationPicker, OxygenPicker, PacerPanel, Pill, Step } from "@/components/AclsCarePickers";
 import type { AclsPatientProfile } from "@shared/acls-patient-profile";
 import {
@@ -168,7 +168,8 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
   /** The team will not change a treatment until the leader has looked: assess first, then treat. */
   const askToLookFirst = (what: string) => say(`The nurse waits with the equipment in ${w.his} hands. “Before I change anything: ${what}”`);
   const [joules, setJoules] = useState<number>(200);
-  const treat = async (label: string) => { let c = commands.get(label); if (!c) return; if (c.type === "defibrillate") c = { type: "defibrillate", joules }; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); };
+  const [cvJoules, setCvJoules] = useState<number>(100);
+  const treat = async (label: string) => { let c = commands.get(label); if (!c) return; if (c.type === "defibrillate") c = { type: "defibrillate", joules }; if (c.type === "synchronized_cardioversion") c = { type: "synchronized_cardioversion", joules: cvJoules }; const next = await act(c) as AdultAclsState | undefined; if (!next) return; const last = [...next.events].reverse().find((e) => e.type !== "time_advanced"); if (last?.type === "critical_failure" || last?.type === "not_done") return; say(treatmentStory(w, label, state.scenarioId)); };
 
   const onFirst = async (a: FirstAction) => {
     setCoach(null);
@@ -329,6 +330,7 @@ export function AclsSystematicGuide({ state, mode, busy, act, commands, monitor,
       <details className="rounded-md border border-slate-200 p-2" data-testid="rhythm-treatments" open={rhythmSeen && namedNow && !afterRosc}>
         <summary className="cursor-pointer text-sm font-medium text-slate-800">Medicines, pacing and electrical treatment</summary>
         {rhythmSeen && !noPacer && (!recovered || !!state.environment.pacer) && visibleActions("circulation", rhythmSeen).includes("Pace") && <div className="mt-2"><PacerPanel state={state} busy={busy} onGive={(c) => void pacerAct(c)} /></div>}
+        {state.environment.synchronized && !state.events.some((e) => e.type === "cardioversion") && <label className="mt-2 flex items-center gap-2 text-xs text-slate-600" data-testid="cardioversion-energy">Cardioversion energy<select aria-label="Cardioversion energy" className="rounded border border-slate-300 bg-white px-1 py-1 text-sm" value={cvJoules} onChange={(e) => setCvJoules(Number(e.target.value))}>{ADULT_ACLS_CARDIOVERSION_ENERGIES.map((j) => <option key={j} value={j}>{j} J</option>)}</select><span>Use the device's recommended energy. If you do not know it, use the maximum.</span></label>}
         <div className="mt-2 flex flex-wrap gap-2">{treatChoices(visibleActions("circulation", rhythmSeen).filter((l) => l !== "Support perfusion" && !(afterRosc && ["Obtain 12-lead ECG", "Give aspirin", "Activate reperfusion"].includes(l))))}</div>
       </details>
       {noPacer && <Story>There is no pacer or pacing pads on this ward. You will have to raise the heart rate another way.</Story>}
