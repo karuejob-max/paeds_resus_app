@@ -118,7 +118,7 @@ function CpdQuizStep({
     return (
       <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-left text-sm text-emerald-900">
         <p className="font-semibold">Quiz passed — {result.score}%</p>
-        <p className="mt-1 text-xs">Your attendance can now be checked in and sent for coordinator verification.</p>
+        <p className="mt-1 text-xs">Your attendance is verified automatically while the session is running. Check in below if prompted.</p>
       </div>
     );
   }
@@ -184,11 +184,13 @@ export default function CpdRegister() {
 
   const submitMutation = trpc.cpd.submitRegistration.useMutation();
   const checkInMutation = trpc.cpd.checkInSelf.useMutation({
-    onSuccess: () => {
+    onSuccess: response => {
       setCheckedIn(true);
       toast({
-        title: "Check-in recorded",
-        description: "Your attendance is now awaiting CPD coordinator verification.",
+        title: response.attendanceStatus === "attendance_verified" ? "Attendance verified" : "Check-in recorded",
+        description: response.attendanceStatus === "attendance_verified"
+          ? "You attended this session. Your certificate and any NCK code will appear in My CPD."
+          : "Your CPD coordinator will confirm your attendance.",
       });
     },
     onError: error => {
@@ -385,10 +387,15 @@ export default function CpdRegister() {
           ) : submitted ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
               <CheckCircle className="mb-4 h-12 w-12 text-green-500" />
-              <p className="text-lg font-semibold">You're registered!</p>
+              <p className="text-lg font-semibold">
+                {submitMutation.data?.attendanceStatus === "attendance_verified" ? "You're in — attendance verified" : "You're registered!"}
+              </p>
               <p className="mt-2 text-sm text-muted-foreground">
-                Your registration has been recorded. Check in for this exact event, then the CPD
-                coordinator will verify attendance before a certificate can be issued.
+                {submitMutation.data?.attendanceStatus === "attendance_verified"
+                  ? "Your attendance was recorded while the session is running. Your certificate and any NCK code will appear in My CPD."
+                  : requiredQuiz
+                    ? "Pass the short quiz below to have your attendance verified."
+                    : "Your registration is recorded. Attendance is verified automatically when you register during the session on its day; otherwise your CPD coordinator will confirm it."}
               </p>
               {submitMutation.data?.attendeeId && submitMutation.data?.eventId ? (
                 !hasPassedQuiz && requiredQuiz ? (
