@@ -536,7 +536,7 @@ export const institutionLearningRouter = router({
         ctx.user,
         input.institutionId,
         ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer", "cpd_reporter", "cpd_viewer"],
-        { allowDepartmentHead: true },
+        { allowDepartmentHead: true, allowScopeRoles: true },
       );
     }),
 
@@ -559,7 +559,7 @@ export const institutionLearningRouter = router({
           "cpd_reporter",
           "cpd_viewer",
         ],
-        { allowDepartmentHead: true }
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       const rows = await db
         .select({
@@ -599,7 +599,7 @@ export const institutionLearningRouter = router({
           "cpd_reporter",
           "cpd_viewer",
         ],
-        { allowDepartmentHead: true }
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       return loadInstitutionMemberDirectory(
         db,
@@ -624,7 +624,7 @@ export const institutionLearningRouter = router({
           "cpd_reporter",
           "cpd_viewer",
         ],
-        { allowDepartmentHead: true }
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       const rows = await db
         .select({
@@ -1155,7 +1155,7 @@ export const institutionLearningRouter = router({
           "cpd_reporter",
           "cpd_viewer",
         ],
-        { allowDepartmentHead: true }
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       const eventRows = await db
         .select({
@@ -1375,7 +1375,7 @@ export const institutionLearningRouter = router({
           "cpd_reporter",
           "cpd_viewer",
         ],
-        { allowDepartmentHead: true }
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       const period = input.periodType
         ? periodFor({ periodType: input.periodType })
@@ -1624,7 +1624,7 @@ export const institutionLearningRouter = router({
           "cpd_reporter",
           "cpd_viewer",
         ],
-        { allowDepartmentHead: true }
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       return loadInstitutionLearningDashboard(
         db,
@@ -1656,7 +1656,7 @@ export const institutionLearningRouter = router({
           "cpd_reporter",
           "cpd_viewer",
         ],
-        { allowDepartmentHead: true }
+        { allowDepartmentHead: true, allowScopeRoles: true }
       );
       const dashboard = await loadInstitutionLearningDashboard(
         db,

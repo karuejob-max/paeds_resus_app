@@ -11,7 +11,8 @@ describe("institution workspace access policy", () => {
     const erco = deriveInstitutionWorkspaceAccess(false, ["department_erco"]);
     expect(erco.hasInstitutionIers).toBe(false);
     expect(erco.canOperateIers).toBe(true);
-    expect(erco.hasCpdRole).toBe(false);
+    // ERCos may run CPD sessions for any department (owner decision 2026-12-11).
+    expect(erco.hasCpdRole).toBe(true);
   });
 
   it("keeps institutional ERCo inside the IERS operational lane", () => {

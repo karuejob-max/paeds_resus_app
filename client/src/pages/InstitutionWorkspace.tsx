@@ -648,15 +648,14 @@ function InstitutionPortalNavigation({
       icon: ClipboardCheck,
       children: [
         { label: "Learning overview", value: "overview", kind: "learning" },
-        ...(iersEnabled
-          ? [{ label: "Cohorts & competency", value: "competency", kind: "learning" as const }]
-          : []),
         ...(cpdEnabled
           ? [
               { label: "CPD sessions", value: "cpd", kind: "learning" as const },
+              { label: "Learning reports", value: "intelligence", kind: "learning" as const },
               { label: "People & targets", value: "governance", kind: "learning" as const },
             ]
           : []),
+        { label: "Cohorts & competency", value: "competency", kind: "learning" as const },
         { label: "Institutional Life Support", href: "/training/institutional-life-support", kind: "external" },
       ] as PortalNavChild[],
     }] : []),

@@ -309,7 +309,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
   // Navigation Tabs for new users (avoid vertical scrolling fatigue)
   const [cpdSubTab, setCpdSubTabState] = useState<CpdSubTab>(() => {
     const requested = getInitialCpdSubTab();
-    if (compact && requested !== "sessions" && requested !== "certificates") return "sessions";
+    if (compact && requested !== "sessions" && requested !== "certificates" && requested !== "settings") return "sessions";
     return requested;
   });
   const setCpdSubTab = (tab: CpdSubTab) => {
@@ -558,7 +558,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
           <PlusCircle className="h-4 w-4" />
           Open New Session
         </Button>}
-        {!compact && <Button
+        {<Button
           variant={cpdSubTab === "settings" ? "default" : "outline"}
           onClick={() => setCpdSubTab("settings")}
           className="w-full min-w-0 justify-start whitespace-normal text-left text-xs font-semibold gap-2 sm:w-auto sm:justify-center sm:text-center"
@@ -1309,7 +1309,9 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
         )}
 
         {/* --- COORDINATOR & SETTINGS TAB --- */}
-        {!compact && cpdSubTab === "settings" && (
+        {/* Certificate settings (coordinator name and signature) are needed by every coordinator: they print on
+            certificates and on the NCK form, so they stay reachable in the compact Learning view too. */}
+        {cpdSubTab === "settings" && (
           <Card>
             <CardHeader>
               <CardTitle>CPD Coordinator</CardTitle>
