@@ -54,3 +54,10 @@ describe("critical care plan follows the 12-lead", () => {
     expect(p.events[p.events.length - 1].correct).toBe(true);
   });
 });
+
+describe("pacing", () => {
+  it("raises the displayed rate to the paced rate", () => {
+    const s = run(createAdultAclsSimulation("high-grade-av-block"), { type: "assess", target: "rhythm" }, { type: "pace" });
+    expect(s.patient.heartRate).toBeGreaterThanOrEqual(70);
+  });
+});
