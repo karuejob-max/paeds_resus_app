@@ -143,7 +143,7 @@ export function CirculationPicker({ state, busy, onGive }: Props) {
 export function PacerPanel({ state, busy, onGive }: Props) {
   const pc = state.environment.pacer;
   const secured = state.events.some((e) => e.type === "pacing_secured");
-  const failed = state.events.some((e) => e.type === "pacing_failed");
+  const failed = state.events.some((e) => e.type === "pacing_failed") && !state.events.some((e) => e.type === "calcium");
   const sedated = state.events.some((e) => e.type === "sedation");
   if (!pc) {
     return <Step question="Start transcutaneous pacing: at what rate? Pacing hurts: if the patient is awake, a small dose of analgesia or sedation comes first.">
