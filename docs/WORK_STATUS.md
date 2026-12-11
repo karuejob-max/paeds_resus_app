@@ -973,3 +973,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS clinical-review fixes: ROSC SpO₂ starts 82–88%, "Turn the oxygen down" action for hyperoxia, slow-but-viable post-ROSC rates (hyperkalaemia 52, hypothermia 40) with cause coaching, two full cycles before ROSC in non-shockable arrests, capnography rise below 40 until ROSC, speed line labelled as simulated decision time | Merged |
 | #next | ACLS plan follows the 12-lead (angiography required only with ST elevation), temperature-control wording safe for cold patients, PALS capnography jump below 40 until ROSC | Merged |
 | #next | ACLS pacing sets the displayed rate to 70 (monitor no longer shows the pre-pacing 30) | Merged |
+| #next | ACLS transcutaneous pacing as a real procedure: rate, current in 10 mA steps, separate electrical and mechanical capture checks, output set 10 mA above capture; scored in high-grade AV block | Merged |
