@@ -5,6 +5,7 @@ import {
   describeTiming,
   earliestDate,
   formatDebriefEvidence,
+  namedDebriefOwners,
   structuredDebriefSchema,
 } from "./iers-debrief";
 
@@ -79,6 +80,12 @@ describe("buildDebriefActions", () => {
     expect(rows[0].title).toContain("not recorded");
   });
 
+  it("gives each fix its named owner and the rest to the person closing", () => {
+    const debrief = structuredDebriefSchema.parse({ improvements: [{ title: "Restock BVM", ownerUserId: 42 }, { title: "Fix pager" }] });
+    const rows = buildDebriefActions({ ...base, debrief, timing: computeResponseTiming(t0, at(400)) });
+    expect(rows.map(row => row.ownerUserId)).toEqual([42, 11, 11]);
+  });
+
   it("creates nothing when on time and nothing to fix", () => {
     expect(buildDebriefActions({ ...base, debrief: structuredDebriefSchema.parse({}), timing: computeResponseTiming(t0, at(90)) })).toEqual([]);
   });
@@ -89,5 +96,12 @@ describe("formatDebriefEvidence", () => {
     const debrief = structuredDebriefSchema.parse({ wentWell: ["Clear leader"], improvements: [{ title: "Move the defibrillator" }] });
     const text = formatDebriefEvidence({ summary: "Ran well overall.", lessonsLearned: "Practise night calls.", timing: computeResponseTiming(t0, at(100)), debrief, actionCount: 1 });
     expect(text).toBe("Ran well overall. First responder in 1 min 40 s, within the 3 min target. Lessons learned: Practise night calls. Went well: Clear leader. To fix: Move the defibrillator. 1 action item created.");
+  });
+});
+
+describe("namedDebriefOwners", () => {
+  it("lists each other owner once", () => {
+    const debrief = structuredDebriefSchema.parse({ improvements: [{ title: "One", ownerUserId: 42 }, { title: "Two", ownerUserId: 42 }, { title: "Three", ownerUserId: 11 }, { title: "Four" }] });
+    expect(namedDebriefOwners(debrief, 11)).toEqual([42]);
   });
 });
