@@ -5,6 +5,9 @@ import { buildDebrief } from "./acls-debrief";
 const A = (target: string): AdultAclsCommand => ({ type: "assess", target } as AdultAclsCommand);
 const REASSESS: AdultAclsCommand = { type: "reassess" };
 const END: AdultAclsCommand = { type: "end_rehearsal" };
+const UP: AdultAclsCommand = { type: "adjust_pacer", deltaMa: 10 };
+/** Pace at 20 mA, step up to `ma`, confirm both captures, add 10 mA, confirm again. */
+const paceUntil = (steps: number): AdultAclsCommand[] => [{ type: "pace" }, ...Array(steps).fill(UP), { type: "check_pacer", kind: "electrical" }, { type: "check_pacer", kind: "mechanical" }, UP, { type: "check_pacer", kind: "mechanical" }];
 const play = (id: AdultAclsScenarioId, commands: AdultAclsCommand[]) => commands.reduce((s, c) => reduceAdultAclsSimulation(s, c), createAdultAclsSimulation(id));
 
 describe("a refused button is explained, never punished", () => {
@@ -23,7 +26,7 @@ describe("a refused button is explained, never punished", () => {
 
 describe("the debrief says exactly what held the score back", () => {
   it("pacing before atropine: names the missing atropine and the order", () => {
-    const state = play("unstable-bradycardia", [A("rhythm"), { type: "pace" }, { type: "give_atropine" }, REASSESS, END]);
+    const state = play("unstable-bradycardia", [A("rhythm"), ...paceUntil(3), { type: "give_atropine" }, REASSESS, END]);
     const b = getAdultAclsScoreBreakdown(state);
     expect(b.score).toBe(60);
     expect(b.capped).toBe(true);
@@ -56,7 +59,7 @@ describe("VF that reaches a pulse early", () => {
 describe("symptomatic bradycardia: three different right answers", () => {
   const win = (id: AdultAclsScenarioId, path: AdultAclsCommand[]) => { const s = play(id, path); expect(s.criticalFailures).toHaveLength(0); expect(getAdultAclsScoreBreakdown(s).score).toBe(100); };
   it("atropine works", () => win("unstable-bradycardia", [A("rhythm"), { type: "give_atropine" }, REASSESS, END]));
-  it("pacing works (atropine would be a poor choice)", () => win("high-grade-av-block", [A("rhythm"), { type: "pace" }, REASSESS, END]));
+  it("pacing works (atropine would be a poor choice)", () => win("high-grade-av-block", [A("rhythm"), ...paceUntil(4), REASSESS, END]));
   it("an infusion is an accepted bridge in high-grade block", () => win("high-grade-av-block", [A("rhythm"), { type: "give_chronotrope", agent: "dopamine" }, REASSESS, END]));
   it("atropine fails and there is no pacer: epinephrine infusion", () => win("bradycardia-no-pacer", [A("rhythm"), { type: "give_atropine" }, { type: "give_chronotrope", agent: "epinephrine" }, REASSESS, END]));
   it("atropine fails and there is no pacer: dopamine infusion, after a refused pace attempt", () => win("bradycardia-no-pacer", [A("rhythm"), { type: "give_atropine" }, { type: "pace" }, { type: "give_chronotrope", agent: "dopamine" }, REASSESS, END]));
