@@ -263,7 +263,8 @@ describe("institution learning analytics", () => {
     expect(report.individuals.find(row => row.userId === 101)).toMatchObject({
       sessionsCoPresented: 1,
       sessionsPresented: 0,
-      cpdPointsEarned: 1,
+      // 1 for co-presenting session 1 + 1 for verified attendance at session 2.
+      cpdPointsEarned: 2,
     });
     expect(report.individuals.find(row => row.userId === 102)).toMatchObject({
       sessionsPresented: 1,
@@ -280,5 +281,26 @@ describe("institution learning analytics", () => {
     expect(report.summary.unresolvedIdentityRecords).toBe(2);
     expect(report.summary.identityMatchRate).toBe(0);
     expect(report.summary.dataQualityStatus).toBe("limited");
+  });
+});
+
+describe("CPD points per nurse target", () => {
+  it("counts attendance points and reports the share of nurses on track", async () => {
+    const mod = await import("./institution-learning-analytics.test-fixture");
+    const report = computeInstitutionLearningAnalytics({
+      ...mod.base,
+      today: "2026-03-31",
+      targets: [
+        { id: 9, targetScope: "facility" as const, departmentId: null, userId: null, metricKey: "nurse_cpd_points", periodType: "annual" as const, periodStart: "2026-01-01", periodEnd: "2026-12-31", targetValue: "8", courseProgramType: null, coursePhase: null },
+        { id: 10, targetScope: "individual" as const, departmentId: null, userId: 101, metricKey: "nurse_cpd_points", periodType: "annual" as const, periodStart: "2026-01-01", periodEnd: "2026-12-31", targetValue: "20", courseProgramType: null, coursePhase: null },
+      ],
+    } as any);
+    // Ada co-presented session 1 and attended session 2: 2 points, counted once each.
+    expect(report.individuals.find(row => row.userId === 101)?.cpdPointsEarned).toBe(2);
+    const facility = report.targets.find(row => row.id === 9)!;
+    expect(facility.expectedPointsSoFar).toBeCloseTo(2, 0);
+    expect(facility.actualValue).toBe(100); // the only nurse is on track; the doctor is not counted
+    expect(facility.status).toBe("met");
+    expect(report.targets.find(row => row.id === 10)).toMatchObject({ actualValue: 2, progressPercent: 10 });
   });
 });

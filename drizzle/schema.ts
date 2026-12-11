@@ -8079,6 +8079,7 @@ export const institutionLearningTargets = mysqlTable(
       "m_and_m_sessions",
       "life_support_completed",
       "course_phase_completion",
+      "nurse_cpd_points",
     ]).notNull(),
     periodType: mysqlEnum("periodType", [
       "monthly",

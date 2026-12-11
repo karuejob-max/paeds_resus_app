@@ -532,7 +532,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
           className="w-full min-w-0 justify-start whitespace-normal text-left text-xs font-semibold gap-2 sm:w-auto sm:justify-center sm:text-center"
         >
           <Calendar className="h-4 w-4" />
-          Sessions & Check-In
+          Sessions
         </Button>
         {!compact && <Button
           variant={cpdSubTab === "staff_development" ? "default" : "outline"}
@@ -548,7 +548,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
           className="w-full min-w-0 justify-start whitespace-normal text-left text-xs font-semibold gap-2 sm:w-auto sm:justify-center sm:text-center"
         >
           <Award className="h-4 w-4" />
-          Certificates & Exports
+          Certificates
         </Button>
         {!compact && <Button
           variant={cpdSubTab === "new_session" ? "default" : "outline"}
@@ -1293,7 +1293,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
             <CardHeader>
               <CardTitle>New CPD session</CardTitle>
               <CardDescription>
-                Create sessions from Learning, then CPD sessions, then New session. That form collects every detail the
+                Create sessions from Learning, then Sessions, then New session. That form collects every detail the
                 NCK CPD Secret Code Award Application Form needs, so the request to NCK can be generated from it.
               </CardDescription>
             </CardHeader>
