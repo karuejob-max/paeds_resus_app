@@ -16,7 +16,7 @@ export const ACLS_ZONES: readonly AclsZone[] = [
   { id: "rhythm", title: "Rhythm Room", tagline: "Read the monitor. Decide fast: shock, sync, pace or drug.", scenarioIds: ["stable-narrow-tachycardia", "unstable-bradycardia", "high-grade-av-block", "bradycardia-no-pacer", "pacing-failure", "torsades-unstable", "unstable-tachycardia", "stable-wide-complex-tachycardia", "refractory-svt"] },
   { id: "arrest", title: "Arrest Room", tagline: "No pulse. Run the code: CPR, shocks, drugs, reversible causes.", scenarioIds: ["vf-pulseless-vt", "pea", "asystole", "reversible-cause-arrest"] },
   { id: "special", title: "Special Circumstances", tagline: "The cause is the key. Find it, treat it, and keep the CPR going.", scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"] },
-  { id: "beyond", title: "Beyond the Arrest", tagline: "Pulse is back. Now keep the patient alive.", scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest"] },
+  { id: "beyond", title: "Beyond the Arrest", tagline: "Pulse is back. Now keep the patient alive.", scenarioIds: ["rosc-post-arrest", "acs-to-vf", "hypoxia-to-arrest", "opioid-overdose"] },
 ];
 
 export const ACLS_LEVELS: ReadonlyArray<{ level: number; title: string; xp: number }> = [
