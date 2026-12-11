@@ -3,6 +3,7 @@ import { SHIFT_NOT_STARTED_MESSAGE, SHIFT_READINESS_CHECKS, isKnownShiftReadines
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, isNull } from "drizzle-orm";
 import { getDb } from "../db";
+import { buildDebriefActions, computeResponseTiming, earliestDate, formatDebriefEvidence, IERMS_RESPONSE_TARGET_SECONDS, structuredDebriefSchema } from "../lib/iers-debrief";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   inAppNotifications,
@@ -866,6 +867,8 @@ export const iersRouter = router({
       drillId: z.number().int().positive(),
       debriefNote: z.string().trim().min(5).max(5000),
       lessonsLearned: z.string().trim().min(5).max(5000),
+      /** Optional: what went well and what to fix. Each fix becomes an owned action item. */
+      structured: structuredDebriefSchema.optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -882,7 +885,7 @@ export const iersRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "This drill lacks the required safety attestation and cannot be completed as pilot evidence." });
       }
       const participants = await db
-        .select({ userId: iersDrillParticipants.userId })
+        .select({ userId: iersDrillParticipants.userId, joinedAt: iersDrillParticipants.joinedAt })
         .from(iersDrillParticipants)
         .where(and(eq(iersDrillParticipants.drillId, drill.id), eq(iersDrillParticipants.institutionId, input.institutionId)));
       if (participants.length === 0) {
@@ -890,18 +893,33 @@ export const iersRouter = router({
       }
       const endedAt = new Date();
       await db.update(iersDrills).set({ status: "completed", endedAt, debriefNote: input.debriefNote, lessonsLearned: input.lessonsLearned, updatedAt: endedAt }).where(eq(iersDrills.id, drill.id));
+      // Time to first responder = drill start to the earliest participant joining.
+      const timing = computeResponseTiming(drill.startedAt, earliestDate(participants.map((row) => row.joinedAt)), drill.targetResponseSeconds);
+      const structured = structuredDebriefSchema.parse(input.structured ?? {});
+      const actions = buildDebriefActions({
+        institutionId: input.institutionId,
+        sourceType: "drill",
+        sourceId: drill.id,
+        sourceLabel: `drill "${drill.title}"`,
+        debrief: structured,
+        timing,
+        ownerUserId: ctx.user.id,
+        createdByUserId: ctx.user.id,
+        now: endedAt,
+      });
+      if (actions.length) await db.insert(iersActionItems).values(actions);
       await db.insert(iersEvidenceRecords).values({
         institutionId: input.institutionId,
         domain: "activation",
         criterionCode: "ACT-01",
         title: `IERS drill debrief #${drill.id}`,
         evidenceType: "drill",
-        description: `${input.debriefNote} Lessons learned: ${input.lessonsLearned}`,
+        description: formatDebriefEvidence({ summary: input.debriefNote, lessonsLearned: input.lessonsLearned, timing, debrief: structured, actionCount: actions.length }),
         observedAt: endedAt,
         submittedByUserId: ctx.user.id,
         status: "submitted",
       });
-      return { success: true, status: "completed" as const };
+      return { success: true, status: "completed" as const, timing, actionsCreated: actions.length };
     }),
 
   /** Institution leaders: get or initialize the 30/60/90-day IERS implementation plan. */
@@ -1756,6 +1774,8 @@ export const iersRouter = router({
       activationEventId: z.number().int().positive(),
       state: z.enum(["notifying", "stabilized", "recovered", "debrief_pending", "closed", "cancelled", "false_alarm"]),
       note: z.string().trim().max(2000).optional(),
+      /** Optional when closing: what went well and what to fix. Each fix becomes an owned action item. */
+      debrief: structuredDebriefSchema.optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -1795,13 +1815,32 @@ export const iersRouter = router({
         note: input.note || null,
       });
       if (input.state === "closed") {
+        // IERMS 1.5: trigger to first responder at the bedside within 3 minutes.
+        const timing = computeResponseTiming(event.triggeredAt, event.atSceneAt ?? event.firstResponderAt, IERMS_RESPONSE_TARGET_SECONDS);
+        const structured = structuredDebriefSchema.parse(input.debrief ?? {});
+        // A structured debrief, or a response that missed or lacks a timing, produces owned actions.
+        // A plain-note close with no debrief (e.g. the never-closed list) keeps the old behaviour.
+        const actions = input.debrief || timing.metTarget === false
+          ? buildDebriefActions({
+              institutionId: event.institutionalAccountId,
+              sourceType: "activation",
+              sourceId: event.id,
+              sourceLabel: `activation #${event.id}`,
+              debrief: structured,
+              timing,
+              ownerUserId: ctx.user.id,
+              createdByUserId: ctx.user.id,
+              now,
+            })
+          : [];
+        if (actions.length) await db.insert(iersActionItems).values(actions);
         await db.insert(iersEvidenceRecords).values({
           institutionId: event.institutionalAccountId,
           domain: "activation",
           criterionCode: "ACT-02",
           title: `Activation response and debrief #${event.id}`,
           evidenceType: "activation",
-          description: `Activation ${event.id} completed with status closed. Triggered at ${event.triggeredAt.toISOString()}; first acknowledgement ${event.firstAcknowledgedAt?.toISOString() ?? "not recorded"}; first responder ${event.firstResponderAt?.toISOString() ?? "not recorded"}; arrival ${event.atSceneAt?.toISOString() ?? "not recorded"}. Debrief: ${input.note}`,
+          description: `Activation ${event.id} completed with status closed. Triggered at ${event.triggeredAt.toISOString()}; first acknowledgement ${event.firstAcknowledgedAt?.toISOString() ?? "not recorded"}; first responder ${event.firstResponderAt?.toISOString() ?? "not recorded"}; arrival ${event.atSceneAt?.toISOString() ?? "not recorded"}. Debrief: ${formatDebriefEvidence({ summary: input.note ?? "", timing, debrief: structured, actionCount: actions.length })}`,
           observedAt: now,
           submittedByUserId: ctx.user.id,
           status: "submitted",
