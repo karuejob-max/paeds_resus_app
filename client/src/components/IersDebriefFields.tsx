@@ -8,8 +8,11 @@ export type DebriefPriority = "critical" | "high" | "medium" | "low";
 
 export type DebriefDraft = {
   wentWell: string;
-  fixes: Array<{ title: string; priority: DebriefPriority }>;
+  /** ownerUserId undefined means the person closing the debrief. */
+  fixes: Array<{ title: string; priority: DebriefPriority; ownerUserId?: number }>;
 };
+
+export type DebriefOwnerOption = { userId: number; name: string };
 
 export const EMPTY_DEBRIEF: DebriefDraft = { wentWell: "", fixes: [] };
 
@@ -29,7 +32,11 @@ export function toStructuredDebrief(draft: DebriefDraft) {
       .filter(line => line.length >= 2)
       .slice(0, 10),
     improvements: draft.fixes
-      .map(fix => ({ title: fix.title.trim(), priority: fix.priority }))
+      .map(fix => ({
+        title: fix.title.trim(),
+        priority: fix.priority,
+        ...(fix.ownerUserId ? { ownerUserId: fix.ownerUserId } : {}),
+      }))
       .filter(fix => fix.title.length >= 3)
       .slice(0, 10),
   };
@@ -37,17 +44,24 @@ export function toStructuredDebrief(draft: DebriefDraft) {
 
 /**
  * What went well and what to fix. Each fix becomes an action item owned by
- * the person closing the debrief, due by its priority (IERMS 3.3: 30 days).
+ * the team member picked for it (the person closing the debrief by default),
+ * due by its priority (IERMS 3.3: 30 days).
  */
 export function IersDebriefFields({
   idPrefix,
   value,
   onChange,
+  owners = [],
+  currentUserId,
 }: {
   idPrefix: string;
   value: DebriefDraft;
   onChange: (next: DebriefDraft) => void;
+  /** Active members a fix can be assigned to. */
+  owners?: DebriefOwnerOption[];
+  currentUserId?: number;
 }) {
+  const otherOwners = owners.filter(owner => owner.userId !== currentUserId);
   const setFix = (index: number, patch: Partial<DebriefDraft["fixes"][number]>) =>
     onChange({
       ...value,
@@ -69,7 +83,7 @@ export function IersDebriefFields({
       <div className="space-y-2">
         <p className="text-sm font-medium">What to fix</p>
         <p className="text-xs text-muted-foreground">
-          Each item becomes an action item assigned to you, with a due date set by its priority. A response slower than the target, or with no recorded arrival, adds an action automatically.
+          Each item becomes an action item for the person you pick (you, if nobody is picked), with a due date set by its priority. They are notified. A response slower than the target, or with no recorded arrival, adds an action automatically.
         </p>
         {value.fixes.map((fix, index) => (
           <div key={index} className="flex flex-wrap items-center gap-2" data-testid="debrief-fix-row">
@@ -92,6 +106,23 @@ export function IersDebriefFields({
                 </option>
               ))}
             </select>
+            {otherOwners.length > 0 && (
+              <select
+                aria-label={`Owner for fix ${index + 1}`}
+                className="h-10 max-w-[12rem] rounded-md border border-input bg-background px-2 text-sm"
+                value={fix.ownerUserId ? String(fix.ownerUserId) : ""}
+                onChange={event =>
+                  setFix(index, { ownerUserId: event.target.value ? Number(event.target.value) : undefined })
+                }
+              >
+                <option value="">Me</option>
+                {otherOwners.map(owner => (
+                  <option key={owner.userId} value={owner.userId}>
+                    {owner.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <Button
               type="button"
               size="icon"
