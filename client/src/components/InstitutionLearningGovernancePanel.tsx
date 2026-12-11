@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { SearchableDropdown } from "@/components/CadreProgressiveSelector";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { durationHours } from "@shared/cpd-nck-form";
 import NckSessionDetailsFields, {
   applyNckSuggestions,
   emptyNckDraft,
@@ -115,7 +116,6 @@ export default function InstitutionLearningGovernancePanel({
   const [presenterSearch, setPresenterSearch] = useState("");
   const [presenterCache, setPresenterCache] = useState<PresenterSearchPerson[]>([]);
   const [debouncedPresenterSearch, setDebouncedPresenterSearch] = useState("");
-  const [cpdPoints, setCpdPoints] = useState("1");
   const [coPresenters, setCoPresenters] = useState<Array<{ userId: string }>>([]);
   const [nckDraft, setNckDraft] = useState<NckDraft>(emptyNckDraft);
   const [nckTouched, setNckTouched] = useState<Set<NckDraftKey>>(() => new Set());
@@ -397,7 +397,7 @@ export default function InstitutionLearningGovernancePanel({
         presenterName: selectedPresenter?.fullName ?? null,
         presenterCadre: selectedPresenter?.cadre ?? selectedPresenter?.cadreOther ?? null,
         presenterDepartment: selectedPresenter?.department ?? null,
-        cpdPoints: cpdPoints ? Number(cpdPoints) : null,
+        cpdPoints: null,
         approvingCouncil: null,
         coPresenters: selectedCoPresenters,
       });
@@ -692,14 +692,12 @@ export default function InstitutionLearningGovernancePanel({
               )}
             </Field>
             <Field label="CPD points">
-              <input
-                className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
-                type="number"
-                min="0"
-                step="0.5"
-                value={cpdPoints}
-                onChange={event => setCpdPoints(event.target.value)}
-              />
+              <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
+                {(() => {
+                  const hours = durationHours(nckDraft.scheduledStartTime, nckDraft.scheduledEndTime);
+                  return hours ? `${hours} ${hours === 1 ? "point" : "points"} — 1 point per hour of learning` : "Set the start and end times below";
+                })()}
+              </div>
             </Field>
           </div>
           <NckSessionDetailsFields
