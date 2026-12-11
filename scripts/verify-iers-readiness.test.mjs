@@ -84,6 +84,8 @@ test("IERS verifier accepts camelCase columns for the first two migration groups
     "owner_user_id",
     "closure_evidence_id",
     "legacy_action_log_id",
+    "legacy_qi_action_id",
+    "escalation_level",
     "debrief_note",
     "is_simulation",
     "simulation_label",
