@@ -5,6 +5,7 @@ import { getProviderCourseDestination } from "@/lib/providerCourseRoutes";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { LeaveProgramLink } from "@/components/LeaveProgramLink";
 import { CompleteFourStrip } from "@/components/CompleteFourStrip";
+import { MyHospitalCpdCard } from "@/components/MyHospitalCpdCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -158,6 +159,8 @@ export default function ProviderLearn() {
             )}
           </CardContent>
         </Card>
+
+        <MyHospitalCpdCard />
 
         <Card className="border-orange-200 bg-orange-50/30">
           <CardHeader className="pb-3">
