@@ -24,6 +24,10 @@ const { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb 
   return { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb };
 });
 
+// Overlap detection has its own tests; these router mocks only model the registration queries.
+vi.mock("../lib/cpd-session-overlap", () => ({
+  findOverlappingRegistration: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("../db", () => ({
   getDb: vi.fn().mockResolvedValue(mockDb),
 }));

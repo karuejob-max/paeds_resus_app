@@ -299,6 +299,9 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
   const effectiveEventId = selectedEventId ?? openEvent?.id ?? events[0]?.id ?? null;
   const filteredEvents = filterCpdSessions(events, sessionFilter, sessionQuery);
   const selectedEvent = events.find((e) => e.id === effectiveEventId) ?? null;
+  // Several sessions can be open at once; the QR code always belongs to one named session.
+  const qrEvent = selectedEvent && selectedEvent.isOpen ? selectedEvent : openEvent;
+  const openSessionCount = events.filter(e => e.isOpen).length;
 
   const [cpdCodeInput, setCpdCodeInput] = useState("");
   const [staffSearch, setStaffSearch] = useState("");
@@ -348,9 +351,9 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
   const coordinatorValue = coordinatorName ?? settingsQuery.data?.coordinatorName ?? "";
 
   const publicUrl = useMemo(() => {
-    if (typeof window === "undefined" || !openEvent?.id) return "";
-    return `${window.location.origin}/cpd/register/${institutionId}?eventId=${openEvent.id}`;
-  }, [institutionId, openEvent?.id]);
+    if (typeof window === "undefined" || !qrEvent?.id) return "";
+    return `${window.location.origin}/cpd/register/${institutionId}?eventId=${qrEvent.id}`;
+  }, [institutionId, qrEvent?.id]);
 
   const updateCoordinatorMutation = trpc.cpd.updateCoordinator.useMutation({
     onSuccess: () => {
@@ -486,8 +489,8 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
       toast.error("Pop-up blocked.");
       return;
     }
-    const eventLabel = openEvent
-      ? `${openEvent.name} — ${openEvent.eventDate}`
+    const eventLabel = qrEvent
+      ? `${qrEvent.name} — ${qrEvent.eventDate}`
       : selectedEvent
         ? `${selectedEvent.name} — ${selectedEvent.eventDate}`
         : "";
@@ -964,8 +967,8 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                       </Button>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {openEvent
-                        ? `Open event: ${openEvent.name} (${openEvent.eventDate})`
+                      {qrEvent
+                        ? `This QR code is for: ${qrEvent.name} (${qrEvent.eventDate}).${openSessionCount > 1 ? ` ${openSessionCount} sessions are open; each has its own QR code. Press View on a session to show its code.` : ""}`
                         : "No event is currently open. Open one below to accept registrations."}
                     </p>
                   </div>
