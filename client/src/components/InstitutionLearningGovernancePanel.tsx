@@ -580,7 +580,7 @@ export default function InstitutionLearningGovernancePanel({
                 <option value="other_cadre">Other cadre scoped</option>
               </select>
             </Field>
-            <Field label="Department (optional for facility sessions)">
+            <Field label="Hosting department (anyone may attend)">
               <select
                 className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
                 value={sessionDepartmentId}

@@ -440,6 +440,35 @@ export default function CpdRegister() {
                 </p>
               </div>
             </div>
+          ) : !event && (currentEventQuery.data?.openEvents?.length ?? 0) > 1 ? (
+            <div className="space-y-3 py-4">
+              <p className="text-center text-lg font-semibold">Which session are you attending?</p>
+              <p className="text-center text-sm text-muted-foreground">
+                Several sessions are running. Choose the one you are in; you can attend only one at a time.
+              </p>
+              <ul className="space-y-2">
+                {(currentEventQuery.data?.openEvents ?? []).map(choice => (
+                  <li key={choice.id}>
+                    <a
+                      className="block rounded-lg border p-3 hover:bg-muted/50"
+                      href={`/cpd/register/${institutionId}?eventId=${choice.id}`}
+                    >
+                      <span className="block font-medium">{choice.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {[
+                          choice.eventDate,
+                          choice.scheduledStartTime && choice.scheduledEndTime
+                            ? `${choice.scheduledStartTime}–${choice.scheduledEndTime}`
+                            : null,
+                          choice.presenterName,
+                          choice.presenterDepartment,
+                        ].filter(Boolean).join(" · ")}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : !event ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
               <CalendarClock className="mb-4 h-12 w-12 text-muted-foreground" />
