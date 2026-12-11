@@ -267,6 +267,10 @@ export function computeInstitutionLearningAnalytics(input: {
     attendedSeats: number;
     attendanceRate: number;
     peopleAttended: number;
+    /** Non-intern staff on this department's roster. */
+    rosterSize: number;
+    /** Share of the roster who attended at least one session in the period; drives status. */
+    reachRate: number;
     leadPresenters: number;
     coPresenters: number;
     cpdPointsAwarded: number;
@@ -551,6 +555,11 @@ export function computeInstitutionLearningAnalytics(input: {
         ? Math.round((stats.attended / stats.expected) * 100)
         : 0;
     const departmentIndividuals = individuals.filter(individual => individual.department === department.departmentName);
+    // Reach: share of the department's (non-intern) roster who attended at least one session in the period.
+    // Seat coverage punishes every department for every institution-wide CNE, since shifts mean only part of a
+    // roster can ever attend; reach answers the question coordinators act on: who hasn't been reached yet?
+    const rosterSize = input.staff.filter(staff => staff.facilityDepartmentId === department.id && !isRotatingIntern(staff)).length;
+    const reachRate = rosterSize > 0 ? Math.round((stats.people.size / rosterSize) * 100) : 0;
     return {
       departmentId: department.id,
       department: department.departmentName,
@@ -562,7 +571,9 @@ export function computeInstitutionLearningAnalytics(input: {
       leadPresenters: departmentIndividuals.filter(row => row.sessionsPresented > 0).length,
       coPresenters: departmentIndividuals.filter(row => row.sessionsCoPresented > 0).length,
       cpdPointsAwarded: departmentIndividuals.reduce((sum, row) => sum + row.cpdPointsEarned, 0),
-      status: attendanceStatus(stats.expected, attendanceRate),
+      rosterSize,
+      reachRate,
+      status: attendanceStatus(stats.expected > 0 ? rosterSize : 0, reachRate),
     };
   });
 
@@ -701,7 +712,7 @@ export function computeInstitutionLearningAnalytics(input: {
   const narrative =
     events.length === 0
       ? `No CPD sessions were recorded between ${input.period.periodStart} and ${input.period.periodEnd}. Use the target and coordinator tools to plan the next learning cycle.`
-      : `${events.length} learning session${events.length === 1 ? " was" : "s were"} recorded between ${input.period.periodStart} and ${input.period.periodEnd}. ${peopleAttended} people appear in attendance records, with ${attendanceRate}% roster-seat coverage where a staff roster was available. ${departments.filter(department => department.status === "needs_support").length} department${departments.filter(department => department.status === "needs_support").length === 1 ? " needs" : "s need"} follow-up. Attendance and course completion are learning administration signals, not proof of bedside competence or accreditation.`;
+      : `${events.length} learning session${events.length === 1 ? " was" : "s were"} recorded between ${input.period.periodStart} and ${input.period.periodEnd}. ${peopleAttended} people appear in attendance records, with ${attendanceRate}% roster-seat coverage where a staff roster was available. ${departments.filter(department => department.status === "needs_support").length} department${departments.filter(department => department.status === "needs_support").length === 1 ? " has" : "s have"} reached fewer than half of their staff. Attendance and course completion are learning administration signals, not proof of bedside competence or accreditation.`;
 
   return {
     period: input.period,

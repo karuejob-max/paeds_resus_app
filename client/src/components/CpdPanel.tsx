@@ -59,7 +59,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { bucketCpdSession, filterCpdSessions, CPD_SESSION_PAGE_SIZE, type CpdSessionFilter } from "@shared/cpd-session-list";
+import { cpdEventTypeLabel, bucketCpdSession, filterCpdSessions, CPD_SESSION_PAGE_SIZE, type CpdSessionFilter } from "@shared/cpd-session-list";
 import {
   Dialog,
   DialogContent,
@@ -569,14 +569,6 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
       </div>
 
       <div className="min-w-0 space-y-6">
-        <Card className="border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20">
-          <CardContent className="grid gap-3 p-4 text-xs sm:grid-cols-4">
-            <div><p className="font-semibold text-blue-950 dark:text-blue-100">Reporting scope</p><p className="text-muted-foreground">Professional development activity only.</p></div>
-            <div><p className="font-semibold text-blue-950 dark:text-blue-100">Primary source</p><p className="text-muted-foreground">CPD sessions, registrations, attendance, and certificates.</p></div>
-            <div><p className="font-semibold text-blue-950 dark:text-blue-100">Freshness</p><p className="text-muted-foreground">Live institution-scoped records; refresh the page after bulk changes.</p></div>
-            <div><p className="font-semibold text-blue-950 dark:text-blue-100">Boundary</p><p className="text-muted-foreground">CPD figures do not certify IERS emergency competency.</p></div>
-          </CardContent>
-        </Card>
         {/* --- OVERVIEW & ANALYTICS TAB --- */}
         {!compact && cpdSubTab === "overview" && (
           <>
@@ -960,7 +952,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                       value={sessionQuery}
                       onChange={e => { setSessionQuery(e.target.value); setVisibleSessions(CPD_SESSION_PAGE_SIZE); }}
                     />
-                    {(["upcoming", "past", "all"] as const).map(key => {
+                    {(["upcoming", "attention", "past", "all"] as const).map(key => {
                       const count = filterCpdSessions(events, key, "").length;
                       return (
                         <Button
@@ -971,7 +963,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                           aria-pressed={sessionFilter === key}
                           onClick={() => { setSessionFilter(key); setVisibleSessions(CPD_SESSION_PAGE_SIZE); }}
                         >
-                          {key === "upcoming" ? "Upcoming & open" : key === "past" ? "Past" : "All"} ({count})
+                          {key === "upcoming" ? "Upcoming" : key === "attention" ? "Needs follow-up" : key === "past" ? "Past" : "All"} ({count})
                         </Button>
                       );
                     })}
@@ -1015,8 +1007,8 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                             )}
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="uppercase text-[10px]">
-                              {event.eventType}
+                            <Badge variant="outline" className="text-[10px]">
+                              {cpdEventTypeLabel(event.eventType)}
                             </Badge>
                           </TableCell>
                           <TableCell>
@@ -1729,7 +1721,7 @@ export default function CpdPanel({ institutionId, compact = false }: CpdPanelPro
                         <tr key={e.id} className="border-b hover:bg-slate-50/50 dark:hover:bg-slate-900/30">
                           <td className="p-3 font-medium">{e.name}</td>
                           <td className="p-3 whitespace-nowrap">{e.eventDate ? new Date(e.eventDate).toLocaleDateString() : "—"}</td>
-                          <td className="p-3"><Badge variant="outline" className="capitalize">{e.eventType?.replace("_", " ")}</Badge></td>
+                          <td className="p-3"><Badge variant="outline">{cpdEventTypeLabel(e.eventType)}</Badge></td>
                           <td className="p-3">{e.presenterName || "Guest / General"}</td>
                           <td className="p-3 text-xs text-muted-foreground">{e.presenterDepartment || "—"}</td>
                           <td className="p-3 text-center font-bold text-indigo-600">{e.cpdPoints}</td>

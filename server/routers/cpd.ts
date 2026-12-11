@@ -1,5 +1,6 @@
 import { attendanceCheckAttemptsExhausted } from "../lib/cpd-attendance-quiz";
 import { autoVerifyAttendance } from "../lib/cpd-auto-attendance";
+import { listMyUpcomingCpdSessions } from "../lib/cpd-my-upcoming";
 import { resolveCpdSessionOperator } from "../lib/cpd-session-authority";
 import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
 import { findOverlappingRegistration } from "../lib/cpd-session-overlap";
@@ -1974,6 +1975,17 @@ export const cpdRouter = router({
    * linked as general staff unless an institution administrator has explicitly
    * suspended, ended, rejected, or removed the relationship.
    */
+  /** The signed-in person's hospitals' CPD sessions for the next two weeks (for their Learn page). */
+  myUpcomingSessions: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    try {
+      return await listMyUpcomingCpdSessions(db, { id: ctx.user.id, email: ctx.user.email });
+    } catch (error) {
+      console.error("[cpd.myUpcomingSessions]", error);
+      return { today: "", sessions: [] };
+    }
+  }),
+
   getMyFacilityLinkOptions: protectedProcedure.query(async ({ ctx }) => {
     const email = (ctx.user.email ?? "").trim().toLowerCase();
     if (!email) return [];

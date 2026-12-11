@@ -1789,6 +1789,8 @@ export const institutionLearningRouter = router({
             lifecycleStatus: event.lifecycleStatus,
             status: nckStatusOf(event, missing),
             missing,
+            /** Null or "NCK" means the session is meant for NCK; another council (or "Standard") doesn't need the NCK form. */
+            approvingCouncil: event.approvingCouncil ?? null,
             nckRequestedAt: event.nckRequestedAt ?? null,
             nckClaimByDate: dateOnlyText(event.nckClaimByDate),
             hasCode: Boolean(event.cpdCode),

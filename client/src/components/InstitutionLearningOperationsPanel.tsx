@@ -107,6 +107,8 @@ export default function InstitutionLearningOperationsPanel({
 
   return (
     <div className="min-w-0 space-y-6">
+      {/* The orientation card belongs on the overview only; repeating it on every tab pushed the work below the fold. */}
+      {activeTab === "overview" && (
       <Card className="border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -127,7 +129,7 @@ export default function InstitutionLearningOperationsPanel({
               Cohorts & competency
             </p>
             <p className="text-muted-foreground">
-              Training cohorts, coursework proof review and skills progress.
+              Life support cohorts, coursework proof review and staff training progress.
             </p>
           </div>
           <div>
@@ -158,6 +160,7 @@ export default function InstitutionLearningOperationsPanel({
           </div>
         </CardContent>
       </Card>
+      )}
 
       <Tabs
         value={activeTab}
@@ -255,9 +258,10 @@ export default function InstitutionLearningOperationsPanel({
                 Cohorts & institutional competency
               </CardTitle>
               <CardDescription>
-                Training cohorts for any cadre: enrol staff, follow coursework
-                and skills progress, and review proof. These records remain
-                separate from CPD sessions.
+                Life support training for your staff: enrol cohorts through
+                Institutional Life Support, review coursework proof, and follow
+                each staff group's BLS/ACLS status. CPD sessions are recorded
+                separately under CPD sessions.
               </CardDescription>
             </CardHeader>
           </Card>

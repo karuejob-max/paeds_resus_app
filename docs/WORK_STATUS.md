@@ -564,6 +564,7 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 
 | # | Gap | Status |
 |---|-----|--------|
+| 2026-12-11 | Learning portal audit fixes (1) | Done (PR) | Session list buckets by date (Upcoming / Needs follow-up / Past), human type labels; daily housekeeping closes registration 2 days after a session and settles fully-verified reviews; NCK to-do only for last 14 days without a code; department status by staff reached (not seat coverage); learner Learn page shows hospital's upcoming CPD + ready-to-claim; Records points count verified only; less header clutter. |
 | 2026-12-11 | CPD NCK attendance check quiz | Done (PR) | Sessions with NCK details get an auto-built required quiz (presenter + learning objectives, distractors from other sessions); 2 attempts, then coordinator verifies. Coordinator-written quiz replaces it. server/lib/cpd-attendance-quiz.ts |
 | 1 | FPKB minimal app layer (Drizzle bindings + read router + Atlas UI) | **DONE** — PR [#268](https://github.com/karuejob-max/paeds_resus_app/pull/268), merged. Verified: `pnpm run verify:fpkb-app-layer` — 28 failure modes, 10 success factors, all 11 `kb_` tables reachable. |
 | 2 | Facility Phase 4 — repoint `FacilityPicker` at unified `facilities` table | **DONE (re-scoped)** — PR [#270](https://github.com/karuejob-max/paeds_resus_app/pull/270), merged. Full ID-type repoint deferred as unsafe/premature (see dated entry above); shipped additive backfill + enrichment join instead. Run `pnpm run db:backfill-0060` post-deploy if not already done. |

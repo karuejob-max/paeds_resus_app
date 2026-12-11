@@ -242,7 +242,7 @@ export default function InstitutionLearningIntelligencePanel({
                 <BarChart
                   data={data.departments
                     .slice()
-                    .sort((a, b) => b.attendanceRate - a.attendanceRate)}
+                    .sort((a, b) => b.reachRate - a.reachRate)}
                   layout="vertical"
                   margin={{ left: 12, right: 18, top: 4, bottom: 4 }}
                 >
@@ -254,9 +254,9 @@ export default function InstitutionLearningIntelligencePanel({
                     width={120}
                     tick={{ fontSize: 11 }}
                   />
-                  <Tooltip formatter={value => [`${value}%`, "Attendance"]} />
+                  <Tooltip formatter={value => [`${value}%`, "Staff reached"]} />
                   <Bar
-                    dataKey="attendanceRate"
+                    dataKey="reachRate"
                     fill="#2563eb"
                     radius={[0, 5, 5, 0]}
                   />
@@ -307,7 +307,7 @@ export default function InstitutionLearningIntelligencePanel({
       </div>
 
       <Tabs defaultValue="departments">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
           <TabsTrigger value="departments">Departments</TabsTrigger>
           <TabsTrigger value="individuals">Individuals</TabsTrigger>
           <TabsTrigger value="interns">Interns</TabsTrigger>
@@ -316,7 +316,7 @@ export default function InstitutionLearningIntelligencePanel({
         </TabsList>
         <TabsContent value="departments" className="mt-4">
           <DataTable
-            headers={["Department", "Sessions", "Attendance", "Status"]}
+            headers={["Department", "Sessions", "Staff reached", "Status"]}
           >
             {data.departments.map(row => (
               <tr key={row.departmentId} className="border-b last:border-0">
@@ -324,8 +324,8 @@ export default function InstitutionLearningIntelligencePanel({
                 <td className="px-3 py-3">{row.sessionsAvailable}</td>
                 <td className="px-3 py-3">
                   <div className="flex min-w-32 items-center gap-2">
-                    <Progress value={row.attendanceRate} className="h-2" />
-                    <span className="text-xs">{row.attendanceRate}%</span>
+                    <Progress value={row.reachRate} className="h-2" />
+                    <span className="text-xs">{row.peopleAttended} of {row.rosterSize} ({row.reachRate}%)</span>
                   </div>
                 </td>
                 <td className="px-3 py-3">

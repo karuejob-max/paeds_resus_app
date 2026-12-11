@@ -164,6 +164,10 @@ describe("institution learning analytics", () => {
     expect(report.departments.find(row => row.departmentId === 1)?.status).toBe(
       "needs_support"
     );
+    const dept = report.departments.find(row => row.departmentId === 1)!;
+    // Status follows reach: people on the roster who attended at least once, out of the roster.
+    expect(dept.reachRate).toBe(dept.rosterSize ? Math.round((dept.peopleAttended / dept.rosterSize) * 100) : 0);
+    expect(dept.reachRate).toBeLessThan(50);
   });
 
   it("reports life-support cognitive, phase, and completion state per course", () => {
