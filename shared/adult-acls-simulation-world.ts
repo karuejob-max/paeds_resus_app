@@ -97,6 +97,7 @@ export type AdultAclsScenarioId =
   | "pacing-failure"
   | "stable-narrow-tachycardia"
   | "unstable-tachycardia"
+  | "torsades-unstable"
   | "vf-pulseless-vt"
   | "pea"
   | "asystole"
@@ -119,6 +120,7 @@ export type AdultAclsRhythm =
   | "supraventricular_tachycardia"
   | "atrial_fibrillation"
   | "atrial_flutter"
+  | "polymorphic_vt"
   | "ventricular_tachycardia"
   | "ventricular_fibrillation"
   | "pulseless_electrical_activity"
@@ -193,6 +195,7 @@ export type AdultAclsCommand =
   | { type: "adjust_pacer"; deltaMa: number }
   | { type: "give_sedation"; drug: "analgesia" | "sedation" }
   | { type: "give_calcium" }
+  | { type: "give_magnesium" }
   | { type: "check_pacer"; kind: "electrical" | "mechanical" }
   | { type: "give_epinephrine" }
   | { type: "give_antiarrhythmic" }
@@ -269,6 +272,7 @@ const ADULT_ACLS_BASE_SCENARIOS: readonly { id: AdultAclsScenarioId; title: stri
   { id: "bradycardia-no-pacer", title: "Bradycardia not responding to atropine, no pacer", subtitle: "Beta-blocker overdose: a slow rhythm with hypotension and confusion. The pacer is not available; atropine is the first step, and a chronotropic infusion is the way to raise the rate.", cause: "conduction_failure", initial: { rhythm: "sinus_bradycardia", pulse: "severely_reduced", heartRate: 34, systolicBp: 88, diastolicBp: 49, spo2: 91, respiratoryRate: 16, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.34, coronaryPerfusion: 0.4, cerebralPerfusion: 0.38, oxygenation: 0.88, ventilation: 0.82, circulatingVolume: 0.9, vascularTone: 0.55, myocardialFunction: 0.5, oxygenDebt: 18, metabolicDebt: 20, probabilityOfRosc: 0, probabilityOfReArrest: 0.2, causeLoad: 0.7 } } },
   { id: "pacing-failure", title: "Slow heart that will not capture", subtitle: "A dialysis patient with complete heart block. Pacing gives a QRS on the monitor but never a pulse: the cause must be treated, and an infusion bridges the rate.", cause: "hyperkalaemia", initial: { rhythm: "complete_heart_block", pulse: "severely_reduced", heartRate: 34, systolicBp: 87, diastolicBp: 48, spo2: 91, respiratoryRate: 18, breathing: "adequate", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.32, coronaryPerfusion: 0.4, cerebralPerfusion: 0.36, oxygenation: 0.88, ventilation: 0.8, circulatingVolume: 0.9, vascularTone: 0.55, myocardialFunction: 0.45, oxygenDebt: 20, metabolicDebt: 24, probabilityOfRosc: 0, probabilityOfReArrest: 0.3, causeLoad: 0.8 } } },
   { id: "stable-narrow-tachycardia", title: "Stable narrow-complex tachycardia", subtitle: "A regular narrow-complex tachycardia with currently adequate perfusion.", cause: "reentry_tachycardia", initial: { rhythm: "supraventricular_tachycardia", pulse: "adequate", heartRate: 176, systolicBp: 128, diastolicBp: 71, spo2: 96, respiratoryRate: 20, breathing: "adequate", mentalStatus: "alert", phase: "stable", trajectory: "stable", hidden: { cardiacOutput: 0.78, coronaryPerfusion: 0.8, cerebralPerfusion: 0.82, oxygenation: 0.94, ventilation: 0.9, circulatingVolume: 0.95, vascularTone: 0.8, myocardialFunction: 0.86, oxygenDebt: 4, metabolicDebt: 5, probabilityOfRosc: 0, probabilityOfReArrest: 0.05, causeLoad: 0.5 } } },
+  { id: "torsades-unstable", title: "Fast twisting rhythm and collapse", subtitle: "A fast wide rhythm that keeps changing shape, with a falling pressure.", cause: "rapid_tachyarrhythmia", initial: { rhythm: "polymorphic_vt", pulse: "severely_reduced", heartRate: 210, systolicBp: 83, diastolicBp: 46, spo2: 86, respiratoryRate: 21, breathing: "hypoventilating", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.28, coronaryPerfusion: 0.26, cerebralPerfusion: 0.28, oxygenation: 0.78, ventilation: 0.6, circulatingVolume: 0.9, vascularTone: 0.52, myocardialFunction: 0.45, oxygenDebt: 26, metabolicDebt: 28, probabilityOfRosc: 0, probabilityOfReArrest: 0.35, causeLoad: 0.7 } } },
   { id: "unstable-tachycardia", title: "Unstable tachycardia", subtitle: "A rapid rhythm with falling pressure and altered consciousness.", cause: "rapid_tachyarrhythmia", initial: { rhythm: "ventricular_tachycardia", pulse: "severely_reduced", heartRate: 188, systolicBp: 85, diastolicBp: 47, spo2: 81, respiratoryRate: 24, breathing: "hypoventilating", mentalStatus: "altered", phase: "unstable", trajectory: "deteriorating", hidden: { cardiacOutput: 0.3, coronaryPerfusion: 0.28, cerebralPerfusion: 0.3, oxygenation: 0.7, ventilation: 0.55, circulatingVolume: 0.88, vascularTone: 0.54, myocardialFunction: 0.42, oxygenDebt: 28, metabolicDebt: 30, probabilityOfRosc: 0, probabilityOfReArrest: 0.3, causeLoad: 0.65 } } },
   { id: "vf-pulseless-vt", title: "VF / pulseless VT", subtitle: "A pulseless, unresponsive shockable arrest.", cause: "ventricular_instability", initial: { rhythm: "ventricular_fibrillation", pulse: "absent", heartRate: 0, systolicBp: 0, diastolicBp: 0, spo2: 61, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0, coronaryPerfusion: 0.08, cerebralPerfusion: 0.04, oxygenation: 0.35, ventilation: 0, circulatingVolume: 0.92, vascularTone: 0.45, myocardialFunction: 0.3, oxygenDebt: 55, metabolicDebt: 58, probabilityOfRosc: 0.35, probabilityOfReArrest: 0.45, causeLoad: 0.6 } } },
   { id: "pea", title: "PEA", subtitle: "Organised electrical activity without effective circulation.", cause: "hypovolaemia", initial: { rhythm: "pulseless_electrical_activity", pulse: "absent", heartRate: 82, systolicBp: 0, diastolicBp: 0, spo2: 57, respiratoryRate: 0, breathing: "apnoeic", mentalStatus: "unresponsive", phase: "cardiac_arrest", trajectory: "deteriorating", hidden: { cardiacOutput: 0.04, coronaryPerfusion: 0.06, cerebralPerfusion: 0.03, oxygenation: 0.3, ventilation: 0, circulatingVolume: 0.25, vascularTone: 0.35, myocardialFunction: 0.7, oxygenDebt: 62, metabolicDebt: 66, probabilityOfRosc: 0.18, probabilityOfReArrest: 0.7, causeLoad: 0.9 } } },
@@ -366,7 +370,7 @@ const ETCO2_MEANING: Record<AdultAclsEtco2Category, string> = {
 };
 const RHYTHM_NAME: Record<string, string> = {
   sinus_rhythm: "a normal sinus rhythm", sinus_tachycardia: "a sinus tachycardia", sinus_bradycardia: "a sinus bradycardia", complete_heart_block: "complete heart block",
-  supraventricular_tachycardia: "a supraventricular tachycardia", atrial_fibrillation: "atrial fibrillation", atrial_flutter: "atrial flutter", ventricular_tachycardia: "ventricular tachycardia",
+  supraventricular_tachycardia: "a supraventricular tachycardia", atrial_fibrillation: "atrial fibrillation", atrial_flutter: "atrial flutter", polymorphic_vt: "a polymorphic ventricular tachycardia (torsades de pointes)", ventricular_tachycardia: "ventricular tachycardia",
   ventricular_fibrillation: "ventricular fibrillation", pulseless_electrical_activity: "pulseless electrical activity (PEA)", asystole: "asystole",
 };
 /** What the rhythm IS (never what to do about it: the learner decides that). */
@@ -382,6 +386,7 @@ export const ADULT_ACLS_RHYTHM_MEANING: Record<string, string> = {
   sinus_tachycardia: "sinus tachycardia is a normal rhythm that is fast",
   atrial_fibrillation: "atrial fibrillation is irregularly irregular with no P waves",
   atrial_flutter: "atrial flutter is a regular rhythm with sawtooth baseline waves",
+  polymorphic_vt: "polymorphic VT is a wide, fast rhythm whose complexes change shape and height from beat to beat, so the tracing seems to twist around the baseline",
 };
 /** The one-line definition as a sentence: capital first letter and a full stop. */
 function rhythmMeaning(rhythm: string): string { const m = ADULT_ACLS_RHYTHM_MEANING[rhythm]; return m ? `${m.charAt(0).toUpperCase()}${m.slice(1)}.` : ""; }
@@ -489,6 +494,11 @@ export function getAdultAclsNextAction(state: AdultAclsState): AdultAclsNextActi
     if (!hasEvent(state, "vagal")) return { label: "Vagal manoeuvre", command: { type: "vagal_manoeuvre" }, reason: "Try a vagal manoeuvre first while perfusion remains adequate." };
     if (!state.events.some((event) => event.type === "medication" && event.code === "medication.adenosine_6mg")) return { label: "Adenosine 6 mg", command: { type: "give_adenosine", dose: 6 }, reason: "The rhythm persisted after vagal manoeuvre; give the first rapid IV adenosine dose." };
     if (!state.events.some((event) => event.type === "medication" && event.code === "medication.adenosine_12mg" || event.codes.includes("medication.adenosine_12mg"))) return { label: "Adenosine 12 mg", command: { type: "give_adenosine", dose: 12 }, reason: "The rhythm persisted after 6 mg; give the second 12 mg dose, then reassess." };
+  }
+  if (state.scenarioId === "torsades-unstable") {
+    if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Look at the rhythm first." };
+    if (!hasEvent(state, "cardioversion")) return { label: "Unsynchronized high-energy shock", command: { type: "defibrillate" }, reason: "Unstable polymorphic VT gets an unsynchronized high-energy shock." };
+    if (!hasEvent(state, "magnesium")) return { label: "Magnesium sulfate", command: { type: "give_magnesium" }, reason: "Magnesium prevents torsades from restarting." };
   }
   if (state.scenarioId === "unstable-tachycardia") {
     if (!hasRhythmAssessment(state)) return { label: "Assess rhythm", command: { type: "assess", target: "rhythm" }, reason: "Confirm the rhythm before synchronized treatment." };
@@ -883,6 +893,15 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       next.environment.cprActive = true;
       return addEvent(next, "cpr_resumed", "cpr.resumed", "ok", "Compressions resume straight away after the check");
     case "defibrillate":
+      if (p.rhythm === "polymorphic_vt" && p.phase !== "cardiac_arrest") {
+        // Unstable polymorphic VT (AHA 2025): unsynchronized, high-energy shock. The device cannot synchronise to a rhythm whose complexes keep changing.
+        if (!hasRhythmAssessment(next)) return notDone(next, "Look at the rhythm first.");
+        if (typeof command.joules === "number" && command.joules < ADULT_ACLS_SHOCK_MIN_J) return notDone(next, `${command.joules} J is too low. Polymorphic VT with a collapse gets the same energy as a cardiac arrest shock: the manufacturer's biphasic dose (usually 120 to 200 J), or the maximum if you do not know it.`);
+        next.patient = { ...next.patient, rhythm: "sinus_rhythm", heartRate: 96 };
+        next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.3); next.patient.hidden.coronaryPerfusion = clamp(next.patient.hidden.coronaryPerfusion + 0.3); next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.3);
+        next.patient.hidden.probabilityOfReArrest = 0.5;
+        return withJoules(addEvent(next, "cardioversion", "cardioversion.delivered", "ok", "An unsynchronized high-energy shock is delivered. The twisting rhythm stops and a regular rhythm returns, but the cause is still there and it can start again."), command.joules);
+      }
       if (p.phase !== "cardiac_arrest" || !["ventricular_fibrillation", "ventricular_tachycardia"].includes(p.rhythm)) return fail(next, "Defibrillation is not therapeutically indicated for this state");
       if (!next.events.some((event) => event.type === "assessment" && event.code === "assessment.rhythm") || !next.environment.cprActive) return notDone(next, "Confirm the shockable rhythm and start CPR before defibrillation");
       if (typeof command.joules === "number") {
@@ -903,6 +922,7 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       return withJoules(addEvent(next, "defibrillation", "defibrillation", "ok", "Shock delivered; rhythm remains shockable pending reassessment"), command.joules);
     case "synchronized_cardioversion":
       if (p.phase === "cardiac_arrest" || p.pulse === "absent") return fail(next, "Synchronized cardioversion requires a pulse, appropriate rhythm, and synchronization");
+      if (p.rhythm === "polymorphic_vt") return notDone(next, "The device cannot lock onto a rhythm whose complexes keep changing shape, and a synchronized shock may not fire at all. A collapsed patient in polymorphic VT gets an unsynchronized high-energy shock.");
       if (!next.environment.synchronized) return notDone(next, "The defibrillator is not in synchronized mode yet. Prepare synchronized cardioversion first.");
       if (typeof command.joules === "number" && ADULT_ACLS_CARDIOVERSION_FIRST_J[p.rhythm] !== undefined) {
         const first = ADULT_ACLS_CARDIOVERSION_FIRST_J[p.rhythm];
@@ -927,6 +947,12 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       if (next.events.some((e) => e.code === `sedation.${command.drug}`)) return notDone(next, "That has already been given. Give a second dose only if the patient is still in pain, and check the pressure first.");
       const analgesia = command.drug === "analgesia";
       return addEvent({ ...next, competencies: { ...next.competencies, teamPerformance: Math.min(100, next.competencies.teamPerformance + 2) } }, "sedation", `sedation.${command.drug}`, "ok", analgesia ? "A small dose of fentanyl is given for the pain (25 to 50 micrograms, repeated if needed). It is quick and gentle on the blood pressure" : `A small dose of midazolam is given to take the edge off (1 to 2 mg)${p.systolicBp < 90 ? ". The pressure is low, so keep the dose small and watch it: sedatives can drop it further" : ""}`);
+    }
+    case "give_magnesium": {
+      if (!["polymorphic_vt", "sinus_rhythm"].includes(p.rhythm) || next.scenarioId !== "torsades-unstable") return notDone(next, "Magnesium is for torsades de pointes (polymorphic VT with a long QT). It is not indicated here.");
+      if (next.events.some((e) => e.type === "magnesium")) return notDone(next, "Magnesium has already been given.");
+      next.patient.hidden.probabilityOfReArrest = 0.05; next.patient.hidden.causeLoad = clamp(next.patient.hidden.causeLoad - 0.4);
+      return addEvent(next, "magnesium", "medication.magnesium", "ok", "The nurse gives 2 g of magnesium sulfate through the line over a few minutes. Torsades is much less likely to start again.");
     }
     case "give_calcium": {
       if (!["pacing-failure"].includes(next.scenarioId)) return notDone(next, "Calcium is not indicated here: there is nothing pointing to high potassium.");

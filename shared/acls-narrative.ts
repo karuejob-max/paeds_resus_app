@@ -114,6 +114,7 @@ export function rhythmTrace(rhythm: string, rate: number): string {
   switch (rhythm) {
     case "ventricular_fibrillation": return "a chaotic, wavy line with no recognisable complexes";
     case "asystole": return "a flat line, apart from a little wander of the baseline";
+    case "polymorphic_vt": return `wide, fast complexes at about ${rate} a minute that change shape and height from beat to beat, so the tracing seems to twist around the baseline`;
     case "ventricular_tachycardia": return `wide, regular, fast complexes at about ${rate} a minute`;
     case "pulseless_electrical_activity": return `organised complexes on the screen at about ${rate} a minute`;
     case "sinus_rhythm": return `regular narrow complexes, each preceded by a P wave, ${rate > 100 ? "fast, " : rate < 60 ? "slow, " : ""}at about ${rate} a minute`;
@@ -251,6 +252,8 @@ export function treatmentStory(w: Who, label: string, scenarioId = ""): string {
     "Pace": `The pacing pads go on and the machine starts pacing.`,
     "Analgesia (fentanyl)": `The nurse draws up a small dose of fentanyl and gives it slowly through the line.`,
     "Sedation (midazolam)": `The nurse gives a small dose of midazolam through the line, slowly, watching the pressure.`,
+    "Unsynchronized high-energy shock": `You charge the defibrillator to its full dose, check that everyone is clear and press the shock button.`,
+    "Magnesium sulfate": `The nurse draws up 2 g of magnesium sulfate and gives it slowly through the line.`,
     "Calcium": `The nurse draws up calcium and gives it slowly through the line, watching the monitor.`,
     "Epinephrine infusion": `The nurse starts an epinephrine infusion through a pump.`,
     "Dopamine infusion": `The nurse starts a dopamine infusion through a pump.`,

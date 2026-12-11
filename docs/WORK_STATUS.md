@@ -997,3 +997,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS megacode: every patient must reach the 70% pass mark (was: average 70% with a 50% floor) | Merged |
 | #next | ACLS shocks: the learner chooses the energy (120/150/200/360 J). Below 120 J, or lower than the last shock, is explained and refused without penalty; the guide shows the picker | Merged |
 | #next | ACLS cardioversion: energy picker; first shock below the 2025 AHA recommendation (SVT 100 J, AF 200 J, flutter 200 J, monomorphic VT 100 J) is explained and refused without penalty; no energy chosen still works | Merged |
+| #next | ACLS new case "Fast twisting rhythm and collapse" (unstable torsades de pointes / polymorphic VT): unsynchronized high-energy shock (synchronized is refused), then magnesium to stop recurrence; new polymorphic VT rhythm on the monitor; in the Rhythm Room and megacode pool | Merged |

@@ -22,6 +22,7 @@ export function ecgSample(rhythm: AdultAclsRhythm, t: number, hr: number): numbe
     case "asystole": return 0.02 * noise(t, 1);
     case "ventricular_fibrillation": return 0.55 * Math.sin(t * 2 * Math.PI * 4.3) * (0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 0.7)) + 0.25 * Math.sin(t * 2 * Math.PI * 7.1 + 1) + 0.03 * noise(t, 2);
     case "ventricular_tachycardia": return 0.9 * Math.sin(2 * Math.PI * (Math.max(rate, 150) / 60) * t) + 0.12 * Math.sin(2 * Math.PI * (Math.max(rate, 150) / 30) * t);
+    case "polymorphic_vt": { const env = 0.35 + 0.65 * Math.abs(Math.sin(t * 2 * Math.PI * 0.45)); return env * Math.sin(2 * Math.PI * (Math.max(rate, 180) / 60) * t); }
     case "atrial_fibrillation": {
       // Irregular R-R: jitter the beat clock; no P wave, fibrillatory baseline.
       const k = Math.floor(t / period); const jitter = 0.35 * period * (Math.sin(k * 12.9898) * 0.5);
@@ -40,7 +41,7 @@ export function ecgSample(rhythm: AdultAclsRhythm, t: number, hr: number): numbe
 
 /** Alarm state for the monitor: red for arrest rhythms, amber for dangerous rates or low SpO2. */
 export function alarmLevel(p: { rhythm: AdultAclsRhythm; heartRate: number; spo2: number; systolicBp: number }): "none" | "amber" | "red" {
-  if (["ventricular_fibrillation", "asystole", "ventricular_tachycardia"].includes(p.rhythm)) return "red";
+  if (["ventricular_fibrillation", "asystole", "ventricular_tachycardia", "polymorphic_vt"].includes(p.rhythm)) return "red";
   if (p.spo2 < 90 || p.systolicBp < 90 || p.heartRate < 50 || p.heartRate > 150) return "amber";
   return "none";
 }

@@ -9,7 +9,7 @@ export const MEGACODE_VERSION = "1.0.0";
 
 /** One patient with a pulse and a rhythm problem, one arrest, one arrest where a cause decides the outcome. */
 const POOLS = [
-  ["unstable-bradycardia", "high-grade-av-block", "pacing-failure", "unstable-tachycardia", "refractory-svt", "stable-wide-complex-tachycardia"],
+  ["unstable-bradycardia", "high-grade-av-block", "pacing-failure", "torsades-unstable", "unstable-tachycardia", "refractory-svt", "stable-wide-complex-tachycardia"],
   ["vf-pulseless-vt", "pea", "asystole", "acs-to-vf"],
   ["reversible-cause-arrest", "tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"],
 ] as const;
