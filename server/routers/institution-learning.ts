@@ -1,3 +1,4 @@
+import { ensureAttendanceQuiz } from "../lib/cpd-attendance-quiz";
 import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
@@ -1135,6 +1136,8 @@ export const institutionLearningRouter = router({
           };
         }),
       });
+      // NCK sessions get an attendance check built from the session (replaced if a coordinator writes a quiz).
+      await ensureAttendanceQuiz(db, eventId);
       return { success: true as const, eventId };
     }),
 
@@ -1744,6 +1747,7 @@ export const institutionLearningRouter = router({
         changedFields: JSON.stringify(["eventDateAt", "scheduledStartTime", "scheduledEndTime", "nckDetails"]),
         actorUserId: ctx.user.id,
       });
+      await ensureAttendanceQuiz(db, event.id);
       return { success: true as const };
     }),
 

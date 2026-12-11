@@ -1,3 +1,4 @@
+import { attendanceCheckAttemptsExhausted } from "../lib/cpd-attendance-quiz";
 import { autoVerifyAttendance } from "../lib/cpd-auto-attendance";
 import { resolveCpdSessionOperator } from "../lib/cpd-session-authority";
 import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
@@ -1325,6 +1326,12 @@ export const cpdRouter = router({
       const signedInEmail = (ctx.user.email ?? "").trim().toLowerCase();
       if (row.userId !== ctx.user.id && (!signedInEmail || row.email.trim().toLowerCase() !== signedInEmail)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "You can submit only your own CPD quiz attempt." });
+      }
+      if (await attendanceCheckAttemptsExhausted(db, { attendeeId: row.attendeeId, quizId: row.quizId })) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "You've used both tries on this attendance check. Ask your CPD Coordinator to confirm your attendance.",
+        });
       }
       const questions = await db
         .select({ id: cpdEventQuizQuestions.id, questionType: cpdEventQuizQuestions.questionType, correctAnswer: cpdEventQuizQuestions.correctAnswer })
