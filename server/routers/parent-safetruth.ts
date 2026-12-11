@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -132,7 +133,7 @@ export const parentSafeTruthRouter = router({
           preHospitalDelayMinutes: input.preHospitalDelayMinutes ?? null,
         });
 
-      const submissionId = (result as any)[0].insertId || (result as any).insertId;
+      const submissionId = insertIdOf(result);
 
       await trackEvent({
         userId: ctx.user.id,

@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
@@ -167,7 +168,7 @@ async function ensureChildEnrollment(
     amountPaid: 0,
   } as any);
   const insertId = Number(
-    (inserted as any)[0]?.id ?? (inserted as any).insertId ?? 0
+    insertIdOf(inserted)
   );
   if (insertId) {
     const rows = await db
@@ -211,7 +212,7 @@ async function ensureOfferForUser(db: any, userId: number) {
       nextInstallmentNumber: 1,
     });
     const insertId = Number(
-      (result as any)[0]?.id ?? (result as any).insertId ?? 0
+      insertIdOf(result)
     );
     offer = insertId
       ? (
@@ -661,7 +662,7 @@ export const nerpRouter = router({
         caseNote: input.caseNote?.trim() || null,
         createdByUserId: ctx.user.id,
       });
-      const caseId = Number((result as any)[0]?.id ?? (result as any).insertId ?? 0);
+      const caseId = Number(insertIdOf(result));
       if (!caseId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not create external verification case." });
       await db.insert(nerpExternalVerificationAuditEvents).values({
         caseId,
@@ -798,7 +799,7 @@ export const nerpRouter = router({
           await db.update(nerpCampaignSuppressions).set({ isActive: true, reasonCode: "external_completion", note: "Automatically suppressed after both external NERP phases were verified.", updatedByUserId: ctx.user.id, deactivatedAt: null, updatedAt: new Date() }).where(eq(nerpCampaignSuppressions.id, suppression.id));
         } else {
           const inserted = await db.insert(nerpCampaignSuppressions).values({ institutionalAccountId: externalCase.institutionalAccountId, matchType, matchValue, reasonCode: "external_completion", note: "Automatically suppressed after both external NERP phases were verified.", isActive: true, createdByUserId: ctx.user.id });
-          suppressionId = Number((inserted as any)[0]?.id ?? (inserted as any).insertId ?? 0) || null;
+          suppressionId = Number(insertIdOf(inserted)) || null;
         }
         if (suppressionId) {
           await db.insert(nerpCampaignSuppressionAuditEvents).values({ suppressionId, action: "external_completion_suppression", actorUserId: ctx.user.id, details: JSON.stringify({ caseId: externalCase.id }) });
@@ -848,7 +849,7 @@ export const nerpRouter = router({
         await db.update(nerpCampaignSuppressions).set({ reasonCode: input.reasonCode, note: input.note?.trim() || null, isActive: true, updatedByUserId: ctx.user.id, deactivatedAt: null, updatedAt: new Date() }).where(eq(nerpCampaignSuppressions.id, existing.id));
       } else {
         const inserted = await db.insert(nerpCampaignSuppressions).values({ institutionalAccountId: input.institutionalAccountId, matchType: input.matchType, matchValue, reasonCode: input.reasonCode, note: input.note?.trim() || null, isActive: true, createdByUserId: ctx.user.id });
-        suppressionId = Number((inserted as any)[0]?.id ?? (inserted as any).insertId ?? 0);
+        suppressionId = Number(insertIdOf(inserted));
         if (!suppressionId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not save suppression." });
       }
       await db.insert(nerpCampaignSuppressionAuditEvents).values({ suppressionId, action: existing ? "suppression_reactivated" : "suppression_created", actorUserId: ctx.user.id, details: JSON.stringify({ matchType: input.matchType, matchValue, reasonCode: input.reasonCode }) });

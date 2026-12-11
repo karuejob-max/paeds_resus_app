@@ -1,3 +1,4 @@
+import { insertIdOf } from "./insert-id";
 import { and, eq, isNull } from "drizzle-orm";
 import {
   careFacilities,
@@ -87,7 +88,7 @@ export async function handleCareSignalInstitutionalFollowUp(
     notes: `Auto-created from Care Signal #${careSignalEventId} at ${displayFacility}.`,
   });
 
-  const actionLogId = Number((insertResult as unknown as { insertId: number }).insertId);
+  const actionLogId = Number(insertIdOf(insertResult));
 
   const [institution] = await db
     .select({ userId: institutionalAccounts.userId, companyName: institutionalAccounts.companyName })

@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { and, asc, desc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -108,6 +109,6 @@ export const iersTargetedReportsRouter = router({
       const snapshot = snapshots.find((row) => row.providerUserId === ctx.user.id && row.roleKey === assignment.roleKey);
       if (!snapshot) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The activation team snapshot could not be resolved." });
       const inserted = await db.insert(iersTargetedRoleReports).values({ activationEventId: event.id, teamId: team.id, assignmentId: assignment.id, roleSnapshotId: snapshot.id, institutionId: team.institutionId, poleId: team.poleId, departmentId, providerUserId: ctx.user.id, idempotencyKey: input.clientRequestId, roleAtEvent: assignment.roleKey, reportPhase: input.reportPhase, observationCode: input.observationCode, timingCategory: input.timingCategory ?? null, narrative: input.narrative ?? null, noPatientIdentifiersAcknowledged: true, submissionState: "submitted", submittedAt: new Date() });
-      return { success: true, reportId: Number((inserted as unknown as { insertId: number }).insertId) };
+      return { success: true, reportId: Number(insertIdOf(inserted)) };
     }),
 });

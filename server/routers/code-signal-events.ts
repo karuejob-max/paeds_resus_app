@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { protectedProcedure, adminProcedure, router } from "../_core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -147,7 +148,7 @@ export const codeSignalEventsRouter = router({
           eventId: input.eventId,
         });
 
-        const insertId = (insertResult as unknown as { insertId: number }).insertId;
+        const insertId = insertIdOf(insertResult);
         const linkedFacility = resolvedFacilityId ? await getFacilityById(resolvedFacilityId) : null;
         const linkedInstitutionId = linkedFacility?.institutionalAccountId ?? null;
         if (linkedInstitutionId) {

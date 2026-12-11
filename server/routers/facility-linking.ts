@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -719,7 +720,7 @@ export const facilityLinkingRouter = router({
           staffMemberId,
         });
         requestId =
-          (inserted as unknown as { insertId?: number }).insertId ?? 0;
+          insertIdOf(inserted);
       });
       if (!requestId) {
         const [created] = await db

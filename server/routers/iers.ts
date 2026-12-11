@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { z } from "zod";
 import { SHIFT_NOT_STARTED_MESSAGE, SHIFT_READINESS_CHECKS, isKnownShiftReadinessCheck, shiftHasStarted } from "../../shared/shift-readiness";
 import { TRPCError } from "@trpc/server";
@@ -301,7 +302,7 @@ async function openNextScheduledDrill(
     scheduleId: schedule.id,
     facilityDepartmentId: schedule.facilityDepartmentId,
   });
-  return { drillId: (result as unknown as { insertId: number }).insertId, scheduledAt };
+  return { drillId: insertIdOf(result), scheduledAt };
 }
 
 async function appendTimeline(
@@ -515,7 +516,7 @@ async function recordArrivalIfMissing(db: DbClient, input: { activationEventId: 
     recordedByUserId: input.recordedByUserId,
     note: input.note ?? null,
   });
-  return Number((inserted as unknown as { insertId: number }).insertId);
+  return Number(insertIdOf(inserted));
 }
 
 async function assertActivationActor(db: DbClient, user: { id: number; role?: string | null; email?: string | null }, institutionId: number, teamId?: number) {
@@ -937,7 +938,7 @@ export const iersRouter = router({
         createdByUserId: ctx.user.id,
         facilityDepartmentId: input.facilityDepartmentId ?? null,
       });
-      return { success: true, drillId: (result as unknown as { insertId: number }).insertId };
+      return { success: true, drillId: insertIdOf(result) };
     }),
 
   /** Facilitator/leader: start a planned drill and create an auditable start time. */
@@ -1181,7 +1182,7 @@ export const iersRouter = router({
         ownerUserId: input.ownerUserId ?? ctx.user.id,
         createdByUserId: ctx.user.id,
       });
-      const scheduleId = (result as unknown as { insertId: number }).insertId;
+      const scheduleId = insertIdOf(result);
       const firstDrill = await openNextScheduledDrill(db, scheduleId, null, ctx.user.id, new Date(), input.firstDueAt);
       return { success: true, scheduleId, firstDrill };
     }),
@@ -1585,7 +1586,7 @@ export const iersRouter = router({
         submittedByUserId: ctx.user.id,
         status: "submitted",
       });
-      return { success: true, evidenceId: (result as unknown as { insertId: number }).insertId };
+      return { success: true, evidenceId: insertIdOf(result) };
     }),
 
   /** Providers and institution leaders: inspect the shared evidence record. */
@@ -1668,7 +1669,7 @@ export const iersRouter = router({
         dueDate: input.dueDate ?? defaultDueDate(),
         createdByUserId: ctx.user.id,
       });
-      return { success: true, actionId: (result as unknown as { insertId: number }).insertId };
+      return { success: true, actionId: insertIdOf(result) };
     }),
 
   /** Shared action queue; providers see their own work, leaders see the institution queue. */

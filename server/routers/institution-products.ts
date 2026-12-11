@@ -1,3 +1,4 @@
+import { insertIdOf } from "../lib/insert-id";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
@@ -746,7 +747,7 @@ export const institutionProductsRouter = router({
         reason: input.reason,
         metadata: JSON.stringify({ retentionDays: input.retentionDays, legalHold: input.legalHold }),
       });
-      return { success: true as const, productKey, retentionDays: input.retentionDays, legalHold: input.legalHold, requestId: (result as unknown as { insertId: number }).insertId, status: "requested" as const, reviewRequired: true as const };
+      return { success: true as const, productKey, retentionDays: input.retentionDays, legalHold: input.legalHold, requestId: insertIdOf(result), status: "requested" as const, reviewRequired: true as const };
     }),
 
   /** Platform administrator: independently apply a requested retention-policy change. */
@@ -800,7 +801,7 @@ export const institutionProductsRouter = router({
         reason: input.reason,
         metadata: JSON.stringify({ destructiveAction: false, requiresPlatformReview: true }),
       });
-      return { success: true as const, requestId: (result as unknown as { insertId: number }).insertId, status: "requested" as const };
+      return { success: true as const, requestId: insertIdOf(result), status: "requested" as const };
     }),
 
   /** Platform administrator: review and progress a recovery or offboarding request without deleting data automatically. */
@@ -1024,7 +1025,7 @@ export const institutionProductsRouter = router({
         status: "pending",
         createdByUserId: ctx.user.id,
       });
-      return { success: true as const, duplicate: false as const, intentId: (result as unknown as { insertId: number }).insertId, checkoutRequestId: stkResponse.CheckoutRequestID, merchantRequestId: stkResponse.MerchantRequestID, status: "pending" as const, message: stkResponse.CustomerMessage };
+      return { success: true as const, duplicate: false as const, intentId: insertIdOf(result), checkoutRequestId: stkResponse.CheckoutRequestID, merchantRequestId: stkResponse.MerchantRequestID, status: "pending" as const, message: stkResponse.CustomerMessage };
     }),
 
   /** Read one institutional payment intent while it is waiting for the Daraja callback. */
@@ -1083,7 +1084,7 @@ export const institutionProductsRouter = router({
       }
       const paymentInsert = await db.insert(institutionSubscriptionPayments).values({ institutionalAccountId: input.institutionId, productId: product.id, subscriptionId: subscription?.id ?? null, paymentMethod: input.paymentMethod, amountCents: input.amountCents, paymentReference: input.paymentReference, idempotencyKey: input.idempotencyKey, status: "completed", receivedAt: now, metadata: JSON.stringify({ planKey: input.planKey ?? null, quotationId: input.quotationId ?? null, contractId: input.contractId ?? null }) });
       await db.insert(institutionSubscriptionEvents).values({ institutionalAccountId: input.institutionId, productId: product.id, subscriptionId: subscription?.id ?? null, eventType: previous ? "renewed" : "payment_succeeded", previousStatus: previous?.subscriptionStatus ?? null, currentStatus: "active", actorUserId: ctx.user.id, reason: input.reason, reference: input.paymentReference });
-      return { success: true as const, duplicate: false as const, paymentId: (paymentInsert as unknown as { insertId: number }).insertId, subscriptionId: subscription?.id ?? null, productKey: input.productKey, subscriptionStatus: "active" as const };
+      return { success: true as const, duplicate: false as const, paymentId: insertIdOf(paymentInsert), subscriptionId: subscription?.id ?? null, productKey: input.productKey, subscriptionStatus: "active" as const };
     }),
 
   /** Platform administrator or a configured web cron invokes this deterministic processor. */

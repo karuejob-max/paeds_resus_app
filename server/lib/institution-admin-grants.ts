@@ -1,3 +1,4 @@
+import { insertIdOf } from "./insert-id";
 import { and, eq, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import type { getDb } from "../db";
@@ -147,7 +148,7 @@ export async function createAdminInvite(
     source: input.source,
     status: "pending",
   });
-  const inviteId = Number((inserted as unknown as { insertId?: number }).insertId);
+  const inviteId = Number(insertIdOf(inserted));
   if (!Number.isFinite(inviteId) || inviteId <= 0) {
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not record the administrator invitation." });
   }
@@ -242,7 +243,7 @@ export async function createRecoveryGrant(
     source: "recovery_approval",
     status: "pending",
   });
-  const inviteId = Number((inserted as unknown as { insertId?: number }).insertId);
+  const inviteId = Number(insertIdOf(inserted));
   if (!Number.isFinite(inviteId) || inviteId <= 0) {
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not record the recovery grant." });
   }

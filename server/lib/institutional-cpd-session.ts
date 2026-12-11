@@ -1,3 +1,4 @@
+import { insertIdOf } from "./insert-id";
 import { cpdEventAuditEvents, cpdEventCoPresenters, cpdEvents } from "../../drizzle/schema";
 import type { NckSessionDetails } from "../../shared/cpd-nck-form";
 
@@ -78,7 +79,7 @@ export async function createInstitutionalCpdSession(
     scheduledEndTime: input.scheduledEndTime ?? null,
     ...(input.nckDetails ? nckColumns(input.nckDetails) : {}),
   });
-  const eventId = Number((result as unknown as { insertId: number }).insertId);
+  const eventId = Number(insertIdOf(result));
 
   await db.insert(cpdEventAuditEvents).values({
     institutionalAccountId: input.institutionId,

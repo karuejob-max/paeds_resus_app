@@ -1,3 +1,4 @@
+import { insertIdOf } from "./insert-id";
 import { and, eq, or } from "drizzle-orm";
 import {
   institutionProductEntitlements,
@@ -205,7 +206,7 @@ export async function reconcileInstitutionMpesaIntent(
           receivedAt: now,
           metadata: JSON.stringify({ checkoutRequestId: intent.checkoutRequestId, phoneNumber: input.phoneNumber, receipt }),
         });
-      paymentId = (paymentInsert as unknown as { insertId: number }).insertId;
+      paymentId = insertIdOf(paymentInsert);
     }
 
     await tx

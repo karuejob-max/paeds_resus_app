@@ -1,3 +1,4 @@
+import { insertIdOf } from "./insert-id";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   inAppNotifications,
@@ -211,7 +212,7 @@ export async function queueRenewalNotifications(db: AppDb, now = new Date()): Pr
             scheduledFor: now,
             attempts: 0,
           });
-          notificationId = (inserted as unknown as { insertId: number }).insertId;
+          notificationId = insertIdOf(inserted);
           const delivery = await deliverChannel(channel, recipient, copy);
           if (delivery.success) {
             if (channel === "in_app") {

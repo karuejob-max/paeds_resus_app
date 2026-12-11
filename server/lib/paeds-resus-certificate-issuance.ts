@@ -1,3 +1,4 @@
+import { insertIdOf } from "./insert-id";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
@@ -191,7 +192,7 @@ async function insertUniversalCertificate(
       verificationCode,
     });
     const certificateId = Number(
-      (inserted as any)[0]?.id ?? (inserted as any).insertId ?? 0
+      insertIdOf(inserted)
     );
     return {
       issued: true,
