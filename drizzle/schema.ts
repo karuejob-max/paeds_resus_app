@@ -9262,12 +9262,15 @@ export const iersActionItems = mysqlTable(
       "incident",
       "drill",
       "manual",
+      "qi_report",
     ])
       .default("manual")
       .notNull(),
     sourceId: int("source_id"),
     /** One-way compatibility link to the legacy institutionalActionLogs row. */
     legacyActionLogId: int("legacy_action_log_id").unique(),
+    /** One-way compatibility link to the legacy institutionalQiActions row (migration 0223). */
+    legacyQiActionId: int("legacy_qi_action_id").unique(),
     title: varchar("title", { length: 255 }).notNull(),
     gapDescription: text("gap_description").notNull(),
     ownerUserId: int("owner_user_id"),
@@ -9289,6 +9292,10 @@ export const iersActionItems = mysqlTable(
     closureEvidenceId: int("closure_evidence_id"),
     closedByUserId: int("closed_by_user_id"),
     closedAt: timestamp("closed_at"),
+    /** 0 = none, 1 = owner reminded before due, 2 = due date missed (leaders alerted), 3 = 14+ days overdue (admins alerted). */
+    escalationLevel: int("escalation_level").default(0).notNull(),
+    lastReminderAt: timestamp("last_reminder_at"),
+    escalatedAt: timestamp("escalated_at"),
     createdByUserId: int("created_by_user_id").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
@@ -9348,6 +9355,10 @@ export const iersDrills = mysqlTable(
       .default("planned")
       .notNull(),
     facilitatorUserId: int("facilitator_user_id").notNull(),
+    /** Drill programme (migration 0222): the standing schedule that created this drill, if any. */
+    scheduleId: int("schedule_id"),
+    /** Unit the drill tests; a canonical facility_departments row. Null for legacy drills. */
+    facilityDepartmentId: int("facility_department_id"),
     targetResponseSeconds: int("target_response_seconds")
       .default(180)
       .notNull(),
@@ -9368,10 +9379,52 @@ export const iersDrills = mysqlTable(
       table.institutionId,
       table.scheduledAt
     ),
+    scheduleStatusIndex: index("iersDrills_schedule_status_idx").on(
+      table.scheduleId,
+      table.status
+    ),
   })
 );
 export type IersDrill = typeof iersDrills.$inferSelect;
 export type InsertIersDrill = typeof iersDrills.$inferInsert;
+
+/**
+ * Drill programme (migration 0222): a standing drill rhythm for one unit and
+ * one scenario. Each active schedule keeps one open drill; completing or
+ * cancelling it creates the next on the same rhythm.
+ */
+export const iersDrillSchedules = mysqlTable(
+  "iers_drill_schedules",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    institutionId: int("institution_id").notNull(),
+    facilityDepartmentId: int("facility_department_id").notNull(),
+    scenarioType: mysqlEnum("scenario_type", [
+      "code_blue",
+      "code_yellow",
+      "neonatal",
+      "sepsis",
+      "anaphylaxis",
+      "trauma",
+      "other",
+    ]).notNull(),
+    cadence: mysqlEnum("cadence", ["weekly", "fortnightly", "monthly", "quarterly"]).notNull(),
+    targetResponseSeconds: int("target_response_seconds").default(180).notNull(),
+    ownerUserId: int("owner_user_id").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdByUserId: int("created_by_user_id").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    institutionActiveIndex: index("iersDrillSchedules_institution_active_idx").on(
+      table.institutionId,
+      table.isActive
+    ),
+  })
+);
+export type IersDrillSchedule = typeof iersDrillSchedules.$inferSelect;
+export type InsertIersDrillSchedule = typeof iersDrillSchedules.$inferInsert;
 
 /** Drill participants and role-specific attendance evidence. */
 export const iersDrillParticipants = mysqlTable(

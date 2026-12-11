@@ -70,6 +70,12 @@ export const ADULT_ACLS_FLUID_BOLUSES_ML: readonly number[] = [250, 500, 1000];
 export const ADULT_ACLS_NORADRENALINE_DOSES: readonly number[] = [0.05, 0.1, 0.2, 0.3];
 /** The saturation the team aims for after ROSC. The safe-end gate is lower (90) so a learner is never failed for a near miss. */
 export const ADULT_ACLS_TARGET_SPO2 = 94;
+export const ADULT_ACLS_PACER_START_MA = 20;
+export const ADULT_ACLS_PACER_STEP_MA = 10;
+export const ADULT_ACLS_PACER_RATES: readonly number[] = [60, 70, 80];
+/** Output above the capture threshold that keeps capture when the threshold drifts (10 mA is the teaching rule here; more than 20 is painful and unneeded). */
+export const ADULT_ACLS_PACER_MARGIN_MA = 10;
+export type AdultAclsPacer = { rate: number; currentMa: number; electricalMa: number; mechanicalMa: number; baseRate: number; boosted?: boolean };
 
 export function adultAclsDeliveredFio2(oxygen: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number } | null | undefined): number {
   if (!oxygen) return 0.21;
@@ -181,7 +187,9 @@ export type AdultAclsCommand =
   | { type: "support_perfusion"; method?: "fluid_bolus" | "vasopressor"; volumeMl?: number; doseMcgKgMin?: number }
   | { type: "defibrillate" }
   | { type: "synchronized_cardioversion" }
-  | { type: "pace" }
+  | { type: "pace"; rate?: number }
+  | { type: "adjust_pacer"; deltaMa: number }
+  | { type: "check_pacer"; kind: "electrical" | "mechanical" }
   | { type: "give_epinephrine" }
   | { type: "give_antiarrhythmic" }
   | { type: "give_adenosine"; dose?: 6 | 12 }
@@ -220,7 +228,7 @@ export type AdultAclsState = {
   patient: AdultAclsPatient;
   observations: Partial<Record<AdultAclsCommand["type"], string | number>>;
   events: AdultAclsEvent[];
-  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean; /** What is on the patient now. Absent until the learner starts it. */ oxygen?: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number; titrated?: boolean } | null; ventilationSupport?: { ratePerMin: number; ratio?: AdultAclsCompressionRatio } | null; airway?: { type: "ett" | "supraglottic"; inTrachea: boolean } | null; capnography?: boolean; cprCoached?: boolean; perfusion?: { fluidMl: number; noradrenalineMcgKgMin: number } | null };
+  environment: { oxygenAvailable: boolean; ventilationAvailable: boolean; defibrillatorReady: boolean; pacingAvailable: boolean; synchronized: boolean; cprActive: boolean; /** What is on the patient now. Absent until the learner starts it. */ oxygen?: { device: AdultAclsOxygenDevice | "bag_mask"; flowLpm: number; titrated?: boolean } | null; ventilationSupport?: { ratePerMin: number; ratio?: AdultAclsCompressionRatio } | null; airway?: { type: "ett" | "supraglottic"; inTrachea: boolean } | null; capnography?: boolean; /** The transcutaneous pacer once it is on. Thresholds are hidden: the learner finds them by turning the current up. */ pacer?: AdultAclsPacer | null; cprCoached?: boolean; perfusion?: { fluidMl: number; noradrenalineMcgKgMin: number } | null };
   criticalFailures: string[];
   competencies: { recognition: number; interventionSelection: number; sequencing: number; execution: number; reassessment: number; teamPerformance: number };
 };
@@ -529,6 +537,9 @@ const STANDARD_NEUTRAL_TEXT: Record<string, string> = {
   defibrillation: "A shock was delivered; the rhythm response was observed.",
   cardioversion: "Synchronized cardioversion was delivered; the rhythm response was observed.",
   pacing: "Electrical pacing was attempted; capture and pulse were assessed.",
+  pacing_adjusted: "The pacer output was changed.",
+  pacing_check: "Capture was checked.",
+  pacing_secured: "Electrical and mechanical capture were confirmed with a safety margin on the output.",
   medication: "Medication was administered; the patient response was observed.",
   ecg: "A 12-lead ECG was obtained; the findings were recorded.",
   acs_medication: "A medication was given after contraindications were checked.",
@@ -562,6 +573,16 @@ function notDone(state: AdultAclsState, message: string): AdultAclsState {
   return { ...state, events: [...state.events, { timestamp: state.elapsedSeconds, type: "not_done", code: "not_done", codes: ["not_done"], judgement: "ok", description: message, neutralText: message, correct: false, consequence: message }] };
 }
 function fail(state: AdultAclsState, message: string) { return addEvent({ ...state, criticalFailures: [...state.criticalFailures, message], competencies: { ...state.competencies, execution: Math.max(0, state.competencies.execution - 20) } }, "critical_failure", "critical_failure", "critical", message, message); }
+/** Where capture comes. Electrical capture can come at a lower output than mechanical capture, so a wide QRS alone is never proof of a pulse. */
+function pacerThresholds(scenarioId: string): { electrical: number; mechanical: number } { return scenarioId === "high-grade-av-block" ? { electrical: 50, mechanical: 60 } : { electrical: 40, mechanical: 50 }; }
+/** The monitor follows electrical capture; the circulation follows mechanical capture. */
+function applyPacerEffect(next: AdultAclsState) {
+  const pc = next.environment.pacer; if (!pc) return;
+  next.patient = { ...next.patient, heartRate: pc.currentMa >= pc.electricalMa ? pc.rate : pc.baseRate };
+  const h = next.patient.hidden;
+  if (pc.currentMa >= pc.mechanicalMa && !pc.boosted) { h.cardiacOutput = clamp(h.cardiacOutput + 0.18); h.cerebralPerfusion = clamp(h.cerebralPerfusion + 0.2); pc.boosted = true; }
+  else if (pc.currentMa < pc.mechanicalMa && pc.boosted) { h.cardiacOutput = clamp(h.cardiacOutput - 0.18); h.cerebralPerfusion = clamp(h.cerebralPerfusion - 0.2); pc.boosted = false; }
+}
 /** The monitor rate when the pulse returns. A slow arrest rate (42 or 30) would read as a second collapse, so it comes back slow but viable. */
 function roscHeartRate(scenarioId: string, current: number): number { return scenarioId === "hyperkalaemia-arrest" ? 52 : scenarioId === "hypothermia-arrest" ? 40 : current; }
 /** Pulse back after a good resuscitation: the blood is not as dark as it was in the arrest (about 82 to 88% before oxygen is given). */
@@ -699,7 +720,7 @@ export function reduceAdultAclsSimulation(state: AdultAclsState, command: AdultA
   return { ...out, events };
 }
 function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): AdultAclsState {
-  const actionAdvanceSeconds = command.type === "end_rehearsal" ? 0 : command.type === "give_oxygen" || command.type === "assist_ventilation" ? 1 : command.type === "assess" || command.type === "reassess" ? 1 : 3;
+  const actionAdvanceSeconds = command.type === "end_rehearsal" ? 0 : command.type === "give_oxygen" || command.type === "assist_ventilation" ? 1 : command.type === "assess" || command.type === "reassess" || command.type === "adjust_pacer" || command.type === "check_pacer" ? 1 : 3;
   let next = advanceAdultAclsSimulation(state, actionAdvanceSeconds);
   const p = next.patient;
   switch (command.type) {
@@ -852,15 +873,49 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       if (!next.environment.synchronized) return notDone(next, "The defibrillator is not in synchronized mode yet. Prepare synchronized cardioversion first.");
       if (["supraventricular_tachycardia", "atrial_fibrillation", "atrial_flutter", "ventricular_tachycardia"].includes(p.rhythm)) { next.patient = { ...next.patient, rhythm: "sinus_rhythm", heartRate: 92 }; next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.22); next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.28); const stableWideCardioversion = next.scenarioId === "stable-wide-complex-tachycardia" && p.phase === "stable"; return addEvent(next, "cardioversion", stableWideCardioversion ? "cardioversion.poor_choice" : "cardioversion.delivered", stableWideCardioversion ? "poor_choice" : "ok", stableWideCardioversion ? "Synchronized cardioversion delivered to a stable patient; this is a poor choice because an antiarrhythmic infusion is preferred and cardioversion needs sedation. Reassess rhythm and perfusion" : "Synchronized cardioversion delivered; reassess rhythm and perfusion"); }
       return fail(next, "Rhythm is not an appropriate synchronized-cardioversion target");
-    case "pace":
+    case "pace": {
       if (!hasRhythmAssessment(next)) return notDone(next, "Assess the rhythm before pacing");
       if (p.phase === "cardiac_arrest") return fail(next, "Pacing is not valid for the current state");
       if (!next.environment.pacingAvailable) return notDone(next, "No pacing pads or pacer are available in this scenario. Choose another way to raise the heart rate.");
-      if (!["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm)) return notDone(next, p.rhythm === "sinus_rhythm" ? "The heart rate has already recovered, so pacing is not needed now. Reassess the patient." : "Pacing is for bradycardia and heart block; it does not apply to this rhythm.");
-      next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.18);
-      next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.2);
-      next.patient = { ...next.patient, heartRate: Math.max(next.patient.heartRate, 70) }; // the pacer sets the rate: the monitor no longer shows the 30 or 38 it started with
-      return addEvent(next, "pacing", "pacing", "ok", "Electrical pacing started at 70 a minute; confirm mechanical capture by feeling for a pulse and checking the pressure");
+      if (!["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm) && !next.environment.pacer) return notDone(next, p.rhythm === "sinus_rhythm" ? "The heart rate has already recovered, so pacing is not needed now. Reassess the patient." : "Pacing is for bradycardia and heart block; it does not apply to this rhythm.");
+      if (next.environment.pacer) return notDone(next, `The pacer is already running (${next.environment.pacer.rate} a minute, ${next.environment.pacer.currentMa} mA). Check for capture, and turn the current up if there is none.`);
+      const rate = ADULT_ACLS_PACER_RATES.includes(Number(command.rate)) ? Number(command.rate) : 70;
+      const thr = pacerThresholds(next.scenarioId);
+      next.environment.pacer = { rate, currentMa: ADULT_ACLS_PACER_START_MA, electricalMa: thr.electrical, mechanicalMa: thr.mechanical, baseRate: p.heartRate };
+      return addEvent(next, "pacing", "pacing", "ok", `Pacing pads on and the pacer started at ${rate} a minute with ${ADULT_ACLS_PACER_START_MA} mA. Nothing is certain yet: look for a wide QRS after every spike (electrical capture) and a pulse with every paced beat (mechanical capture), and turn the current up until both are there`);
+    }
+    case "adjust_pacer": {
+      const pc = next.environment.pacer;
+      if (!pc) return notDone(next, "The pacer is not on yet. Start pacing first.");
+      const delta = Number(command.deltaMa) >= 0 ? ADULT_ACLS_PACER_STEP_MA : -ADULT_ACLS_PACER_STEP_MA;
+      const target = Math.max(ADULT_ACLS_PACER_STEP_MA, Math.min(140, pc.currentMa + delta));
+      if (target === pc.currentMa) return notDone(next, delta > 0 ? "The pacer is already at its maximum output." : "The pacer cannot go lower than 10 mA.");
+      pc.currentMa = target;
+      applyPacerEffect(next);
+      return addEvent(next, "pacing_adjusted", "pacing.adjusted", "ok", `The pacer output is ${delta > 0 ? "turned up" : "turned down"} to ${target} mA. Check for capture again`);
+    }
+    case "check_pacer": {
+      const pc = next.environment.pacer;
+      if (!pc) return notDone(next, "The pacer is not on yet, so there is no capture to check.");
+      const elec = pc.currentMa >= pc.electricalMa;
+      const mech = pc.currentMa >= pc.mechanicalMa;
+      if (command.kind === "electrical") {
+        return addEvent({ ...next, competencies: { ...next.competencies, recognition: Math.min(100, next.competencies.recognition + 3) } }, "pacing_check", elec ? "pacing.check.electrical.captured" : "pacing.check.electrical.none", "ok",
+          elec ? `On the monitor every pacing spike is followed by a wide QRS, and the rate is ${pc.rate}: electrical capture. That is not yet proof the heart is pumping, so feel for a pulse` : `On the monitor the pacing spikes march across the screen at ${pc.rate} but no QRS follows them, and the heart's own rate is still ${pc.baseRate}: no electrical capture at ${pc.currentMa} mA. Turn the current up`);
+      }
+      if (!elec) return addEvent(next, "pacing_check", "pacing.check.mechanical.none", "ok", `There is no pulse with the paced beats at ${pc.currentMa} mA, and no capture on the monitor either. Turn the current up`);
+      if (!mech) return addEvent(next, "pacing_check", "pacing.check.mechanical.none", "ok", `The monitor shows wide QRS complexes at ${pc.rate}, but there is no pulse at the groin and the pleth trace is flat: electrical capture without mechanical capture, so the heart is not pumping yet. Turn the current up (the pulse in the neck cannot be trusted: the pacer makes the neck muscles twitch)`);
+      const margin = pc.currentMa - pc.mechanicalMa;
+      const seenElectrical = next.events.some((e) => e.code === "pacing.check.electrical.captured");
+      const seenMechanical = next.events.some((e) => e.code === "pacing.check.mechanical.captured");
+      if (margin >= ADULT_ACLS_PACER_MARGIN_MA && !seenMechanical) return addEvent(next, "pacing_check", "pacing.check.mechanical.captured.late", "ok", `A pulse is felt with every paced beat at ${pc.currentMa} mA, but you went past the level where capture first came without checking for a pulse there. Turn the current down 10 mA at a time and find where mechanical capture first appears; then set the output 10 mA above it`);
+      if (margin >= ADULT_ACLS_PACER_MARGIN_MA && margin <= 2 * ADULT_ACLS_PACER_MARGIN_MA && seenElectrical) {
+        return addEvent({ ...next, competencies: { ...next.competencies, interventionSelection: next.competencies.interventionSelection + 4 } }, "pacing_secured", "pacing.secured", "ok", `A pulse is felt at the groin with every paced beat and the pleth matches: mechanical capture. Electrical and mechanical capture are both confirmed at ${pc.currentMa} mA, ${margin} mA above the level where capture first came, so capture will not be lost if the threshold drifts`);
+      }
+      if (margin < ADULT_ACLS_PACER_MARGIN_MA) return addEvent(next, "pacing_check", "pacing.check.mechanical.captured", "ok", `A pulse is felt at the groin with every paced beat: mechanical capture at ${pc.currentMa} mA. But you are only just above the level where capture came, and the threshold can drift: turn the current up ${ADULT_ACLS_PACER_MARGIN_MA} mA above where capture first came, and check again${seenElectrical ? "" : ". Also confirm electrical capture on the monitor"}`);
+      if (!seenElectrical) return addEvent(next, "pacing_check", "pacing.check.mechanical.captured", "ok", "A pulse is felt with every paced beat. Also confirm electrical capture on the monitor: spikes each followed by a wide QRS");
+      return addEvent(next, "pacing_check", "pacing.check.mechanical.captured", "ok", `Capture is there at ${pc.currentMa} mA, but that is more than ${2 * ADULT_ACLS_PACER_MARGIN_MA} mA above the level where it first came. The extra current is painful and not needed: turn it back to ${ADULT_ACLS_PACER_MARGIN_MA} mA above the capture level`);
+    }
     case "give_epinephrine":
       if (p.phase !== "cardiac_arrest") return fail(next, "Arrest medication used outside a validated arrest state");
       next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.12);

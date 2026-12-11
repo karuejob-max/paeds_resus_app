@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  ADULT_ACLS_BAG_RATES, ADULT_ACLS_COMPRESSION_RATIOS, ADULT_ACLS_FLUID_BOLUSES_ML, ADULT_ACLS_NORADRENALINE_DOSES, ADULT_ACLS_OXYGEN_DEVICES,
+  ADULT_ACLS_BAG_RATES, ADULT_ACLS_COMPRESSION_RATIOS, ADULT_ACLS_PACER_RATES, ADULT_ACLS_FLUID_BOLUSES_ML, ADULT_ACLS_NORADRENALINE_DOSES, ADULT_ACLS_OXYGEN_DEVICES,
   describeAdultAclsOxygen, type AdultAclsCommand, type AdultAclsCompressionRatio, type AdultAclsEtco2Category, type AdultAclsOxygenDevice, type AdultAclsState,
 } from "@shared/adult-acls-simulation-world";
 
@@ -133,4 +133,29 @@ export function CirculationPicker({ state, busy, onGive }: Props) {
     {ADULT_ACLS_NORADRENALINE_DOSES.map((dose) => <Pill key={dose} disabled={busy} current={pf?.noradrenalineMcgKgMin === dose} onClick={() => { onGive({ type: "support_perfusion", method: "vasopressor", doseMcgKgMin: dose }); setOpen(null); }}>{dose} micrograms per kg per minute</Pill>)}
     <Pill disabled={busy} onClick={() => setOpen("choose")}>Back</Pill>
   </Step>;
+}
+
+/**
+ * The pacer is a machine with a rate and an output, not a button. Pressing "pace" only puts the pads on: the learner turns the
+ * current up until the monitor shows a wide QRS after every spike (electrical capture) AND a pulse comes with every paced beat
+ * (mechanical capture), then leaves the output 10 mA above the level where capture came.
+ */
+export function PacerPanel({ state, busy, onGive }: Props) {
+  const pc = state.environment.pacer;
+  const secured = state.events.some((e) => e.type === "pacing_secured");
+  if (!pc) {
+    return <Step question="Start transcutaneous pacing: at what rate?">
+      {ADULT_ACLS_PACER_RATES.map((rate) => <Pill key={rate} disabled={busy} onClick={() => onGive({ type: "pace", rate })}>Start pacing at {rate} a minute</Pill>)}
+    </Step>;
+  }
+  return <div className="min-w-0 max-w-full space-y-2 rounded-md border border-slate-300 bg-white p-3" data-testid="pacer-panel">
+    <p className="text-sm font-medium">Pacer: {pc.rate} a minute, <span data-testid="pacer-ma">{pc.currentMa} mA</span>{secured ? " · capture confirmed" : ""}</p>
+    <p className="text-xs text-slate-600">Turn the current up until you see a wide QRS after every spike on the monitor AND feel a pulse with every paced beat (at the groin, or on the pleth: the neck twitches with the pacer). Then leave the output 10 mA above where capture came.</p>
+    <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">
+      <Pill disabled={busy} onClick={() => onGive({ type: "adjust_pacer", deltaMa: 10 })}>Turn the current up by 10 mA</Pill>
+      <Pill disabled={busy} onClick={() => onGive({ type: "adjust_pacer", deltaMa: -10 })}>Turn the current down by 10 mA</Pill>
+      <Pill disabled={busy} onClick={() => onGive({ type: "check_pacer", kind: "electrical" })}>Look at the monitor: is there a QRS after each spike?</Pill>
+      <Pill disabled={busy} onClick={() => onGive({ type: "check_pacer", kind: "mechanical" })}>Feel for a pulse with each paced beat</Pill>
+    </div>
+  </div>;
 }
