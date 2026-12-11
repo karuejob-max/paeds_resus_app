@@ -30,7 +30,7 @@ export function AclsLiveMonitor({ state, seed }: { state: AdultAclsState; seed?:
       for (let i = 0; i <= 300; i++) { const t = now - SECONDS + (i / 300) * SECONDS; const v = ecgSample(s.rhythm, Math.max(0, t), s.heartRate); pts.push(`${(i / 300 * W).toFixed(1)},${(H / 2 - v * H * 0.4).toFixed(1)}`); }
       pathRef.current?.setAttribute("d", "M" + pts.join("L"));
       const a = audio.current;
-      if (a && ["sinus_rhythm", "sinus_tachycardia", "sinus_bradycardia", "supraventricular_tachycardia", "atrial_fibrillation", "atrial_flutter", "complete_heart_block", "ventricular_tachycardia"].includes(s.rhythm) && s.heartRate > 0 && s.pulse !== "absent") {
+      if (a && ["sinus_rhythm", "sinus_tachycardia", "sinus_bradycardia", "supraventricular_tachycardia", "atrial_fibrillation", "atrial_flutter", "complete_heart_block", "ventricular_tachycardia", "polymorphic_vt"].includes(s.rhythm) && s.heartRate > 0 && s.pulse !== "absent") {
         const interval = 60 / Math.max(20, s.heartRate);
         if (now - a.lastBeat >= interval) { a.lastBeat = now; const o = a.ctx.createOscillator(), gn = a.ctx.createGain(); o.frequency.value = s.spo2 < 90 ? 600 : 880; gn.gain.value = 0.04; o.connect(gn).connect(a.ctx.destination); o.start(); o.stop(a.ctx.currentTime + 0.07); }
       }

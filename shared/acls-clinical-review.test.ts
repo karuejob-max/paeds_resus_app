@@ -167,3 +167,24 @@ describe("cardioversion energy (2025 AHA)", () => {
     expect(s.events.some((e) => e.type === "cardioversion")).toBe(true);
   });
 });
+
+describe("torsades: unstable polymorphic VT", () => {
+  const start = () => reduceAdultAclsSimulation(createAdultAclsSimulation("torsades-unstable"), { type: "assess", target: "rhythm" } as never);
+  it("refuses synchronized cardioversion and accepts an unsynchronized shock", () => {
+    let s = reduceAdultAclsSimulation(reduceAdultAclsSimulation(start(), { type: "prepare_synchronized_cardioversion" }), { type: "synchronized_cardioversion" });
+    expect(s.events.some((e) => e.type === "cardioversion")).toBe(false);
+    expect(s.criticalFailures).toHaveLength(0);
+    s = reduceAdultAclsSimulation(s, { type: "defibrillate", joules: 200 });
+    expect(s.patient.rhythm).toBe("sinus_rhythm");
+  });
+  it("magnesium after the shock is recorded and lowers the chance of recurrence", () => {
+    const a = reduceAdultAclsSimulation(start(), { type: "defibrillate" });
+    const b = reduceAdultAclsSimulation(a, { type: "give_magnesium" });
+    expect(b.events.some((e) => e.type === "magnesium")).toBe(true);
+    expect(b.patient.hidden.probabilityOfReArrest).toBeLessThan(a.patient.hidden.probabilityOfReArrest);
+  });
+  it("refuses magnesium in an unrelated case", () => {
+    const s = reduceAdultAclsSimulation(createAdultAclsSimulation("unstable-tachycardia"), { type: "give_magnesium" });
+    expect(s.events.some((e) => e.type === "magnesium")).toBe(false);
+  });
+});

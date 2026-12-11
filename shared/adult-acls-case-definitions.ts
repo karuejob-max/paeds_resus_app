@@ -246,6 +246,21 @@ export const ADULT_ACLS_CASE_DEFINITIONS: readonly AdultAclsCaseDefinition[] = [
     honestPath: [assess("rhythm"), { type: "prepare_synchronized_cardioversion" }, { type: "synchronized_cardioversion" }, NRB_15, REASSESS, END],
   },
   {
+    id: "torsades-unstable",
+    family: "tachycardia",
+    guidelines: [
+      "2025 Adult Tachyarrhythmia With a Pulse: polymorphic VT with instability gets an unsynchronized, high-energy shock (defibrillation dose); the device cannot synchronise to a rhythm whose complexes keep changing.",
+      "Torsades de pointes (polymorphic VT with a long QT): magnesium sulfate 1 to 2 g IV, and remove the cause (QT-prolonging drugs, low potassium or magnesium).",
+    ],
+    requiredEvents: [{ type: "cardioversion" }, { type: "magnesium" }],
+    requiresRhythmAssessment: true,
+    honestPath: [assess("rhythm"), { type: "defibrillate" }, { type: "give_magnesium" }, NRB_15, REASSESS, END],
+    mustNotPassPaths: [
+      { label: "shock only, never treating the cause", path: [assess("rhythm"), { type: "defibrillate" }, NRB_15, REASSESS, END] },
+      { label: "magnesium only, never shocking a collapsed patient", path: [assess("rhythm"), { type: "give_magnesium" }, NRB_15, REASSESS, END] },
+    ],
+  },
+  {
     id: "stable-wide-complex-tachycardia",
     family: "tachycardia",
     guidelines: [
@@ -324,6 +339,7 @@ const REQUIREMENT_LABELS: Readonly<Record<string, string>> = {
   "chronotrope.infusion": "Start an epinephrine or dopamine infusion to raise the rate",
   pacing: "Start transcutaneous pacing",
   calcium: "Give calcium for the high potassium",
+  magnesium: "Give magnesium sulfate for torsades de pointes",
   pacing_secured: "Pace until there is both electrical and mechanical capture, then set the output 10 mA above the capture level",
   "medication.adenosine": "Give adenosine",
   "medication.adenosine_6mg": "Give adenosine 6 mg first",
