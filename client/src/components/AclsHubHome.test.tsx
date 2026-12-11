@@ -27,6 +27,12 @@ describe("AclsHubHome", () => {
     expect(screen.queryByText("Slow heart that will not capture")).toBeNull();
     expect(screen.getAllByRole("tab")).toHaveLength(4);
   });
+  it("offers a megacode when the hub can start one", () => {
+    const start = vi.fn();
+    render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} onMegacode={start} />);
+    screen.getByRole("button", { name: /Start a megacode/ }).click();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
   it("shows every scenario in its room, including the special circumstances", async () => {
     render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
     screen.getByRole("tab", { name: /All cases/ }).click();
