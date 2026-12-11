@@ -1,32 +1,37 @@
 /**
- * One-off generator for client/public/og-image.png (1200×630 Open Graph share image).
- * Run: node scripts/generate-og-image.mjs
+ * Generates the 1200×630 link-preview cards in client/public: the site card and one each for nurses (NERP) and interns (IERP).
+ * Brand rule: the icon only (brand-mark.png), never on a white box.
+ * Run: node scripts/generate-og-image.mjs   (CHROMIUM_PATH overrides the browser)
  */
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import sharp from "sharp";
+import { chromium } from "@playwright/test";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(__dirname, "..");
-const logoPath = path.join(root, "client/public/paeds-resus-logo-brand.png");
-const outPath = path.join(root, "client/public/og-image.png");
+const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../client/public");
+const mark = (await readFile(path.join(publicDir, "brand-mark.png"))).toString("base64");
 
-const WIDTH = 1200;
-const HEIGHT = 630;
-const BRAND_TEAL = { r: 27, g: 61, b: 61 };
+const cards = [
+  { file: "og-image.png", label: "Hospital Preparedness", lines: ["Prepared people.", "Prepared teams.", "Prepared hospitals."] },
+  { file: "og-nerp.png", label: "NERP for Nurses", lines: ["Nurses: BLS and ACLS.", "From KES 2,500", "by M-Pesa."] },
+  { file: "og-ierp.png", label: "IERP for Interns", lines: ["Interns: BLS and ACLS.", "KES 15,000 in instalments,", "from KES 2,500 by M-Pesa."] },
+];
 
-const titleSvg = `
-<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-  <rect width="100%" height="100%" fill="#1b3d3d"/>
-  <text x="600" y="500" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="42" font-weight="700" fill="#ffffff">Paeds Resus</text>
-  <text x="600" y="555" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="400" fill="#f37021">Paediatric emergency care platform</text>
-</svg>`;
-
-const logo = await sharp(logoPath).resize(320, 320, { fit: "inside" }).png().toBuffer();
-
-await sharp(Buffer.from(titleSvg))
-  .composite([{ input: logo, top: 120, left: Math.round((WIDTH - 320) / 2) }])
-  .png()
-  .toFile(outPath);
-
-console.log(`Wrote ${outPath}`);
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+for (const card of cards) {
+  await page.setContent(`<style>
+    body{margin:0;width:1200px;height:630px;background:#1b3d3d;color:#fff;font-family:Inter,Arial,sans-serif;position:relative}
+    body>*{position:absolute;left:84px;white-space:nowrap}
+    img{top:76px;width:92px;height:92px}
+    .label{left:200px;top:104px;font-size:30px;font-weight:700}
+    .head{top:224px;font-size:66px;font-weight:800;line-height:1.05}
+    .foot{top:512px;font-size:29px;opacity:.9}</style>
+    <img src="data:image/png;base64,${mark}">
+    <div class="label">Paeds Resus · ${card.label}</div>
+    <div class="head">${card.lines.join("<br>")}</div>
+    <div class="foot">paedsresus.com · Kenya</div>`);
+  await page.screenshot({ path: path.join(publicDir, card.file) });
+  console.log(`Wrote ${card.file}`);
+}
+await browser.close();
