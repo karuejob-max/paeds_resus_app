@@ -24,6 +24,10 @@ const { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb 
   return { mockSelect, mockUpdate, mockInsert, mockAssertInstitutionAccess, mockDb };
 });
 
+// Session-operator authority has its own tests; here the router falls back to the role checks it mocks.
+vi.mock("../lib/cpd-session-authority", () => ({
+  resolveCpdSessionOperator: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("../db", () => ({
   getDb: vi.fn().mockResolvedValue(mockDb),
 }));

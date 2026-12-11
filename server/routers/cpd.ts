@@ -1,3 +1,4 @@
+import { resolveCpdSessionOperator } from "../lib/cpd-session-authority";
 import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { checkFullName } from "../../shared/person-name";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
@@ -167,6 +168,22 @@ export function getCanonicalAttendeeDepartment(
 }
 
 const CPD_MEMBER_ROLES: InstitutionalProductRoleKey[] = ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer", "cpd_reporter", "cpd_viewer"];
+
+/**
+ * Session work (creating, presenting, opening/closing, attendance, codes) is open to
+ * every CPD-capable role for every department; see cpd-session-authority.ts.
+ * Falls back to the ordinary check for viewers and reporters.
+ */
+async function assertCpdSessionAccess(
+  db: any,
+  user: { id: number; role?: string | null; email?: string | null },
+  institutionId: number,
+  requiredRoles: readonly InstitutionalProductRoleKey[] = CPD_MEMBER_ROLES,
+): Promise<{ roleKey: string; departmentIds: number[] | null }> {
+  const operator = await resolveCpdSessionOperator(db, user, institutionId);
+  if (operator) return operator;
+  return assertCpdInstitutionAccess(db, user, institutionId, requiredRoles);
+}
 
 async function assertCpdInstitutionAccess(
   db: any,
@@ -433,7 +450,7 @@ export const cpdRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      const access: { departmentIds: number[] | null } = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
+      const access: { departmentIds: number[] | null } = await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
       const names = await loadFacilityDepartmentNames(db, input.institutionId);
       const scoped = access.departmentIds ? access.departmentIds.map(id => names.get(id)).filter((n): n is string => Boolean(n)) : [];
       const rows = await db
@@ -466,7 +483,7 @@ export const cpdRouter = router({
       let access: { departmentIds: number[] | null } = { departmentIds: null };
       if (institutionId) {
         await assertInstitutionProductCapability(db, institutionId, "cpd_portal", "cpd.sessions.operate");
-        access = await assertCpdInstitutionAccess(db, ctx.user, institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
+        access = await assertCpdSessionAccess(db, ctx.user, institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
       }
       const normalizedQuery = input.query.trim().toLowerCase();
       if (getCpdPresenterSearchScope(access.departmentIds) !== "department" && normalizedQuery.length < 2) return [];
@@ -653,7 +670,7 @@ export const cpdRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      const access = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
+      const access = await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator"]);
       const normalizedQuery = input.query.trim().toLowerCase();
       const escapedQuery = escapeSearchLike(normalizedQuery);
       const searchCondition = or(
@@ -724,7 +741,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
+      await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
       const presenter = await resolvePresenterForInstitution(
         db,
         input.institutionId,
@@ -796,7 +813,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
+      await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
 
       const [event] = await db
         .select({ id: cpdEvents.id })
@@ -906,7 +923,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
+      await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
       const [event] = await db
         .select({ id: cpdEvents.id, lifecycleStatus: cpdEvents.lifecycleStatus })
         .from(cpdEvents)
@@ -948,7 +965,7 @@ export const cpdRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.workspace.read");
-      const access = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId);
+      const access = await assertCpdSessionAccess(db, ctx.user, input.institutionId);
       const rows = await db
         .select({
           id: cpdEvents.id,
@@ -1190,7 +1207,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      const access = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
+      const access = await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
       const [event] = await db
         .select({ id: cpdEvents.id, facilityDepartmentId: cpdEvents.facilityDepartmentId })
         .from(cpdEvents)
@@ -1518,7 +1535,7 @@ export const cpdRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.workspace.read");
-      const access = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId);
+      const access = await assertCpdSessionAccess(db, ctx.user, input.institutionId);
       const whereClause = input.eventId
         ? and(
             eq(cpdAttendees.institutionalAccountId, input.institutionId),
@@ -1553,7 +1570,7 @@ export const cpdRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.reports.read");
-      const access = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer", "cpd_reporter", "cpd_viewer"]);
+      const access = await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer", "cpd_reporter", "cpd_viewer"]);
       const whereClause = input.eventId
         ? and(
             eq(cpdAttendees.institutionalAccountId, input.institutionId),
@@ -1622,7 +1639,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
+      await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
       const [event] = await db
         .select({ id: cpdEvents.id, lifecycleStatus: cpdEvents.lifecycleStatus, isOpen: cpdEvents.isOpen })
         .from(cpdEvents)
@@ -2334,7 +2351,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.attendance.operate");
-      const access = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer"]);
+      const access = await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer"]);
       const [row] = await db
         .select({
           attendeeId: cpdAttendees.id,
@@ -2449,7 +2466,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.attendance.operate");
-      const access = await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer"]);
+      const access = await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer"]);
       const uniqueIds = Array.from(new Set(input.attendeeIds));
       const rows = await db
         .select({
@@ -2532,7 +2549,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
+      await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
       const [event] = await db.select({ id: cpdEvents.id, lifecycleStatus: cpdEvents.lifecycleStatus }).from(cpdEvents).where(and(eq(cpdEvents.id, input.eventId), eq(cpdEvents.institutionalAccountId, input.institutionId))).limit(1);
       if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "CPD event not found." });
       await db.update(cpdEvents).set({ isOpen: false, lifecycleStatus: "archived", closedAt: new Date() }).where(eq(cpdEvents.id, input.eventId));
@@ -2546,7 +2563,7 @@ export const cpdRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await requireDb();
       await assertInstitutionProductCapability(db, input.institutionId, "cpd_portal", "cpd.sessions.operate");
-      await assertCpdInstitutionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
+      await assertCpdSessionAccess(db, ctx.user, input.institutionId, ["cpd_coordinator"]);
       const [event] = await db.select({ id: cpdEvents.id, lifecycleStatus: cpdEvents.lifecycleStatus }).from(cpdEvents).where(and(eq(cpdEvents.id, input.eventId), eq(cpdEvents.institutionalAccountId, input.institutionId))).limit(1);
       if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "CPD event not found." });
       const attendeeRows = await db
