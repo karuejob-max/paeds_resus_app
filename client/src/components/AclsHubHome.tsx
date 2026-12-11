@@ -60,7 +60,7 @@ export function AclsHubHome({ phase2Status, onPlay, onMegacode }: Props) {
     {onMegacode && <div className="rounded-2xl border border-rose-400/40 bg-rose-400/10 p-4" data-testid="megacode-card">
       <p className="text-xs font-semibold uppercase tracking-wide text-rose-200">Megacode</p>
       <p className="mt-1 text-lg font-semibold text-white">Three patients, back to back, no coaching</p>
-      <p className="text-sm text-slate-300">A different mix every time: a patient with a pulse, an arrest, and an arrest where the cause decides the outcome. You only see the names at the end. Pass mark 70%, with no critical error.</p>
+      <p className="text-sm text-slate-300">A different mix every time: a patient with a pulse, an arrest, and an arrest where the cause decides the outcome. You only see the names at the end. Every patient needs 70% or more, with no critical error.</p>
       <Button variant="outline" className="mt-3 border-rose-300/50 bg-transparent text-rose-100 hover:bg-rose-400/20" onClick={onMegacode}><Zap className="mr-2 h-4 w-4" />Start a megacode</Button>
     </div>}
     <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-50" data-testid="local-practice-card">
