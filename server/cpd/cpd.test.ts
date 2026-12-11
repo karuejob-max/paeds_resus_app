@@ -32,6 +32,10 @@ vi.mock("../lib/cpd-session-authority", () => ({
 vi.mock("../lib/cpd-session-overlap", () => ({
   findOverlappingRegistration: vi.fn().mockResolvedValue(null),
 }));
+// Automatic attendance has its own tests; these router mocks only model the registration queries.
+vi.mock("../lib/cpd-auto-attendance", () => ({
+  autoVerifyAttendance: vi.fn().mockResolvedValue({ verified: false, attendanceStatus: "registered" }),
+}));
 vi.mock("../db", () => ({
   getDb: vi.fn().mockResolvedValue(mockDb),
 }));

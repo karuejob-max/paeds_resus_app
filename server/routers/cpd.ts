@@ -1,3 +1,4 @@
+import { autoVerifyAttendance } from "../lib/cpd-auto-attendance";
 import { resolveCpdSessionOperator } from "../lib/cpd-session-authority";
 import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
 import { findOverlappingRegistration } from "../lib/cpd-session-overlap";
@@ -1338,6 +1339,9 @@ export const cpdRouter = router({
         passed: result.passed,
         answers: JSON.stringify(input.answers),
       });
+      if (result.passed) {
+        await autoVerifyAttendance(db, { attendeeId: row.attendeeId, actorUserId: ctx.user.id, trigger: "quiz_pass" });
+      }
       return result;
     }),
 
@@ -1571,8 +1575,15 @@ export const cpdRouter = router({
           ));
       }
 
+      const autoAttendance = await autoVerifyAttendance(db, {
+        attendeeId: Number(registrationResult.insertId),
+        actorUserId: ctx.user.id,
+        trigger: "registration",
+      });
+
       return {
         success: true as const,
+        attendanceStatus: autoAttendance.attendanceStatus,
         attendeeId: registrationResult.insertId,
         eventId: event.id,
         attendanceType,
@@ -2381,8 +2392,12 @@ export const cpdRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "This CPD event is no longer open for check-in." });
       }
       if (row.attendanceStatus === "attendance_verified") return { success: true as const, attendanceStatus: row.attendanceStatus };
-      if (["checked_in", "excused", "cancelled"].includes(row.attendanceStatus)) {
+      if (["excused", "cancelled"].includes(row.attendanceStatus)) {
         return { success: true as const, attendanceStatus: row.attendanceStatus };
+      }
+      if (row.attendanceStatus === "checked_in") {
+        const auto = await autoVerifyAttendance(db, { attendeeId: row.attendeeId, actorUserId: ctx.user.id, trigger: "check_in" });
+        return { success: true as const, attendanceStatus: auto.attendanceStatus };
       }
       const overlapping = await findOverlappingRegistration(db, { eventId: row.eventId, userId: ctx.user.id, email });
       if (overlapping) {
@@ -2391,6 +2406,8 @@ export const cpdRouter = router({
           message: `You are already in "${overlapping.name}", which runs at the same time. One person can attend only one session at a time.`,
         });
       }
+      const auto = await autoVerifyAttendance(db, { attendeeId: row.attendeeId, actorUserId: ctx.user.id, trigger: "check_in" });
+      if (auto.verified) return { success: true as const, attendanceStatus: "attendance_verified" as const };
       const now = new Date();
       await db.update(cpdAttendees).set({
         attendanceStatus: "checked_in",

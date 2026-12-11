@@ -1,3 +1,4 @@
+import { resolveCpdSessionOperator } from "../lib/cpd-session-authority";
 import { applyLensToDepartmentAccess } from "../lib/workspace-department-access";
 import { protectedProcedure, publicProcedure, adminProcedure, router } from "../_core/trpc";
 import { searchKmhflFacilities } from "./institution-kmhfl-search";
@@ -5683,7 +5684,11 @@ export const institutionRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
 
-      await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      // No bottleneck on one administrator: anyone who runs learning for the institution (Chairs,
+      // Departmental Heads, CPD Coordinators, ERCos and deputies) may review coursework proof.
+      if (!(await resolveCpdSessionOperator(db, ctx.user, input.institutionId))) {
+        await assertInstitutionAccess(db, ctx.user, input.institutionId);
+      }
 
       if (input.approve) {
         await db
