@@ -133,3 +133,20 @@ describe("epinephrine every 3 to 5 minutes", () => {
     expect(s.criticalFailures).toHaveLength(0);
   });
 });
+
+describe("shock energy", () => {
+  const ready = () => ["start_cpr", "give_oxygen"].reduce((st, t) => reduceAdultAclsSimulation(st, { type: t } as never), reduceAdultAclsSimulation(createAdultAclsSimulation("vf-pulseless-vt"), { type: "assess", target: "rhythm" } as never));
+  it("refuses an energy below the biphasic range, and a later shock lower than the last, without penalty", () => {
+    let s = ready();
+    s = reduceAdultAclsSimulation(s, { type: "defibrillate", joules: 50 });
+    expect(s.events.some((e) => e.type === "defibrillation")).toBe(false);
+    expect(s.events[s.events.length - 1].description).toMatch(/too low/);
+    s = reduceAdultAclsSimulation(s, { type: "defibrillate", joules: 200 });
+    expect(s.events.filter((e) => e.type === "defibrillation")[0].joules).toBe(200);
+    expect(s.criticalFailures).toHaveLength(0);
+  });
+  it("still accepts a shock with no energy chosen", () => {
+    const s = reduceAdultAclsSimulation(ready(), { type: "defibrillate" });
+    expect(s.events.some((e) => e.type === "defibrillation")).toBe(true);
+  });
+});

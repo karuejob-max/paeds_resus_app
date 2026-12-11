@@ -990,3 +990,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS arrests: epinephrine every 3 to 5 minutes. A repeat dose under 3 minutes is explained (not penalised); the guide shows the last dose time and when the next is due, and flags it overdue after 5 minutes | Merged |
 | #next | ACLS hub: "Does your ward look like our cases?" feedback card so learners tell us what equipment and drugs they really have; Kenya-first cases will be built from it | Merged |
 | #next | ACLS megacode: every patient must reach the 70% pass mark (was: average 70% with a 50% floor) | Merged |
+| #next | ACLS shocks: the learner chooses the energy (120/150/200/360 J). Below 120 J, or lower than the last shock, is explained and refused without penalty; the guide shows the picker | Merged |
