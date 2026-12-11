@@ -4,6 +4,20 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, isNull } from "drizzle-orm";
 import { getDb } from "../db";
 import { buildDebriefActions, computeResponseTiming, earliestDate, formatDebriefEvidence, IERMS_RESPONSE_TARGET_SECONDS, structuredDebriefSchema } from "../lib/iers-debrief";
+import {
+  ACTIVATION_STATUSES_EXCLUDED_FROM_TRENDS,
+  buildResponseTrends,
+  classifyDrillSchedule,
+  DRILL_CADENCES,
+  DRILL_SCENARIOS,
+  type DrillCadence,
+  type DrillScenario,
+  matchDepartmentId,
+  nextDrillDueAt,
+  type ResponseSample,
+  scheduledDrillTitle,
+  trendWindowStart,
+} from "../lib/iers-drill-programme";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   inAppNotifications,
@@ -25,6 +39,7 @@ import {
   iersActionItems,
   iersDrills,
   iersDrillParticipants,
+  iersDrillSchedules,
   iersImplementationMilestones,
   institutionalAccounts,
   institutionalAccountAdmins,
@@ -172,6 +187,73 @@ async function assertInstitutionOrMember(
     const membership = await assertProviderCanOperate(db, user, institutionId);
     return { kind: "provider" as const, membership };
   }
+}
+
+/** Drill programme: only institution admins and IERS leaders manage drills and schedules. */
+async function assertDrillLeader(db: DbClient, user: { id: number; role?: string | null; email?: string | null }, institutionId: number, action: string) {
+  await assertInstitutionProductCapability(db, institutionId, "iers", "iers.drills.operate");
+  const access = await assertInstitutionOrMember(db, user, institutionId);
+  if (access.kind === "provider" && !LEAD_ROLES.includes(access.membership?.responsibilityRole as ResponsibilityRole)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: `Only an institution leader can ${action}.` });
+  }
+  return access;
+}
+
+async function getInstitutionDepartment(db: DbClient, institutionId: number, departmentId: number) {
+  const [department] = await db
+    .select({ id: facilityDepartments.id, departmentName: facilityDepartments.departmentName, isActive: facilityDepartments.isActive })
+    .from(facilityDepartments)
+    .where(and(eq(facilityDepartments.id, departmentId), eq(facilityDepartments.institutionId, institutionId)))
+    .limit(1);
+  if (!department) throw new TRPCError({ code: "NOT_FOUND", message: "That unit is not one of this institution's departments." });
+  return department;
+}
+
+/**
+ * Drill programme: give an active schedule its next planned drill, unless it
+ * already has an open one. `previousDueAt` is the due date of the drill that
+ * just finished; null means "start now" (a new or resumed schedule).
+ */
+async function openNextScheduledDrill(
+  db: DbClient,
+  scheduleId: number,
+  previousDueAt: Date | null,
+  actorUserId: number,
+  now: Date = new Date(),
+  firstDueAt?: Date,
+) {
+  const [schedule] = await db.select().from(iersDrillSchedules).where(eq(iersDrillSchedules.id, scheduleId)).limit(1);
+  if (!schedule || !schedule.isActive) return null;
+  const [open] = await db
+    .select({ id: iersDrills.id })
+    .from(iersDrills)
+    .where(and(eq(iersDrills.scheduleId, schedule.id), inArray(iersDrills.status, ["planned", "in_progress"])))
+    .limit(1);
+  if (open) return null;
+  const [department] = await db
+    .select({ departmentName: facilityDepartments.departmentName })
+    .from(facilityDepartments)
+    .where(eq(facilityDepartments.id, schedule.facilityDepartmentId))
+    .limit(1);
+  const scheduledAt = firstDueAt
+    ?? (previousDueAt ? nextDrillDueAt(previousDueAt, schedule.cadence as DrillCadence, now) : now);
+  const result = await db.insert(iersDrills).values({
+    institutionId: schedule.institutionId,
+    title: scheduledDrillTitle(department?.departmentName ?? "Unit", schedule.scenarioType as DrillScenario),
+    scenarioType: schedule.scenarioType,
+    isSimulation: true,
+    simulationLabel: "NOT A REAL EMERGENCY",
+    simulationAcknowledgedAt: now,
+    noPatientIdentifiersAcknowledged: true,
+    noPatientIdentifiersAcknowledgedAt: now,
+    scheduledAt,
+    targetResponseSeconds: schedule.targetResponseSeconds,
+    facilitatorUserId: schedule.ownerUserId,
+    createdByUserId: actorUserId,
+    scheduleId: schedule.id,
+    facilityDepartmentId: schedule.facilityDepartmentId,
+  });
+  return { drillId: (result as unknown as { insertId: number }).insertId, scheduledAt };
 }
 
 async function appendTimeline(
@@ -778,6 +860,8 @@ export const iersRouter = router({
       scheduledAt: z.coerce.date(),
       targetResponseSeconds: z.number().int().min(30).max(1800).default(180),
       facilitatorUserId: z.number().int().positive().optional(),
+      /** Optional unit the drill tests, so it counts in that unit's response trends. */
+      facilityDepartmentId: z.number().int().positive().optional(),
       isNotRealEmergency: z.literal(true),
       noPatientIdentifiers: z.literal(true),
     }))
@@ -789,6 +873,7 @@ export const iersRouter = router({
       if (access.kind === "provider" && !LEAD_ROLES.includes(access.membership?.responsibilityRole as ResponsibilityRole)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only an institution leader can schedule an IERS drill." });
       }
+      if (input.facilityDepartmentId) await getInstitutionDepartment(db, input.institutionId, input.facilityDepartmentId);
       const result = await db.insert(iersDrills).values({
         institutionId: input.institutionId,
         title: input.title,
@@ -802,6 +887,7 @@ export const iersRouter = router({
         targetResponseSeconds: input.targetResponseSeconds,
         facilitatorUserId: input.facilitatorUserId ?? ctx.user.id,
         createdByUserId: ctx.user.id,
+        facilityDepartmentId: input.facilityDepartmentId ?? null,
       });
       return { success: true, drillId: (result as unknown as { insertId: number }).insertId };
     }),
@@ -920,7 +1006,250 @@ export const iersRouter = router({
         submittedByUserId: ctx.user.id,
         status: "submitted",
       });
-      return { success: true, status: "completed" as const, timing, actionsCreated: actions.length };
+      // Drill programme: a scheduled drill hands over to the next one on the same rhythm.
+      const nextDrill = drill.scheduleId ? await openNextScheduledDrill(db, drill.scheduleId, drill.scheduledAt, ctx.user.id, endedAt) : null;
+      return { success: true, status: "completed" as const, timing, actionsCreated: actions.length, nextDrill };
+    }),
+
+  /** Leader: cancel a planned drill. A scheduled drill is replaced by the next one on its rhythm. */
+  cancelDrill: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      drillId: z.number().int().positive(),
+      reason: z.string().trim().min(3).max(500),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await assertDrillLeader(db, ctx.user, input.institutionId, "cancel an IERS drill");
+      const [drill] = await db.select().from(iersDrills).where(and(eq(iersDrills.id, input.drillId), eq(iersDrills.institutionId, input.institutionId))).limit(1);
+      if (!drill) throw new TRPCError({ code: "NOT_FOUND", message: "Drill not found." });
+      if (drill.status !== "planned") throw new TRPCError({ code: "BAD_REQUEST", message: "Only a planned drill can be cancelled." });
+      const now = new Date();
+      await db.update(iersDrills).set({ status: "cancelled", debriefNote: `Cancelled: ${input.reason}`, updatedAt: now }).where(eq(iersDrills.id, drill.id));
+      const nextDrill = drill.scheduleId ? await openNextScheduledDrill(db, drill.scheduleId, drill.scheduledAt, ctx.user.id, now) : null;
+      return { success: true, nextDrill };
+    }),
+
+  /**
+   * Drill programme: every unit × scenario rhythm with its open drill, last
+   * completed drill and whether it is overdue. Also returns the institution's
+   * departments so leaders can add a rhythm.
+   */
+  listDrillSchedules: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
+      await assertInstitutionOrMember(db, ctx.user, input.institutionId);
+      const departments = await db
+        .select({ id: facilityDepartments.id, departmentName: facilityDepartments.departmentName, isActive: facilityDepartments.isActive })
+        .from(facilityDepartments)
+        .where(eq(facilityDepartments.institutionId, input.institutionId))
+        .orderBy(asc(facilityDepartments.departmentName));
+      const schedules = await db
+        .select()
+        .from(iersDrillSchedules)
+        .where(eq(iersDrillSchedules.institutionId, input.institutionId))
+        .orderBy(asc(iersDrillSchedules.facilityDepartmentId), asc(iersDrillSchedules.scenarioType));
+      const scheduleIds = schedules.map((row) => row.id);
+      const drills = scheduleIds.length
+        ? await db
+            .select({ id: iersDrills.id, scheduleId: iersDrills.scheduleId, status: iersDrills.status, scheduledAt: iersDrills.scheduledAt, startedAt: iersDrills.startedAt, endedAt: iersDrills.endedAt })
+            .from(iersDrills)
+            .where(and(eq(iersDrills.institutionId, input.institutionId), inArray(iersDrills.scheduleId, scheduleIds)))
+            .orderBy(desc(iersDrills.scheduledAt))
+        : [];
+      const departmentName = new Map(departments.map((row) => [row.id, row.departmentName]));
+      const now = new Date();
+      const rows = schedules.map((schedule) => {
+        const own = drills.filter((drill) => drill.scheduleId === schedule.id);
+        const openDrill = own.find((drill) => drill.status === "planned" || drill.status === "in_progress") ?? null;
+        const lastCompleted = own.find((drill) => drill.status === "completed") ?? null;
+        const missedCount = own.filter((drill) => drill.status === "cancelled").length;
+        return {
+          ...schedule,
+          departmentName: departmentName.get(schedule.facilityDepartmentId) ?? "Unknown unit",
+          status: classifyDrillSchedule({ isActive: schedule.isActive, openDrill, now }),
+          openDrill,
+          lastCompletedAt: lastCompleted?.endedAt ?? lastCompleted?.scheduledAt ?? null,
+          completedCount: own.filter((drill) => drill.status === "completed").length,
+          cancelledCount: missedCount,
+        };
+      });
+      return {
+        schedules: rows,
+        departments: departments.filter((row) => row.isActive),
+        summary: {
+          active: rows.filter((row) => row.isActive).length,
+          overdue: rows.filter((row) => row.status === "overdue").length,
+          dueSoon: rows.filter((row) => row.status === "due_soon").length,
+        },
+      };
+    }),
+
+  /** Leader: set a standing drill rhythm for one unit and scenario, and schedule its first drill. */
+  createDrillSchedule: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      facilityDepartmentId: z.number().int().positive(),
+      scenarioType: z.enum(DRILL_SCENARIOS),
+      cadence: z.enum(DRILL_CADENCES),
+      firstDueAt: z.coerce.date(),
+      targetResponseSeconds: z.number().int().min(30).max(1800).default(IERMS_RESPONSE_TARGET_SECONDS),
+      ownerUserId: z.number().int().positive().optional(),
+      isNotRealEmergency: z.literal(true),
+      noPatientIdentifiers: z.literal(true),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await assertDrillLeader(db, ctx.user, input.institutionId, "set a drill rhythm");
+      const department = await getInstitutionDepartment(db, input.institutionId, input.facilityDepartmentId);
+      if (!department.isActive) throw new TRPCError({ code: "BAD_REQUEST", message: "That unit is inactive. Reactivate it before scheduling drills." });
+      const [existing] = await db
+        .select({ id: iersDrillSchedules.id })
+        .from(iersDrillSchedules)
+        .where(and(
+          eq(iersDrillSchedules.institutionId, input.institutionId),
+          eq(iersDrillSchedules.facilityDepartmentId, input.facilityDepartmentId),
+          eq(iersDrillSchedules.scenarioType, input.scenarioType),
+          eq(iersDrillSchedules.isActive, true),
+        ))
+        .limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: `${department.departmentName} already has an active rhythm for this scenario. Pause it first to change it.` });
+      const result = await db.insert(iersDrillSchedules).values({
+        institutionId: input.institutionId,
+        facilityDepartmentId: input.facilityDepartmentId,
+        scenarioType: input.scenarioType,
+        cadence: input.cadence,
+        targetResponseSeconds: input.targetResponseSeconds,
+        ownerUserId: input.ownerUserId ?? ctx.user.id,
+        createdByUserId: ctx.user.id,
+      });
+      const scheduleId = (result as unknown as { insertId: number }).insertId;
+      const firstDrill = await openNextScheduledDrill(db, scheduleId, null, ctx.user.id, new Date(), input.firstDueAt);
+      return { success: true, scheduleId, firstDrill };
+    }),
+
+  /** Leader: pause or resume a drill rhythm. Resuming schedules a drill if none is open. */
+  setDrillScheduleActive: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      scheduleId: z.number().int().positive(),
+      isActive: z.boolean(),
+      /** When resuming: when the next drill is due. Defaults to now. */
+      nextDueAt: z.coerce.date().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await assertDrillLeader(db, ctx.user, input.institutionId, "change a drill rhythm");
+      const [schedule] = await db.select().from(iersDrillSchedules).where(and(eq(iersDrillSchedules.id, input.scheduleId), eq(iersDrillSchedules.institutionId, input.institutionId))).limit(1);
+      if (!schedule) throw new TRPCError({ code: "NOT_FOUND", message: "Drill rhythm not found." });
+      const now = new Date();
+      if (input.isActive && !schedule.isActive) {
+        const [clash] = await db
+          .select({ id: iersDrillSchedules.id })
+          .from(iersDrillSchedules)
+          .where(and(
+            eq(iersDrillSchedules.institutionId, input.institutionId),
+            eq(iersDrillSchedules.facilityDepartmentId, schedule.facilityDepartmentId),
+            eq(iersDrillSchedules.scenarioType, schedule.scenarioType),
+            eq(iersDrillSchedules.isActive, true),
+          ))
+          .limit(1);
+        if (clash) throw new TRPCError({ code: "CONFLICT", message: "Another active rhythm already covers this unit and scenario." });
+      }
+      await db.update(iersDrillSchedules).set({ isActive: input.isActive, updatedAt: now }).where(eq(iersDrillSchedules.id, schedule.id));
+      if (!input.isActive) {
+        // Pausing withdraws the planned drill so it no longer shows as due or overdue.
+        await db
+          .update(iersDrills)
+          .set({ status: "cancelled", debriefNote: "Cancelled: drill rhythm paused", updatedAt: now })
+          .where(and(eq(iersDrills.scheduleId, schedule.id), eq(iersDrills.status, "planned")));
+        return { success: true, nextDrill: null };
+      }
+      const nextDrill = await openNextScheduledDrill(db, schedule.id, null, ctx.user.id, now, input.nextDueAt ?? now);
+      return { success: true, nextDrill };
+    }),
+
+  /**
+   * Time-to-responder trends: drills (start to first participant joining) and
+   * real activations (trigger to first responder at the bedside), by month,
+   * unit and scenario. Same measure as the structured debrief.
+   */
+  getResponseTrends: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      months: z.number().int().min(3).max(24).default(6),
+      facilityDepartmentId: z.number().int().positive().optional(),
+      scenarioType: z.enum(DRILL_SCENARIOS).optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
+      await assertInstitutionOrMember(db, ctx.user, input.institutionId);
+      const now = new Date();
+      const since = trendWindowStart(now, input.months);
+      const departments = await db
+        .select({ id: facilityDepartments.id, departmentName: facilityDepartments.departmentName })
+        .from(facilityDepartments)
+        .where(eq(facilityDepartments.institutionId, input.institutionId));
+
+      const drills = await db
+        .select({ id: iersDrills.id, startedAt: iersDrills.startedAt, scenarioType: iersDrills.scenarioType, targetResponseSeconds: iersDrills.targetResponseSeconds, facilityDepartmentId: iersDrills.facilityDepartmentId })
+        .from(iersDrills)
+        .where(and(eq(iersDrills.institutionId, input.institutionId), eq(iersDrills.status, "completed"), isNotNull(iersDrills.startedAt), gte(iersDrills.startedAt, since)));
+      const drillIds = drills.map((row) => row.id);
+      const joins = drillIds.length
+        ? await db
+            .select({ drillId: iersDrillParticipants.drillId, joinedAt: iersDrillParticipants.joinedAt })
+            .from(iersDrillParticipants)
+            .where(inArray(iersDrillParticipants.drillId, drillIds))
+        : [];
+      const samples: ResponseSample[] = drills.map((drill) => {
+        const timing = computeResponseTiming(drill.startedAt, earliestDate(joins.filter((row) => row.drillId === drill.id).map((row) => row.joinedAt)), drill.targetResponseSeconds);
+        return {
+          source: "drill",
+          occurredAt: drill.startedAt as Date,
+          responseSeconds: timing.responseSeconds,
+          targetSeconds: timing.targetSeconds,
+          departmentId: drill.facilityDepartmentId ?? null,
+          scenario: drill.scenarioType,
+        };
+      });
+
+      const activations = await db
+        .select({ triggeredAt: iersActivationEvents.triggeredAt, atSceneAt: iersActivationEvents.atSceneAt, firstResponderAt: iersActivationEvents.firstResponderAt, activationType: iersActivationEvents.activationType, department: iersActivationEvents.department, status: iersActivationEvents.status })
+        .from(iersActivationEvents)
+        .where(and(eq(iersActivationEvents.institutionalAccountId, input.institutionId), gte(iersActivationEvents.triggeredAt, since)));
+      const excluded = new Set<string>(ACTIVATION_STATUSES_EXCLUDED_FROM_TRENDS);
+      for (const event of activations) {
+        if (excluded.has(event.status)) continue;
+        const timing = computeResponseTiming(event.triggeredAt, event.atSceneAt ?? event.firstResponderAt, IERMS_RESPONSE_TARGET_SECONDS);
+        samples.push({
+          source: "activation",
+          occurredAt: event.triggeredAt,
+          responseSeconds: timing.responseSeconds,
+          targetSeconds: timing.targetSeconds,
+          departmentId: matchDepartmentId(event.department, departments, departmentLabelsMatch),
+          scenario: event.activationType,
+        });
+      }
+
+      const filtered = samples.filter((sample) =>
+        (!input.facilityDepartmentId || sample.departmentId === input.facilityDepartmentId)
+        && (!input.scenarioType || sample.scenario === input.scenarioType));
+      const trends = buildResponseTrends(filtered, now, input.months);
+      const departmentName = new Map(departments.map((row) => [row.id, row.departmentName]));
+      return {
+        ...trends,
+        byUnit: trends.byUnit.map((row) => ({ ...row, departmentName: row.departmentId ? departmentName.get(row.departmentId) ?? "Unknown unit" : "Unit not recorded" })),
+        departments: departments.map((row) => ({ id: row.id, departmentName: row.departmentName })),
+      };
     }),
 
   /** Institution leaders: get or initialize the 30/60/90-day IERS implementation plan. */
