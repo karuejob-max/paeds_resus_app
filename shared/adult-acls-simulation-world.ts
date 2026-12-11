@@ -859,7 +859,8 @@ function reduceAdultAclsCore(state: AdultAclsState, command: AdultAclsCommand): 
       if (!["sinus_bradycardia", "complete_heart_block"].includes(p.rhythm)) return notDone(next, p.rhythm === "sinus_rhythm" ? "The heart rate has already recovered, so pacing is not needed now. Reassess the patient." : "Pacing is for bradycardia and heart block; it does not apply to this rhythm.");
       next.patient.hidden.cardiacOutput = clamp(next.patient.hidden.cardiacOutput + 0.18);
       next.patient.hidden.cerebralPerfusion = clamp(next.patient.hidden.cerebralPerfusion + 0.2);
-      return addEvent(next, "pacing", "pacing", "ok", "Electrical pacing attempted; mechanical capture and pulse still require confirmation");
+      next.patient = { ...next.patient, heartRate: Math.max(next.patient.heartRate, 70) }; // the pacer sets the rate: the monitor no longer shows the 30 or 38 it started with
+      return addEvent(next, "pacing", "pacing", "ok", "Electrical pacing started at 70 a minute; confirm mechanical capture by feeling for a pulse and checking the pressure");
     case "give_epinephrine":
       if (p.phase !== "cardiac_arrest") return fail(next, "Arrest medication used outside a validated arrest state");
       next.patient.hidden.vascularTone = clamp(next.patient.hidden.vascularTone + 0.12);
