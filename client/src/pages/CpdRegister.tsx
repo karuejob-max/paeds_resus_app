@@ -1,3 +1,4 @@
+import { formatNckDateTime } from "@shared/cpd-nck-form";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useParams } from "wouter";
@@ -489,7 +490,11 @@ export default function CpdRegister() {
             <>
               <div className="mb-6 rounded-md bg-muted/50 p-3 text-center">
                 <p className="text-sm font-semibold">{event.name}</p>
-                <p className="text-xs text-muted-foreground">{event.eventDate}</p>
+                <p className="text-xs text-muted-foreground">
+                  {/^\d{4}-\d{2}-\d{2}/.test(event.eventDate)
+                    ? formatNckDateTime(event.eventDate, event.scheduledStartTime, event.scheduledEndTime)
+                    : event.eventDate}
+                </p>
               </div>
               {existingAttendee ? (
                 <div className="rounded-lg border bg-muted/30 p-4 text-center">
@@ -663,7 +668,7 @@ export default function CpdRegister() {
                                 }}
                               >
                                 <SelectTrigger className="w-full">
-                                  <SelectValue placeholder="Select your IERS department" />
+                                  <SelectValue placeholder="Select your department" />
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectGroup>
@@ -677,7 +682,7 @@ export default function CpdRegister() {
                                 </SelectContent>
                               </Select>
                               <p className="text-[11px] leading-relaxed text-muted-foreground">
-                                This list is maintained by the institution’s IERS lead. It keeps CPD staff-performance data and emergency-readiness departments aligned.
+                                Pick the department you work in. If yours is missing, ask your CPD Coordinator to add it.
                               </p>
                             </>
                           ) : (
@@ -708,7 +713,7 @@ export default function CpdRegister() {
                               <span>
                                 <span className="block text-sm font-medium">My permanent facility</span>
                                 <span className="block text-xs leading-relaxed text-muted-foreground">
-                                  Link this hospital to your account as general staff and set it as your primary facility. IERS duties still require separate institutional assignment and your explicit acceptance.
+                                  I work here. This becomes my main hospital on Paeds Resus.
                                 </span>
                               </span>
                             </label>
@@ -717,7 +722,7 @@ export default function CpdRegister() {
                               <span>
                                 <span className="block text-sm font-medium">Outreach / locum facility</span>
                                 <span className="block text-xs leading-relaxed text-muted-foreground">
-                                  Link this hospital to your account as a locum/outreach facility without changing your primary facility. IERS duties still require separate institutional assignment and your explicit acceptance.
+                                  I am visiting, on locum or outreach. My main hospital stays the same.
                                 </span>
                               </span>
                             </label>
