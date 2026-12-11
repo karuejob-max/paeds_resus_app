@@ -982,3 +982,4 @@ Full gap analysis done 2026-07-12 against the five constitutional docs (North St
 | #next | ACLS pacing sets the displayed rate to 70 (monitor no longer shows the pre-pacing 30) | Merged |
 | #next | ACLS transcutaneous pacing as a real procedure: rate, current in 10 mA steps, separate electrical and mechanical capture checks, output set 10 mA above capture; scored in high-grade AV block | Merged |
 | #next | ACLS: analgesia/sedation before pacing (scored in AV block) and noted at synchronized cardioversion; new case "Slow heart that will not capture" (failed mechanical capture: check pads, calcium, infusion bridge, expert help); calcium action | Merged |
+| #next | ACLS pacer panel: the "pacing failed" notice clears once the cause is treated with calcium | Merged |
