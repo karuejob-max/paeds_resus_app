@@ -8,12 +8,13 @@ import {
   cpdEvents,
   facilityDepartments,
   institutionalPerformanceReports,
-  institutionalQiActions,
+  iersActionItems,
   institutionalQiReports,
   institutionalStaffMembers,
   professionalCredentials,
   users,
 } from "../../drizzle/schema";
+import { toQiActionView } from "../lib/facility-actions";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { getCredentialAccess } from "./institution-accountability";
@@ -309,7 +310,8 @@ async function buildSourceSnapshot(db: AppDb, user: any, institutionId: number, 
     source("quality", async () => {
       const [reports, actions] = await Promise.all([
         db.select({ severity: institutionalQiReports.severity, status: institutionalQiReports.status }).from(institutionalQiReports).where(and(eq(institutionalQiReports.institutionalAccountId, institutionId), scope ? inArray(institutionalQiReports.facilityDepartmentId, scope) : undefined)),
-        db.select({ id: institutionalQiActions.id, dueAt: institutionalQiActions.dueAt, status: institutionalQiActions.status, ownerUserId: institutionalQiActions.ownerUserId, ownerName: users.name, actionText: institutionalQiActions.actionText }).from(institutionalQiActions).innerJoin(institutionalQiReports, eq(institutionalQiReports.id, institutionalQiActions.reportId)).leftJoin(users, eq(users.id, institutionalQiActions.ownerUserId)).where(and(eq(institutionalQiActions.institutionalAccountId, institutionId), scope ? inArray(institutionalQiReports.facilityDepartmentId, scope) : undefined)),
+        db.select({ action: iersActionItems, ownerName: users.name }).from(iersActionItems).innerJoin(institutionalQiReports, and(eq(institutionalQiReports.id, iersActionItems.sourceId), eq(institutionalQiReports.institutionalAccountId, iersActionItems.institutionId))).leftJoin(users, eq(users.id, iersActionItems.ownerUserId)).where(and(eq(iersActionItems.institutionId, institutionId), eq(iersActionItems.sourceType, "qi_report"), scope ? inArray(institutionalQiReports.facilityDepartmentId, scope) : undefined))
+          .then(rows => rows.map(({ action, ownerName }) => { const v = toQiActionView(action); return { id: v.id, dueAt: v.dueAt, status: v.status, ownerUserId: v.ownerUserId, ownerName, actionText: v.actionText }; })),
       ]);
       const openReports = reports.filter(row => row.status !== "closed").length;
       const overdue = actions.filter(row => ["open", "in_progress"].includes(row.status) && row.dueAt != null && row.dueAt.getTime() < Date.now());
@@ -351,7 +353,8 @@ async function buildSourceSnapshot(db: AppDb, user: any, institutionId: number, 
     }, value => value.length === 0),
     source("department-qi-actions", async () => {
       if (reportScope.type !== "institution") return [];
-      return db.select({ reportId: institutionalQiActions.reportId, status: institutionalQiActions.status, dueAt: institutionalQiActions.dueAt }).from(institutionalQiActions).where(eq(institutionalQiActions.institutionalAccountId, institutionId));
+      const rows = await db.select().from(iersActionItems).where(and(eq(iersActionItems.institutionId, institutionId), eq(iersActionItems.sourceType, "qi_report")));
+      return rows.map(row => { const v = toQiActionView(row); return { reportId: v.reportId, status: v.status, dueAt: v.dueAt as Date | null }; });
     }, value => value.length === 0),
   ]);
   const departments = reportScope.type === "institution" && departmentSource.status !== "unavailable"
