@@ -3,7 +3,7 @@ import { SHIFT_NOT_STARTED_MESSAGE, SHIFT_READINESS_CHECKS, isKnownShiftReadines
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, isNull } from "drizzle-orm";
 import { getDb } from "../db";
-import { buildDebriefActions, computeResponseTiming, earliestDate, formatDebriefEvidence, IERMS_RESPONSE_TARGET_SECONDS, structuredDebriefSchema } from "../lib/iers-debrief";
+import { buildDebriefActions, computeResponseTiming, earliestDate, formatDebriefEvidence, IERMS_RESPONSE_TARGET_SECONDS, namedDebriefOwners, structuredDebriefSchema } from "../lib/iers-debrief";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   inAppNotifications,
@@ -151,6 +151,54 @@ async function assertActivationEventOperator(
     || Boolean(snapshot && ["ertl", "utl", "erc", "lead"].includes(snapshot.roleScope ?? ""));
   if (!assignedLead) throw new TRPCError({ code: "FORBIDDEN", message: "You are not assigned as a lead to this activation." });
   return event;
+}
+
+/** Action owners must be active members of the institution, so an action can't go to an outsider. */
+async function assertActionOwnersAreMembers(db: DbClient, institutionId: number, userIds: number[]) {
+  const ids = Array.from(new Set(userIds));
+  if (!ids.length) return;
+  const rows = await db
+    .select({ userId: institutionMemberships.userId })
+    .from(institutionMemberships)
+    .where(and(
+      eq(institutionMemberships.institutionalAccountId, institutionId),
+      eq(institutionMemberships.membershipStatus, "active"),
+      inArray(institutionMemberships.userId, ids),
+    ));
+  const found = new Set(rows.map((row) => row.userId));
+  if (ids.some((id) => !found.has(id))) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Action owners must be active members of this institution." });
+  }
+}
+
+/** Tells each owner, other than the person who assigned it, that an action is theirs. */
+async function notifyActionOwners(
+  db: DbClient,
+  institutionId: number,
+  actorUserId: number,
+  actions: Array<{ ownerUserId: number; title: string; dueDate: Date | null }>,
+) {
+  const rows = actions
+    .filter((action) => action.ownerUserId !== actorUserId)
+    .map((action) => ({
+      userId: action.ownerUserId,
+      type: "iers_action_assigned",
+      domain: "institutional",
+      severity: "normal",
+      requiresAction: true,
+      institutionId,
+      dueAt: action.dueDate,
+      title: `Action assigned to you: ${action.title}`.slice(0, 256),
+      body: `You own this IERS action${action.dueDate ? `, due ${action.dueDate.toISOString().slice(0, 10)}` : ""}. Open My Shift to start it or mark it blocked.`,
+      actionUrl: "/my-shift",
+    }));
+  if (!rows.length) return;
+  try {
+    await db.insert(inAppNotifications).values(rows);
+  } catch (error) {
+    // A failed notification must not undo the debrief or the reassignment.
+    console.warn("[IERS] Could not notify action owners", error);
+  }
 }
 
 async function assertInstitutionOrMember(
@@ -891,6 +939,8 @@ export const iersRouter = router({
       if (participants.length === 0) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A linked provider must join the drill before the debrief can be closed." });
       }
+      const ownersToCheck = namedDebriefOwners(structuredDebriefSchema.parse(input.structured ?? {}), ctx.user.id);
+      await assertActionOwnersAreMembers(db, input.institutionId, ownersToCheck);
       const endedAt = new Date();
       await db.update(iersDrills).set({ status: "completed", endedAt, debriefNote: input.debriefNote, lessonsLearned: input.lessonsLearned, updatedAt: endedAt }).where(eq(iersDrills.id, drill.id));
       // Time to first responder = drill start to the earliest participant joining.
@@ -907,7 +957,10 @@ export const iersRouter = router({
         createdByUserId: ctx.user.id,
         now: endedAt,
       });
-      if (actions.length) await db.insert(iersActionItems).values(actions);
+      if (actions.length) {
+        await db.insert(iersActionItems).values(actions);
+        await notifyActionOwners(db, input.institutionId, ctx.user.id, actions);
+      }
       await db.insert(iersEvidenceRecords).values({
         institutionId: input.institutionId,
         domain: "activation",
@@ -1312,6 +1365,8 @@ export const iersRouter = router({
       status: z.enum(["open", "in_progress", "blocked", "awaiting_verification", "closed", "cancelled"]),
       closureNote: z.string().trim().max(2000).optional(),
       closureEvidenceId: z.number().int().positive().optional(),
+      /** Leaders only: hand the action to another active member. */
+      ownerUserId: z.number().int().positive().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -1327,7 +1382,14 @@ export const iersRouter = router({
       const closed = input.status === "closed";
       if (closed && !isLeader) throw new TRPCError({ code: "FORBIDDEN", message: "Only an institution leader can verify and close an action." });
       if (closed && !input.closureNote?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Document closure evidence before closing an action." });
+      const reassigned = input.ownerUserId !== undefined && input.ownerUserId !== action.ownerUserId;
+      if (reassigned) {
+        if (!isLeader) throw new TRPCError({ code: "FORBIDDEN", message: "Only an institution leader can reassign an action." });
+        // A leader can always take an action on themselves; anyone else must be an active member.
+        if (input.ownerUserId !== ctx.user.id) await assertActionOwnersAreMembers(db, input.institutionId, [input.ownerUserId!]);
+      }
       await db.update(iersActionItems).set({
+        ownerUserId: reassigned ? input.ownerUserId! : action.ownerUserId,
         status: input.status,
         closureNote: input.closureNote || action.closureNote,
         closureEvidenceId: input.closureEvidenceId ?? action.closureEvidenceId,
@@ -1335,7 +1397,33 @@ export const iersRouter = router({
         closedAt: closed ? new Date() : action.closedAt,
         updatedAt: new Date(),
       }).where(eq(iersActionItems.id, action.id));
+      if (reassigned) await notifyActionOwners(db, input.institutionId, ctx.user.id, [{ ownerUserId: input.ownerUserId!, title: action.title, dueDate: action.dueDate }]);
       return { success: true, status: input.status };
+    }),
+
+  /** Active members an action can be assigned to, for the debrief and the action queue. */
+  listActionOwners: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
+      await assertInstitutionOrMember(db, ctx.user, input.institutionId);
+      const rows = await db
+        .select({ userId: institutionMemberships.userId, name: users.name, responsibilityRole: institutionMemberships.responsibilityRole })
+        .from(institutionMemberships)
+        .innerJoin(users, eq(users.id, institutionMemberships.userId))
+        .where(and(
+          eq(institutionMemberships.institutionalAccountId, input.institutionId),
+          eq(institutionMemberships.membershipStatus, "active"),
+          isNotNull(institutionMemberships.userId),
+        ))
+        .orderBy(asc(users.name));
+      return rows.map((row) => ({
+        userId: row.userId as number,
+        name: row.name?.trim() || `Member #${row.userId}`,
+        responsibilityRole: row.responsibilityRole,
+      }));
     }),
 
   /** Institution admin/coordinator: monitor active and recent activations for the facility. */
@@ -1791,6 +1879,9 @@ export const iersRouter = router({
       if (input.state === "closed" && !input.note?.trim()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Document the debrief finding before closing the activation." });
       }
+      if (input.state === "closed" && input.debrief) {
+        await assertActionOwnersAreMembers(db, input.institutionId, namedDebriefOwners(structuredDebriefSchema.parse(input.debrief), ctx.user.id));
+      }
 
       const now = new Date();
       const timestamps: Record<string, Date> = {};
@@ -1833,7 +1924,10 @@ export const iersRouter = router({
               now,
             })
           : [];
-        if (actions.length) await db.insert(iersActionItems).values(actions);
+        if (actions.length) {
+          await db.insert(iersActionItems).values(actions);
+          await notifyActionOwners(db, event.institutionalAccountId, ctx.user.id, actions);
+        }
         await db.insert(iersEvidenceRecords).values({
           institutionId: event.institutionalAccountId,
           domain: "activation",

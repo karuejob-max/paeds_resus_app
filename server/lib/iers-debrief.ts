@@ -28,6 +28,8 @@ export const debriefImprovementSchema = z.object({
   title: z.string().trim().min(3).max(255),
   detail: z.string().trim().max(2000).optional(),
   priority: z.enum(["critical", "high", "medium", "low"]).default("medium"),
+  /** Team member who owns the fix. Defaults to the person closing the debrief. */
+  ownerUserId: z.number().int().positive().optional(),
 });
 
 export const structuredDebriefSchema = z.object({
@@ -117,6 +119,7 @@ export function buildDebriefActions(input: {
   sourceLabel: string;
   debrief: StructuredDebrief;
   timing: ResponseTiming;
+  /** Default owner (the person closing the debrief), used when a fix names no owner. */
   ownerUserId: number;
   createdByUserId: number;
   now: Date;
@@ -130,6 +133,7 @@ export function buildDebriefActions(input: {
   };
   const rows: DebriefActionRow[] = input.debrief.improvements.map(item => ({
     ...base,
+    ownerUserId: item.ownerUserId ?? input.ownerUserId,
     title: item.title,
     gapDescription: `${item.detail?.trim() || item.title} (from the debrief of ${input.sourceLabel})`,
     priority: item.priority,
@@ -173,4 +177,13 @@ export function formatDebriefEvidence(input: {
     input.actionCount === 1 ? "1 action item created." : `${input.actionCount} action items created.`
   );
   return lines.join(" ");
+}
+
+/** Every distinct owner a debrief names, other than the default owner. */
+export function namedDebriefOwners(debrief: StructuredDebrief, defaultOwnerUserId: number): number[] {
+  const ids = new Set<number>();
+  for (const item of debrief.improvements) {
+    if (item.ownerUserId && item.ownerUserId !== defaultOwnerUserId) ids.add(item.ownerUserId);
+  }
+  return Array.from(ids);
 }
