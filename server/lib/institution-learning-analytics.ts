@@ -19,6 +19,7 @@ export const LEARNING_METRIC_KEYS = [
   "m_and_m_sessions",
   "life_support_completed",
   "course_phase_completion",
+  "nurse_cpd_points",
 ] as const;
 export type LearningMetricKey = (typeof LEARNING_METRIC_KEYS)[number];
 
@@ -233,6 +234,8 @@ export function computeInstitutionLearningAnalytics(input: {
   enrollments: EnrollmentRow[];
   targets: TargetRow[];
   coPresenters?: CoPresenterRow[];
+  /** YYYY-MM-DD; defaults to today. */
+  today?: string;
 }): {
   period: LearningPeriod;
   summary: {
@@ -317,6 +320,7 @@ export function computeInstitutionLearningAnalytics(input: {
     actualValue: number;
     progressPercent: number;
     status: "met" | "in_progress" | "needs_support" | "no_data";
+    expectedPointsSoFar: number | null;
     periodStart: string;
     periodEnd: string;
     courseProgramType: string | null;
@@ -453,6 +457,15 @@ export function computeInstitutionLearningAnalytics(input: {
       if (!stats) continue;
       if (leadMatch) { stats.presented++; stats.points += eventPoints; }
       if (coMatch) { stats.coPresented++; stats.points += eventPoints; }
+      // Verified attendance earns the session's points too, whichever department hosted it
+      // (only presenting was counted before, so most nurses showed 0 points).
+      if (!leadMatch && !coMatch) {
+        const identities = attendeesByEvent.get(event.id);
+        const email = normalizedEmail(staff.email);
+        if (identities && ((staff.userId != null && identities.has(`u:${staff.userId}`)) || (email !== "" && identities.has(`e:${email}`)))) {
+          stats.points += eventPoints;
+        }
+      }
     }
   }
 
@@ -577,6 +590,24 @@ export function computeInstitutionLearningAnalytics(input: {
     };
   });
 
+  const today = input.today ?? new Date().toISOString().slice(0, 10);
+  const dayNumber = (iso: string) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
+  /** Nurses (not interns) the target covers. */
+  const nursesForTarget = (target: TargetRow) =>
+    individuals.filter(row => row.staffRole === "nurse" && !row.isIntern && (target.targetScope !== "department" || input.staff.find(staff => staff.id === row.staffId)?.facilityDepartmentId === target.departmentId));
+  /**
+   * Points a nurse should have earned by now in the window being viewed: the target spread evenly over
+   * its period, counted over the part of the viewed period that falls inside it and has already passed.
+   */
+  const expectedPointsSoFar = (target: TargetRow) => {
+    const targetStart = String(target.periodStart).slice(0, 10);
+    const targetEnd = String(target.periodEnd).slice(0, 10);
+    const from = [targetStart, input.period.periodStart].sort()[1];
+    const to = [targetEnd, input.period.periodEnd, today].sort()[0];
+    const days = Math.max(0, dayNumber(to) - dayNumber(from) + 1);
+    const total = Math.max(1, dayNumber(targetEnd) - dayNumber(targetStart) + 1);
+    return (Number(target.targetValue) || 0) * (days / total);
+  };
   const actualForTarget = (target: TargetRow): number => {
     const selectedDepartment =
       target.departmentId == null
@@ -617,6 +648,13 @@ export function computeInstitutionLearningAnalytics(input: {
         : target.targetScope === "department"
           ? (selectedDepartment?.attendanceRate ?? 0)
           : (selectedIndividual?.attendanceRate ?? 0);
+    if (target.metricKey === "nurse_cpd_points") {
+      if (target.targetScope === "individual") return Math.round((selectedIndividual?.cpdPointsEarned ?? 0) * 10) / 10;
+      const nurses = nursesForTarget(target);
+      if (nurses.length === 0) return 0;
+      const expected = expectedPointsSoFar(target);
+      return Math.round((nurses.filter(nurse => nurse.cpdPointsEarned >= expected).length / nurses.length) * 100);
+    }
     if (target.metricKey === "cne_sessions")
       return relevantEvents.filter(event => event.eventType === "cne").length;
     if (target.metricKey === "clinical_cpd_sessions")
@@ -663,8 +701,12 @@ export function computeInstitutionLearningAnalytics(input: {
   const targets = input.targets.map(target => {
     const targetValue = Number(target.targetValue) || 0;
     const actualValue = actualForTarget(target);
-    const progressPercent =
-      targetValue > 0
+    // For "points per nurse" across a facility or department, the actual value is already the share
+    // of nurses on track (a percentage), so progress is that share and "met" means everyone on track.
+    const shareOnTrack = target.metricKey === "nurse_cpd_points" && target.targetScope !== "individual";
+    const progressPercent = shareOnTrack
+      ? Math.min(100, actualValue)
+      : targetValue > 0
         ? Math.min(100, Math.round((actualValue / targetValue) * 100))
         : 0;
     return {
@@ -682,7 +724,9 @@ export function computeInstitutionLearningAnalytics(input: {
       targetValue,
       actualValue,
       progressPercent,
-      status: targetStatus(targetValue, actualValue),
+      status: shareOnTrack ? targetStatus(100, actualValue) : targetStatus(targetValue, actualValue),
+      /** For nurse_cpd_points across a group: points each nurse should have by now in the viewed window. */
+      expectedPointsSoFar: target.metricKey === "nurse_cpd_points" ? Math.round(expectedPointsSoFar(target) * 10) / 10 : null,
       periodStart: target.periodStart,
       periodEnd: target.periodEnd,
       courseProgramType: target.courseProgramType,

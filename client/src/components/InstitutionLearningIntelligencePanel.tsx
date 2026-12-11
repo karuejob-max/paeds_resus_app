@@ -492,9 +492,20 @@ export default function InstitutionLearningIntelligencePanel({
                     {row.scope}
                   </div>
                 </td>
-                <td className="px-3 py-3">{statusLabel(row.metricKey)}</td>
+                <td className="px-3 py-3">{row.metricKey === "nurse_cpd_points" ? "CPD points per nurse (NCK)" : statusLabel(row.metricKey)}</td>
                 <td className="px-3 py-3">
-                  {row.actualValue} / {row.targetValue}
+                  {row.metricKey === "nurse_cpd_points" && row.scope !== "individual" ? (
+                    <>
+                      {row.actualValue}% of nurses on track
+                      <span className="block text-xs text-muted-foreground">
+                        {row.targetValue} points each for the period; {row.expectedPointsSoFar ?? 0} expected by now
+                      </span>
+                    </>
+                  ) : row.metricKey === "nurse_cpd_points" ? (
+                    `${row.actualValue} / ${row.targetValue} points`
+                  ) : (
+                    <>{row.actualValue} / {row.targetValue}</>
+                  )}
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex min-w-32 items-center gap-2">

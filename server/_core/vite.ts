@@ -92,7 +92,10 @@ const ANONYMOUS_SPA_ROUTES = new Set([
 ]);
 
 function requestPath(req: express.Request) {
-  return req.path.replace(/\/$/, "") || "/";
+  // Inside app.use("*") Express strips the mount path, so req.path is always "/" there; that sent the
+  // 100 KB prerendered home page (and its scripts) to every signed-in app page. Use the original URL.
+  const raw = (req.originalUrl || req.url || "/").split("?")[0].split("#")[0];
+  return raw.replace(/\/$/, "") || "/";
 }
 
 export function serveStatic(app: Express) {
@@ -178,10 +181,14 @@ export function serveStatic(app: Express) {
   // so crawlers do not mistake dead legacy URLs for live pages.
   app.use("*", (req, res) => {
     const hasSession = Boolean(req.headers.cookie);
-    if (!hasSession && !ANONYMOUS_SPA_ROUTES.has(requestPath(req))) {
+    const pathname = requestPath(req);
+    // Shared links people open without signing in (session registration, certificate checks, invites)
+    // are real pages, so they keep a 200; only unknown anonymous paths get the 404.
+    const sharedLink = /^\/(cpd|cne|course|micro-course|join-cpr|verify-progress|resources|verify|invite|join|accept|certificate|certificates|challenge)\//.test(pathname);
+    if (!hasSession && !sharedLink && !ANONYMOUS_SPA_ROUTES.has(pathname)) {
       res.status(404).sendFile(appShell);
       return;
     }
-    res.sendFile(requestPath(req) === "/" ? path.resolve(distPath, "index.html") : appShell);
+    res.sendFile(pathname === "/" ? path.resolve(distPath, "index.html") : appShell);
   });
 }
