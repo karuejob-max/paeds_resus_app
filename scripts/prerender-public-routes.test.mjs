@@ -36,3 +36,13 @@ test("the app shell used by other routes does not contain the home page", async 
 
   assert.doesNotMatch(html, /No patient should die from a preventable emergency/);
 });
+
+for (const [route, file] of [["programs/nerp-acls", "og-nerp"], ["programs/ierp", "og-ierp"]]) {
+  test(`${route} shares its own preview image`, async () => {
+    const html = await readBuiltPage(`${route}/index.html`);
+    const url = `content="https://www.paedsresus.com/${file}.png"`;
+
+    assert.ok(html.includes(`property="og:image" ${url}`));
+    assert.ok(html.includes(`name="twitter:image" ${url}`));
+  });
+}
