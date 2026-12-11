@@ -6,7 +6,7 @@ import { getDb } from "../db";
 import {
   careSignalEvents,
   codeSignalEvents,
-  institutionalQiActions,
+  iersActionItems,
   institutionalQiEffectivenessReviews,
   institutionalQiCpdLinks,
   institutionalQiParticipationSnapshots,
@@ -24,6 +24,18 @@ import { assertInstitutionScope, type InstitutionScope } from "../lib/institutio
 import { assertInstitutionProductRole } from "../lib/institution-product-roles";
 import { participationRequirement, type FacilityLevel } from "@shared/institutional-pricing";
 import { canCloseQiReport, canTransitionQiAction, type QiActionStatus } from "../lib/institutional-trust-invariants";
+import {
+  OPEN_ACTION_STATUSES,
+  canonicalStatusToQi,
+  canonicalStatusesForQi,
+  defaultDueDate,
+  qiClosureNote,
+  qiPriorityToCanonical,
+  toQiActionView,
+} from "../lib/facility-actions";
+
+/** QI actions live in the facility's single action list (iers_action_items, source_type qi_report). */
+const isQiAction = eq(iersActionItems.sourceType, "qi_report");
 
 const reportTypes = ["safety_event", "improvement_project"] as const;
 const reportStatuses = ["draft", "submitted", "triaged", "action_planned", "in_progress", "effectiveness_review", "closed", "reopened"] as const;
@@ -220,7 +232,17 @@ export const institutionalQiRouter = router({
       const [report] = await db.select({ id: institutionalQiReports.id }).from(institutionalQiReports).where(and(eq(institutionalQiReports.id, input.reportId), eq(institutionalQiReports.institutionalAccountId, input.institutionalAccountId))).limit(1);
       if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "QI report not found." });
       if (input.ownerUserId) await assertActiveInstitutionMember(db, input.institutionalAccountId, input.ownerUserId);
-      const [created] = await db.insert(institutionalQiActions).values({ institutionalAccountId: input.institutionalAccountId, reportId: input.reportId, actionText: input.actionText, ownerUserId: input.ownerUserId ?? null, dueAt: input.dueAt ?? null, priority: input.priority }).$returningId();
+      const [created] = await db.insert(iersActionItems).values({
+        institutionId: input.institutionalAccountId,
+        sourceType: "qi_report",
+        sourceId: input.reportId,
+        title: input.actionText.slice(0, 255),
+        gapDescription: input.actionText,
+        ownerUserId: input.ownerUserId ?? null,
+        priority: qiPriorityToCanonical(input.priority),
+        dueDate: input.dueAt ?? defaultDueDate(),
+        createdByUserId: ctx.user.id,
+      }).$returningId();
       return { id: created.id };
     }),
 
@@ -231,15 +253,14 @@ export const institutionalQiRouter = router({
       const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
       if (input.reportId) await assertReportInScope(db, qiScope, input.institutionalAccountId, input.reportId);
       const now = new Date();
-      const predicates = [eq(institutionalQiActions.institutionalAccountId, input.institutionalAccountId)];
-      if (input.reportId) predicates.push(eq(institutionalQiActions.reportId, input.reportId));
+      const predicates = [eq(iersActionItems.institutionId, input.institutionalAccountId), isQiAction];
+      if (input.reportId) predicates.push(eq(iersActionItems.sourceId, input.reportId));
       if (input.facilityDepartmentId) predicates.push(eq(institutionalQiReports.facilityDepartmentId, input.facilityDepartmentId));
-      if (input.ownerUserId) predicates.push(eq(institutionalQiActions.ownerUserId, input.ownerUserId));
-      if (input.status) predicates.push(eq(institutionalQiActions.status, input.status));
-      if (input.overdue === true) predicates.push(lt(institutionalQiActions.dueAt, now), sql`${institutionalQiActions.status} IN ('open', 'in_progress')`);
-      if (input.overdue === false) predicates.push(sql`NOT (${institutionalQiActions.dueAt} < ${now} AND ${institutionalQiActions.status} IN ('open', 'in_progress'))`);
-      const rows = await db.select({ action: institutionalQiActions, reportDepartmentId: institutionalQiReports.facilityDepartmentId }).from(institutionalQiActions).innerJoin(institutionalQiReports, eq(institutionalQiReports.id, institutionalQiActions.reportId)).where(and(...predicates)).orderBy(desc(institutionalQiActions.updatedAt)).limit(input.limit);
-      return rows.map(({ action, reportDepartmentId }) => ({ ...action, reportDepartmentId, overdue: Boolean(action.dueAt && action.dueAt < now && (action.status === "open" || action.status === "in_progress")) }));
+      if (input.ownerUserId) predicates.push(eq(iersActionItems.ownerUserId, input.ownerUserId));
+      if (input.status) predicates.push(inArray(iersActionItems.status, canonicalStatusesForQi(input.status)));
+      const rows = await db.select({ action: iersActionItems, reportDepartmentId: institutionalQiReports.facilityDepartmentId }).from(iersActionItems).innerJoin(institutionalQiReports, and(eq(institutionalQiReports.id, iersActionItems.sourceId), eq(institutionalQiReports.institutionalAccountId, iersActionItems.institutionId))).where(and(...predicates)).orderBy(desc(iersActionItems.updatedAt)).limit(input.overdue === undefined ? input.limit : 1000);
+      const views = rows.map(({ action, reportDepartmentId }) => ({ ...toQiActionView(action, now), reportDepartmentId }));
+      return (input.overdue === undefined ? views : views.filter(v => v.overdue === input.overdue)).slice(0, input.limit);
     }),
 
   updateActionStatus: protectedProcedure
@@ -247,15 +268,24 @@ export const institutionalQiRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await dbOrThrow();
       const qiScope = await assertInstitutionScope(db, ctx.user, input.institutionalAccountId, "any");
-      const [action] = await db.select().from(institutionalQiActions).where(and(eq(institutionalQiActions.id, input.actionId), eq(institutionalQiActions.institutionalAccountId, input.institutionalAccountId))).limit(1);
-      if (!action) throw new TRPCError({ code: "NOT_FOUND", message: "QI action not found." });
+      const [action] = await db.select().from(iersActionItems).where(and(eq(iersActionItems.id, input.actionId), eq(iersActionItems.institutionId, input.institutionalAccountId), isQiAction)).limit(1);
+      if (!action || action.sourceId == null) throw new TRPCError({ code: "NOT_FOUND", message: "QI action not found." });
       await assertActionUpdateAuthority(db, ctx.user, input.institutionalAccountId, action.ownerUserId);
-      if (!canTransitionQiAction(action.status as QiActionStatus, input.status as QiActionStatus)) throw new TRPCError({ code: "BAD_REQUEST", message: `Cannot move a QI action from ${action.status} to ${input.status}.` });
+      const current = canonicalStatusToQi(action.status);
+      if (!canTransitionQiAction(current as QiActionStatus, input.status as QiActionStatus)) throw new TRPCError({ code: "BAD_REQUEST", message: `Cannot move a QI action from ${current} to ${input.status}.` });
       if (input.status === "completed" && !input.evidenceUrl?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Completion requires an evidence URL." });
       if (input.status === "cancelled" && input.reason.trim().length < 10) throw new TRPCError({ code: "BAD_REQUEST", message: "Cancellation requires a clear reason." });
       const now = new Date();
-      await db.update(institutionalQiActions).set({ status: input.status, evidenceUrl: input.evidenceUrl?.trim() || (input.status === "completed" ? action.evidenceUrl : null), completedAt: input.status === "completed" ? now : null, updatedAt: now }).where(eq(institutionalQiActions.id, input.actionId));
-      await db.insert(institutionalQiReportEvents).values({ institutionalAccountId: input.institutionalAccountId, reportId: action.reportId, fromStatus: action.status, toStatus: action.status, actorUserId: ctx.user.id, actorRole: ctx.user.role, reason: `QI action ${input.status}: ${input.reason}`, occurredAt: now });
+      const completed = input.status === "completed";
+      const ended = completed || input.status === "cancelled";
+      await db.update(iersActionItems).set({
+        status: completed ? "closed" : (input.status as "open" | "in_progress" | "cancelled"),
+        closureNote: completed ? qiClosureNote(input.evidenceUrl!.trim()) : input.status === "cancelled" ? `Cancelled in QI: ${input.reason.trim()}` : action.closureNote,
+        closedByUserId: ended ? ctx.user.id : action.closedByUserId,
+        closedAt: ended ? now : action.closedAt,
+        updatedAt: now,
+      }).where(eq(iersActionItems.id, action.id));
+      await db.insert(institutionalQiReportEvents).values({ institutionalAccountId: input.institutionalAccountId, reportId: action.sourceId, fromStatus: current, toStatus: current, actorUserId: ctx.user.id, actorRole: ctx.user.role, reason: `QI action ${input.status}: ${input.reason}`, occurredAt: now });
       return { success: true, id: action.id, status: input.status };
     }),
 
@@ -329,7 +359,7 @@ export const institutionalQiRouter = router({
       assertTransition(report.status as ReportStatus, input.nextStatus);
       if (input.nextStatus === "closed") {
         const [review] = await db.select({ outcome: institutionalQiEffectivenessReviews.outcome, followUpRequired: institutionalQiEffectivenessReviews.followUpRequired }).from(institutionalQiEffectivenessReviews).where(and(eq(institutionalQiEffectivenessReviews.reportId, input.reportId), eq(institutionalQiEffectivenessReviews.institutionalAccountId, input.institutionalAccountId))).orderBy(desc(institutionalQiEffectivenessReviews.reviewDate)).limit(1);
-        const [unresolved] = await db.select({ count: sql<number>`count(*)` }).from(institutionalQiActions).where(and(eq(institutionalQiActions.reportId, input.reportId), eq(institutionalQiActions.institutionalAccountId, input.institutionalAccountId), sql`${institutionalQiActions.status} IN ('open', 'in_progress')`));
+        const [unresolved] = await db.select({ count: sql<number>`count(*)` }).from(iersActionItems).where(and(isQiAction, eq(iersActionItems.sourceId, input.reportId), eq(iersActionItems.institutionId, input.institutionalAccountId), inArray(iersActionItems.status, [...OPEN_ACTION_STATUSES])));
         const unresolvedCount = Number(unresolved?.count ?? 0);
         if (!canCloseQiReport(review, unresolvedCount, input.reason)) throw new TRPCError({ code: "BAD_REQUEST", message: unresolvedCount > 0 ? "Resolve all open/in-progress QI actions before closure, or record an explicit justification in the closure reason." : "A verified effectiveness review with no unresolved follow-up is required before closing a QI report." });
       }

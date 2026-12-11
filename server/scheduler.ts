@@ -22,6 +22,7 @@ import { syncAllErtFromRotas } from "./lib/ert-auto-sync";
 import { runOwnerAlertSweep, sendOwnerDigest } from "./lib/owner-alerts";
 import { runScheduledProfessionalCredentialReminders } from "./professional-credential-reminders";
 import { runUtlDutyReminders } from "./lib/utl-duty-reminders";
+import { runActionEscalations } from "./lib/facility-actions";
 import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
 import { runPaymentThanks } from "./lib/payment-thanks";
 import { runNextStepNudges } from "./lib/next-step-nudges";
@@ -112,6 +113,7 @@ export function initializeScheduler() {
   // Professional credentials: 3/2/1-month and weekly-overdue reminders.
   scheduleProfessionalCredentialReminders();
   scheduleUtlDutyReminders();
+  scheduleActionEscalations();
   scheduleLicenceRotaReminders();
   scheduleIerpFirstInstalmentReminders();
   schedulePaymentThanks();
@@ -334,6 +336,22 @@ function scheduleIerpFirstInstalmentReminders() {
         if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] IERP first-instalment reminders: locked=${r.locked} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
       } catch (error) {
         console.error("[Scheduler] IERP first-instalment reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
+  );
+}
+
+/** Daily facility action sweep: owner reminder 7 days before due, IERS leads when due is missed, admins at 14 days overdue. */
+function scheduleActionEscalations() {
+  cron.schedule(
+    "20 7 * * *",
+    async () => {
+      try {
+        const r = await runActionEscalations();
+        if (r.actions > 0) console.log(`[Scheduler] Action escalations: actions=${r.actions} people=${r.people} emailed=${r.emailed} failed=${r.failed}`);
+      } catch (error) {
+        console.error("[Scheduler] Action escalations failed:", error);
       }
     },
     { timezone: "Africa/Nairobi" }
