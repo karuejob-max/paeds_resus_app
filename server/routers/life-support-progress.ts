@@ -160,6 +160,35 @@ export const lifeSupportProgressRouter = router({
     return { autoSince: since?.toISOString() ?? null };
   }),
 
+  /**
+   * User 360: what the learner has been sent, what they can switch off, their hands-on bookings, the Phase 3 days
+   * they asked for and their Life Support exam attempts. Read-only.
+   */
+  adminUserFollowUp: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(async ({ input }) => {
+    const db = await requireDb();
+    const id = input.userId;
+    const safe = async (q: ReturnType<typeof sql>) => { try { return rowsOf(await db.execute(q)); } catch (error) { console.warn("[user360 follow-up]", error instanceof Error ? error.message : error); return []; } };
+    const [prefs] = await safe(sql`SELECT emailNotifications AS email, courseUpdates AS course, achievementNotifications AS achievement, smsNotifications AS sms FROM userNotificationPreferences WHERE userId = ${id} LIMIT 1`);
+    const messages = await safe(sql`SELECT type, title, createdAt, \`read\` AS isRead FROM inAppNotifications WHERE userId = ${id} ORDER BY createdAt DESC LIMIT 25`);
+    const stageEmails = await safe(sql`SELECT course, stage, completed_at AS completedAt, kind, sent_at AS sentAt FROM life_support_stage_emails WHERE user_id = ${id} ORDER BY created_at DESC`);
+    const bookings = await safe(sql`
+      SELECT a.id, a.attendanceStatus AS status, a.createdAt AS bookedAt, s.scheduledDate AS sessionDate, s.startTime, s.location, s.trainingType, s.status AS sessionStatus, c.programType AS course
+      FROM trainingAttendance a JOIN trainingSchedules s ON s.id = a.trainingScheduleId JOIN courses c ON c.id = s.courseId
+      WHERE a.staffMemberId = ${id} ORDER BY s.scheduledDate DESC LIMIT 20`);
+    const examAttempts = await safe(sql`SELECT course, score, passed, started_at AS startedAt, submitted_at AS submittedAt FROM life_support_exam_attempts WHERE user_id = ${id} ORDER BY started_at DESC LIMIT 10`);
+    const lastActivity = await safe(sql`SELECT programType AS course, MAX(lastActivityAt) AS lastActivityAt FROM enrollments WHERE userId = ${id} AND programType IN ('bls','acls','pals','nrp') GROUP BY programType`);
+    return {
+      // No row means the defaults: everything on.
+      emailSettings: { email: prefs ? Boolean(Number(prefs.email)) : true, courseUpdates: prefs ? Boolean(Number(prefs.course)) : true, achievements: prefs ? Boolean(Number(prefs.achievement)) : true, sms: prefs ? Boolean(Number(prefs.sms)) : true },
+      messages: messages.map(m => ({ type: String(m.type), title: String(m.title), createdAt: m.createdAt, read: Boolean(Number(m.isRead)) })),
+      stageEmails: stageEmails.map(r => ({ course: String(r.course), stage: String(r.stage), completedAt: r.completedAt, kind: String(r.kind), sentAt: r.sentAt })),
+      phase3Request: await getRequest(db, id).catch(() => null),
+      bookings: bookings.map(b => ({ id: Number(b.id), course: String(b.course), status: String(b.status), sessionStatus: String(b.sessionStatus), sessionDate: b.sessionDate, startTime: b.startTime ?? null, location: b.location ?? null, trainingType: String(b.trainingType), bookedAt: b.bookedAt })),
+      examAttempts: examAttempts.map(e => ({ course: String(e.course), score: e.score == null ? null : Number(e.score), passed: e.passed == null ? null : Boolean(Number(e.passed)), startedAt: e.startedAt, submittedAt: e.submittedAt })),
+      lastActivity: lastActivity.map(r => ({ course: String(r.course), lastActivityAt: r.lastActivityAt })),
+    };
+  }),
+
   examBank: adminProcedure.query(() => ({ version: LIFE_SUPPORT_EXAM_BANK_VERSION, questions: LIFE_SUPPORT_EXAM_BANK })),
 
   setExamLive: adminProcedure.input(z.object({ live: z.boolean() })).mutation(async ({ input }) => {
