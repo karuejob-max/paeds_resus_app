@@ -1,3 +1,4 @@
+import { NRP_AT, PALS_AT } from "./referral-share";
 import type { CourseJourney, JourneyCourse } from "./training-journey";
 
 /**
@@ -92,6 +93,9 @@ export type StageEmailInput = {
   baseUrl: string;
   examTrack?: "aha" | "paeds_resus";
   kind: "catchup" | "stage";
+  programme?: LearnerProgramme;
+  /** NERP and IERP: the learner's share code and how many colleagues have paid so far. */
+  referral?: { code: string; count: number } | null;
 };
 
 const joinNames = (names: string[]) => names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -110,11 +114,44 @@ export function whereYouAre(journeys: CourseJourney[], _nextCourse: JourneyCours
   return `Where you are now: ${parts.join("; ")}.`;
 }
 
-/** The course that naturally follows the finished ones when the learner is not enrolled in it (BLS leads to ACLS). */
-export function nextCourseAfter(journeys: CourseJourney[]): { title: string; after: string; destination: string } | null {
-  const has = new Set(journeys.map(j => j.course));
-  if (has.has("bls") && !has.has("acls")) return { title: "ACLS", after: "BLS", destination: "/aha-courses" };
-  return null;
+/** The programme a learner is on, which decides the order of their training and what the email offers. */
+export type LearnerProgramme = "ierp" | "nerp" | "ilsp" | "aha_direct";
+
+export const PROGRAMME_LABEL: Record<LearnerProgramme, string> = {
+  ierp: "IERP",
+  nerp: "NERP",
+  ilsp: "Life Support Programme (ILSP)",
+  aha_direct: "AHA Direct",
+};
+
+/**
+ * The order of the learner's own training. NERP, IERP and ILSP run BLS then ACLS; a course bought on its own
+ * goes straight from its Phase 2 to the hands-on Phase 3, with no other course added.
+ */
+export function programmeOrderLine(programme: LearnerProgramme | undefined, journeys: CourseJourney[]): string | null {
+  const hasAcls = journeys.some(j => j.course === "acls");
+  const ladder = "BLS Phase 1 and 2, then ACLS Phase 1 and 2, then the hands-on Phase 3";
+  if (programme === "ierp" || programme === "nerp") return `Your ${PROGRAMME_LABEL[programme]} training goes in this order: ${ladder} and your final assessment.`;
+  if (programme === "ilsp") return `Your Life Support Programme goes in this order: ${ladder} and the Life Support final exam.`;
+  if (programme === "aha_direct") {
+    if (hasAcls && journeys.some(j => j.course === "bls")) return `Your training goes in this order: ${ladder} and your final assessment.`;
+    if (journeys.length === 1) return `Your ${journeys[0].title} course goes in this order: Phase 1 and 2 online, then the hands-on Phase 3 and your final assessment.`;
+    return null;
+  }
+  return hasAcls ? `The order of your training: ${ladder} and your final assessment.` : null;
+}
+
+/** NERP and IERP (the Backbone Offer): bringing colleagues opens PALS and NRP Phase 1 and 2 at no cost. */
+export function backboneBonus(programme: LearnerProgramme | undefined, referral: { code: string; count: number } | null | undefined, base: string):
+  { text: string[]; html: string } | null {
+  if ((programme !== "nerp" && programme !== "ierp") || !referral || referral.count >= NRP_AT) return null;
+  const nurse = `${base}/programs/nerp-acls?ref=${referral.code}&utm_source=email&utm_medium=stage&utm_campaign=bring-colleagues-nerp`;
+  const intern = `${base}/programs/ierp?ref=${referral.code}&utm_source=email&utm_medium=stage&utm_campaign=bring-colleagues-ierp`;
+  const p1 = `A bonus on ${PROGRAMME_LABEL[programme]}: share Paeds Resus with colleagues and PALS and NRP Phase 1 and 2 are free for you. When ${PALS_AT} colleagues enrol in NERP or IERP and pay their first instalment, PALS opens for you, and at ${NRP_AT} colleagues NRP opens too. PALS opens after you finish ACLS, and NRP after PALS. You have ${referral.count} of ${NRP_AT} so far.`;
+  return {
+    text: [p1, `Your link for nurses: ${nurse}`, `Your link for interns: ${intern}`],
+    html: `<p>${esc(p1)}</p><p><a href="${esc(nurse)}">Your link for nurses</a> &nbsp;|&nbsp; <a href="${esc(intern)}">Your link for interns</a></p>`,
+  };
 }
 
 export function buildStageEmail(input: StageEmailInput): { subject: string; text: string; html: string; nextLink: string | null } {
@@ -174,21 +211,17 @@ export function buildStageEmail(input: StageEmailInput): { subject: string; text
     const p = `You have finished every stage of ${joinNames(done)}. Your ${done.length > 1 ? "certificates are" : "certificate is"} in My credentials.`;
     textLines.push(p, `${base}/my-credentials`, "");
     htmlParts.push(`<p>${esc(p)}</p><p><a href="${esc(base)}/my-credentials">Open My credentials</a></p>`);
-    const after = nextCourseAfter(input.journeys);
-    if (after) {
-      const q = `When you are ready, ${after.title} is the next course after ${after.after}: ${base}${after.destination}`;
-      textLines.push(q, "");
-      htmlParts.push(`<p>When you are ready, ${esc(after.title)} is the next course after ${esc(after.after)}. <a href="${esc(base + after.destination)}">See ${esc(after.title)}</a></p>`);
-    }
   }
 
-  const order = "The order of your training: BLS Phase 1 and 2, then ACLS Phase 1 and 2, then the hands-on Phase 3 and your final assessment.";
+  const order = programmeOrderLine(input.programme, input.journeys);
+  const bonus = backboneBonus(input.programme, input.referral, base);
   const help = "If something is in your way, reply to this email and tell us. We would rather help you move than have you stuck.";
   const prefs = `You can switch these progress emails off in your notification settings (Achievement notifications): ${base}/account/notifications`;
-  const hasAcls = input.journeys.some(j => j.course === "acls");
-  if (hasAcls) textLines.push(order, "");
+  if (order) textLines.push(order, "");
+  if (bonus) textLines.push(...bonus.text, "");
   textLines.push(help, "", "Paeds Resus", "", prefs);
-  if (hasAcls) htmlParts.push(`<p style="color:#475569">${esc(order)}</p>`);
+  if (order) htmlParts.push(`<p style="color:#475569">${esc(order)}</p>`);
+  if (bonus) htmlParts.push(bonus.html);
   htmlParts.push(`<p>${esc(help)}</p><p>Paeds Resus</p><p style="font-size:12px;color:#64748b">You can switch these progress emails off in your <a href="${esc(base)}/account/notifications">notification settings</a>.</p>`);
 
   const html = `<div style="font-family:Arial,sans-serif;max-width:600px;color:#0f172a;line-height:1.5">${htmlParts.join("")}</div>`;

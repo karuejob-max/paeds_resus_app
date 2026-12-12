@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 
 const COURSE: Record<string, string> = { bls: "BLS", acls: "ACLS", pals: "PALS", nrp: "NRP" };
+const PROGRAMME: Record<string, string> = { ierp: "IERP", nerp: "NERP", ilsp: "ILSP", aha_direct: "AHA Direct" };
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00+03:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Nairobi" });
 
 /** Life support progress: phase counts, Phase 3 days learners asked for, stage-completion emails and the Life Support exam. */
@@ -100,15 +101,16 @@ export default function AdminLifeSupportProgress() {
             preview.isLoading ? <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Building the list…</p>
             : preview.data ? (
               <div className="space-y-3">
-                <p><strong>{recipients.length}</strong> learner(s) would get it. Skipped: {preview.data.skippedOptedOut} switched off emails, {preview.data.skippedAlreadySent} already emailed, {preview.data.skippedNoCompletedStage} with no finished stage.</p>
-                {preview.data.sample ? (
-                  <div className="rounded-md border">
-                    <p className="border-b p-2 font-medium">Sample: {preview.data.sample.subject}</p>
-                    <iframe title="Sample email" srcDoc={preview.data.sample.html} className="h-[420px] w-full" sandbox="" />
-                  </div>
-                ) : null}
+                <p><strong>{recipients.length}</strong> learner(s) would get it: {Object.entries(preview.data.byProgramme).filter(([, n]) => n > 0).map(([k, n]) => `${PROGRAMME[k] ?? k} ${n}`).join(", ") || "none"}.</p>
+                <p className="text-muted-foreground">Not emailed: {preview.data.skippedFreeAccess} joined only during free access (no programme, purchase or waiver), {preview.data.skippedProgrammeUnpaid} on NERP or IERP with no instalment paid, {preview.data.skippedOptedOut} switched off emails, {preview.data.skippedAlreadySent} already emailed, {preview.data.skippedNoCompletedStage} with no finished stage.</p>
+                {Object.entries(preview.data.samples).map(([k, sample]) => sample ? (
+                  <details key={k} className="rounded-md border">
+                    <summary className="cursor-pointer border-b p-2 font-medium">{PROGRAMME[k] ?? k} sample: {sample.subject}</summary>
+                    <iframe title={`${PROGRAMME[k] ?? k} sample email`} srcDoc={sample.html} className="h-[420px] w-full" sandbox="" />
+                  </details>
+                ) : null)}
                 <details><summary className="cursor-pointer">Recipient list</summary>
-                  <ul className="mt-2 max-h-72 overflow-auto space-y-1">{recipients.map(r => <li key={r.userId}>{r.name || "(no name)"}: {r.stages.join(", ")}{r.next ? ` → ${r.next.replace(/^https?:\/\/[^/]+/, "")}` : ""}</li>)}</ul>
+                  <ul className="mt-2 max-h-72 overflow-auto space-y-1">{recipients.map(r => <li key={r.userId}>{r.name || "(no name)"} ({PROGRAMME[r.programme] ?? r.programme}): {r.stages.join(", ")}{r.next ? ` → ${r.next.replace(/^https?:\/\/[^/]+/, "")}` : ""}</li>)}</ul>
                 </details>
                 <Button
                   disabled={!recipients.length || send.isPending}
