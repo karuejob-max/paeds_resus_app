@@ -20,6 +20,11 @@ export default function AdminLifeSupportProgress() {
     onSuccess: r => { toast.success(`Sent ${r.sent}. Failed ${r.failed}. Skipped ${r.skipped}.`); void utils.lifeSupportProgress.invalidate(); },
     onError: e => toast.error(e.message),
   });
+  const [sendAt, setSendAt] = useState("");
+  const schedule = trpc.lifeSupportProgress.scheduleCatchUp.useMutation({
+    onSuccess: r => { toast.success(r.catchUpAt ? "Catch-up scheduled." : "Scheduled catch-up cancelled."); void utils.lifeSupportProgress.adminOverview.invalidate(); },
+    onError: e => toast.error(e.message),
+  });
   const auto = trpc.lifeSupportProgress.setAutoStageEmails.useMutation({ onSuccess: () => utils.lifeSupportProgress.adminOverview.invalidate(), onError: e => toast.error(e.message) });
   const live = trpc.lifeSupportProgress.setExamLive.useMutation({ onSuccess: () => utils.lifeSupportProgress.adminOverview.invalidate(), onError: e => toast.error(e.message) });
 
@@ -72,6 +77,19 @@ export default function AdminLifeSupportProgress() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
+          <div className="rounded-md border p-3 space-y-2">
+            <p>
+              One-off catch-up email:{" "}
+              <strong>{o.stageEmails.catchUpAt ? `set to go ${new Date(o.stageEmails.catchUpAt).toLocaleString("en-GB", { timeZone: "Africa/Nairobi", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} (Nairobi)` : "not scheduled"}</strong>.
+              {o.stageEmails.lastCatchUp ? ` Last sent ${new Date(o.stageEmails.lastCatchUp.at).toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })}: ${o.stageEmails.lastCatchUp.sent} sent, ${o.stageEmails.lastCatchUp.failed} failed, ${o.stageEmails.lastCatchUp.skipped} skipped.` : ""}
+            </p>
+            <p className="text-muted-foreground">It is built from each learner's records at the moment it goes, and skips anyone already emailed.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="datetime-local" className="rounded-md border px-2 py-1" value={sendAt} onChange={e => setSendAt(e.target.value)} aria-label="Send the catch-up at" />
+              <Button variant="outline" disabled={!sendAt || schedule.isPending} onClick={() => schedule.mutate({ sendAt: new Date(sendAt).toISOString() })}>Schedule the catch-up</Button>
+              {o.stageEmails.catchUpAt ? <Button variant="outline" disabled={schedule.isPending} onClick={() => schedule.mutate({ sendAt: null })}>Cancel the scheduled send</Button> : null}
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => auto.mutate({ enabled: !o.stageEmails.autoSince })} disabled={auto.isPending}>
               {o.stageEmails.autoSince ? "Switch automatic emails off" : "Switch automatic emails on"}
