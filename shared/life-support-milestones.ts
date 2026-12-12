@@ -61,12 +61,10 @@ export function completedStagesFromJourneys(journeys: CourseJourney[]): Array<Pi
  */
 export function overallNextStep(journeys: CourseJourney[]): { course: JourneyCourse; label: string; destination: string; isPhase3: boolean } | null {
   const ordered = [...journeys].sort((a, b) => COURSE_ORDER.indexOf(a.course) - COURSE_ORDER.indexOf(b.course));
-  for (const j of ordered) {
-    if (j.percentComplete >= 100 && !j.next) continue;
-    if (!j.next) continue;
-    return { course: j.course, label: j.next.label, destination: j.next.destination, isPhase3: j.next.destination.startsWith("/aha-book-session") };
-  }
-  return null;
+  const steps = ordered.flatMap(j => j.next ? [{ course: j.course, label: j.next.label, destination: j.next.destination, isPhase3: j.next.destination.startsWith("/aha-book-session") }] : []);
+  // Online work (Phase 1 and 2 of every course, BLS first) comes before the hands-on Phase 3,
+  // so an ACLS learner finishes ACLS Phase 2 before being asked for Phase 3 days.
+  return steps.find(s => !s.isPhase3) ?? steps[0] ?? null;
 }
 
 /** Something the learner is waiting on us for (no step of their own), so the email can say so instead of a link. */

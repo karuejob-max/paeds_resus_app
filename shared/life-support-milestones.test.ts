@@ -48,4 +48,12 @@ describe("stage emails", () => {
     expect(bls.next?.destination).toBe("/life-support-exam/bls");
     expect(buildCourseJourney({ ...base, cognitiveComplete: true, phase2Done: 4, phase2Complete: true, phase3Complete: true }).next).toBeNull();
   });
+  it("asks for ACLS Phase 2 before the hands-on Phase 3 days", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true, phase2Done: 4, phase2Complete: true });
+    const acls = buildCourseJourney({ ...base, course: "acls", cognitiveComplete: true, proofVerified: true, phase2Total: 5, phase2Done: 1, blsPhase2Complete: true });
+    const next = overallNextStep([bls, acls]);
+    expect(next?.course).toBe("acls");
+    expect(next?.isPhase3).toBe(false);
+    expect(overallNextStep([bls])?.isPhase3).toBe(true);
+  });
 });
