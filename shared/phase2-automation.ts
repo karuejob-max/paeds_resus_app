@@ -110,17 +110,20 @@ export function getPhase2Requirements(programType: PracticeLabProgramType): Phas
   return (COMMON_REQUIREMENTS[programType] ?? []).map((requirement) => ({ ...requirement }));
 }
 
+/** True when one saved attempt counts towards one requirement (the single rule used by the gate and by admin views). */
+export function isQualifyingPhase2Attempt(requirement: Phase2Requirement, attempt: Phase2Attempt): boolean {
+  return attempt.evidenceStatus !== "rejected" &&
+    attempt.evidenceStatus !== "formative_only" &&
+    !attempt.criticalFailure &&
+    isCurrentScenarioEvidence(attempt.trackId, attempt.scenarioId, attempt.scenarioVersion) &&
+    (!requirement.trackIds || requirement.trackIds.includes(attempt.trackId)) &&
+    (!requirement.scenarioIds || requirement.scenarioIds.includes(attempt.scenarioId)) &&
+    attempt.passed && attempt.score >= requirement.minimumScore;
+}
+
 export function calculatePhase2AutomationStatus(programType: PracticeLabProgramType, attempts: readonly Phase2Attempt[]): Phase2AutomationStatus {
   const requirements = getPhase2Requirements(programType).map((requirement) => {
-    const matching = attempts.filter((attempt) =>
-      attempt.evidenceStatus !== "rejected" &&
-      attempt.evidenceStatus !== "formative_only" &&
-      !attempt.criticalFailure &&
-      isCurrentScenarioEvidence(attempt.trackId, attempt.scenarioId, attempt.scenarioVersion) &&
-      (!requirement.trackIds || requirement.trackIds.includes(attempt.trackId)) &&
-      (!requirement.scenarioIds || requirement.scenarioIds.includes(attempt.scenarioId)) &&
-      attempt.passed && attempt.score >= requirement.minimumScore,
-    );
+    const matching = attempts.filter((attempt) => isQualifyingPhase2Attempt(requirement, attempt));
     const distinctScenarioIds = new Set(matching.map((attempt) => attempt.scenarioId));
     const bestScore = matching.reduce((best, attempt) => Math.max(best, attempt.score), 0);
     return { ...requirement, attempts: distinctScenarioIds.size, bestScore, complete: distinctScenarioIds.size >= requirement.requiredAttempts };

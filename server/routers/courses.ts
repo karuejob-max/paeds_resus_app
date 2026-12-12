@@ -100,7 +100,7 @@ async function assertAclsElearningProof(db: any, userId: number, programType: "a
     throw new TRPCError({ code: "FORBIDDEN", message: "Complete the BLS cognitive refresh on this platform before starting the ACLS prerequisite step." });
   }
   if (!proof.courseCognitiveComplete) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Complete the ${programType.toUpperCase()} cognitive modules before uploading the AHA prework evidence." });
+    throw new TRPCError({ code: "FORBIDDEN", message: `Complete the ${programType.toUpperCase()} cognitive modules before uploading the AHA prework evidence.` });
   }
   if (!proof.proofComplete) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Upload your Precourse Self-Assessment score and the Precourse Self-Assessment and Video Prework Completion Certificate from elearning.heart.org before booking Phase 2." });
