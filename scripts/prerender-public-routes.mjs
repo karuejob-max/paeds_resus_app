@@ -64,10 +64,10 @@ try {
   const shellPath = resolve(root, "dist/public/app-shell.html");
   await copyFile(resolve(root, "dist/public/index.html"), shellPath);
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
   });
-  for (const route of routes) {
+  async function prerender(page, route) {
     await page.goto(`http://127.0.0.1:${port}${route}`, {
       waitUntil: "networkidle",
     });
@@ -80,6 +80,24 @@ try {
     await writeFile(target, await page.content(), "utf8");
     console.log(`Prerendered ${route}`);
   }
+  // "/" goes first and alone, exactly as before: every later route starts from the page it leaves behind.
+  // The other routes are independent, so a few tabs render them side by side. This keeps Render builds short,
+  // because build minutes are billed (see docs/RENDER_BUILD_BUDGET.md).
+  const [firstRoute, ...otherRoutes] = routes;
+  const firstPage = await context.newPage();
+  await prerender(firstPage, firstRoute);
+  await firstPage.close();
+  const queue = [...otherRoutes];
+  const tabs = Math.max(1, Number(process.env.PRERENDER_CONCURRENCY) || 4);
+  await Promise.all(
+    Array.from({ length: Math.min(tabs, queue.length) }, async () => {
+      const page = await context.newPage();
+      for (let route = queue.shift(); route; route = queue.shift()) {
+        await prerender(page, route);
+      }
+      await page.close();
+    })
+  );
   await browser.close();
 } finally {
   if (server.pid) {
