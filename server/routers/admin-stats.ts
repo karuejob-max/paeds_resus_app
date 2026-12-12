@@ -58,6 +58,7 @@ import {
 } from "../../shared/fellowship-launch-checklist";
 import { FELLOWSHIP_LAUNCH_READINESS } from "../../shared/fellowship-launch-gate";
 import { getAdminPaymentLedger } from "../lib/unified-payment-admin-ledger";
+import { loadAdminLifeSupportJourney } from "../lib/admin-life-support-journey";
 import { buildTrainingEnrollmentLedgerView } from "../../shared/training-product-taxonomy";
 import { resolveSettledRead } from "../lib/section-read";
 
@@ -517,6 +518,21 @@ export const adminStatsRouter = router({
       const total = Number(countResult[0]?.count ?? 0);
 
       return { users: resultWithMentor, total };
+    }),
+
+  /**
+   * Read-only life support journey for User 360: each course's phases, every Phase 2
+   * requirement with what is still missing, simulation results, the Phase 3 booking
+   * checks, access or fee waiver and the final exam. Admins only; never writes.
+   */
+  getUserLifeSupportJourney: adminProcedure
+    .input(z.object({ userId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      }
+      return loadAdminLifeSupportJourney(db, input.userId);
     }),
 
   /**

@@ -29,6 +29,7 @@ import { ADULT_ACLS_FREE_THINKING_SECONDS, ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, 
 import { NRP_MAX_ACTION_ADVANCE_SECONDS, NRP_SCENARIOS, NRP_SCENARIO_VERSION, NRP_WORLD_VERSION, advanceNrpSimulation, calculateNrpTrainingEvidence, createNrpSimulation, reduceNrpSimulation, type NrpCommand, type NrpScenarioId, type NrpState } from "../../shared/nrp-simulation-world";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
 import { persistAdultAclsCompletion } from "../lib/persist-acls-completion";
+import { issueMegacodeTicket, saveAclsMegacode, verifyMegacodeTicket } from "../lib/acls-megacode-record";
 import { calculatePhase2AutomationStatus, scoreAuthoritativeChoiceAttempt, scoreCardiacArrestEventLog, scoreDedicatedSimulation, scoreFormativeEventLog } from "../../shared/phase2-automation";
 
 const PHASE2_LEDGER_PROGRAMS = ["acls", "pals", "nrp", "heartsaver"] as const;
@@ -343,6 +344,39 @@ export const practiceLabRouter = router({
       // A signed "Run my code" link, only for a run that ended with the patient safe.
       const challengePathForRun = state.patient.phase === "ended" ? challengePath({ scenarioId: state.scenarioId, score: automatedScore, seconds: state.elapsedSeconds }, ctx.user.id) : null;
       return { success: true, evidenceStatus: persisted.evidenceStatus, evidence: persisted.evidence, syntheticTrainingOnly: true, countsTowardPhase2: persisted.countsTowardPhase2, challengePath: challengePathForRun, previousBestSeconds };
+    }),
+
+  /** Deals a megacode: three patients chosen by the server, with a signed ticket so the result can be saved. */
+  startAclsMegacode: protectedProcedure
+    .input(z.object({ enrollmentId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      assertTrainingWorkspaceOrAdmin(ctx.user);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const [enrollment] = await db.select({ id: enrollments.id, programType: enrollments.programType })
+        .from(enrollments).where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user.id))).limit(1);
+      if (!enrollment || enrollment.programType !== "acls") throw new TRPCError({ code: "FORBIDDEN", message: "An Adult ACLS enrollment is required for the megacode" });
+      await assertPhase1Complete(db, ctx.user, enrollment.id);
+      return issueMegacodeTicket(ctx.user.id, enrollment.id);
+    }),
+
+  /** Saves a finished megacode from its three saved runs. Pass: all three finished, 70% average, no critical error. */
+  submitAclsMegacode: protectedProcedure
+    .input(z.object({
+      enrollmentId: z.number(),
+      seed: z.number().int(),
+      issuedAt: z.number().int(),
+      token: z.string().min(10).max(64),
+      sessionIds: z.array(z.number().int().positive()).length(3),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      assertTrainingWorkspaceOrAdmin(ctx.user);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      if (!verifyMegacodeTicket(ctx.user.id, input.enrollmentId, input)) throw new TRPCError({ code: "BAD_REQUEST", message: "This megacode has expired or could not be verified. Start a new megacode." });
+      const saved = await saveAclsMegacode(db, { userId: ctx.user.id, ...input });
+      if (!saved.ok) throw new TRPCError({ code: "BAD_REQUEST", message: `${saved.reason} This megacode could not be saved.` });
+      return saved;
     }),
 
   startNrpSession: protectedProcedure

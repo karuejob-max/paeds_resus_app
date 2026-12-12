@@ -31,4 +31,7 @@ describe("decidePhase2CompletionAction", () => {
     expect(decidePhase2CompletionAction({ supported: false, ready: true, existing: active(), currentVersion: V })).toBe("revoke");
     expect(decidePhase2CompletionAction({ supported: false, ready: false, existing: active(), currentVersion: V })).toBe("revoke");
   });
+  it("keeps a learner's earlier-set completion when they are ready only because a newer requirement is not asked of them", () => {
+    expect(decidePhase2CompletionAction({ supported: true, ready: true, grandfathered: true, existing: active("old"), currentVersion: V })).toBe("noop");
+  });
 });

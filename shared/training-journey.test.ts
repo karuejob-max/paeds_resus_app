@@ -39,4 +39,16 @@ describe("buildCourseJourney", () => {
     const done = buildCourseJourney({ ...base, course: "bls", phase2Total: 4, phase2Done: 4, phase2Complete: true, cognitiveComplete: true });
     expect(done.next?.destination).toBe("/aha-book-session");
   });
+  it("holds ACLS or PALS booking until BLS Phase 2 is done", () => {
+    const ready = { ...base, cognitiveComplete: true, proofVerified: true, phase2Done: 5, phase2Complete: true };
+    const waiting = buildCourseJourney({ ...ready, blsPhase2Complete: false });
+    expect(waiting.next?.destination).toBe("/bls-practice");
+    expect(waiting.steps.find(s => s.key === "phase_3")?.status).toBe("locked");
+    expect(waiting.steps.find(s => s.key === "phase_3")?.detail).toContain("BLS Phase 2");
+    expect(buildCourseJourney({ ...ready, blsPhase2Complete: true }).next?.destination).toBe("/aha-book-session");
+    expect(buildCourseJourney({ ...ready, course: "pals", blsPhase2Complete: false }).next?.destination).toBe("/bls-practice");
+    // Unknown (left out) behaves as before, and a learner already signed off for Phase 3 is never sent back.
+    expect(buildCourseJourney(ready).next?.destination).toBe("/aha-book-session");
+    expect(buildCourseJourney({ ...ready, phase3Complete: true, blsPhase2Complete: false }).steps.find(s => s.key === "phase_3")?.status).toBe("complete");
+  });
 });

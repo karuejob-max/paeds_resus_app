@@ -51,6 +51,11 @@ describe("ACLS hub progress", () => {
     const next = nextBestRun(scenarioStats([]), { requirements: [{ id: "team-roles", label: "roles", complete: false, trackIds: ["acls_role_drill"] }] });
     expect(next.qualifying).toBe(false);
   });
+  it("skips the megacode requirement, which has its own card", () => {
+    const next = nextBestRun(scenarioStats([]), { requirements: [{ id: "megacode", label: "Megacode", complete: false, trackIds: ["acls_megacode"], scenarioIds: ["megacode"] }] });
+    expect(next.scenarioId).toBeTruthy();
+    expect(next.scenarioId).not.toBe("megacode");
+  });
   it("suggests the weakest scenario once Phase 2 is met", () => {
     const next = nextBestRun(scenarioStats([run({ scenarioId: "pea", score: 75 })]), { requirements: [{ id: "x", label: "x", complete: true }] });
     expect(next.qualifying).toBe(false);

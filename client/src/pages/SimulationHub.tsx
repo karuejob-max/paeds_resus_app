@@ -12,7 +12,7 @@ import { AiRoleplayTrack } from "@/components/practice-lab/AiRoleplayTrack";
 import { PalsCapstoneSimulation } from "@/components/PalsCapstoneSimulation";
 import { SimulationWorldRoom } from "@/components/SimulationWorldRoom";
 import { AclsHubHome } from "@/components/AclsHubHome";
-import { buildMegacode, megacodeVerdict, type MegacodeResult } from "@shared/acls-megacode";
+import { megacodeVerdict, type MegacodeResult, type MegacodeVerdict } from "@shared/acls-megacode";
 import { AdultAclsSimulationRoom } from "@/components/AdultAclsSimulationRoom";
 import { NrpSimulationRoom } from "@/components/NrpSimulationRoom";
 import { InteractiveResuscitationTrack } from "@/components/InteractiveResuscitationTrack";
@@ -78,7 +78,10 @@ export default function SimulationHub() {
       ? "missions"
       : "selector";
   const [playingScenarioId, setPlayingScenarioId] = useState<string | null>(null);
-  const [megacode, setMegacode] = useState<{ ids: string[]; results: MegacodeResult[] } | null>(null);
+  const [megacode, setMegacode] = useState<MegacodeRun | null>(null);
+  const [megacodeError, setMegacodeError] = useState<string | null>(null);
+  const startMegacodeMutation = trpc.practiceLab.startAclsMegacode.useMutation();
+  const submitMegacodeMutation = trpc.practiceLab.submitAclsMegacode.useMutation();
   const [programType, setProgramType] = useState<PracticeLabProgramType>("pals");
   const [showPathways, setShowPathways] = useState(false);
   const [selectedProgram, setSelectedProgram] = useState<PracticeLabProgramType>(() => {
@@ -316,11 +319,30 @@ export default function SimulationHub() {
     }
   };
 
-  const startMegacode = () => {
-    const ids = buildMegacode(Math.floor(Math.random() * 2 ** 31));
-    setMegacode({ ids, results: [] });
-    playAclsScenario(ids[0], true);
+  // The server deals the three patients and signs the deal, so the finished megacode can be saved and count toward Phase 2.
+  const startMegacode = async () => {
+    const enr = eligibleEnrollments[0];
+    if (!enr) return;
+    setMegacodeError(null);
+    try {
+      const ticket = await startMegacodeMutation.mutateAsync({ enrollmentId: enr.id });
+      setMegacode({ ids: ticket.ids, results: [], ticket: { seed: ticket.seed, issuedAt: ticket.issuedAt, token: ticket.token }, enrollmentId: enr.id, saved: null, saving: false, saveError: null });
+      playAclsScenario(ticket.ids[0], true);
+    } catch (error) {
+      setMegacodeError(error instanceof Error ? error.message : "The megacode could not be started. Check your connection and try again.");
+    }
   };
+
+  // Save the megacode once the third patient's run is saved.
+  useEffect(() => {
+    if (!megacode || megacode.results.length < megacode.ids.length || megacode.saved || megacode.saving || megacode.saveError) return;
+    const run = megacode;
+    setMegacode({ ...run, saving: true });
+    submitMegacodeMutation.mutateAsync({ enrollmentId: run.enrollmentId, ...run.ticket, sessionIds: run.results.map((r) => r.sessionId) })
+      .then((result) => { setMegacode((m) => (m && m.ticket.token === run.ticket.token ? { ...m, saving: false, saved: result.verdict } : m)); void refreshLearningState(); })
+      .catch((error) => setMegacode((m) => (m && m.ticket.token === run.ticket.token ? { ...m, saving: false, saveError: error instanceof Error ? error.message : "The megacode could not be saved." } : m)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [megacode?.results.length]);
 
   const playAclsScenario = (scenarioId: string, hideName = false) => {
     const enr = eligibleEnrollments[0];
@@ -467,7 +489,7 @@ export default function SimulationHub() {
             <CardContent className="space-y-3"><div className="h-2 overflow-hidden rounded-lg bg-slate-950/70" role="progressbar" aria-label="Phase 2 automated mastery progress" aria-valuemin={0} aria-valuemax={phase2Status.totalRequirements} aria-valuenow={phase2Status.completedRequirements}><div className={`h-full rounded-lg transition-all ${phase2Status.phase3Eligible ? "bg-emerald-300" : "bg-cyan-300"}`} style={{ width: `${phase2Status.totalRequirements ? Math.round((phase2Status.completedRequirements / phase2Status.totalRequirements) * 100) : 0}%` }} /></div><p className="text-sm font-semibold text-slate-100">{phase2Status.nextAction}</p>{phase2Recommendation && <div className="rounded-lg border border-emerald-300/40 bg-emerald-300/10 p-3"><p className="text-xs font-bold uppercase tracking-wide text-emerald-200">Your next best step</p><p className="mt-1 font-semibold text-white">{phase2Recommendation.scenarioTitle}</p><p className="mt-1 text-xs leading-5 text-emerald-100/80">{phase2Recommendation.reason}</p><Button className="mt-3 min-h-11 bg-emerald-300 text-slate-950 hover:bg-emerald-200" onClick={openRecommendedPhase2Scenario}>Open recommended rehearsal <span className="ml-2">→</span></Button></div>}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{phase2Status.requirements.map((requirement) => <div key={requirement.id} className={`rounded-lg border p-3 text-xs ${requirement.complete ? "border-emerald-400/30 bg-emerald-400/10" : "border-slate-800 bg-slate-950/60"}`}><div className="flex items-start justify-between gap-2"><span className="font-semibold text-slate-100">{requirement.label}</span><span className={requirement.complete ? "text-emerald-300" : "text-amber-200"}>{requirement.complete ? "Complete" : `${requirement.attempts}/${requirement.requiredAttempts}`}</span></div><p className="mt-1 text-slate-400">Best qualifying score: {requirement.bestScore}% · target {requirement.minimumScore}%</p></div>)}</div><p className="text-[11px] leading-5 text-slate-400">Automated mastery may make you eligible for a governed next step only where the server has approved that course lane; it never issues an AHA credential or replaces Phase 3 practical assessment.</p></CardContent>
           </Card>}
 
-          {stage === "map" && selectedEnrollment && effectiveProgram === "acls" && <AclsHubHome phase2Status={phase2Status} onPlay={(id) => { setMegacode(null); playAclsScenario(id); }} onMegacode={startMegacode} />}
+          {stage === "map" && selectedEnrollment && effectiveProgram === "acls" && <AclsHubHome phase2Status={phase2Status} onPlay={(id) => { setMegacode(null); playAclsScenario(id); }} onMegacode={() => void startMegacode()} megacodeError={megacodeError} megacodeStarting={startMegacodeMutation.isPending} />}
           {stage === "map" && selectedEnrollment && effectiveProgram !== "acls" && (
             <div className="grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
               <Card className="border-slate-800 bg-slate-900 text-white">
@@ -502,7 +524,7 @@ export default function SimulationHub() {
           )}
 
           {stage === "playing" && effectiveEnrollmentId && (
-            <div className="space-y-4">{selectedMission.trackId !== "adult_acls_world" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3"><div><p className="text-xs uppercase tracking-[0.16em] text-cyan-300">Live {effectiveProgram.toUpperCase()} mission</p><p className="font-semibold">{liveScenarioTitle}</p><p className="mt-1 text-xs text-slate-400" aria-live="polite">{liveScenarioTitle} · Action feedback and patient response appear inside the room. {liveEvidenceCopy}</p></div>{selectedMission.trackId === "nrp_world" ? <span className="text-[11px] leading-4 text-slate-400 sm:text-xs">Use “Exit without saving” below to close this session safely.</span> : <Button size="sm" variant="outline" className="gap-2 border-slate-600 text-slate-200" onClick={() => { setStage("map"); void refreshLearningState(); }}><RotateCcw className="h-4 w-4" />Exit to map</Button>}</div>}<div className="rounded-xl bg-white p-3 text-slate-950">{selectedMission.trackId === "adult_acls_world" && effectiveProgram === "acls" && <AdultAclsSimulationRoom key={`acls-${effectiveEnrollmentId}-${playingScenarioId ?? effectiveScenarioId ?? "default"}`} enrollmentId={effectiveEnrollmentId} initialScenarioId={(playingScenarioId ?? effectiveScenarioId) as never} initialMode="standard" lockMode onResult={(r) => setMegacode((m) => (m && m.results.length < m.ids.length ? { ...m, results: [...m.results, r] } : m))} afterResult={megacode ? <MegacodeStep megacode={megacode} onNext={() => playAclsScenario(megacode.ids[megacode.results.length], true)} onDone={() => { setMegacode(null); setStage("map"); }} /> : undefined} onComplete={() => void refreshLearningState()} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "nrp_world" && effectiveProgram === "nrp" && <NrpSimulationRoom enrollmentId={effectiveEnrollmentId} initialScenarioId={(playingScenarioId ?? effectiveScenarioId) as never} onComplete={() => void refreshLearningState()} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "simulation_world" && <SimulationWorldRoom {...trackProps} onComplete={() => void refreshLearningState()} />}{selectedMission.trackId === "cardiac_arrest" && selectedMission.id === "first-minutes" && <InteractiveResuscitationTrack programType={effectiveProgram} enrollmentId={effectiveEnrollmentId} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "cardiac_arrest" && selectedMission.id === "cardiac-arrest-scenarios" && <CardiacArrestTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "abcde" && <AbcdeTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} />}{selectedMission.trackId === "rhythm_recognition" && <RhythmRecognitionTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} />}{selectedMission.trackId === "ai_interactive_roleplay" && <AiRoleplayTrack {...trackProps} />}{selectedMission.trackId === "shock_no_shock" && <ShockNoShockTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} />}{selectedMission.trackId === "pals_capstone" && <div className="space-y-4"><PalsCapstoneSimulation key={capstoneKey} patientAge={2} patientWeight={12} onComplete={handleCapstoneComplete} onClose={() => setStage("map")} />{capstoneResult && <Card className="border-emerald-200 bg-emerald-50"><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-semibold text-emerald-900">{capstoneResult.simReady ? "Capstone passed — Sim-Ready" : "Capstone complete — another rehearsal recommended"}</p><p className="text-sm text-emerald-800">Score {capstoneResult.score}%. Use the debrief and repeat the weak phase before progressing.</p></div><Button size="sm" variant="outline" onClick={() => { setCapstoneResult(null); setCapstoneKey((key) => key + 1); }}>Repeat capstone</Button></CardContent></Card>}</div>}</div></div>
+            <div className="space-y-4">{selectedMission.trackId !== "adult_acls_world" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3"><div><p className="text-xs uppercase tracking-[0.16em] text-cyan-300">Live {effectiveProgram.toUpperCase()} mission</p><p className="font-semibold">{liveScenarioTitle}</p><p className="mt-1 text-xs text-slate-400" aria-live="polite">{liveScenarioTitle} · Action feedback and patient response appear inside the room. {liveEvidenceCopy}</p></div>{selectedMission.trackId === "nrp_world" ? <span className="text-[11px] leading-4 text-slate-400 sm:text-xs">Use “Exit without saving” below to close this session safely.</span> : <Button size="sm" variant="outline" className="gap-2 border-slate-600 text-slate-200" onClick={() => { setStage("map"); void refreshLearningState(); }}><RotateCcw className="h-4 w-4" />Exit to map</Button>}</div>}<div className="rounded-xl bg-white p-3 text-slate-950">{selectedMission.trackId === "adult_acls_world" && effectiveProgram === "acls" && <AdultAclsSimulationRoom key={`acls-${effectiveEnrollmentId}-${playingScenarioId ?? effectiveScenarioId ?? "default"}`} enrollmentId={effectiveEnrollmentId} initialScenarioId={(playingScenarioId ?? effectiveScenarioId) as never} initialMode="standard" lockMode onResult={(r) => setMegacode((m) => (m && m.results.length < m.ids.length && r.scenarioId === m.ids[m.results.length] && r.sessionId ? { ...m, results: [...m.results, { ...r, sessionId: r.sessionId }] } : m))} afterResult={megacode ? <MegacodeStep megacode={megacode} onNext={() => playAclsScenario(megacode.ids[megacode.results.length], true)} onDone={() => { setMegacode(null); setStage("map"); }} /> : undefined} onComplete={() => void refreshLearningState()} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "nrp_world" && effectiveProgram === "nrp" && <NrpSimulationRoom enrollmentId={effectiveEnrollmentId} initialScenarioId={(playingScenarioId ?? effectiveScenarioId) as never} onComplete={() => void refreshLearningState()} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "simulation_world" && <SimulationWorldRoom {...trackProps} onComplete={() => void refreshLearningState()} />}{selectedMission.trackId === "cardiac_arrest" && selectedMission.id === "first-minutes" && <InteractiveResuscitationTrack programType={effectiveProgram} enrollmentId={effectiveEnrollmentId} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "cardiac_arrest" && selectedMission.id === "cardiac-arrest-scenarios" && <CardiacArrestTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} onExit={() => { setStage("map"); void refreshLearningState(); }} />}{selectedMission.trackId === "abcde" && <AbcdeTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} />}{selectedMission.trackId === "rhythm_recognition" && <RhythmRecognitionTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} />}{selectedMission.trackId === "ai_interactive_roleplay" && <AiRoleplayTrack {...trackProps} />}{selectedMission.trackId === "shock_no_shock" && <ShockNoShockTrack {...trackProps} initialScenarioId={effectiveScenarioId ?? undefined} />}{selectedMission.trackId === "pals_capstone" && <div className="space-y-4"><PalsCapstoneSimulation key={capstoneKey} patientAge={2} patientWeight={12} onComplete={handleCapstoneComplete} onClose={() => setStage("map")} />{capstoneResult && <Card className="border-emerald-200 bg-emerald-50"><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-semibold text-emerald-900">{capstoneResult.simReady ? "Capstone passed — Sim-Ready" : "Capstone complete — another rehearsal recommended"}</p><p className="text-sm text-emerald-800">Score {capstoneResult.score}%. Use the debrief and repeat the weak phase before progressing.</p></div><Button size="sm" variant="outline" onClick={() => { setCapstoneResult(null); setCapstoneKey((key) => key + 1); }}>Repeat capstone</Button></CardContent></Card>}</div>}</div></div>
           )}
           </>}
         </div>
@@ -512,12 +534,23 @@ export default function SimulationHub() {
 }
 
 
-function MegacodeStep({ megacode, onNext, onDone }: { megacode: { ids: string[]; results: MegacodeResult[] }; onNext: () => void; onDone: () => void }) {
+type MegacodeRun = {
+  ids: string[];
+  results: Array<MegacodeResult & { sessionId: number }>;
+  ticket: { seed: number; issuedAt: number; token: string };
+  enrollmentId: number;
+  saved: MegacodeVerdict | null;
+  saving: boolean;
+  saveError: string | null;
+};
+
+function MegacodeStep({ megacode, onNext, onDone }: { megacode: MegacodeRun; onNext: () => void; onDone: () => void }) {
   const done = megacode.results.length;
   if (done === 0) return null;
   if (done < megacode.ids.length) {
     return <div className="rounded-xl border border-rose-400/40 bg-rose-950/40 p-4 text-white" data-testid="megacode-next"><p className="font-semibold">Megacode: patient {done} of {megacode.ids.length} done</p><p className="mt-1 text-sm text-slate-300">Your next patient is already at the bedside. No names, no hints.</p><Button className="mt-3 bg-rose-500 text-white hover:bg-rose-400" onClick={onNext}>Next patient ({done + 1} of {megacode.ids.length})</Button></div>;
   }
-  const v = megacodeVerdict(megacode.results, megacode.ids.length);
-  return <div className={`rounded-xl border p-4 text-white ${v.passed ? "border-emerald-400/50 bg-emerald-950/40" : "border-amber-400/50 bg-amber-950/40"}`} data-testid="megacode-result"><p className="text-lg font-semibold">{v.passed ? "Megacode passed" : "Megacode not passed yet"}: average {v.average}%</p><ul className="mt-2 space-y-1 text-sm">{megacode.results.map((r, i) => <li key={i}>Patient {i + 1}: {r.scenarioId.replace(/-/g, " ")}, {r.score}%{r.criticalFailures ? ", critical error" : ""}</li>)}</ul>{v.reasons.length > 0 && <p className="mt-2 text-sm text-amber-100">{v.reasons.join(" ")}</p>}<p className="mt-2 text-xs text-slate-300">This is simulator practice. It is not an ACLS certificate.</p><Button className="mt-3" variant="secondary" onClick={onDone}>Back to the hub</Button></div>;
+  if (megacode.saving) return <div className="rounded-xl border border-slate-600 bg-slate-900 p-4 text-white" data-testid="megacode-saving"><p className="font-semibold">Saving your megacode…</p></div>;
+  const v = megacode.saved ?? megacodeVerdict(megacode.results, megacode.ids.length);
+  return <div className={`rounded-xl border p-4 text-white ${v.passed ? "border-emerald-400/50 bg-emerald-950/40" : "border-amber-400/50 bg-amber-950/40"}`} data-testid="megacode-result"><p className="text-lg font-semibold">{v.passed ? "Megacode passed" : "Megacode not passed yet"}: average {v.average}%</p><ul className="mt-2 space-y-1 text-sm">{megacode.results.map((r, i) => <li key={i}>Patient {i + 1}: {r.scenarioId.replace(/-/g, " ")}, {r.score}%{r.criticalFailures ? ", critical error" : ""}</li>)}</ul>{v.reasons.length > 0 && <p className="mt-2 text-sm text-amber-100">{v.reasons.join(" ")}</p>}{megacode.saveError ? <p className="mt-2 text-sm text-amber-100">{megacode.saveError}</p> : megacode.saved ? <p className="mt-2 text-xs text-slate-300">{v.passed ? "Saved. It counts toward your ACLS Phase 2." : "Saved. Start another megacode when you are ready; a pass counts toward your ACLS Phase 2."} It is not an ACLS certificate.</p> : null}<Button className="mt-3" variant="secondary" onClick={onDone}>Back to the hub</Button></div>;
 }

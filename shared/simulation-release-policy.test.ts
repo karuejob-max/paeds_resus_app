@@ -5,6 +5,7 @@ import { getSimulationScenarioCatalog } from "./simulation-scenario-catalog";
 import { BLS_SCENARIOS } from "./bls-simulation-world";
 import { PALS_SCENARIOS } from "./pals-simulation-world";
 import { NRP_SITUATIONS } from "./nrp-situations";
+import { buildMegacode } from "./acls-megacode";
 import type { PracticeLabProgramType } from "./practice-lab-types";
 
 const QUALIFYING_PROGRAMS: readonly PracticeLabProgramType[] = ["bls", "acls", "pals", "nrp", "heartsaver"];
@@ -44,6 +45,14 @@ describe("Simulation Hub public-release policy", () => {
         if (requirement.trackIds?.includes("pals_world")) {
           const ids = PALS_SCENARIOS.map((s) => s.id as string);
           expect(requirement.scenarioIds?.every((id) => ids.includes(id)), `${course}/${requirement.id} scenarios must exist in the PALS engine`).toBe(true);
+          continue;
+        }
+        // The ACLS megacode is delivered by the hub's Megacode card: every patient it can deal must be a catalog scenario.
+        if (requirement.trackIds?.includes("acls_megacode")) {
+          const ids = scenarios.filter((s) => s.trackId === "adult_acls_world").map((s) => s.id as string);
+          for (let seed = 1; seed <= 50; seed++) {
+            expect(buildMegacode(seed).every((id) => ids.includes(id)), `${course}/${requirement.id} patients must be ACLS catalog scenarios`).toBe(true);
+          }
           continue;
         }
         if (requirement.trackIds?.includes("nrp_situations")) {

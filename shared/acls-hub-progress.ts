@@ -125,8 +125,8 @@ export function badgesFor(runs: readonly AclsRun[], stats: Map<string, ScenarioS
 
 /** What to do next, in plain words. Qualifying (counts-toward-Phase-2) work comes first. */
 export function nextBestRun(stats: Map<string, ScenarioStat>, phase2: { requirements: Array<{ id: string; label: string; complete: boolean; scenarioIds?: readonly string[]; trackIds?: readonly string[] }> } | null): { scenarioId: AdultAclsScenarioId; reason: string; qualifying: boolean } {
-  // Role drills are not scenarios; the Team roles panel handles them.
-  const unmet = phase2?.requirements.find((r) => !r.complete && !r.trackIds?.includes("acls_role_drill"));
+  // Role drills and the megacode are not single scenarios; the Team roles panel and the Megacode card handle them.
+  const unmet = phase2?.requirements.find((r) => !r.complete && !r.trackIds?.includes("acls_role_drill") && !r.trackIds?.includes("acls_megacode"));
   const pool: AdultAclsScenarioId[] = unmet?.scenarioIds?.length ? (unmet.scenarioIds as AdultAclsScenarioId[]) : ACLS_ZONES.flatMap((z) => z.scenarioIds);
   const candidates = pool.filter((id) => stats.has(id));
   const notQualified = candidates.filter((id) => !stats.get(id)!.qualifyingPassed);
