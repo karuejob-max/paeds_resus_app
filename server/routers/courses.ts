@@ -911,7 +911,7 @@ export const coursesRouter = router({
         if (!enrolRow.cognitiveModulesComplete) {
           await database
             .update(enrollments)
-            .set({ cognitiveModulesComplete: true })
+            .set({ cognitiveModulesComplete: true, cognitiveModulesCompletedAt: new Date() })
             .where(eq(enrollments.id, enrolRow.id));
         }
 

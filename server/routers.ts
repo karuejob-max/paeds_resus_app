@@ -69,6 +69,7 @@ import { parentSafeTruthRouter } from "./routers/parent-safetruth";
 import { safeTruthV1Router } from "./routers/safe-truth-v1";
 import { adminStatsRouter } from "./routers/admin-stats";
 import { finalExamRouter } from "./routers/final-exam";
+import { lifeSupportProgressRouter } from "./routers/life-support-progress";
 import { trainingJourneyRouter } from "./routers/training-journey";
 import { adminTeamRouter } from "./routers/admin-team";
 import { facilitiesRouter } from "./routers/facilities";
@@ -556,6 +557,7 @@ export const appRouter = router({
   safeTruthV1: safeTruthV1Router,
   adminStats: adminStatsRouter,
   finalExam: finalExamRouter,
+  lifeSupportProgress: lifeSupportProgressRouter,
   trainingJourney: trainingJourneyRouter,
   adminTeam: adminTeamRouter,
   adminLearning: adminLearningRouter,

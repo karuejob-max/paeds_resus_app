@@ -1,9 +1,10 @@
 import { and, eq, gt, inArray } from "drizzle-orm";
-import { enrollments, inAppNotifications, users } from "../../drizzle/schema";
+import { enrollments, inAppNotifications, userNotificationPreferences, users } from "../../drizzle/schema";
 import type { CourseJourney } from "../../shared/training-journey";
 import { sendEmail } from "../email";
 import { getDb } from "../db";
 import { JOURNEY_COURSES, loadCourseJourneysForUser } from "./training-journey-loader";
+import { usersWithRecentStageEmail } from "./life-support-milestones";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REMIND_EVERY_DAYS = 14;
@@ -53,10 +54,16 @@ export async function runNextStepNudges(): Promise<{ candidates: number; sent: n
   const recent = await db.select({ userId: inAppNotifications.userId }).from(inAppNotifications)
     .where(and(eq(inAppNotifications.type, TYPE), inArray(inAppNotifications.userId, people.map(p => p.userId)), gt(inAppNotifications.createdAt, new Date(Date.now() - REMIND_EVERY_DAYS * DAY_MS))));
   const recentSet = new Set(recent.map(r => r.userId));
+  // A stage-completion email already carried the next step, so the reminder waits its turn.
+  for (const id of await usersWithRecentStageEmail(db, people.map(p => p.userId))) recentSet.add(id);
+  // Respect learners who switched off email or course updates.
+  const prefs = await db.select({ userId: userNotificationPreferences.userId, email: userNotificationPreferences.emailNotifications, course: userNotificationPreferences.courseUpdates })
+    .from(userNotificationPreferences).where(inArray(userNotificationPreferences.userId, people.map(p => p.userId)));
+  const optedOut = new Set(prefs.filter(p => !p.email || !p.course).map(p => p.userId));
   const baseUrl = process.env.APP_BASE_URL?.trim() || "https://www.paedsresus.com";
   for (const p of people) {
     if (result.sent + result.failed >= MAX_PER_RUN) break;
-    if (recentSet.has(p.userId)) { result.skipped++; continue; }
+    if (recentSet.has(p.userId) || optedOut.has(p.userId)) { result.skipped++; continue; }
     let step: ReturnType<typeof pickNextStep> = null;
     try { step = pickNextStep(await loadCourseJourneysForUser(db, p.userId)); } catch (error) { console.warn("[next-step-nudges] journey failed for user", p.userId, error instanceof Error ? error.message : error); result.skipped++; continue; }
     if (!step) { result.noStep++; continue; }
