@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCourseJourney, type CourseJourneyInput } from "./training-journey";
-import { buildStageEmail, completedStagesFromJourneys, overallNextStep } from "./life-support-milestones";
+import { buildStageEmail, completedStagesFromJourneys, overallNextStep, whereYouAre } from "./life-support-milestones";
 
 const base: CourseJourneyInput = { course: "bls", cognitiveComplete: false, proofVerified: false, proofSubmitted: false, blsCognitiveComplete: true, phase2Done: 0, phase2Total: 4, phase2Complete: false, phase3Complete: false, finalExamVerified: false };
 const d = (s: string) => new Date(`${s}T09:00:00+03:00`);
@@ -56,4 +56,28 @@ describe("stage emails", () => {
     expect(next?.isPhase3).toBe(false);
     expect(overallNextStep([bls])?.isPhase3).toBe(true);
   });
+  it("names only the finished course, and points a BLS-only learner to ACLS", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true, phase2Done: 4, phase2Complete: true, phase3Complete: true });
+    const msg = buildStageEmail({ name: "B", journeys: [bls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", completed: [{ course: "bls", stage: "phase_3", completedAt: null }] });
+    expect(msg.text).toContain("You have finished every stage of BLS. Your certificate is in My credentials.");
+    expect(msg.text).not.toContain("every stage of your Life Support training");
+    expect(msg.text).toContain("ACLS is the next course after BLS: https://x.test/aha-courses");
+  });
+  it("sends a learner who finished BLS but not ACLS to ACLS, not to My credentials", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true, phase2Done: 4, phase2Complete: true, phase3Complete: true });
+    const acls = buildCourseJourney({ ...base, course: "acls", phase2Total: 5, blsPhase2Complete: true });
+    const msg = buildStageEmail({ name: "B", journeys: [bls, acls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", completed: [{ course: "bls", stage: "phase_3", completedAt: null }] });
+    expect(msg.text).not.toContain("every stage");
+    expect(msg.nextLink).not.toBeNull();
+    expect(msg.nextLink).not.toContain("my-credentials");
+  });
+  it("lists untouched enrolments as not started instead of 0%", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true });
+    const nrp = buildCourseJourney({ ...base, course: "nrp", phase2Total: 10 });
+    expect(nrp.percentComplete).toBe(0);
+    const line = whereYouAre([bls, nrp], "bls");
+    expect(line).toMatch(/^Where you are now: BLS \d+% complete; NRP not started yet\.$/);
+    expect(line).not.toContain("NRP 0%");
+  });
 });
+

@@ -232,6 +232,57 @@ export async function setAutoEnabled(db: Db, enabled: boolean): Promise<Date | n
   return now;
 }
 
+export const CATCHUP_AT_KEY = "life_support_catchup_send_at";
+export const CATCHUP_RESULT_KEY = "life_support_catchup_last_result";
+
+async function readSetting(db: Db, key: string): Promise<string | null> {
+  const [row] = await db.select({ v: platformSettings.settingValue }).from(platformSettings).where(eq(platformSettings.settingKey, key)).limit(1);
+  return row?.v ?? null;
+}
+
+/** When the one-off catch-up is set to go, if it is scheduled. */
+export async function getScheduledCatchUp(db: Db): Promise<Date | null> {
+  const v = await readSetting(db, CATCHUP_AT_KEY);
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+export async function getLastCatchUpResult(db: Db): Promise<{ at: string; sent: number; failed: number; skipped: number } | null> {
+  const v = await readSetting(db, CATCHUP_RESULT_KEY);
+  try { return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
+/** Sets (or clears, with null) the time the catch-up goes out. The email is built from live records when it sends. */
+export async function scheduleCatchUp(db: Db, at: Date | null): Promise<Date | null> {
+  if (!at) {
+    await db.delete(platformSettings).where(eq(platformSettings.settingKey, CATCHUP_AT_KEY));
+    return null;
+  }
+  await db.insert(platformSettings).values({ settingKey: CATCHUP_AT_KEY, settingValue: at.toISOString() })
+    .onDuplicateKeyUpdate({ set: { settingValue: at.toISOString() } });
+  return at;
+}
+
+/**
+ * Sends the scheduled catch-up once its time has come. The schedule is removed before sending so two runs
+ * cannot both send; the ledger also skips anyone already emailed.
+ */
+export async function runScheduledCatchUp(now = new Date()): Promise<{ due: boolean; sent: number; failed: number; skipped: number }> {
+  const { getDb } = await import("../db");
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const at = await getScheduledCatchUp(db);
+  if (!at || at.getTime() > now.getTime()) return { due: false, sent: 0, failed: 0, skipped: 0 };
+  const claim = await db.execute(sql`DELETE FROM platformSettings WHERE settingKey = ${CATCHUP_AT_KEY} AND settingValue = ${at.toISOString()}`);
+  const affected = Number((claim as any)?.[0]?.affectedRows ?? (claim as any)?.affectedRows ?? 0);
+  if (affected < 1) return { due: false, sent: 0, failed: 0, skipped: 0 };
+  const result = await sendCatchUp(db);
+  const record = JSON.stringify({ at: new Date().toISOString(), ...result });
+  await db.insert(platformSettings).values({ settingKey: CATCHUP_RESULT_KEY, settingValue: record })
+    .onDuplicateKeyUpdate({ set: { settingValue: record } });
+  return { due: true, ...result };
+}
+
 /**
  * Congratulates stages finished since automatic emails were switched on. Looks only at learners with recent
  * activity, sends at most one email per learner per run, and never repeats a stage.

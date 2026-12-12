@@ -94,6 +94,29 @@ export type StageEmailInput = {
   kind: "catchup" | "stage";
 };
 
+const joinNames = (names: string[]) => names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/**
+ * "Where you are now": finished courses, progress on started ones, and enrolled courses not opened yet,
+ * so an enrolment nobody has started never reads as 0% progress.
+ */
+export function whereYouAre(journeys: CourseJourney[], _nextCourse: JourneyCourse | null = null): string | null {
+  const finished = journeys.filter(j => j.percentComplete >= 100).map(j => `${j.title} finished`);
+  const started = journeys.filter(j => j.percentComplete > 0 && j.percentComplete < 100).map(j => `${j.title} ${j.percentComplete}% complete`);
+  const untouched = journeys.filter(j => j.percentComplete <= 0).map(j => j.title);
+  const parts = [...finished, ...started];
+  if (untouched.length) parts.push(`${joinNames(untouched)} not started yet`);
+  if (!started.length && !untouched.length) return null;
+  return `Where you are now: ${parts.join("; ")}.`;
+}
+
+/** The course that naturally follows the finished ones when the learner is not enrolled in it (BLS leads to ACLS). */
+export function nextCourseAfter(journeys: CourseJourney[]): { title: string; after: string; destination: string } | null {
+  const has = new Set(journeys.map(j => j.course));
+  if (has.has("bls") && !has.has("acls")) return { title: "ACLS", after: "BLS", destination: "/aha-courses" };
+  return null;
+}
+
 export function buildStageEmail(input: StageEmailInput): { subject: string; text: string; html: string; nextLink: string | null } {
   const base = input.baseUrl.replace(/\/$/, "");
   const first = input.name.trim().split(/\s+/)[0] || "there";
@@ -127,9 +150,8 @@ export function buildStageEmail(input: StageEmailInput): { subject: string; text
     htmlParts.push(`<p style="margin:12px 0 4px"><strong>${COURSE_TITLE[course]}</strong></p><ul style="margin:0 0 8px;padding-left:20px">${stages.map(s => `<li>${esc(stageLabel(course, s.stage, track))}: completed ${esc(formatStageDate(s.completedAt))}</li>`).join("")}</ul>`);
   }
 
-  const current = input.journeys.filter(j => j.percentComplete < 100).map(j => `${j.title} ${j.percentComplete}%`);
-  if (current.length) {
-    const where = `Where you are now: ${current.join(", ")} complete.`;
+  const where = whereYouAre(input.journeys, next?.course ?? null);
+  if (where) {
     textLines.push(where, "");
     htmlParts.push(`<p>${esc(where)}</p>`);
   }
@@ -148,9 +170,16 @@ export function buildStageEmail(input: StageEmailInput): { subject: string; text
     textLines.push(waiting, "");
     htmlParts.push(`<p>${esc(waiting)}</p>`);
   } else if (allDone) {
-    const p = "You have completed every stage of your Life Support training. Your certificates are in My credentials.";
+    const done = input.journeys.map(j => j.title);
+    const p = `You have finished every stage of ${joinNames(done)}. Your ${done.length > 1 ? "certificates are" : "certificate is"} in My credentials.`;
     textLines.push(p, `${base}/my-credentials`, "");
     htmlParts.push(`<p>${esc(p)}</p><p><a href="${esc(base)}/my-credentials">Open My credentials</a></p>`);
+    const after = nextCourseAfter(input.journeys);
+    if (after) {
+      const q = `When you are ready, ${after.title} is the next course after ${after.after}: ${base}${after.destination}`;
+      textLines.push(q, "");
+      htmlParts.push(`<p>When you are ready, ${esc(after.title)} is the next course after ${esc(after.after)}. <a href="${esc(base + after.destination)}">See ${esc(after.title)}</a></p>`);
+    }
   }
 
   const order = "The order of your training: BLS Phase 1 and 2, then ACLS Phase 1 and 2, then the hands-on Phase 3 and your final assessment.";
