@@ -11,14 +11,14 @@ import { getAdultAclsScenario, type AdultAclsScenarioId } from "@shared/adult-ac
 import { ACLS_ZONES, PASS_SCORE, badgesFor, dailyCode, eatDayKey, levelFor, nextBestRun, scenarioStats, streakFor, totalXp, refreshDue, type AclsRun } from "@shared/acls-hub-progress";
 import type { Phase2AutomationStatus } from "@shared/phase2-automation";
 
-type Props = { phase2Status?: Phase2AutomationStatus | null; onPlay: (scenarioId: AdultAclsScenarioId) => void; onMegacode?: () => void };
+type Props = { phase2Status?: Phase2AutomationStatus | null; onPlay: (scenarioId: AdultAclsScenarioId) => void; onMegacode?: () => void; megacodeError?: string | null; megacodeStarting?: boolean };
 
 function Stars({ n }: { n: number }) {
   return <span className="inline-flex" aria-label={`${n} of 3 stars`}>{[1, 2, 3].map((i) => <Star key={i} className={`h-3.5 w-3.5 ${i <= n ? "fill-amber-300 text-amber-300" : "text-slate-600"}`} />)}</span>;
 }
 
 /** The front door of the ACLS Hub: where you are, what is next, one tap to play. */
-export function AclsHubHome({ phase2Status, onPlay, onMegacode }: Props) {
+export function AclsHubHome({ phase2Status, onPlay, onMegacode, megacodeError, megacodeStarting }: Props) {
   const [teamOpen, setTeamOpen] = useState(false);
   const [tab, setTab] = useState<"today" | "cases" | "team" | "progress">("today");
   const reviewStatus = trpc.aclsReview.publicStatus.useQuery(undefined, { staleTime: 60_000 });
@@ -60,8 +60,9 @@ export function AclsHubHome({ phase2Status, onPlay, onMegacode }: Props) {
     {onMegacode && <div className="rounded-2xl border border-rose-400/40 bg-rose-400/10 p-4" data-testid="megacode-card">
       <p className="text-xs font-semibold uppercase tracking-wide text-rose-200">Megacode</p>
       <p className="mt-1 text-lg font-semibold text-white">Three patients, back to back, no coaching</p>
-      <p className="text-sm text-slate-300">A different mix every time: a patient with a pulse, an arrest, and an arrest where the cause decides the outcome. You only see the names at the end. Every patient needs 70% or more, with no critical error.</p>
-      <Button variant="outline" className="mt-3 border-rose-300/50 bg-transparent text-rose-100 hover:bg-rose-400/20" onClick={onMegacode}><Zap className="mr-2 h-4 w-4" />Start a megacode</Button>
+      <p className="text-sm text-slate-300">A different mix every time: a patient with a pulse, an arrest, and an arrest where the cause decides the outcome. You only see the names at the end. To pass you need a 70% average across the three, with no critical error. A pass counts toward your ACLS Phase 2.</p>
+      <Button variant="outline" className="mt-3 border-rose-300/50 bg-transparent text-rose-100 hover:bg-rose-400/20" onClick={onMegacode} disabled={megacodeStarting}><Zap className="mr-2 h-4 w-4" />{megacodeStarting ? "Dealing your patients…" : "Start a megacode"}</Button>
+      {megacodeError && <p className="mt-2 text-sm text-amber-200" role="alert">{megacodeError}</p>}
     </div>}
     <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-50" data-testid="local-practice-card">
       <p className="font-semibold text-white">Does your ward look like our cases?</p>
@@ -111,7 +112,7 @@ export function AclsHubHome({ phase2Status, onPlay, onMegacode }: Props) {
     {tab === "progress" && <div className="space-y-4" role="tabpanel" aria-label="My progress">
     {phase2Status && <div className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
       <p className="text-sm font-semibold text-white">Phase 2 progress: {phase2Status.completedRequirements} of {phase2Status.totalRequirements} done</p>
-      <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">({Math.min(r.attempts, r.requiredAttempts)} of {r.requiredAttempts} cleared{r.bestScore ? `, best ${r.bestScore}` : ""})</span></li>)}</ul>
+      <ul className="mt-2 space-y-1 text-sm">{phase2Status.requirements.map((r) => <li key={r.id} className={r.complete ? "text-emerald-300" : "text-slate-300"}>{r.complete ? "✓" : "○"} {r.label} <span className="text-slate-500">{r.exempt ? "(not needed: your Phase 2 was complete before it was added)" : `(${Math.min(r.attempts, r.requiredAttempts)} of ${r.requiredAttempts} cleared${r.bestScore ? `, best ${r.bestScore}` : ""})`}</span></li>)}</ul>
     </div>}
     <section aria-label="Badges">
       <h3 className="text-base font-semibold text-white">Badges <span className="text-xs font-normal text-slate-400">{earned.length} of {badges.length}</span></h3>

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { UserVerificationsCard } from "@/components/UserVerificationsCard";
+import { UserLifeSupportJourneyCard } from "@/components/UserLifeSupportJourneyCard";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
@@ -117,6 +118,7 @@ export default function AdminUser360() {
 
               {detail.attention.length > 0 && <Card className="border-orange-200 bg-orange-50/60"><CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base text-orange-950"><AlertTriangle className="h-5 w-5 text-orange-700" />Attention required</CardTitle><CardDescription className="text-orange-900/70">Workflow signals only. They require review; they are not clinical, professional, or fraud judgements.</CardDescription></CardHeader><CardContent className="grid gap-2 md:grid-cols-2">{detail.attention.map(item => <div key={item.key} className="rounded-lg border border-orange-200 bg-white p-3"><div className="flex items-center justify-between gap-2"><p className="font-semibold text-slate-900">{item.label}</p><Badge variant={item.severity === "high" ? "destructive" : "secondary"}>{item.severity}</Badge></div><p className="mt-1 text-sm text-slate-600">{item.detail}</p></div>)}</CardContent></Card>}
 
+              <UserLifeSupportJourneyCard userId={selectedId as number} />
               <UserVerificationsCard userId={selectedId as number} email={detail.user.email ?? null} />
 
               <div className="grid gap-5 lg:grid-cols-2">

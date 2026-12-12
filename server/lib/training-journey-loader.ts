@@ -30,6 +30,8 @@ export async function loadCourseJourneysForUser(db: Db, userId: number): Promise
     const verifiedExams = new Set<string>((examRows as any[]).map(r => String(r.p)));
 
     const journeys: CourseJourney[] = [];
+    // BLS Phase 2 comes before ACLS or PALS Phase 3. COURSES lists BLS first, so its journey sets this when enrolled.
+    let blsPhase2Complete: boolean | undefined;
     for (const course of COURSES) {
       const row = byProgram.get(course);
       if (!row) continue;
@@ -56,6 +58,10 @@ export async function loadCourseJourneysForUser(db: Db, userId: number): Promise
         // BLS and PALS learners who were already signed off before their Phase 2 went live are not sent back to it.
         if ((course === "bls" || course === "pals" || course === "nrp") && (row.signedOff || hasExternalPhase3)) { phase2Complete = true; phase2Done = phase2Total; }
       }
+      if (course === "bls") blsPhase2Complete = phase2Complete;
+      if ((course === "acls" || course === "pals") && blsPhase2Complete === undefined) {
+        blsPhase2Complete = (await isPhase2CompleteForCourse(db, userId, "bls")) || (await hasExternalPhase3ForCourse(db, userId, "bls"));
+      }
       journeys.push(buildCourseJourney({
         course,
         cognitiveComplete: Boolean(row.cognitiveModulesComplete),
@@ -65,6 +71,7 @@ export async function loadCourseJourneysForUser(db: Db, userId: number): Promise
         phase2Done, phase2Total, phase2Complete,
         phase3Complete: Boolean(row.signedOff) || hasExternalPhase3,
         finalExamVerified: verifiedExams.has(course),
+        blsPhase2Complete: course === "acls" || course === "pals" ? blsPhase2Complete : undefined,
       }));
     }
   return journeys;
