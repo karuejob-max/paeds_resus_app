@@ -9,6 +9,7 @@ export const OWNER_ALERT_EVENTS = [
   { key: "payment", label: "Payment received", description: "A learner pays or adds an instalment, with their balance." },
   { key: "review_waiting", label: "Waiting for your review", description: "A credential or intern posting letter has been submitted." },
   { key: "daily_digest", label: "Daily summary (7:30 am)", description: "Who enrolled and paid, what is waiting, and who needs simulations." },
+  { key: "ops_health", label: "Platform health alerts", description: "Unpaid enrolments, stuck M-Pesa payments, critical errors and backlogs. Sent once when a problem appears or grows, then weekly while it lasts.", emailOnly: true },
 ] as const;
 export type OwnerAlertEventKey = (typeof OWNER_ALERT_EVENTS)[number]["key"];
 
@@ -56,7 +57,7 @@ export async function emitOwnerAlert(
       } catch (error) { console.warn("[owner-alerts] in-app failed:", error instanceof Error ? error.message : error); }
     }
     if (!m.email && admin.email) {
-      const html = `<div style="font-family:Arial,sans-serif;max-width:600px"><h3>${esc(input.title)}</h3><p>${esc(input.body)}</p><p><a href="${base}${input.actionUrl}">Open</a></p><p style="font-size:12px;color:#666">Mute this alert any time: ${base}/notification-preferences</p></div>`;
+      const html = `<div style="font-family:Arial,sans-serif;max-width:600px"><h3>${esc(input.title)}</h3><p>${esc(input.body)}</p><p><a href="${base}${input.actionUrl}">Open</a></p><p style="font-size:12px;color:#666">Mute this alert any time: ${base}/account/notifications</p></div>`;
       const r = await sendEmail({ to: admin.email, subject: input.title, htmlBody: html, textBody: `${input.body}\n${base}${input.actionUrl}` });
       if (!r.success) console.warn("[owner-alerts] email failed:", r.error);
     }

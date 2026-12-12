@@ -28,7 +28,9 @@ export function OwnerAlertSettingsCard() {
           <div key={e.key} className="flex flex-col gap-3 rounded-lg border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm"><strong>{e.label}</strong><span className="mt-1 block text-xs text-muted-foreground">{e.description}</span></span>
             <div className="flex items-center gap-4 text-xs">
-              <label className="flex items-center gap-2">In the app<Switch checked={!e.inAppMuted} disabled={mute.isPending} onCheckedChange={(on) => mute.mutate({ eventKey: e.key, channel: "inApp", muted: !on })} aria-label={`${e.label}: in the app`} /></label>
+              {!("emailOnly" in e && e.emailOnly) && (
+                <label className="flex items-center gap-2">In the app<Switch checked={!e.inAppMuted} disabled={mute.isPending} onCheckedChange={(on) => mute.mutate({ eventKey: e.key, channel: "inApp", muted: !on })} aria-label={`${e.label}: in the app`} /></label>
+              )}
               <label className="flex items-center gap-2">Email<Switch checked={!e.emailMuted} disabled={mute.isPending} onCheckedChange={(on) => mute.mutate({ eventKey: e.key, channel: "email", muted: !on })} aria-label={`${e.label}: email`} /></label>
             </div>
           </div>
