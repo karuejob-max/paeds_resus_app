@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADULT_ACLS_SCENARIOS } from "./adult-acls-simulation-world";
-import { buildMegacode, megacodeVerdict } from "./acls-megacode";
+import { buildMegacode, isMegacodeSequence, megacodeVerdict } from "./acls-megacode";
 
 describe("ACLS megacode", () => {
   it("always picks three real, different patients, reproducibly", () => {
@@ -17,10 +17,20 @@ describe("ACLS megacode", () => {
     const seen = new Set(Array.from({ length: 200 }, (_, i) => buildMegacode(i).join()));
     expect(seen.size).toBeGreaterThan(30);
   });
-  it("passes only when every patient reaches the mark, with no critical error", () => {
-    expect(megacodeVerdict([{ scenarioId: "a", score: 90, criticalFailures: 0 }, { scenarioId: "b", score: 80, criticalFailures: 0 }, { scenarioId: "c", score: 100, criticalFailures: 0 }]).passed).toBe(true);
-    expect(megacodeVerdict([{ scenarioId: "a", score: 100, criticalFailures: 0 }, { scenarioId: "b", score: 100, criticalFailures: 1 }, { scenarioId: "c", score: 100, criticalFailures: 0 }]).passed).toBe(false);
-    expect(megacodeVerdict([{ scenarioId: "a", score: 100, criticalFailures: 0 }, { scenarioId: "b", score: 100, criticalFailures: 0 }, { scenarioId: "c", score: 60, criticalFailures: 0 }]).passed).toBe(false);
-    expect(megacodeVerdict([{ scenarioId: "a", score: 100, criticalFailures: 0 }]).passed).toBe(false);
+  it("passes on a 70% average with no critical error, so one weaker patient can be carried", () => {
+    const r = (score: number, criticalFailures = 0) => ({ scenarioId: "x", score, criticalFailures });
+    expect(megacodeVerdict([r(90), r(80), r(100)]).passed).toBe(true);
+    // 100, 100, 60 averages 87: passes under the average rule (it failed under the old per-patient floor).
+    expect(megacodeVerdict([r(100), r(100), r(60)])).toMatchObject({ passed: true, average: 87 });
+    expect(megacodeVerdict([r(70), r(70), r(70)]).passed).toBe(true);
+    expect(megacodeVerdict([r(80), r(70), r(55)])).toMatchObject({ passed: false, average: 68 });
+    expect(megacodeVerdict([r(100), r(100, 1), r(100)]).passed).toBe(false);
+    expect(megacodeVerdict([r(100)]).passed).toBe(false);
+  });
+  it("recognises only sequences the megacode can produce", () => {
+    for (let seed = 1; seed < 100; seed++) expect(isMegacodeSequence(buildMegacode(seed))).toBe(true);
+    expect(isMegacodeSequence(["vf-pulseless-vt", "pea", "tamponade-arrest"])).toBe(false);
+    expect(isMegacodeSequence(["unstable-bradycardia", "pea"])).toBe(false);
+    expect(isMegacodeSequence(["tamponade-arrest", "pea", "unstable-bradycardia"])).toBe(false);
   });
 });

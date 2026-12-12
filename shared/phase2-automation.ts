@@ -3,6 +3,7 @@ import { BLS_WORLD_VERSION } from "./bls-simulation-world";
 import { PALS_WORLD_VERSION } from "./pals-simulation-world";
 import { NRP_SITUATIONS_VERSION } from "./nrp-situations";
 import type { PracticeLabProgramType } from "./practice-lab-types";
+import { MEGACODE_VERSION } from "./acls-megacode";
 
 export type Phase2Attempt = {
   trackId: string;
@@ -21,6 +22,11 @@ export type Phase2Requirement = {
   trackIds?: readonly string[];
   minimumScore: number;
   requiredAttempts: number;
+  /**
+   * The requirement-set number (the N in phase2-vN-...) that first asked for this. A learner whose Phase 2 was already
+   * complete under an earlier set keeps it: the new requirement is not asked of them (owner policy: never send a learner back).
+   */
+  introducedIn?: number;
 };
 
 export type Phase2AutomationStatus = {
@@ -34,12 +40,20 @@ export type Phase2AutomationStatus = {
   bestScore: number;
   completedRequirements: number;
   totalRequirements: number;
-  requirements: Array<Phase2Requirement & { attempts: number; bestScore: number; complete: boolean }>;
+  requirements: Array<Phase2Requirement & { attempts: number; bestScore: number; complete: boolean; exempt: boolean }>;
+  /** True when Phase 2 is complete only because a requirement added later is not asked of this learner. */
+  grandfathered: boolean;
   nextAction: string;
   governanceBoundary: "does_not_issue_credential";
 };
 
-export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v13-pals-nrp-2026-12-05";
+export const PHASE2_REQUIREMENT_SET_VERSION = "phase2-v14-acls-megacode-2026-12-12";
+
+/** The N in "phase2-vN-...", or 0 for a version this rule cannot read (treated as older than every numbered set). */
+export function phase2SetNumber(version: string | null | undefined): number {
+  const match = /^phase2-v(\d+)\b/.exec(String(version ?? ""));
+  return match ? Number(match[1]) : 0;
+}
 /** True when stored evidence is on the current version, or on a compatible earlier version for a scenario that did not change since. */
 export function isCurrentScenarioEvidence(trackId: string, scenarioId: string, scenarioVersion: string | undefined): boolean {
   const current = PHASE2_SCENARIO_VERSIONS[trackId];
@@ -53,6 +67,7 @@ export const PHASE2_SCENARIO_VERSIONS: Record<string, string> = {
   bls_world: BLS_WORLD_VERSION,
   pals_world: PALS_WORLD_VERSION,
   nrp_situations: NRP_SITUATIONS_VERSION,
+  acls_megacode: MEGACODE_VERSION,
 };
 
 /**
@@ -95,6 +110,9 @@ const COMMON_REQUIREMENTS: Record<string, Phase2Requirement[]> = {
     { id: "special-circumstances", label: "Special circumstances (tamponade, hyperkalaemia, hypothermia, pulmonary embolism)", trackIds: ["adult_acls_world"], scenarioIds: ["tamponade-arrest", "hyperkalaemia-arrest", "hypothermia-arrest", "pulmonary-embolism-arrest"], minimumScore: 70, requiredAttempts: 4 },
     // One cleared drill in each of the six code-team roles. Synthetic attempts are built from acls_role_drills (scenarioId = role).
     { id: "team-roles", label: "Code-team roles (airway, two compressors, monitor/defibrillator, IV/IO meds, scribe)", trackIds: ["acls_role_drill"], minimumScore: 70, requiredAttempts: 6 },
+    // Owner instruction 2026-12-12: the three-patient megacode counts, passed on a 70% average with no critical error.
+    // One saved megacode (trackId acls_megacode) is written by practiceLab.submitAclsMegacode from three server-scored runs.
+    { id: "megacode", label: "Megacode: three patients back to back (70% average, no critical error)", trackIds: ["acls_megacode"], scenarioIds: ["megacode"], minimumScore: 70, requiredAttempts: 1, introducedIn: 14 },
   ],
   // NRP Phase 2 is live (owner instruction 2026-12-05): every situation below must be cleared (70+, no harmful action).
   // The earlier command-based newborn rehearsals stay available as practice in the hub.
@@ -121,13 +139,21 @@ export function isQualifyingPhase2Attempt(requirement: Phase2Requirement, attemp
     attempt.passed && attempt.score >= requirement.minimumScore;
 }
 
-export function calculatePhase2AutomationStatus(programType: PracticeLabProgramType, attempts: readonly Phase2Attempt[]): Phase2AutomationStatus {
+/**
+ * options.completedUnderVersion: the requirement-set version of the learner's ACTIVE Phase 2 completion, if any.
+ * Requirements introduced after that set are not asked of them (they are marked exempt and count as met).
+ */
+export function calculatePhase2AutomationStatus(programType: PracticeLabProgramType, attempts: readonly Phase2Attempt[], options: { completedUnderVersion?: string | null } = {}): Phase2AutomationStatus {
+  const completedUnder = options.completedUnderVersion ? phase2SetNumber(options.completedUnderVersion) : null;
   const requirements = getPhase2Requirements(programType).map((requirement) => {
     const matching = attempts.filter((attempt) => isQualifyingPhase2Attempt(requirement, attempt));
     const distinctScenarioIds = new Set(matching.map((attempt) => attempt.scenarioId));
     const bestScore = matching.reduce((best, attempt) => Math.max(best, attempt.score), 0);
-    return { ...requirement, attempts: distinctScenarioIds.size, bestScore, complete: distinctScenarioIds.size >= requirement.requiredAttempts };
+    const met = distinctScenarioIds.size >= requirement.requiredAttempts;
+    const exempt = !met && completedUnder !== null && requirement.introducedIn !== undefined && completedUnder < requirement.introducedIn;
+    return { ...requirement, attempts: distinctScenarioIds.size, bestScore, complete: met || exempt, exempt };
   });
+  const grandfathered = requirements.some((requirement) => requirement.exempt);
   const completeCount = requirements.filter((requirement) => requirement.complete).length;
   const bestScore = attempts.reduce((best, attempt) => Math.max(best, attempt.score), 0);
   const next = requirements.find((requirement) => !requirement.complete);
@@ -150,6 +176,7 @@ export function calculatePhase2AutomationStatus(programType: PracticeLabProgramT
           ? "Phase 2 simulation mastery requirements met. Proceed to the governed Phase 3 pathway."
           : "Phase 2 evidence is recorded, but this pathway is not yet eligible for automated Phase 3 booking.",
     governanceBoundary: "does_not_issue_credential",
+    grandfathered,
   };
 }
 

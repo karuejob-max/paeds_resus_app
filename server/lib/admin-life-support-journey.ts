@@ -89,7 +89,7 @@ export async function loadAdminLifeSupportJourney(db: Db, userId: number): Promi
     settled("ACLS role drills", unavailable, [] as string[], async () =>
       rowsOf(await db.execute(sql`SELECT DISTINCT role FROM acls_role_drills WHERE user_id = ${userId} AND status = 'done' AND passed = 1`)).map((row) => String(row.role))),
     settled("Phase 2 completion records", unavailable, [] as any[], () => db
-      .select({ enrollmentId: phase2MasteryCompletions.enrollmentId, programType: phase2MasteryCompletions.programType, completedAt: phase2MasteryCompletions.completedAt, revokedAt: phase2MasteryCompletions.revokedAt })
+      .select({ enrollmentId: phase2MasteryCompletions.enrollmentId, programType: phase2MasteryCompletions.programType, completedAt: phase2MasteryCompletions.completedAt, revokedAt: phase2MasteryCompletions.revokedAt, requirementSetVersion: phase2MasteryCompletions.requirementSetVersion })
       .from(phase2MasteryCompletions)
       .where(eq(phase2MasteryCompletions.userId, userId))),
     settled("instructor-recorded phases", unavailable, [] as any[], () => db
@@ -146,7 +146,7 @@ export async function loadAdminLifeSupportJourney(db: Db, userId: number): Promi
         externalPhase2: external.some((r: any) => r.phase2Completed),
         externalPhase3: external.some((r: any) => r.phase3Completed),
         signedOff: Boolean(row.signedOff),
-        masteryRecord: mastery ? { completedAt: mastery.completedAt ?? null, active: mastery.revokedAt == null } : null,
+        masteryRecord: mastery ? { completedAt: mastery.completedAt ?? null, active: mastery.revokedAt == null, requirementSetVersion: mastery.requirementSetVersion ?? null } : null,
         paymentStatus: row.paymentStatus ?? null,
         amountPaidKes: Number(row.amountPaid ?? 0) / 100,
         waivers: courseWaivers,

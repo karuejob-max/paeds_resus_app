@@ -1,6 +1,6 @@
 import { ACLS_DRILL_ROLES } from "./acls-role-drills";
 import {
-  getPhase2Requirements,
+  calculatePhase2AutomationStatus,
   isQualifyingPhase2Attempt,
   type Phase2Attempt,
 } from "./phase2-automation";
@@ -38,7 +38,7 @@ export type AdminCourseJourneyInput = {
   externalPhase2: boolean;
   externalPhase3: boolean;
   signedOff: boolean;
-  masteryRecord: { completedAt: Date | string | null; active: boolean } | null;
+  masteryRecord: { completedAt: Date | string | null; active: boolean; requirementSetVersion?: string | null } | null;
   paymentStatus: string | null;
   amountPaidKes: number;
   waivers: readonly AdminJourneyWaiver[];
@@ -53,6 +53,8 @@ export type AdminRequirementView = {
   required: number;
   bestScore: number;
   complete: boolean;
+  /** Not asked of this learner: their Phase 2 was complete before this requirement was added. */
+  exempt: boolean;
   /** Situations or roles still to clear, in plain words. */
   missing: string[];
 };
@@ -103,14 +105,15 @@ export function buildAdminCourseJourney(input: AdminCourseJourneyInput): AdminCo
     : [];
   const allAttempts: Phase2Attempt[] = [...input.attempts, ...roleAttempts];
 
-  const requirements: AdminRequirementView[] = getPhase2Requirements(course).map((requirement) => {
-    const cleared = new Set(allAttempts.filter((attempt) => isQualifyingPhase2Attempt(requirement, attempt)).map((attempt) => attempt.scenarioId));
-    const bestScore = allAttempts.filter((attempt) => isQualifyingPhase2Attempt(requirement, attempt)).reduce((best, attempt) => Math.max(best, attempt.score), 0);
-    const pool = requirement.scenarioIds ?? (requirement.trackIds?.includes("acls_role_drill") ? ACLS_DRILL_ROLES : []);
-    const complete = cleared.size >= requirement.requiredAttempts;
+  // Same evaluation as the gate, including the exemption for a learner whose Phase 2 was complete before a requirement was added.
+  const status = calculatePhase2AutomationStatus(course, allAttempts, { completedUnderVersion: input.masteryRecord?.active ? input.masteryRecord.requirementSetVersion ?? null : null });
+  const requirements: AdminRequirementView[] = status.requirements.map((requirement) => {
+    const qualifying = allAttempts.filter((attempt) => isQualifyingPhase2Attempt(requirement, attempt));
+    const cleared = new Set(qualifying.map((attempt) => attempt.scenarioId));
+    const pool = requirement.trackIds?.includes("acls_megacode") ? [] : requirement.scenarioIds ?? (requirement.trackIds?.includes("acls_role_drill") ? ACLS_DRILL_ROLES : []);
     // A "pick any two of three" group is complete without the third, so only list what is still missing when it is not.
-    const missing = complete ? [] : pool.filter((id) => !cleared.has(id)).map(plain);
-    return { id: requirement.id, label: requirement.label, done: Math.min(cleared.size, requirement.requiredAttempts), required: requirement.requiredAttempts, bestScore, complete, missing };
+    const missing = requirement.complete ? [] : requirement.trackIds?.includes("acls_megacode") ? ["one passed megacode"] : pool.filter((id) => !cleared.has(id)).map(plain);
+    return { id: requirement.id, label: requirement.label, done: Math.min(cleared.size, requirement.requiredAttempts), required: requirement.requiredAttempts, bestScore: requirement.bestScore, complete: requirement.complete, exempt: requirement.exempt, missing };
   });
 
   const computedReady = requirements.length > 0 && requirements.every((requirement) => requirement.complete);
@@ -150,7 +153,7 @@ export function buildAdminCourseJourney(input: AdminCourseJourneyInput): AdminCo
         : input.proofSubmittedAt ? "Submitted, waiting for review" : "Not submitted";
     checks.push({ key: "elearning", label: "AHA eLearning certificates", met: Boolean(input.proofVerifiedAt), detail: proofDetail, enforcedAtBooking: course === "acls" || course === "pals" });
     checks.push({ key: "bls_coursework", label: "BLS coursework", met: input.blsCognitiveComplete, detail: input.blsCognitiveComplete ? "Done" : "Not finished", enforcedAtBooking: course === "acls" || course === "pals" });
-    checks.push({ key: "bls_phase2", label: "BLS Phase 2 done first", met: input.blsPhase2Complete, detail: input.blsPhase2Complete ? "Done" : "Not complete", enforcedAtBooking: false });
+    if (course === "acls" || course === "pals") checks.push({ key: "bls_phase2", label: "BLS Phase 2 done first", met: input.blsPhase2Complete, detail: input.blsPhase2Complete ? "Done" : "Not complete", enforcedAtBooking: true });
   }
   const done = requirements.filter((requirement) => requirement.complete).length;
   checks.push({

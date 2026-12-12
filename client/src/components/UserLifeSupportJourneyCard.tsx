@@ -65,7 +65,7 @@ function CourseRow({ view }: { view: CourseView }) {
         <div className="mt-2 grid gap-3 md:grid-cols-2">
           <ul className="space-y-1 text-sm">
             {view.phase2.requirements.map((req) => (
-              <li key={req.id} className="flex items-start gap-1.5"><Tick met={req.complete} /><span><span className="text-slate-800">{req.label}: {req.done} of {req.required}</span>{req.bestScore ? <span className="text-slate-500"> · best {req.bestScore}%</span> : null}{req.missing.length ? <span className="block text-xs text-slate-500">Still to clear: {req.missing.join(", ")}</span> : null}</span></li>
+              <li key={req.id} className="flex items-start gap-1.5"><Tick met={req.complete} /><span><span className="text-slate-800">{req.label}: {req.exempt ? "not needed (Phase 2 was complete before this was added)" : `${req.done} of ${req.required}`}</span>{req.bestScore ? <span className="text-slate-500"> · best {req.bestScore}%</span> : null}{req.missing.length && !req.exempt ? <span className="block text-xs text-slate-500">Still to clear: {req.missing.join(", ")}</span> : null}</span></li>
             ))}
           </ul>
           <ul className="space-y-1 text-sm">

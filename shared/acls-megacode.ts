@@ -29,14 +29,27 @@ export function buildMegacode(seed: number): string[] {
 export type MegacodeResult = { scenarioId: string; score: number; criticalFailures: number };
 export type MegacodeVerdict = { passed: boolean; average: number; reasons: string[] };
 
-/** Pass: every patient at the capstone pass mark (so the average is too), and no critical failure in any patient. */
-export function megacodeVerdict(results: readonly MegacodeResult[], expected = 3): MegacodeVerdict {
+export const MEGACODE_PATIENTS = 3;
+
+/** Whether a scenario sequence is one buildMegacode can produce: one patient from each pool, the third always from the last pool. */
+export function isMegacodeSequence(ids: readonly string[]): boolean {
+  if (ids.length !== MEGACODE_PATIENTS) return false;
+  const pool = (id: string) => POOLS.findIndex((p) => (p as readonly string[]).includes(id));
+  const pools = ids.map(pool);
+  return pools[2] === 2 && ((pools[0] === 0 && pools[1] === 1) || (pools[0] === 1 && pools[1] === 0));
+}
+
+/**
+ * Pass (owner decision 2026-12-11, made the rule 2026-12-12): all three patients finished, a 70% average across them,
+ * and no critical error in any patient (the same no-harm rule as every Phase 2 situation). One weaker patient can be
+ * carried by the others, but never one with a critical error.
+ */
+export function megacodeVerdict(results: readonly MegacodeResult[], expected = MEGACODE_PATIENTS): MegacodeVerdict {
   const average = results.length ? Math.round(results.reduce((a, r) => a + r.score, 0) / results.length) : 0;
   const reasons: string[] = [];
   if (results.length < expected) reasons.push(`Only ${results.length} of ${expected} patients finished.`);
   const crit = results.filter((r) => r.criticalFailures > 0).length;
   if (crit) reasons.push(`${crit} patient${crit === 1 ? "" : "s"} had a critical error.`);
-  const low = results.filter((r) => r.score < CAPSTONE_PASS_PERCENT).length;
-  if (low) reasons.push(`${low} patient${low === 1 ? " was" : "s were"} below the ${CAPSTONE_PASS_PERCENT}% pass mark. Every patient has to reach it.`);
+  if (results.length >= expected && average < CAPSTONE_PASS_PERCENT) reasons.push(`The average was ${average}%. The pass mark is a ${CAPSTONE_PASS_PERCENT}% average across the three patients.`);
   return { passed: reasons.length === 0, average, reasons };
 }

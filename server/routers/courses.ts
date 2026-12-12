@@ -50,8 +50,8 @@ import { getCanonicalAhaEnrollment } from "../lib/aha-learning-records";
 import { selectBestCurrentEnrollments } from "../lib/professional-progress-calculation";
 import { supportsAutomatedPhase3Gate } from "../../shared/phase2-automation";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
-import { handsOnPhase2Block } from "../lib/hands-on-phase2-gate";
-import { isPhase2CompleteForCourse } from "../lib/external-training-completion";
+import { blsFirstBlock, handsOnPhase2Block } from "../lib/hands-on-phase2-gate";
+import { hasExternalPhase3ForCourse, isPhase2CompleteForCourse } from "../lib/external-training-completion";
 import { activeStaffCondition } from "../lib/institution-active-member";
 
 const AHA_PROGRAM_TYPES = ['bls', 'acls', 'pals', 'heartsaver', 'nrp', 'instructor'] as const;
@@ -64,6 +64,22 @@ const MAX_AHA_PROOF_BYTES = 10 * 1024 * 1024;
  * attempts at booking time. Unsupported lanes fail closed until their replay
  * authority is approved.
  */
+/**
+ * BLS Phase 2 counts for the BLS-first rule when it is automated and current, recorded by an instructor,
+ * or the learner's BLS practical was already signed off or completed off-platform (never send a learner back).
+ */
+async function hasBlsPhase2ForBooking(db: any, userId: number): Promise<boolean> {
+  if (await isPhase2CompleteForCourse(db, userId, "bls")) return true;
+  if (await hasExternalPhase3ForCourse(db, userId, "bls")) return true;
+  const [signedOff] = await db
+    .select({ id: enrollments.id })
+    .from(enrollments)
+    .where(and(eq(enrollments.userId, userId), eq(enrollments.programType, "bls"), eq(enrollments.practicalSkillsSignedOff, true)))
+    .limit(1);
+  if (signedOff) return true;
+  return hasCurrentAutomatedPhase2Mastery(db, userId, "bls");
+}
+
 async function hasCurrentAutomatedPhase2Mastery(db: any, userId: number, programType: string): Promise<boolean> {
   if (!supportsAutomatedPhase3Gate(programType)) return false;
 
@@ -1032,6 +1048,18 @@ export const coursesRouter = router({
             : false,
         });
         if (phase2Block) throw new TRPCError({ code: "FORBIDDEN", message: phase2Block });
+
+        // BLS Phase 2 comes before ACLS or PALS Phase 3 (owner policy, 12 Dec 2026).
+        const needsBlsFirst = handsOn && ctx.user.role !== "admin" && (session.programType === "acls" || session.programType === "pals");
+        if (needsBlsFirst) {
+          const blsBlock = blsFirstBlock({
+            isHandsOn: handsOn,
+            programType: String(session.programType),
+            isAdmin: false,
+            blsPhase2Complete: await hasBlsPhase2ForBooking(db, ctx.user.id),
+          });
+          if (blsBlock) throw new TRPCError({ code: "FORBIDDEN", message: blsBlock });
+        }
       }
 
       // ── Phase Gate: enforce cohort program rules ──────────────────────────

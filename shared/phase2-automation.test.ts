@@ -1,7 +1,8 @@
 import { BLS_WORLD_VERSION } from "./bls-simulation-world";
 import { describe, expect, it } from "vitest";
 import { ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
-import { PHASE2_SCENARIO_VERSIONS, calculatePhase2AutomationStatus, getPhase2Requirements, scoreCardiacArrestEventLog, scoreDedicatedSimulation, supportsAutomatedPhase3Gate } from "./phase2-automation";
+import { MEGACODE_VERSION } from "./acls-megacode";
+import { PHASE2_REQUIREMENT_SET_VERSION, PHASE2_SCENARIO_VERSIONS, calculatePhase2AutomationStatus, phase2SetNumber, getPhase2Requirements, scoreCardiacArrestEventLog, scoreDedicatedSimulation, supportsAutomatedPhase3Gate } from "./phase2-automation";
 import { getLifeSupportRequiredPhases } from "./life-support-pathways";
 
 describe("automated Phase 2 mastery", () => {
@@ -12,14 +13,15 @@ describe("automated Phase 2 mastery", () => {
       scenarioId: requirement.scenarioIds?.[index] ?? `${requirement.id}-${index}`,
       score: 80,
       passed: true,
-      scenarioVersion: requirement.trackIds?.includes("adult_acls_world") ? ADULT_ACLS_SCENARIO_VERSION : undefined,
+      scenarioVersion: requirement.trackIds?.includes("adult_acls_world") ? ADULT_ACLS_SCENARIO_VERSION : requirement.trackIds?.includes("acls_megacode") ? MEGACODE_VERSION : undefined,
     })));
     const status = calculatePhase2AutomationStatus("acls", attempts);
     expect(status.phase2Ready).toBe(true);
     expect(status.phase3Eligible).toBe(true);
-    expect(status.completedRequirements).toBe(5);
+    expect(status.completedRequirements).toBe(6);
+    expect(status.grandfathered).toBe(false);
     expect(status.authority).toBe("automated_simulation_mastery");
-    expect(status.requirementSetVersion).toBe("phase2-v13-pals-nrp-2026-12-05");
+    expect(status.requirementSetVersion).toBe("phase2-v14-acls-megacode-2026-12-12");
     expect(status.governanceBoundary).toBe("does_not_issue_credential");
   });
 
@@ -27,7 +29,7 @@ describe("automated Phase 2 mastery", () => {
     const requirements = getPhase2Requirements("acls");
     const base = requirements.filter((r) => r.id !== "team-roles").flatMap((requirement) => Array.from({ length: requirement.requiredAttempts }, (_, index) => ({
       trackId: requirement.trackIds?.[0] ?? "adult_acls_world", scenarioId: requirement.scenarioIds?.[index] ?? `${requirement.id}-${index}`, score: 80, passed: true,
-      scenarioVersion: requirement.trackIds?.includes("adult_acls_world") ? ADULT_ACLS_SCENARIO_VERSION : undefined,
+      scenarioVersion: requirement.trackIds?.includes("adult_acls_world") ? ADULT_ACLS_SCENARIO_VERSION : requirement.trackIds?.includes("acls_megacode") ? MEGACODE_VERSION : undefined,
     })));
     const roles = ["airway_ventilation", "compressor_1", "compressor_2", "monitor_defib_coach", "iv_io_meds", "scribe"].map((scenarioId) => ({ trackId: "acls_role_drill", scenarioId, score: 100, passed: true }));
     expect(calculatePhase2AutomationStatus("acls", base).phase2Ready).toBe(false);
@@ -176,7 +178,7 @@ describe("automated Phase 2 mastery", () => {
       scenarioId: requirement.scenarioIds?.[index % (requirement.scenarioIds?.length ?? 1)] ?? `scenario-${requirement.id}-${index}`,
       score: 100,
       passed: true,
-      scenarioVersion: requirement.trackIds.includes("adult_acls_world") ? version : undefined,
+      scenarioVersion: requirement.trackIds.includes("adult_acls_world") ? version : requirement.trackIds.includes("acls_megacode") ? MEGACODE_VERSION : undefined,
     })));
     expect(calculatePhase2AutomationStatus("acls", build(ADULT_ACLS_SCENARIO_VERSION)).phase2Ready).toBe(true);
     expect(calculatePhase2AutomationStatus("acls", build("1.2.0")).phase2Ready).toBe(false);
@@ -186,9 +188,10 @@ describe("automated Phase 2 mastery", () => {
 describe("ACLS competency requirement", () => {
   it("requires every one of the adult scenarios", async () => {
     const { ADULT_ACLS_SCENARIOS } = await import("./adult-acls-simulation-world");
-    const ids = getPhase2Requirements("acls").flatMap((r) => r.scenarioIds ?? []);
+    const scenarioRequirements = getPhase2Requirements("acls").filter((r) => r.trackIds?.includes("adult_acls_world"));
+    const ids = scenarioRequirements.flatMap((r) => r.scenarioIds ?? []);
     expect([...ids].sort()).toEqual(ADULT_ACLS_SCENARIOS.map((s) => s.id).sort());
-    for (const r of getPhase2Requirements("acls").filter((x) => x.scenarioIds)) expect(r.requiredAttempts).toBe(r.scenarioIds!.length);
+    for (const r of scenarioRequirements) expect(r.requiredAttempts).toBe(r.scenarioIds!.length);
   });
 
   it("keeps counting earlier-version clears for unchanged scenarios, but not for scenarios added later", () => {
@@ -198,5 +201,39 @@ describe("ACLS competency requirement", () => {
     expect(r.requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(2);
     expect(r.requirements.find((x) => x.id === "special-circumstances")!.attempts).toBe(0);
     expect(calculatePhase2AutomationStatus("acls", [{ ...old("pea"), scenarioVersion: "0.9.0" }]).requirements.find((x) => x.id === "arrest-sequence")!.attempts).toBe(0);
+  });
+});
+
+describe("ACLS megacode requirement (set v14)", () => {
+  const everythingButMegacode = () => getPhase2Requirements("acls").filter((r) => r.id !== "megacode").flatMap((requirement) => Array.from({ length: requirement.requiredAttempts }, (_, index) => ({
+    trackId: requirement.trackIds?.[0] ?? "adult_acls_world",
+    scenarioId: requirement.scenarioIds?.[index] ?? ["airway_ventilation", "compressor_1", "compressor_2", "monitor_defib_coach", "iv_io_meds", "scribe"][index],
+    score: 80, passed: true, scenarioVersion: requirement.trackIds?.includes("adult_acls_world") ? ADULT_ACLS_SCENARIO_VERSION : undefined,
+  })));
+  const megacode = (score: number, criticalFailure = false) => ({ trackId: "acls_megacode", scenarioId: "megacode", score, passed: score >= 70 && !criticalFailure, criticalFailure, scenarioVersion: MEGACODE_VERSION });
+
+  it("asks a new learner for one passed megacode", () => {
+    expect(calculatePhase2AutomationStatus("acls", everythingButMegacode()).phase2Ready).toBe(false);
+    expect(calculatePhase2AutomationStatus("acls", [...everythingButMegacode(), megacode(65)]).phase2Ready).toBe(false);
+    expect(calculatePhase2AutomationStatus("acls", [...everythingButMegacode(), megacode(90, true)]).phase2Ready).toBe(false);
+    expect(calculatePhase2AutomationStatus("acls", [...everythingButMegacode(), megacode(74)]).phase2Ready).toBe(true);
+  });
+
+  it("does not send back a learner whose Phase 2 was already complete under an earlier set", () => {
+    const kept = calculatePhase2AutomationStatus("acls", everythingButMegacode(), { completedUnderVersion: "phase2-v13-pals-nrp-2026-12-05" });
+    expect(kept.phase2Ready).toBe(true);
+    expect(kept.grandfathered).toBe(true);
+    expect(kept.requirements.find((r) => r.id === "megacode")).toMatchObject({ complete: true, exempt: true });
+    // The exemption never covers older requirements the learner no longer meets.
+    const lost = calculatePhase2AutomationStatus("acls", everythingButMegacode().slice(1), { completedUnderVersion: "phase2-v13-pals-nrp-2026-12-05" });
+    expect(lost.phase2Ready).toBe(false);
+    // A completion recorded under the current set gets no exemption.
+    expect(calculatePhase2AutomationStatus("acls", everythingButMegacode(), { completedUnderVersion: PHASE2_REQUIREMENT_SET_VERSION }).phase2Ready).toBe(false);
+  });
+
+  it("reads requirement-set numbers", () => {
+    expect(phase2SetNumber("phase2-v13-pals-nrp-2026-12-05")).toBe(13);
+    expect(phase2SetNumber(PHASE2_REQUIREMENT_SET_VERSION)).toBe(14);
+    expect(phase2SetNumber("legacy")).toBe(0);
   });
 });

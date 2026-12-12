@@ -49,7 +49,7 @@ type Props = {
   initialMode?: "guided" | "standard";
   lockMode?: boolean;
   /** Called once a run is saved, with its score (used by the megacode). */
-  onResult?: (r: { scenarioId: string; score: number; criticalFailures: number }) => void;
+  onResult?: (r: { scenarioId: string; score: number; criticalFailures: number; sessionId?: number }) => void;
   /** Shown under the saved-run card (the megacode's next-patient button). */
   afterResult?: ReactNode;
 };
@@ -281,7 +281,7 @@ export function AdultAclsSimulationRoom({ enrollmentId, onComplete, onExit, init
         elapsedSeconds: nextState.elapsedSeconds,
         previousBestSeconds: (result as { previousBestSeconds?: number | null }).previousBestSeconds ?? null,
       });
-      onResult?.({ scenarioId: nextState.scenarioId, score: evidence.score ?? 0, criticalFailures: Number(evidence.criticalFailures ?? 0) });
+      onResult?.({ scenarioId: nextState.scenarioId, score: evidence.score ?? 0, criticalFailures: Number(evidence.criticalFailures ?? 0), sessionId: session.id });
       setLastRun({ id: session.id, nonce: session.nonce }); setRunDeleted(false);
       setSession(null);
       onComplete();

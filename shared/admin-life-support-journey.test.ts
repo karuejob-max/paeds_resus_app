@@ -4,6 +4,7 @@ import { getPhase2Requirements } from "./phase2-automation";
 import { ADULT_ACLS_SCENARIO_VERSION } from "./adult-acls-simulation-world";
 import { BLS_WORLD_VERSION } from "./bls-simulation-world";
 import { ACLS_DRILL_ROLES } from "./acls-role-drills";
+import { MEGACODE_VERSION } from "./acls-megacode";
 
 function base(course: AdminCourseJourneyInput["course"], overrides: Partial<AdminCourseJourneyInput> = {}): AdminCourseJourneyInput {
   return {
@@ -31,8 +32,9 @@ function base(course: AdminCourseJourneyInput["course"], overrides: Partial<Admi
   };
 }
 
-function passAll(course: "acls" | "bls", trackId: string, version: string) {
-  return getPhase2Requirements(course).flatMap((req) => (req.scenarioIds ?? []).map((scenarioId) => ({ trackId, scenarioId, score: 85, passed: true, evidenceStatus: "accepted" as const, criticalFailure: false, scenarioVersion: version, createdAt: "2026-12-11T00:00:00Z" })));
+function passAll(course: "acls" | "bls", trackId: string, version: string, withMegacode = true) {
+  const runs = getPhase2Requirements(course).filter((req) => req.trackIds?.includes(trackId)).flatMap((req) => (req.scenarioIds ?? []).map((scenarioId) => ({ trackId, scenarioId, score: 85, passed: true, evidenceStatus: "review_required" as const, criticalFailure: false, scenarioVersion: version, createdAt: "2026-12-11T00:00:00Z" })));
+  return course === "acls" && withMegacode ? [...runs, { trackId: "acls_megacode", scenarioId: "megacode", score: 78, passed: true, evidenceStatus: "review_required" as const, criticalFailure: false, scenarioVersion: MEGACODE_VERSION, createdAt: "2026-12-12T00:00:00Z" }] : runs;
 }
 
 describe("buildAdminCourseJourney", () => {
@@ -61,12 +63,23 @@ describe("buildAdminCourseJourney", () => {
     expect(view.phase3Ready).toBe(false);
   });
 
-  it("flags BLS Phase 2 first as unmet but not checked at booking", () => {
+  it("holds ACLS Phase 3 until BLS Phase 2 is done, as booking does", () => {
     const view = buildAdminCourseJourney(base("acls", { blsPhase2Complete: false, attempts: passAll("acls", "adult_acls_world", ADULT_ACLS_SCENARIO_VERSION), rolesPassed: [...ACLS_DRILL_ROLES] }));
     const check = view.phase3Checks.find((item) => item.key === "bls_phase2")!;
     expect(check.met).toBe(false);
-    expect(check.enforcedAtBooking).toBe(false);
+    expect(check.enforcedAtBooking).toBe(true);
     expect(view.phase3Ready).toBe(false);
+  });
+
+  it("asks a new ACLS learner for the megacode, but keeps a learner whose Phase 2 was complete before it counted", () => {
+    const withoutMegacode = passAll("acls", "adult_acls_world", ADULT_ACLS_SCENARIO_VERSION, false);
+    const fresh = buildAdminCourseJourney(base("acls", { attempts: withoutMegacode, rolesPassed: [...ACLS_DRILL_ROLES] }));
+    expect(fresh.phase2.complete).toBe(false);
+    expect(fresh.phase2.requirements.find((r) => r.id === "megacode")!.missing).toEqual(["one passed megacode"]);
+    const earlier = buildAdminCourseJourney(base("acls", { attempts: withoutMegacode, rolesPassed: [...ACLS_DRILL_ROLES], masteryRecord: { completedAt: "2026-12-12T09:00:00Z", active: true, requirementSetVersion: "phase2-v13-pals-nrp-2026-12-05" } }));
+    expect(earlier.phase2.complete).toBe(true);
+    expect(earlier.phase2.requirements.find((r) => r.id === "megacode")).toMatchObject({ complete: true, exempt: true });
+    expect(earlier.phase3Ready).toBe(true);
   });
 
   it("completes BLS Phase 2 from the eight situations and leaves out eLearning and the final exam", () => {

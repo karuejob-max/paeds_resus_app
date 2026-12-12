@@ -15,6 +15,8 @@ export type CourseJourneyInput = {
   phase2Complete: boolean;
   phase3Complete: boolean;
   finalExamVerified: boolean;
+  /** ACLS/PALS only: BLS Phase 2 is done. Phase 3 booking needs it first. Leave out when unknown. */
+  blsPhase2Complete?: boolean;
 };
 
 export type JourneyStep = {
@@ -65,11 +67,12 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
       detail: input.phase2Complete ? "Done" : phase1Done ? `${input.phase2Done} of ${input.phase2Total} sets cleared` : "Opens when Phase 1 is complete",
     });
   }
-  const before3 = phase1Done && (!hasPhase2 || input.phase2Complete);
+  const waitsOnBls = (course === "acls" || course === "pals") && input.blsPhase2Complete === false && !input.phase3Complete;
+  const before3 = phase1Done && (!hasPhase2 || input.phase2Complete) && !waitsOnBls;
   steps.push({
     key: "phase_3", label: "Phase 3: Hands-on assessment",
     status: input.phase3Complete ? "complete" : before3 ? "current" : "locked",
-    detail: input.phase3Complete ? "Done" : before3 ? "Book your hands-on session" : "Opens when the earlier phases are complete",
+    detail: input.phase3Complete ? "Done" : before3 ? "Book your hands-on session" : waitsOnBls && phase1Done && (!hasPhase2 || input.phase2Complete) ? "Opens when your BLS Phase 2 is complete" : "Opens when the earlier phases are complete",
   });
   if (needsProof) {
     steps.push({
@@ -85,6 +88,7 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
   else if (needsProof && !input.proofVerified && !input.proofSubmitted) next = { label: "Upload AHA eLearning certificates", destination: `/aha-courses#aha-prework-${lower}` };
   else if (needsProof && !input.proofVerified) next = null; // waiting on an admin; nothing for the learner to do
   else if (hasPhase2 && !input.phase2Complete) next = { label: `Start ${TITLES[course]} simulations`, destination: course === "bls" ? "/bls-practice" : course === "pals" ? "/pals-practice" : course === "nrp" ? "/nrp-practice" : `/simulation-hub?pathway=${lower}` };
+  else if (!input.phase3Complete && waitsOnBls) next = { label: "Finish BLS simulations first", destination: "/bls-practice" };
   else if (!input.phase3Complete) next = { label: "Book hands-on session", destination: "/aha-book-session" };
   else if (needsProof && !input.finalExamVerified) next = { label: "Record final exam score", destination: `/aha-courses#final-exam-${lower}` };
 

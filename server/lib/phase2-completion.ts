@@ -23,10 +23,14 @@ export function decidePhase2CompletionAction(input: {
   ready: boolean;
   existing: Phase2ExistingCompletion;
   currentVersion: string;
+  /** Ready only because a requirement added after the active completion's set is not asked of this learner. */
+  grandfathered?: boolean;
 }): Phase2CompletionAction {
   const { supported, ready, existing, currentVersion } = input;
   const activeRow = existing?.active ? existing : null;
   if (!supported) return activeRow ? "revoke" : "noop";
+  // Keep the earlier set's version on the row: upgrading it would make the new requirement apply on the next check.
+  if (ready && input.grandfathered && activeRow) return "noop";
   if (ready) return activeRow && activeRow.requirementSetVersion === currentVersion ? "noop" : "upsert";
   return activeRow ? "revoke" : "noop";
 }
@@ -67,6 +71,13 @@ export async function reconcilePhase2Completion(
     const [drillRows] = await db.execute(sql`SELECT DISTINCT role FROM acls_role_drills WHERE user_id = ${userId} AND status = 'done' AND passed = 1`);
     roleDrillAttempts = ((drillRows as unknown) as any[]).map((d) => ({ trackId: "acls_role_drill", scenarioId: String(d.role), score: 100, passed: true, evidenceStatus: "accepted", criticalFailure: false, scenarioVersion: "drill" }));
   }
+  const [row] = await db
+    .select({ requirementSetVersion: phase2MasteryCompletions.requirementSetVersion, revokedAt: phase2MasteryCompletions.revokedAt })
+    .from(phase2MasteryCompletions)
+    .where(and(eq(phase2MasteryCompletions.enrollmentId, enrollmentId), eq(phase2MasteryCompletions.programType, programType)))
+    .limit(1);
+
+  const activeVersion = row && row.revokedAt == null ? row.requirementSetVersion : null;
   const status = calculatePhase2AutomationStatus(
     programType,
     [...attempts.map((attempt: any) => ({
@@ -78,19 +89,15 @@ export async function reconcilePhase2Completion(
       criticalFailure: Boolean(attempt.criticalFailure),
       scenarioVersion: attempt.scenarioVersion,
     })), ...roleDrillAttempts],
+    { completedUnderVersion: activeVersion },
   );
-
-  const [row] = await db
-    .select({ requirementSetVersion: phase2MasteryCompletions.requirementSetVersion, revokedAt: phase2MasteryCompletions.revokedAt })
-    .from(phase2MasteryCompletions)
-    .where(and(eq(phase2MasteryCompletions.enrollmentId, enrollmentId), eq(phase2MasteryCompletions.programType, programType)))
-    .limit(1);
 
   const action = decidePhase2CompletionAction({
     supported: supportsAutomatedPhase3Gate(programType),
     ready: status.phase2Ready,
     existing: row ? { active: row.revokedAt == null, requirementSetVersion: row.requirementSetVersion } : null,
     currentVersion: PHASE2_REQUIREMENT_SET_VERSION,
+    grandfathered: status.grandfathered,
   });
 
   if (action === "upsert") {
