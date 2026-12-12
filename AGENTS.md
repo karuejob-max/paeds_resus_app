@@ -34,6 +34,10 @@ Schema and content ship on **different tracks**. Merging code to `origin/main` d
 4. **Verify:** `pnpm exec tsx --import dotenv/config scripts/verify-fellowship-seed.ts` (or targeted verify). Paste summarized output into **WORK_STATUS** as **Production Verify Output**.
 5. **Manus:** Sandbox success is **not** Done. Hand off with migration + seed commands above; confirm production verify before claiming learner-facing completion.
 
+### Render build budget (read before merging)
+
+Every merge to `main` costs about 2 Render build minutes, and the workspace stops building for the rest of the month at its $10 spend limit. Group follow-up fixes into one PR instead of merging each tweak separately, and keep status-only updates in `docs/` (those don't build). Details and numbers: **[docs/RENDER_BUILD_BUDGET.md](docs/RENDER_BUILD_BUDGET.md)**.
+
 ### Definition of Done — Distance = merged on `origin/main`
 
 **Work = Distance × Effort.** High effort without merged artifacts on `main` is **NOT done**.
