@@ -6,7 +6,7 @@ import { getDb } from "../db";
 import { platformSettings } from "../../drizzle/schema";
 import { loadCourseJourneysForUser } from "../lib/training-journey-loader";
 import { cleanRequestedDates, getRequest, phase3ReadyCourses, saveRequest, summariseOpenRequests, TIME_PREFS, withdrawRequest } from "../lib/phase3-day-requests";
-import { getAutoSince, previewCatchUp, sendCatchUp, setAutoEnabled } from "../lib/life-support-milestones";
+import { getAutoSince, getLastCatchUpResult, getScheduledCatchUp, previewCatchUp, scheduleCatchUp, sendCatchUp, setAutoEnabled } from "../lib/life-support-milestones";
 import { loadPhaseCounts } from "../lib/life-support-phase-counts";
 import { hasPaidIlsProgramEnrollment } from "../lib/ilsp-provider-path";
 import { isPhase2CompleteForCourse } from "../lib/external-training-completion";
@@ -134,7 +134,7 @@ export const lifeSupportProgressRouter = router({
     return {
       phaseCounts: await loadPhaseCounts(db),
       requests: await summariseOpenRequests(db),
-      stageEmails: { autoSince: (await getAutoSince(db))?.toISOString() ?? null, learnersEmailed: Number(sent?.learners ?? 0), stagesCongratulated: Number(sent?.stages ?? 0) },
+      stageEmails: { autoSince: (await getAutoSince(db))?.toISOString() ?? null, learnersEmailed: Number(sent?.learners ?? 0), stagesCongratulated: Number(sent?.stages ?? 0), catchUpAt: (await getScheduledCatchUp(db))?.toISOString() ?? null, lastCatchUp: await getLastCatchUpResult(db) },
       exam: { live: await isExamLive(db), version: LIFE_SUPPORT_EXAM_BANK_VERSION, attempts: Number(exam?.attempts ?? 0), passed: Number(exam?.passed ?? 0) },
     };
   }),
@@ -152,6 +152,21 @@ export const lifeSupportProgressRouter = router({
       throw new TRPCError({ code: "CONFLICT", message: `The list changed: ${preview.recipients.length} learners would now get the email. Reload and check before sending.` });
     }
     return sendCatchUp(db, preview.recipients.map(r => r.userId));
+  }),
+
+  /**
+   * Sets when the catch-up goes out (or clears it with null). It is built from live records at that moment, so
+   * learners who finish more stages before then see them, and anyone already emailed is skipped.
+   */
+  scheduleCatchUp: adminProcedure.input(z.object({ sendAt: z.string().datetime({ offset: true }).nullable() })).mutation(async ({ input }) => {
+    const db = await requireDb();
+    if (!input.sendAt) { await scheduleCatchUp(db, null); return { catchUpAt: null }; }
+    const at = new Date(input.sendAt);
+    const now = Date.now();
+    if (at.getTime() < now - 60_000 || at.getTime() > now + 30 * 24 * 60 * 60 * 1000) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a time between now and 30 days ahead." });
+    }
+    return { catchUpAt: (await scheduleCatchUp(db, at))?.toISOString() ?? null };
   }),
 
   setAutoStageEmails: adminProcedure.input(z.object({ enabled: z.boolean() })).mutation(async ({ input }) => {

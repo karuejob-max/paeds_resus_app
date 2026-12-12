@@ -4,7 +4,7 @@ import type { CourseJourney } from "../../shared/training-journey";
 import { sendEmail } from "../email";
 import { getDb } from "../db";
 import { JOURNEY_COURSES, loadCourseJourneysForUser } from "./training-journey-loader";
-import { usersWithRecentStageEmail } from "./life-support-milestones";
+import { getScheduledCatchUp, usersWithRecentStageEmail } from "./life-support-milestones";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REMIND_EVERY_DAYS = 14;
@@ -38,6 +38,9 @@ export function buildNextStepNudge(name: string, step: { journey: CourseJourney;
 export async function runNextStepNudges(): Promise<{ candidates: number; sent: number; failed: number; skipped: number; noStep: number }> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
+  // The catch-up email gives every learner their next step; don't send a nudge the same day as it.
+  const catchUpAt = await getScheduledCatchUp(db);
+  if (catchUpAt && catchUpAt.getTime() - Date.now() < 24 * 60 * 60 * 1000) return { candidates: 0, sent: 0, failed: 0, skipped: 0, noStep: 0 };
   const rows = await db
     .selectDistinct({ userId: enrollments.userId, name: users.name, email: users.email })
     .from(enrollments)
