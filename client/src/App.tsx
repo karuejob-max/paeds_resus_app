@@ -158,6 +158,8 @@ const MicroCoursesLanding = lazy(() => import('./pages/MicroCoursesLanding'));
 const MicroCoursePlayer = lazy(() => import('./pages/MicroCoursePlayerDB'));
 const CapstoneGradingPanel = lazy(() => import('./pages/CapstoneGradingPanel'));
 const AHABookSession = lazy(() => import("./pages/AHABookSession"));
+const LifeSupportExam = lazy(() => import("./pages/LifeSupportExam"));
+const AdminLifeSupportProgress = lazy(() => import("./pages/AdminLifeSupportProgress"));
 const AHAPracticeLab = lazy(() => import("./pages/AHAPracticeLab"));
 const SimulationHub = lazy(() => import("./pages/SimulationHub"));
 const BlsPractice = lazy(() => import("./pages/BlsPractice"));
@@ -476,6 +478,12 @@ function Router() {
             <AdminGate>
               <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
               <AdminAhaProofReview />
+            </AdminGate>
+          )}</Route>
+          <Route path="/admin/life-support-progress">{() => (
+            <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
+              <AdminLifeSupportProgress />
             </AdminGate>
           )}</Route>
           <Route path="/admin/final-exam">{() => (
@@ -870,6 +878,11 @@ function Router() {
           <Route path="/aha-book-session">{() => (
             <RoleGate allowed={["provider"]}>
               <AHABookSession />
+            </RoleGate>
+          )}</Route>
+          <Route path="/life-support-exam/:course">{() => (
+            <RoleGate allowed={["provider"]}>
+              <LifeSupportExam />
             </RoleGate>
           )}</Route>
           <Route path="/resus">{() => (

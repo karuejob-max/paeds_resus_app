@@ -1,0 +1,169 @@
+import type { CourseJourney, JourneyCourse } from "./training-journey";
+
+/**
+ * Stage-completion emails for life support learners.
+ *
+ * One email per learner at a time: it lists every stage they have finished, with the date, says where they are now
+ * and links to the exact next step. A stage is congratulated once (the server keeps a ledger), so a learner who
+ * finishes two stages on the same day gets one email, not two.
+ */
+export type StageKey = "phase_1" | "phase_2" | "phase_3" | "final_exam";
+
+export type CompletedStage = {
+  course: JourneyCourse;
+  stage: StageKey;
+  /** When the learner finished it. Null when the platform has no record of the date (older records). */
+  completedAt: Date | null;
+};
+
+const COURSE_TITLE: Record<JourneyCourse, string> = { bls: "BLS", acls: "ACLS", pals: "PALS", nrp: "NRP" };
+const COURSE_ORDER: JourneyCourse[] = ["bls", "acls", "pals", "nrp"];
+const STAGE_ORDER: StageKey[] = ["phase_1", "phase_2", "phase_3", "final_exam"];
+
+export function stageLabel(course: JourneyCourse, stage: StageKey, examTrack: "aha" | "paeds_resus" = "aha"): string {
+  switch (stage) {
+    case "phase_1":
+      return course === "bls" ? "Phase 1: online coursework" : "Phase 1: online coursework and AHA eLearning certificates";
+    case "phase_2":
+      return "Phase 2: online simulations";
+    case "phase_3":
+      return "Phase 3: hands-on assessment";
+    case "final_exam":
+      return examTrack === "paeds_resus" && (course === "bls" || course === "acls") ? "Life Support final exam" : "AHA final online exam";
+  }
+}
+
+/** Short label used in the email subject, for example "BLS Phase 2". */
+export function stageShortLabel(course: JourneyCourse, stage: StageKey): string {
+  const title = COURSE_TITLE[course];
+  return stage === "final_exam" ? `the ${title} final exam` : `${title} ${stage === "phase_1" ? "Phase 1" : stage === "phase_2" ? "Phase 2" : "Phase 3"}`;
+}
+
+export function stageKey(s: Pick<CompletedStage, "course" | "stage">): string {
+  return `${s.course}:${s.stage}`;
+}
+
+export function sortStages<T extends Pick<CompletedStage, "course" | "stage">>(stages: T[]): T[] {
+  return [...stages].sort((a, b) => COURSE_ORDER.indexOf(a.course) - COURSE_ORDER.indexOf(b.course) || STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage));
+}
+
+/** Stages the journey marks complete. The final exam counts only once it is passed and verified. */
+export function completedStagesFromJourneys(journeys: CourseJourney[]): Array<Pick<CompletedStage, "course" | "stage">> {
+  const out: Array<Pick<CompletedStage, "course" | "stage">> = [];
+  for (const j of journeys) for (const s of j.steps) if (s.status === "complete") out.push({ course: j.course, stage: s.key });
+  return sortStages(out);
+}
+
+/**
+ * The learner's one next step across all courses, in the owner's order: BLS Phase 1 and 2, then ACLS Phase 1 and 2,
+ * then Phase 3 and the final exam. The journey builder already holds ACLS back until BLS Phase 2, so the first course
+ * with something to do is the right one.
+ */
+export function overallNextStep(journeys: CourseJourney[]): { course: JourneyCourse; label: string; destination: string; isPhase3: boolean } | null {
+  const ordered = [...journeys].sort((a, b) => COURSE_ORDER.indexOf(a.course) - COURSE_ORDER.indexOf(b.course));
+  for (const j of ordered) {
+    if (j.percentComplete >= 100 && !j.next) continue;
+    if (!j.next) continue;
+    return { course: j.course, label: j.next.label, destination: j.next.destination, isPhase3: j.next.destination.startsWith("/aha-book-session") };
+  }
+  return null;
+}
+
+/** Something the learner is waiting on us for (no step of their own), so the email can say so instead of a link. */
+export function waitingOnUs(journeys: CourseJourney[]): string | null {
+  for (const j of journeys) {
+    const p1 = j.steps.find(s => s.key === "phase_1");
+    if (p1 && p1.status !== "complete" && /being verified/i.test(p1.detail)) return `Your ${j.title} AHA eLearning certificates are with us for checking. We will email you when they are verified.`;
+  }
+  return null;
+}
+
+export function formatStageDate(d: Date | null): string {
+  if (!d) return "earlier";
+  return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Nairobi" });
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export type StageEmailInput = {
+  name: string;
+  journeys: CourseJourney[];
+  completed: CompletedStage[];
+  /** Stages this email is congratulating for the first time. Empty for the one-off catch-up. */
+  newlyCompleted: Array<Pick<CompletedStage, "course" | "stage">>;
+  baseUrl: string;
+  examTrack?: "aha" | "paeds_resus";
+  kind: "catchup" | "stage";
+};
+
+export function buildStageEmail(input: StageEmailInput): { subject: string; text: string; html: string; nextLink: string | null } {
+  const base = input.baseUrl.replace(/\/$/, "");
+  const first = input.name.trim().split(/\s+/)[0] || "there";
+  const track = input.examTrack ?? "aha";
+  const completed = sortStages(input.completed);
+  const newly = sortStages(input.newlyCompleted);
+  const next = overallNextStep(input.journeys);
+  const waiting = next ? null : waitingOnUs(input.journeys);
+  const nextLink = next ? `${base}${next.isPhase3 ? "/aha-book-session#availability" : next.destination}` : null;
+  const allDone = !next && !waiting && input.journeys.length > 0 && input.journeys.every(j => j.percentComplete >= 100);
+
+  const subject = input.kind === "catchup"
+    ? "Well done on your Life Support progress, and your next step"
+    : newly.length === 1
+      ? `Well done: you have finished ${stageShortLabel(newly[0].course, newly[0].stage)}`
+      : `Well done: you have finished ${newly.length} Life Support stages`;
+
+  const opening = input.kind === "catchup" || !newly.length
+    ? "Well done on the work you have put into your Life Support training. Here is everything you have completed with Paeds Resus so far."
+    : `Congratulations on finishing ${newly.map(s => stageShortLabel(s.course, s.stage)).join(" and ")}. Here is everything you have completed with Paeds Resus so far.`;
+
+  const byCourse = new Map<JourneyCourse, CompletedStage[]>();
+  for (const s of completed) byCourse.set(s.course, [...(byCourse.get(s.course) ?? []), s]);
+
+  const textLines: string[] = [`Hello ${first},`, "", opening, ""];
+  const htmlParts: string[] = [`<p>Hello ${esc(first)},</p>`, `<p>${esc(opening)}</p>`];
+  for (const [course, stages] of byCourse) {
+    textLines.push(COURSE_TITLE[course]);
+    for (const s of stages) textLines.push(`- ${stageLabel(course, s.stage, track)}: completed ${formatStageDate(s.completedAt)}`);
+    textLines.push("");
+    htmlParts.push(`<p style="margin:12px 0 4px"><strong>${COURSE_TITLE[course]}</strong></p><ul style="margin:0 0 8px;padding-left:20px">${stages.map(s => `<li>${esc(stageLabel(course, s.stage, track))}: completed ${esc(formatStageDate(s.completedAt))}</li>`).join("")}</ul>`);
+  }
+
+  const current = input.journeys.filter(j => j.percentComplete < 100).map(j => `${j.title} ${j.percentComplete}%`);
+  if (current.length) {
+    const where = `Where you are now: ${current.join(", ")} complete.`;
+    textLines.push(where, "");
+    htmlParts.push(`<p>${esc(where)}</p>`);
+  }
+
+  if (next && nextLink) {
+    if (next.isPhase3) {
+      const p = `Your next step is the hands-on session (Phase 3): practical skills, the simulation assessment and the final assessment. Tell us every day you could attend, and we will set the session on a day that suits you and others. Choosing several days helps us find one quickly.`;
+      textLines.push(p, `Choose your days: ${nextLink}`, "");
+      htmlParts.push(`<p>${esc(p)}</p><p><a href="${esc(nextLink)}" style="display:inline-block;background:#4338ca;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Choose the days you can attend</a></p>`);
+    } else {
+      const p = `Your next step: ${next.label}.`;
+      textLines.push(p, nextLink, "");
+      htmlParts.push(`<p><strong>${esc(p)}</strong></p><p><a href="${esc(nextLink)}" style="display:inline-block;background:#4338ca;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${esc(next.label)}</a></p>`);
+    }
+  } else if (waiting) {
+    textLines.push(waiting, "");
+    htmlParts.push(`<p>${esc(waiting)}</p>`);
+  } else if (allDone) {
+    const p = "You have completed every stage of your Life Support training. Your certificates are in My credentials.";
+    textLines.push(p, `${base}/my-credentials`, "");
+    htmlParts.push(`<p>${esc(p)}</p><p><a href="${esc(base)}/my-credentials">Open My credentials</a></p>`);
+  }
+
+  const order = "The order of your training: BLS Phase 1 and 2, then ACLS Phase 1 and 2, then the hands-on Phase 3 and your final assessment.";
+  const help = "If something is in your way, reply to this email and tell us. We would rather help you move than have you stuck.";
+  const prefs = `You can switch these progress emails off in your notification settings (Achievement notifications): ${base}/account/notifications`;
+  const hasAcls = input.journeys.some(j => j.course === "acls");
+  if (hasAcls) textLines.push(order, "");
+  textLines.push(help, "", "Paeds Resus", "", prefs);
+  if (hasAcls) htmlParts.push(`<p style="color:#475569">${esc(order)}</p>`);
+  htmlParts.push(`<p>${esc(help)}</p><p>Paeds Resus</p><p style="font-size:12px;color:#64748b">You can switch these progress emails off in your <a href="${esc(base)}/account/notifications">notification settings</a>.</p>`);
+
+  const html = `<div style="font-family:Arial,sans-serif;max-width:600px;color:#0f172a;line-height:1.5">${htmlParts.join("")}</div>`;
+  return { subject, text: textLines.join("\n"), html, nextLink };
+}

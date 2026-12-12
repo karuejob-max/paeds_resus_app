@@ -769,7 +769,8 @@ export async function markAhaCognitiveComplete(
 
   await db
     .update(enrollments)
-    .set({ cognitiveModulesComplete: true })
+    // Keep the first completion date: stage emails and the owner digest report when Phase 1 was finished.
+    .set({ cognitiveModulesComplete: true, cognitiveModulesCompletedAt: sql`COALESCE(${enrollments.cognitiveModulesCompletedAt}, NOW())` })
     .where(eq(enrollments.id, enrollmentId));
   console.log(
     `[Certificates] AHA cognitive complete marked for enrollment ${enrollmentId}`

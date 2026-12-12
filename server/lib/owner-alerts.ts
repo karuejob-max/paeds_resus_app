@@ -3,12 +3,14 @@ import { inAppNotifications } from "../../drizzle/schema";
 import { adminLink } from "../../shared/admin-links";
 import { sendEmail } from "../email";
 import { getAdminPaymentLedger } from "./unified-payment-admin-ledger";
+import { loadPhaseCounts, type PhaseCounts } from "./life-support-phase-counts";
+import { summariseOpenRequests } from "./phase3-day-requests";
 
 export const OWNER_ALERT_EVENTS = [
   { key: "enrolment", label: "New enrolment", description: "Someone enrols in IERP, NERP, ILSP or a paid course." },
   { key: "payment", label: "Payment received", description: "A learner pays or adds an instalment, with their balance." },
   { key: "review_waiting", label: "Waiting for your review", description: "A credential or intern posting letter has been submitted." },
-  { key: "daily_digest", label: "Daily summary (7:30 am)", description: "Who enrolled and paid, what is waiting, and who needs simulations." },
+  { key: "daily_digest", label: "Daily summary (7:30 am)", description: "Who enrolled and paid, what needs you, and how many learners have finished each life support phase." },
 ] as const;
 export type OwnerAlertEventKey = (typeof OWNER_ALERT_EVENTS)[number]["key"];
 
@@ -119,7 +121,42 @@ export interface DigestData {
   newPayments: string[];
   credentialsWaiting: number;
   profilesWaiting: number;
-  needSimulation: string[];
+  /** Life support progress and the steps only an admin can take. Absent when it could not be loaded. */
+  lifeSupport?: LifeSupportDigest;
+}
+
+export type LifeSupportDigest = {
+  counts: PhaseCounts[];
+  proofsWaiting: number;
+  examResultsWaiting: number;
+  ierpEvidenceWaiting: number;
+  requestedDays: Array<{ date: string; learners: number }>;
+  requestLearners: number;
+};
+
+const COURSE_LABEL: Record<string, string> = { bls: "BLS", acls: "ACLS", pals: "PALS", nrp: "NRP" };
+const dayLabel = (iso: string) => new Date(`${iso}T12:00:00+03:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Nairobi" });
+
+/** The numbered list of what needs the owner today, most pressing first. Pure, so it can be tested. */
+export function digestActions(d: DigestData, base = "https://www.paedsresus.com"): string[] {
+  const out: string[] = [];
+  const ls = d.lifeSupport;
+  if (ls?.proofsWaiting) out.push(`Verify ${ls.proofsWaiting} AHA eLearning certificate upload(s). Learners cannot start Phase 2 until you do: ${base}/admin/aha-proof-review`);
+  if (ls?.ierpEvidenceWaiting) out.push(`Review ${ls.ierpEvidenceWaiting} IERP Phase 1 evidence submission(s): ${base}/admin/aha-proof-review`);
+  if (ls?.examResultsWaiting) out.push(`Verify ${ls.examResultsWaiting} AHA final exam result(s): ${base}/admin/final-exam`);
+  if (d.credentialsWaiting) out.push(`Review ${d.credentialsWaiting} professional credential(s): ${base}/admin/credential-verification`);
+  if (d.profilesWaiting) out.push(`Review ${d.profilesWaiting} intern posting letter(s).`);
+  if (ls) {
+    const waiting = ls.counts.filter(c => c.readyNoSession > 0);
+    const total = waiting.reduce((n, c) => n + c.readyNoSession, 0);
+    if (total) {
+      const top = ls.requestedDays.slice(0, 3).map(x => `${dayLabel(x.date)} (${x.learners})`).join(", ");
+      out.push(`Schedule Phase 3: ${total} learner(s) are ready with no hands-on session booked (${waiting.map(c => `${COURSE_LABEL[c.course]} ${c.readyNoSession}`).join(", ")}).${top ? ` Days they asked for most: ${top}.` : ""} ${base}/admin/life-support-progress`);
+    } else if (ls.requestedDays.length) {
+      out.push(`${ls.requestLearners} learner(s) have asked for Phase 3 days. Most asked: ${ls.requestedDays.slice(0, 3).map(x => `${dayLabel(x.date)} (${x.learners})`).join(", ")}. ${base}/admin/life-support-progress`);
+    }
+  }
+  return out;
 }
 
 export function renderDigest(d: DigestData): { subject: string; text: string; html: string } {
@@ -130,11 +167,20 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
   lines.push("", `LAST 24 HOURS: ${d.newEnrolments.length} new enrolment(s), ${d.newPayments.length} payment(s)`);
   for (const x of d.newEnrolments.slice(0, 15)) lines.push(`• ${x}`);
   for (const x of d.newPayments.slice(0, 15)) lines.push(`• ${x}`);
-  lines.push("", `WAITING FOR YOU: ${d.credentialsWaiting} credential(s), ${d.profilesWaiting} intern posting letter(s)`);
-  lines.push("", `NEED ACLS SIMULATIONS (cognitive done, Phase 2 outstanding): ${d.needSimulation.length}`);
-  for (const x of d.needSimulation.slice(0, 20)) lines.push(`• ${x}`);
+  const actions = digestActions(d);
+  lines.push("", `WHAT NEEDS YOU: ${actions.length ? `${actions.length} item(s)` : "nothing today"}`);
+  actions.forEach((a, i) => lines.push(`${i + 1}. ${a}`));
+  if (d.lifeSupport) {
+    lines.push("", "LIFE SUPPORT PROGRESS (learners who have finished each phase)");
+    for (const c of d.lifeSupport.counts) {
+      if (!c.enrolled) continue;
+      const proof = c.phase1AwaitingProof ? ` (+${c.phase1AwaitingProof} with certificates to check)` : "";
+      const exam = c.course === "bls" ? "" : `, final exam ${c.finalExam}`;
+      lines.push(`• ${COURSE_LABEL[c.course]}: ${c.enrolled} enrolled, Phase 1 ${c.phase1}${proof}, Phase 2 ${c.phase2}, Phase 3 ${c.phase3}${exam}. Ready for Phase 3: ${c.readyForPhase3}.`);
+    }
+  }
   const text = lines.join("\n");
-  const subject = `Paeds Resus daily summary: ${d.newEnrolments.length} new, ${d.newPayments.length} payments, ${d.credentialsWaiting + d.profilesWaiting} to review`;
+  const subject = `Paeds Resus daily summary: ${d.newEnrolments.length} new, ${d.newPayments.length} payments, ${actions.length} need${actions.length === 1 ? "s" : ""} you`;
   const html = `<div style="font-family:Arial,sans-serif;max-width:640px"><h2>Paeds Resus daily summary</h2><pre style="white-space:pre-wrap;font-size:13px;background:#f4f4f5;padding:12px">${esc(text)}</pre></div>`;
   return { subject, text, html };
 }
@@ -154,8 +200,22 @@ export async function buildDigestData(db: any): Promise<DigestData> {
   const [[c]] = (await db.execute(sql`SELECT COUNT(*) AS n FROM professionalCredentials WHERE status = 'pending'`)) as any;
   let profilesWaiting = 0;
   try { const [[p]] = (await db.execute(sql`SELECT COUNT(*) AS n FROM ierpInternProfiles p LEFT JOIN ierpProgramEnrollments e ON e.userId = p.userId AND e.programKey = 'ierp' WHERE p.status = 'pending' AND (e.id IS NULL OR e.lifecycleStatus <> 'withdrawn')`)) as any; profilesWaiting = Number(p?.n ?? 0); } catch { /* table may not exist in a fresh environment */ }
-  const [sim] = await db.execute(sql`SELECT u.name, MAX(e.updatedAt) AS last FROM enrollments e JOIN users u ON u.id = e.userId WHERE e.programType = 'acls' AND e.cognitiveModulesComplete = 1 AND e.practicalSkillsSignedOff = 0 AND e.paymentStatus = 'completed' AND u.role <> 'admin' GROUP BY u.id, u.name ORDER BY last DESC LIMIT 50`);
-  return { programs: [...byProgram.values()], newEnrolments, newPayments, credentialsWaiting: Number(c?.n ?? 0), profilesWaiting, needSimulation: (sim as Row[]).map((s) => `${s.name || "A learner"}`) };
+  let lifeSupport: LifeSupportDigest | undefined;
+  try {
+    const n = async (q: ReturnType<typeof sql>) => { try { const [[r]] = (await db.execute(q)) as any; return Number(r?.n ?? 0); } catch { return 0; } };
+    const requests = await summariseOpenRequests(db);
+    lifeSupport = {
+      counts: await loadPhaseCounts(db),
+      proofsWaiting: await n(sql`SELECT COUNT(*) AS n FROM enrollments WHERE elearningProofSubmittedAt IS NOT NULL AND elearningProofVerifiedAt IS NULL AND elearningProofRejectedAt IS NULL AND programType IN ('acls','pals','nrp') AND enrollmentStatus <> 'cancelled'`),
+      examResultsWaiting: await n(sql`SELECT COUNT(*) AS n FROM final_exam_records WHERE status = 'submitted'`),
+      ierpEvidenceWaiting: await n(sql`SELECT COUNT(DISTINCT programEnrollmentId) AS n FROM ierpPhase1Evidence WHERE status = 'submitted'`),
+      requestedDays: requests.days.map(x => ({ date: x.date, learners: x.learners })),
+      requestLearners: requests.learners,
+    };
+  } catch (error) {
+    console.warn("[owner-alerts] life support digest failed:", error instanceof Error ? error.message : error);
+  }
+  return { programs: [...byProgram.values()], newEnrolments, newPayments, credentialsWaiting: Number(c?.n ?? 0), profilesWaiting, lifeSupport };
 }
 
 export async function sendOwnerDigest(db: any, opts: { force?: boolean } = {}): Promise<{ sent: number }> {

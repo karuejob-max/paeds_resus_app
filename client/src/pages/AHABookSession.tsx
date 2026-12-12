@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { Phase3AvailabilityCard } from "@/components/Phase3AvailabilityCard";
 import {
   ArrowLeft,
   Calendar,
@@ -203,7 +204,7 @@ export default function AHABookSession() {
             <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
             <p className="text-muted-foreground font-medium">No upcoming hands-on sessions available</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Check back soon, or contact Paeds Resus Limited to request a session in your area.
+              If you are ready for Phase 3, choose the days you could attend below and we will email you when a session opens on one of them.
             </p>
           </Card>
         ) : (
@@ -291,6 +292,8 @@ export default function AHABookSession() {
             })}
           </div>
         )}
+        {/* No session on a day that suits them: learners tell us every day they could attend. */}
+        <Phase3AvailabilityCard />
       </div>
     </div>
   );

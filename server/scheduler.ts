@@ -26,6 +26,8 @@ import { runActionEscalations } from "./lib/facility-actions";
 import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
 import { runPaymentThanks } from "./lib/payment-thanks";
 import { runNextStepNudges } from "./lib/next-step-nudges";
+import { runStageCongratulations } from "./lib/life-support-milestones";
+import { runPhase3RequestInvites } from "./lib/phase3-day-requests";
 import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
@@ -121,6 +123,9 @@ export function initializeScheduler() {
   scheduleReferralEngine();
   scheduleRoleAppointmentEmails();
   scheduleNextStepNudges();
+  // Life support: congratulate finished stages (off until an admin switches it on) and tell learners when a
+  // hands-on session opens on a day they chose.
+  scheduleLifeSupportMilestones();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
@@ -288,6 +293,33 @@ function scheduleLicenceRotaReminders() {
 }
 
 /** Daily nudge to IERP interns with no first payment (each at most every 5 days). */
+function scheduleLifeSupportMilestones() {
+  cron.schedule(
+    "5,35 7-20 * * *",
+    async () => {
+      try {
+        const r = await runStageCongratulations();
+        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] stage emails: candidates=${r.candidates} sent=${r.sent} failed=${r.failed}`);
+      } catch (error) {
+        console.error("[Scheduler] stage emails failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
+  cron.schedule(
+    "20 8-19 * * *",
+    async () => {
+      try {
+        const r = await runPhase3RequestInvites();
+        if (r.invited > 0 || r.failed > 0) console.log(`[Scheduler] phase 3 day matches: sessions=${r.sessions} invited=${r.invited} failed=${r.failed}`);
+      } catch (error) {
+        console.error("[Scheduler] phase 3 day matches failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
+}
+
 function scheduleNextStepNudges() {
   cron.schedule(
     "50 7 * * *",
