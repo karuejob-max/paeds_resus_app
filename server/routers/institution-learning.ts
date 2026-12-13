@@ -40,6 +40,7 @@ import {
   LEARNING_PROGRAM_TYPES,
 } from "../lib/institution-learning-analytics";
 import { loadInstitutionLearningDashboard } from "../lib/institution-learning-dashboard";
+import { loadInstitutionLearningComparison, loadInstitutionLearningPlan } from "../lib/institution-learning-plan";
 import { departmentLabelsMatch } from "../../shared/clinical-departments";
 import { createInstitutionalCpdSession } from "../lib/institutional-cpd-session";
 import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
@@ -1643,6 +1644,101 @@ export const institutionLearningRouter = router({
         access.departmentIds
       );
     }),
+
+  /**
+   * Departmental CPD planning view: sessions taught, presenter coverage,
+   * staff support signals, and next-step goals. These are learning activity
+   * signals only; they are not competence or ranking claims.
+   */
+  getPlanningView: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      periodType: z.enum(periodTypes).default("quarterly"),
+      periodStart: z.string().optional(),
+      periodEnd: z.string().optional(),
+      departmentId: z.number().int().positive().nullable().optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const access = await assertLearningAccess(
+        db,
+        ctx.user,
+        input.institutionId,
+        [
+          "cpd_coordinator",
+          "cpd_education_coordinator",
+          "cpd_reviewer",
+          "cpd_reporter",
+          "cpd_viewer",
+        ],
+        { allowDepartmentHead: true, allowScopeRoles: true },
+      );
+      const selectedDepartmentId = input.departmentId ?? undefined;
+      const members = await loadInstitutionMemberDirectory(
+        db,
+        input.institutionId,
+        access,
+        selectedDepartmentId,
+      );
+      return loadInstitutionLearningPlan(
+        db,
+        input.institutionId,
+        access,
+        periodFor(input),
+        input.departmentId ?? null,
+        members,
+      );
+    }),
+
+  /** Aggregate institution context only; no individual staff rows are returned. */
+  getPlanningComparison: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      periodType: z.enum(periodTypes).default("quarterly"),
+      periodStart: z.string().optional(),
+      periodEnd: z.string().optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      await assertLearningAccess(
+        db,
+        ctx.user,
+        input.institutionId,
+        ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer", "cpd_reporter", "cpd_viewer"],
+        { allowDepartmentHead: true, allowScopeRoles: true },
+      );
+      return loadInstitutionLearningComparison(db, input.institutionId, periodFor(input));
+    }),
+
+  /** Personal institutional learning view. It is deliberately self-scoped. */
+  getMyLearningPlan: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    const memberships = await db
+      .select({ institutionId: institutionMemberships.institutionalAccountId })
+      .from(institutionMemberships)
+      .where(and(
+        eq(institutionMemberships.userId, ctx.user.id),
+        eq(institutionMemberships.membershipStatus, "active"),
+      ));
+    if (!memberships.length) return null;
+    const institutionId = memberships[0].institutionId;
+    const members = await loadInstitutionMemberDirectory(db, institutionId, { departmentIds: null });
+    const me = members.filter(member => member.userId === ctx.user.id);
+    if (!me.length) return null;
+    const access = { departmentIds: null as number[] | null };
+    const periods = (['monthly', 'quarterly', 'annual'] as const).map(periodType => periodFor({ periodType }));
+    const plans = await Promise.all(periods.map(period => loadInstitutionLearningPlan(db, institutionId, access, period, null, me)));
+    return {
+      institutionId,
+      institutionName: plans[0]?.departmentName === "All assigned departments" ? "Your institution" : plans[0]?.departmentName,
+      periods: plans.map(plan => ({
+        period: plan.period,
+        current: plan.staff[0]?.current ?? null,
+        previous: plan.staff[0]?.previous ?? null,
+        goal: plan.staff[0]?.goal ?? null,
+      })),
+    };
+  }),
 
   getShareableReport: protectedProcedure
     .input(

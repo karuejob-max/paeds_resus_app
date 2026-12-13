@@ -207,6 +207,18 @@ Per [OBSERVATION_ARCHITECTURE_V1_1.md](./OBSERVATION_ARCHITECTURE_V1_1.md) §5.1
 
 ---
 
+### 8.2 Institutional learning planning metrics
+
+- **Planning windows:** Monthly, quarterly, and annual views use the calendar window selected by the coordinator. Sessions use the canonical `eventDateAt`; legacy sessions without it fall back to `createdAt`.
+- **Verified attendance:** Count only `cpdAttendees` rows with `attendanceStatus = attendance_verified`; registration or check-in alone is not attendance credit.
+- **Presenter coverage:** A person is counted once for a session when they are the lead presenter or a recorded co-presenter. Presenter coverage is a rotation-planning signal, not a competence or readiness judgment.
+- **CPD points:** For an individual, a session's points are counted once when that person has verified attendance, is the lead presenter, or is a co-presenter. Presenting and attending the same session must not double-count points.
+- **Support signal:** "Support needed" means no verified attendance in the selected window despite one or more eligible sessions. It requires human context (workload, leave, access, or record linkage) and must not be used as a disciplinary or competence conclusion.
+- **Personal goals:** Monthly, quarterly, and annual next-step goals compare a member with their own previous equivalent window and aim one practical step higher. They are planning suggestions, not rankings, appraisals, accreditation, or clinical competence evidence.
+- **Pathway separation:** Institutional CPD planning is separate from the Paeds Resus Fellowship journey and from standalone AHA BLS, ACLS, and PALS offerings.
+
+---
+
 ## 9. Course funnel (data meaning)
 
 - **Applied / enrolled:** A row in **`enrollments`** = one application. Authoritative fields include `createdAt`, `programType` (`bls` \| `acls` \| `pals` \| `fellowship` \| `instructor` \| `paeds_resus_ils`), `paymentStatus`, etc. There is **no** strict enforced state machine in code yet; metrics are **counts by date** unless we add a formal funnel later.
