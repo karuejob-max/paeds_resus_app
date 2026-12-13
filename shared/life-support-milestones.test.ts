@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCourseJourney, type CourseJourneyInput } from "./training-journey";
-import { buildStageEmail, completedStagesFromJourneys, overallNextStep } from "./life-support-milestones";
+import { buildStageEmail, completedStagesFromJourneys, overallNextStep, whereYouAre } from "./life-support-milestones";
 
 const base: CourseJourneyInput = { course: "bls", cognitiveComplete: false, proofVerified: false, proofSubmitted: false, blsCognitiveComplete: true, phase2Done: 0, phase2Total: 4, phase2Complete: false, phase3Complete: false, finalExamVerified: false };
 const d = (s: string) => new Date(`${s}T09:00:00+03:00`);
@@ -56,4 +56,53 @@ describe("stage emails", () => {
     expect(next?.isPhase3).toBe(false);
     expect(overallNextStep([bls])?.isPhase3).toBe(true);
   });
+  it("names only the finished course and never pushes a BLS-only buyer on to ACLS", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true, phase2Done: 4, phase2Complete: true, phase3Complete: true });
+    const msg = buildStageEmail({ name: "B", journeys: [bls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", programme: "aha_direct", completed: [{ course: "bls", stage: "phase_3", completedAt: null }] });
+    expect(msg.text).toContain("You have finished every stage of BLS. Your certificate is in My credentials.");
+    expect(msg.text).not.toContain("every stage of your Life Support training");
+    expect(msg.text).not.toContain("ACLS");
+  });
+  it("sends an AHA Direct BLS learner from Phase 2 straight to Phase 3 days, with the single-course order", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true, phase2Done: 4, phase2Complete: true });
+    const msg = buildStageEmail({ name: "B", journeys: [bls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", programme: "aha_direct", completed: [{ course: "bls", stage: "phase_2", completedAt: null }] });
+    expect(msg.nextLink).toBe("https://x.test/aha-book-session#availability");
+    expect(msg.text).toContain("Your BLS course goes in this order: Phase 1 and 2 online, then the hands-on Phase 3");
+    expect(msg.text).not.toContain("ACLS");
+  });
+  it("gives NERP and IERP learners the BLS then ACLS order and the colleague bonus with their own links", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true });
+    const acls = buildCourseJourney({ ...base, course: "acls", phase2Total: 5, blsPhase2Complete: false });
+    const msg = buildStageEmail({ name: "N", journeys: [bls, acls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", programme: "nerp", referral: { code: "abc12", count: 1 }, completed: [{ course: "bls", stage: "phase_1", completedAt: null }] });
+    expect(msg.text).toContain("Your NERP training goes in this order: BLS Phase 1 and 2, then ACLS Phase 1 and 2");
+    expect(msg.text).toContain("PALS and NRP Phase 1 and 2 are free for you");
+    expect(msg.text).toContain("You have 1 of 5 so far.");
+    expect(msg.text).toContain("https://x.test/programs/nerp-acls?ref=abc12");
+    const done = buildStageEmail({ name: "N", journeys: [bls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", programme: "ierp", referral: { code: "abc12", count: 5 }, completed: [] });
+    expect(done.text).not.toContain("free for you");
+    const direct = buildStageEmail({ name: "D", journeys: [bls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", programme: "aha_direct", referral: { code: "abc12", count: 0 }, completed: [] });
+    expect(direct.text).not.toContain("free for you");
+  });
+  it("gives ILSP learners the Life Support final exam in their order", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true });
+    const msg = buildStageEmail({ name: "I", journeys: [bls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", programme: "ilsp", completed: [] });
+    expect(msg.text).toContain("Your Life Support Programme goes in this order: BLS Phase 1 and 2, then ACLS Phase 1 and 2, then the hands-on Phase 3 and the Life Support final exam.");
+  });
+  it("sends a learner who finished BLS but not ACLS to ACLS, not to My credentials", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true, phase2Done: 4, phase2Complete: true, phase3Complete: true });
+    const acls = buildCourseJourney({ ...base, course: "acls", phase2Total: 5, blsPhase2Complete: true });
+    const msg = buildStageEmail({ name: "B", journeys: [bls, acls], kind: "catchup", newlyCompleted: [], baseUrl: "https://x.test", completed: [{ course: "bls", stage: "phase_3", completedAt: null }] });
+    expect(msg.text).not.toContain("every stage");
+    expect(msg.nextLink).not.toBeNull();
+    expect(msg.nextLink).not.toContain("my-credentials");
+  });
+  it("lists untouched enrolments as not started instead of 0%", () => {
+    const bls = buildCourseJourney({ ...base, cognitiveComplete: true });
+    const nrp = buildCourseJourney({ ...base, course: "nrp", phase2Total: 10 });
+    expect(nrp.percentComplete).toBe(0);
+    const line = whereYouAre([bls, nrp], "bls");
+    expect(line).toMatch(/^Where you are now: BLS \d+% complete; NRP not started yet\.$/);
+    expect(line).not.toContain("NRP 0%");
+  });
 });
+

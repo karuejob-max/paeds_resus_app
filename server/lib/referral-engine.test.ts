@@ -17,7 +17,7 @@ describe("referral ranks and messages", () => {
     const url = withRef("https://www.paedsresus.com/", "/programs/ierp", "abc12", "x");
     expect(url).toBe("https://www.paedsresus.com/programs/ierp?ref=abc12&utm_source=whatsapp&utm_medium=share&utm_campaign=x");
     for (const k of ["nurse", "intern", "group"] as const) expect(shareMessage(k, url)).not.toMatch(/one-time/i);
-    expect(shareMessage("intern", url)).toContain("payable in instalments");
+    expect(shareMessage("intern", url)).toContain("Start with KES 2,500 by M-Pesa and pay the rest of the KES 15,000");
     expect(whatsappUrl("a b")).toBe("https://wa.me/?text=a%20b");
   });
 });

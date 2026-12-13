@@ -26,7 +26,7 @@ import { runActionEscalations } from "./lib/facility-actions";
 import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
 import { runPaymentThanks } from "./lib/payment-thanks";
 import { runNextStepNudges } from "./lib/next-step-nudges";
-import { runStageCongratulations } from "./lib/life-support-milestones";
+import { runScheduledCatchUp, runStageCongratulations } from "./lib/life-support-milestones";
 import { runPhase3RequestInvites } from "./lib/phase3-day-requests";
 import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
@@ -302,6 +302,18 @@ function scheduleLifeSupportMilestones() {
         if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] stage emails: candidates=${r.candidates} sent=${r.sent} failed=${r.failed}`);
       } catch (error) {
         console.error("[Scheduler] stage emails failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
+  cron.schedule(
+    "*/5 * * * *",
+    async () => {
+      try {
+        const r = await runScheduledCatchUp();
+        if (r.due) console.log(`[Scheduler] catch-up email: sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] catch-up email failed:", error);
       }
     },
     { timezone: "Africa/Nairobi" },

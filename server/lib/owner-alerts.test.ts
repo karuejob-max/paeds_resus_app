@@ -47,6 +47,19 @@ describe("owner alerts", () => {
     expect(d.html).toContain("Nothing requires your attention today.");
     expect(d.html).not.toContain("<pre");
   });
+  it("splits learner progress by programme", () => {
+    const counts = [
+      { course: "bls" as const, enrolled: 104, phase1: 67, phase2: 30, phase3: 22, readyNoSession: 6 },
+      { course: "acls" as const, enrolled: 41, phase1: 20, phase2: 8, phase3: 7, readyNoSession: 2 },
+    ];
+    const split = renderDigest({
+      programs: [], newEnrolments: [], newPayments: [], credentialsWaiting: 0, profilesWaiting: 0,
+      lifeSupport: { counts, byProgramme: [{ programme: "nerp", label: "NERP", learners: 6, counts: [counts[0]] }, { programme: "free_access", label: "Joined during free access (no programme, purchase or waiver)", learners: 21, counts: [counts[1]] }], proofsWaiting: 0, examResultsWaiting: 0, ierpEvidenceWaiting: 0, requestedDays: [], requestLearners: 0 },
+    } as any, { date: "2026-12-13", generatedAt: new Date("2026-12-13T04:30:00Z") });
+    expect(split.text).toContain("By programme\nNERP: 6 learner(s)\n  BLS: 104 enrolled · Phase 1 67 · Phase 2 30 · Phase 3 22");
+    expect(split.text).toContain("Joined during free access (no programme, purchase or waiver): 21 learner(s)");
+    expect(split.html).toContain("By programme");
+  });
   it("creates both tables idempotently", () => {
     expect(OWNER_ALERT_DDL).toHaveLength(2);
     for (const s of OWNER_ALERT_DDL) expect(s).toContain("CREATE TABLE IF NOT EXISTS");

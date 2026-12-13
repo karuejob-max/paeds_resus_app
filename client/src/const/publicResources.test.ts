@@ -25,7 +25,7 @@ describe("Hospital preparedness resources", () => {
   it("has the preparedness guides with approved prices and safe wording", () => {
     const text = PUBLIC_RESOURCES.map(r => [r.title, ...r.body].join(" ")).join(" ");
     expect(PUBLIC_RESOURCES.some(r => r.slug === "hospital-preparedness-kenya")).toBe(true);
-    expect(text).toContain("KES 15,000 in total, with instalments from KES 2,500");
+    expect(text).toContain("You start with KES 2,500 by M-Pesa and pay the rest of the KES 15,000 in instalments");
     expect(text).toContain("An expired licence is accepted");
     expect(text).not.toMatch(/guarantee/i);
     expect(new Set(PUBLIC_RESOURCES.map(r => r.slug)).size).toBe(PUBLIC_RESOURCES.length);

@@ -22,10 +22,10 @@ export function withRef(base: string, path: string, code: string, campaign: stri
 /** Plain, honest messages a learner can paste into a ward, class or cohort group. */
 export function shareMessage(kind: ShareKind, url: string): string {
   if (kind === "nurse") {
-    return `Nurses: I am doing BLS and ACLS with Paeds Resus, from KES 2,500 by M-Pesa. Join me, pay at your own pace, and we both move closer to PALS and NRP. ${url}`;
+    return `Nurses: I am doing BLS and ACLS with Paeds Resus. Start with KES 2,500 by M-Pesa and pay the rest of the KES 15,000 at your own pace. Join me, and we both move closer to PALS and NRP. ${url}`;
   }
   if (kind === "intern") {
-    return `Interns: IERP with Paeds Resus is KES 15,000 payable in instalments, from KES 2,500 by M-Pesa. BLS first, then ACLS. Start before your next rotation. ${url}`;
+    return `Interns: I am doing BLS and ACLS with Paeds Resus (IERP). Start with KES 2,500 by M-Pesa and pay the rest of the KES 15,000 at your own pace. BLS first, then ACLS. Start before your next rotation. ${url}`;
   }
   return `Colleagues, who is in? Let us get our whole team certified in BLS and ACLS before the next emergency finds us unready. It starts from KES 2,500 by M-Pesa and you can pay in instalments. Reply "in" once you have joined, and let us see how many of us we can get. ${url}`;
 }

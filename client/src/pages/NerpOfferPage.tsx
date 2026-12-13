@@ -28,7 +28,7 @@ export default function NerpOfferPage() {
   usePageMeta({
     title: "NERP Kenya — Nursing Emergency Readiness Program | Paeds Resus",
     description:
-      "NERP is Paeds Resus's staged nursing emergency-readiness pathway in Kenya: six monthly KES 2,500 payments, BLS-first learning, ACLS progression, and verified professional eligibility.",
+      "NERP is Paeds Resus's staged nursing emergency-readiness pathway in Kenya: start with KES 2,500 and pay the rest of KES 15,000 in instalments, BLS-first learning, ACLS progression, and verified professional eligibility.",
     path: "/programs/nerp-acls",
     imagePath: "/og-nerp.png",
   });
@@ -192,18 +192,18 @@ export default function NerpOfferPage() {
             <CardHeader>
               <CreditCard className="h-6 w-6 text-brand-orange" />
               <CardTitle className="text-lg">Lipa Mdogo Mdogo</CardTitle>
-              <CardDescription>Simple monthly payments</CardDescription>
+              <CardDescription>Start small, pay the rest at your own pace</CardDescription>
             </CardHeader>
             <CardContent>
               <p className="text-3xl font-bold">
                 KES 2,500
                 <span className="text-base font-normal text-muted-foreground">
                   {" "}
-                  / month
+                  to start
                 </span>
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
-                Pay by M-Pesa · KES 15,000 total
+                Pay by M-Pesa · then the rest of KES 15,000 in instalments
               </p>
             </CardContent>
           </Card>

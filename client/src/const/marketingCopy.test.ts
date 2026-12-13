@@ -7,7 +7,6 @@ import {
   ILSP_PRICE_PER_STAFF,
   ILSP_LIST_PRICE_PER_STAFF,
   NERP_INSTALLMENT,
-  NERP_INSTALLMENT_COUNT,
   NERP_TOTAL_PRICE,
   formatIerpValueLine,
   formatIlspPriceLine,
@@ -41,9 +40,9 @@ describe("public marketing copy", () => {
 
   it("stops showing the enrolment cutoff once it has passed", () => {
     const copy = formatIerpValueLine(new Date("2026-12-05T09:00:00+03:00"));
-    expect(copy).toContain(`Standard fee: ${formatKes(IERP_FULL_PRICE)}`);
     expect(copy).not.toContain("cutoff");
-    expect(copy).toContain("instalments from KES 2,500");
+    // Same wording as NERP, small first step first.
+    expect(copy.startsWith(`Start with ${formatKes(NERP_INSTALLMENT)}, then pay the rest of the ${formatKes(IERP_FULL_PRICE)} in instalments.`)).toBe(true);
   });
 
   it("states the confirmed ILSP price and bundled AHA top-up on the training page", () => {
@@ -64,12 +63,9 @@ describe("public marketing copy", () => {
     expect(trainingHub).not.toContain("KES 10,000 per provider");
   });
 
-  it("keeps the NERP installment structure explicit", () => {
+  it("leads NERP pricing with the first instalment, worded like IERP", () => {
     expect(formatNerpValueLine()).toContain(
-      `${formatKes(NERP_INSTALLMENT)} x ${NERP_INSTALLMENT_COUNT}`
-    );
-    expect(formatNerpValueLine()).toContain(
-      `${formatKes(NERP_TOTAL_PRICE)} total`
+      `Start with ${formatKes(NERP_INSTALLMENT)}, then pay the rest of the ${formatKes(NERP_TOTAL_PRICE)} in instalments.`
     );
   });
 

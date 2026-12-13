@@ -5,12 +5,14 @@ import {
   completedStagesFromJourneys,
   stageKey,
   type CompletedStage,
+  type LearnerProgramme,
   type StageKey,
 } from "../../shared/life-support-milestones";
 import type { JourneyCourse } from "../../shared/training-journey";
 import { sendEmail } from "../email";
 import type { getDb } from "../db";
-import { hasPaidIlsProgramEnrollment } from "./ilsp-provider-path";
+import { countQualifiedReferrals, referralCodeForUser } from "./complete-four-referrals";
+import { classifyLearner } from "./learner-programme";
 import { isExamLive } from "./life-support-exam-live";
 import { JOURNEY_COURSES, loadCourseJourneysForUser } from "./training-journey-loader";
 
@@ -94,33 +96,52 @@ export type StageEmailDraft = {
   text: string;
   html: string;
   nextLink: string | null;
+  programme: LearnerProgramme;
 };
+
+/** Why a learner gets no progress email. */
+export type SkipReason = "no_stage" | "free_access" | "programme_unpaid";
 
 function baseUrl() {
   return process.env.APP_BASE_URL?.trim() || "https://www.paedsresus.com";
 }
 
-/** Builds one learner's email from their journey. Null when they have no completed stage. */
+/**
+ * Builds one learner's email from their journey, limited to the courses their programme, purchase or waiver covers.
+ * Null when there is nothing to send; `out.skipped` says why. Learners who only got in during the free-access
+ * period (no programme, purchase or waiver) get nothing, and neither do NERP or IERP members who have not paid.
+ */
 export async function draftStageEmailForUser(
   db: Db,
   person: { userId: number; name: string | null; email: string },
   kind: "catchup" | "stage",
   onlyStagesNotIn?: Set<string>,
   completedSince?: Date,
+  out: { skipped?: SkipReason; programme?: string } = {},
 ): Promise<StageEmailDraft | null> {
-  const journeys = await loadCourseJourneysForUser(db, person.userId);
+  const all = await loadCourseJourneysForUser(db, person.userId);
+  if (!completedStagesFromJourneys(all).length) { out.skipped = "no_stage"; return null; }
+  const cls = await classifyLearner(db, person.userId, all.map(j => j.course));
+  out.programme = cls.programme;
+  if (cls.programme === "free_access" || cls.programme === "programme_unpaid") { out.skipped = cls.programme; return null; }
+  const programme = cls.programme;
+  const journeys = all.filter(j => cls.entitled.includes(j.course));
   const done = completedStagesFromJourneys(journeys);
-  if (!done.length) return null;
+  if (!done.length) { out.skipped = "no_stage"; return null; }
   const dates = await loadStageDates(db, person.userId);
   const stages: CompletedStage[] = done.map(s => ({ ...s, completedAt: dates.get(stageKey(s)) ?? null }));
   const newly = kind === "catchup"
     ? []
     : stages.filter(s => !onlyStagesNotIn?.has(stageKey(s)) && s.completedAt && (!completedSince || s.completedAt >= completedSince)).map(s => ({ course: s.course, stage: s.stage }));
-  if (kind === "stage" && !newly.length) return null;
+  if (kind === "stage" && !newly.length) { out.skipped = "no_stage"; return null; }
   let examTrack: "aha" | "paeds_resus" = "aha";
-  try { if ((await hasPaidIlsProgramEnrollment(db, person.userId)) && (await isExamLive(db))) examTrack = "paeds_resus"; } catch { /* AHA wording */ }
-  const msg = buildStageEmail({ name: person.name ?? "", journeys, completed: stages, newlyCompleted: newly, baseUrl: baseUrl(), examTrack, kind });
-  return { userId: person.userId, name: person.name ?? "", email: person.email, stages, newlyCompleted: newly, ...msg };
+  try { if (programme === "ilsp" && (await isExamLive(db))) examTrack = "paeds_resus"; } catch { /* AHA wording */ }
+  let referral: { code: string; count: number } | null = null;
+  if (programme === "nerp" || programme === "ierp") {
+    try { referral = { code: referralCodeForUser(person.userId), count: await countQualifiedReferrals(db, person.userId) }; } catch { referral = null; }
+  }
+  const msg = buildStageEmail({ name: person.name ?? "", journeys, completed: stages, newlyCompleted: newly, baseUrl: baseUrl(), examTrack, kind, programme, referral });
+  return { userId: person.userId, name: person.name ?? "", email: person.email, stages, newlyCompleted: newly, programme, ...msg };
 }
 
 async function learnersWithProgress(db: Db): Promise<Array<{ userId: number; name: string | null; email: string }>> {
@@ -137,11 +158,19 @@ async function learnersWithProgress(db: Db): Promise<Array<{ userId: number; nam
 }
 
 export type CatchUpPreview = {
-  recipients: Array<{ userId: number; name: string; email: string; stages: string[]; next: string | null }>;
+  recipients: Array<{ userId: number; name: string; email: string; programme: LearnerProgramme; stages: string[]; next: string | null }>;
+  /** Recipients per programme. */
+  byProgramme: Record<LearnerProgramme, number>;
   skippedOptedOut: number;
   skippedAlreadySent: number;
   skippedNoCompletedStage: number;
+  /** Finished a stage, but only got in during the free-access period: no programme, purchase or waiver. */
+  skippedFreeAccess: number;
+  /** On NERP or IERP but the first instalment is not paid yet. */
+  skippedProgrammeUnpaid: number;
   sample: { userId: number; subject: string; text: string; html: string } | null;
+  /** One sample email per programme, so each wording can be checked. */
+  samples: Partial<Record<LearnerProgramme, { userId: number; subject: string; text: string; html: string }>>;
 };
 
 /** Who would get the one-off catch-up email, and what it says. Sends nothing. */
@@ -150,15 +179,28 @@ export async function previewCatchUp(db: Db, sampleUserId?: number): Promise<Cat
   const ids = people.map(p => p.userId);
   const optedOut = await optedOutUserIds(db, ids);
   const sent = await sentStageKeys(db, ids);
-  const out: CatchUpPreview = { recipients: [], skippedOptedOut: 0, skippedAlreadySent: 0, skippedNoCompletedStage: 0, sample: null };
+  const out: CatchUpPreview = {
+    recipients: [], byProgramme: { ierp: 0, nerp: 0, ilsp: 0, aha_direct: 0 },
+    skippedOptedOut: 0, skippedAlreadySent: 0, skippedNoCompletedStage: 0, skippedFreeAccess: 0, skippedProgrammeUnpaid: 0,
+    sample: null, samples: {},
+  };
   for (const p of people) {
     if (optedOut.has(p.userId)) { out.skippedOptedOut++; continue; }
     if (sent.get(p.userId)?.size) { out.skippedAlreadySent++; continue; }
     let draft: StageEmailDraft | null = null;
-    try { draft = await draftStageEmailForUser(db, p, "catchup"); } catch (error) { console.warn("[stage-emails] preview failed for", p.userId, error instanceof Error ? error.message : error); }
-    if (!draft) { out.skippedNoCompletedStage++; continue; }
-    out.recipients.push({ userId: p.userId, name: draft.name, email: draft.email, stages: draft.stages.map(stageKey), next: draft.nextLink });
-    if (!out.sample || p.userId === sampleUserId) out.sample = { userId: p.userId, subject: draft.subject, text: draft.text, html: draft.html };
+    const why: { skipped?: SkipReason } = {};
+    try { draft = await draftStageEmailForUser(db, p, "catchup", undefined, undefined, why); } catch (error) { console.warn("[stage-emails] preview failed for", p.userId, error instanceof Error ? error.message : error); }
+    if (!draft) {
+      if (why.skipped === "free_access") out.skippedFreeAccess++;
+      else if (why.skipped === "programme_unpaid") out.skippedProgrammeUnpaid++;
+      else out.skippedNoCompletedStage++;
+      continue;
+    }
+    out.recipients.push({ userId: p.userId, name: draft.name, email: draft.email, programme: draft.programme, stages: draft.stages.map(stageKey), next: draft.nextLink });
+    out.byProgramme[draft.programme]++;
+    const sample = { userId: p.userId, subject: draft.subject, text: draft.text, html: draft.html };
+    if (!out.sample || p.userId === sampleUserId) out.sample = sample;
+    if (!out.samples[draft.programme] || p.userId === sampleUserId) out.samples[draft.programme] = sample;
   }
   return out;
 }
@@ -230,6 +272,57 @@ export async function setAutoEnabled(db: Db, enabled: boolean): Promise<Date | n
   await db.insert(platformSettings).values({ settingKey: AUTO_SINCE_KEY, settingValue: now.toISOString() })
     .onDuplicateKeyUpdate({ set: { settingValue: now.toISOString() } });
   return now;
+}
+
+export const CATCHUP_AT_KEY = "life_support_catchup_send_at";
+export const CATCHUP_RESULT_KEY = "life_support_catchup_last_result";
+
+async function readSetting(db: Db, key: string): Promise<string | null> {
+  const [row] = await db.select({ v: platformSettings.settingValue }).from(platformSettings).where(eq(platformSettings.settingKey, key)).limit(1);
+  return row?.v ?? null;
+}
+
+/** When the one-off catch-up is set to go, if it is scheduled. */
+export async function getScheduledCatchUp(db: Db): Promise<Date | null> {
+  const v = await readSetting(db, CATCHUP_AT_KEY);
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+export async function getLastCatchUpResult(db: Db): Promise<{ at: string; sent: number; failed: number; skipped: number } | null> {
+  const v = await readSetting(db, CATCHUP_RESULT_KEY);
+  try { return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
+/** Sets (or clears, with null) the time the catch-up goes out. The email is built from live records when it sends. */
+export async function scheduleCatchUp(db: Db, at: Date | null): Promise<Date | null> {
+  if (!at) {
+    await db.delete(platformSettings).where(eq(platformSettings.settingKey, CATCHUP_AT_KEY));
+    return null;
+  }
+  await db.insert(platformSettings).values({ settingKey: CATCHUP_AT_KEY, settingValue: at.toISOString() })
+    .onDuplicateKeyUpdate({ set: { settingValue: at.toISOString() } });
+  return at;
+}
+
+/**
+ * Sends the scheduled catch-up once its time has come. The schedule is removed before sending so two runs
+ * cannot both send; the ledger also skips anyone already emailed.
+ */
+export async function runScheduledCatchUp(now = new Date()): Promise<{ due: boolean; sent: number; failed: number; skipped: number }> {
+  const { getDb } = await import("../db");
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const at = await getScheduledCatchUp(db);
+  if (!at || at.getTime() > now.getTime()) return { due: false, sent: 0, failed: 0, skipped: 0 };
+  const claim = await db.execute(sql`DELETE FROM platformSettings WHERE settingKey = ${CATCHUP_AT_KEY} AND settingValue = ${at.toISOString()}`);
+  const affected = Number((claim as any)?.[0]?.affectedRows ?? (claim as any)?.affectedRows ?? 0);
+  if (affected < 1) return { due: false, sent: 0, failed: 0, skipped: 0 };
+  const result = await sendCatchUp(db);
+  const record = JSON.stringify({ at: new Date().toISOString(), ...result });
+  await db.insert(platformSettings).values({ settingKey: CATCHUP_RESULT_KEY, settingValue: record })
+    .onDuplicateKeyUpdate({ set: { settingValue: record } });
+  return { due: true, ...result };
 }
 
 /**

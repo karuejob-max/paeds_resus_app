@@ -49,11 +49,11 @@ export function formatIerpValueLine(now: Date = new Date()): string {
   const base = `Standard fee: ${formatKes(IERP_FULL_PRICE)}. Includes AHA ACLS certification plus Paeds Resus BLS certification.`;
   return now.getTime() <= IERP_CUTOFF_END.getTime()
     ? `${base} Enrolment cutoff: ${IERP_ENROLLMENT_CUTOFF} (not a payment deadline).`
-    : `${base} Payable in instalments from ${formatKes(NERP_INSTALLMENT)}.`;
+    : `Start with ${formatKes(NERP_INSTALLMENT)}, then pay the rest of the ${formatKes(IERP_FULL_PRICE)} in instalments. Includes AHA ACLS certification plus Paeds Resus BLS certification.`;
 }
 
 export function formatNerpValueLine(): string {
-  return `${formatKes(NERP_INSTALLMENT)} x ${NERP_INSTALLMENT_COUNT} monthly payments (${formatKes(NERP_TOTAL_PRICE)} total) — BLS coursework unlocks after your first payment`;
+  return `Start with ${formatKes(NERP_INSTALLMENT)}, then pay the rest of the ${formatKes(NERP_TOTAL_PRICE)} in instalments. BLS coursework opens after your first payment`;
 }
 
 export const ILSP_TRIAL_LINE =
