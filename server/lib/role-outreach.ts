@@ -14,7 +14,6 @@ export const ROLE_OUTREACH_DDL: string[] = [
 ];
 
 const baseUrl = () => process.env.APP_BASE_URL || "https://www.paedsresus.com";
-const esc = (v: string) => v.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 type Row = Record<string, any>;
 
@@ -44,7 +43,7 @@ export async function sendRoleOutreach(db: any, assignmentId: number, kind: Role
     const msg = roleMessage(kind, { name: a.name, roleKey: a.roleKey, shiftDate, shiftType: a.shiftType, link, licenceLink });
     const channels: string[] = [];
     if (a.email) {
-      const r = await sendEmail({ to: a.email, subject: msg.subject, textBody: msg.text, htmlBody: `<p>${esc(msg.text).replace(link, `<a href="${link}">${link}</a>`)}</p>` });
+      const r = await sendEmail({ to: a.email, subject: msg.subject, textBody: msg.text, htmlBody: msg.html });
       if ((r as any)?.success !== false) channels.push("email");
     }
     // Push is free and reaches a phone with the site closed. No SMS: it costs per message.
