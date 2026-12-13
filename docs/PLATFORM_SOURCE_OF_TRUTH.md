@@ -216,6 +216,7 @@ Per [OBSERVATION_ARCHITECTURE_V1_1.md](./OBSERVATION_ARCHITECTURE_V1_1.md) §5.1
 - **Support signal:** "Support needed" means no verified attendance in the selected window despite one or more eligible sessions. It requires human context (workload, leave, access, or record linkage) and must not be used as a disciplinary or competence conclusion.
 - **Personal goals:** Monthly, quarterly, and annual next-step goals compare a member with their own previous equivalent window and aim one practical step higher. They are planning suggestions, not rankings, appraisals, accreditation, or clinical competence evidence.
 - **Pathway separation:** Institutional CPD planning is separate from the Paeds Resus Fellowship journey and from standalone AHA BLS, ACLS, and PALS offerings.
+- **Planning actions:** Department detail may generate explainable next actions from the selected window: schedule a baseline session, rotate presenters, review participation support, complete missing teaching details, or review personal goals. These prompts must link to an existing authorized workflow, show the source signal, and never create a hidden learning score or imply competence.
 
 ---
 

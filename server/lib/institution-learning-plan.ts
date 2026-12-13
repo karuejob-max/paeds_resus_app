@@ -8,6 +8,7 @@ import {
 } from "../../drizzle/schema";
 import { parseLearningObjectives } from "../../shared/cpd-nck-form";
 import { buildIndividualLearningGoal, type LearningActivitySnapshot } from "../../shared/institution-learning-goals";
+import { buildInstitutionLearningActions } from "../../shared/institution-learning-actions";
 
 export type LearningPlanPeriod = {
   periodType: "monthly" | "quarterly" | "annual";
@@ -163,6 +164,12 @@ export async function loadInstitutionLearningPlan(
     coPresenters: current.coPresenters.filter((row: any) => row.cpdEventId === event.id).map((row: any) => row.fullName),
     verifiedAttendance: current.attendees.filter((row: any) => row.cpdEventId === event.id && row.attendanceStatus === "attendance_verified").length,
   }));
+  const recommendedActions = buildInstitutionLearningActions({
+    sessions: sessions.length,
+    missingTeachingDetails: sessions.filter((session: { taught: { outcome: string | null; objectives: string[] } }) => !session.taught.outcome || session.taught.objectives.length === 0).length,
+    notYetPresented: staff.filter(row => !row.presentedThisPeriod).length,
+    supportNeeded: staff.filter(row => row.supportNeeded).length,
+  });
 
   return {
     period,
@@ -174,6 +181,7 @@ export async function loadInstitutionLearningPlan(
     presenters: Array.from(presenterNames),
     notYetPresented: staff.filter(row => !row.presentedThisPeriod).map(row => ({ userId: row.userId, name: row.name, department: row.department })),
     supportNeeded: staff.filter(row => row.supportNeeded).map(row => ({ userId: row.userId, name: row.name, department: row.department, reason: "No verified attendance in the selected period despite eligible sessions." })),
+    recommendedActions,
     staff,
     summary: {
       sessions: current.events.length,
