@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, BookOpenCheck, Presentation, UsersRound } from "lucide-react";
+import { ArrowUpRight, BookOpenCheck, ExternalLink, ListChecks, Presentation, UsersRound } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -81,6 +81,29 @@ export default function InstitutionLearningPlanPanel({ institutionId }: { instit
         <PlanMetric label="Support conversations" value={data.summary.supportCount} detail="No verified attendance yet" />
       </div>
 
+      <Card className="border-teal-200 bg-teal-50/40 dark:border-teal-900 dark:bg-teal-950/20">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base"><ListChecks className="h-4 w-4 text-teal-700" />Next planning actions</CardTitle>
+          <CardDescription>Turn the learning signals into a practical next step. These recommendations are administrative prompts, not competence or disciplinary judgements.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2">
+          {data.recommendedActions.map(action => (
+            <div key={action.key} className="rounded-lg border border-teal-200 bg-white p-3 dark:border-teal-800 dark:bg-background">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold">{action.title}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{action.detail}</p>
+                </div>
+                <Badge variant={action.priority === "high" ? "destructive" : action.priority === "medium" ? "secondary" : "outline"}>{action.priority}</Badge>
+              </div>
+              <a className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-teal-800 underline-offset-4 hover:underline dark:text-teal-300" href={learningActionHref(action.kind, institutionId)}>
+                {learningActionLabel(action.kind)} <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
       <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Presentation className="h-4 w-4 text-indigo-700" />Sessions and what was taught</CardTitle><CardDescription>Use the record to plan the next month, quarter, or year. Missing teaching details remain visible instead of being guessed.</CardDescription></CardHeader>
@@ -119,4 +142,18 @@ function InstitutionComparison({ data, periodType, setPeriodType, onBack }: { da
 
 function PlanMetric({ label, value, detail }: { label: string; value: string | number; detail: string }) {
   return <Card><CardContent className="pt-5"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-semibold">{value}</p><p className="mt-1 text-xs text-muted-foreground">{detail}</p><Progress value={typeof value === "number" ? Math.min(value * 10, 100) : 0} className="mt-3 h-1.5" /></CardContent></Card>;
+}
+
+function learningActionHref(kind: string, institutionId: number) {
+  if (kind === "support_follow_up") return `/institution?section=accountability&institutionId=${institutionId}`;
+  if (kind === "review_goals") return `/institution?section=learning&learningTab=governance&institutionId=${institutionId}`;
+  return `/institution?section=learning&learningTab=cpd&cpdTab=${kind === "complete_teaching_record" ? "sessions" : "new_session"}&institutionId=${institutionId}`;
+}
+
+function learningActionLabel(kind: string) {
+  if (kind === "support_follow_up") return "Open staff review queue";
+  if (kind === "review_goals") return "Open people and targets";
+  if (kind === "complete_teaching_record") return "Open session records";
+  if (kind === "presenter_rotation") return "Create rotation session";
+  return "Create CPD session";
 }
