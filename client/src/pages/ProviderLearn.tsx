@@ -6,6 +6,7 @@ import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { LeaveProgramLink } from "@/components/LeaveProgramLink";
 import { CompleteFourStrip } from "@/components/CompleteFourStrip";
 import { MyHospitalCpdCard } from "@/components/MyHospitalCpdCard";
+import MyInstitutionLearningCard from "@/components/MyInstitutionLearningCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -159,6 +160,8 @@ export default function ProviderLearn() {
             )}
           </CardContent>
         </Card>
+
+        <MyInstitutionLearningCard />
 
         <MyHospitalCpdCard />
 

@@ -25,6 +25,7 @@ import CpdPanel from "@/components/CpdPanel";
 import { ArrowRight, CalendarPlus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import InstitutionLearningIntelligencePanel from "@/components/InstitutionLearningIntelligencePanel";
+import InstitutionLearningPlanPanel from "@/components/InstitutionLearningPlanPanel";
 import InstitutionLearningGovernancePanel from "@/components/InstitutionLearningGovernancePanel";
 import LearningTodayCard from "@/components/LearningTodayCard";
 import { StaffPerformanceRoster } from "@/components/StaffPerformanceRoster";
@@ -223,6 +224,7 @@ export default function InstitutionLearningOperationsPanel({
         </TabsContent>
 
         <TabsContent value="intelligence" className="mt-6">
+          <InstitutionLearningPlanPanel institutionId={institutionId} />
           <InstitutionLearningIntelligencePanel
             institutionId={institutionId}
             onOpenReadiness={iersEnabled ? onOpenReadiness : undefined}
