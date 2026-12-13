@@ -134,54 +134,104 @@ export type LifeSupportDigest = {
   requestLearners: number;
 };
 
+export type DigestAction = {
+  title: string;
+  detail: string;
+  actionLabel: string;
+  actionUrl: string;
+  severity: "urgent" | "attention";
+};
+
 const COURSE_LABEL: Record<string, string> = { bls: "BLS", acls: "ACLS", pals: "PALS", nrp: "NRP" };
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00+03:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Nairobi" });
+const eatDay = (date = new Date()) => new Date(date.getTime() + 3 * 3600_000).toISOString().slice(0, 10);
+const fullDayLabel = (iso: string) => new Date(`${iso}T12:00:00+03:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" });
+const eatTimeLabel = (date = new Date()) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" }) + " EAT";
 
-/** The numbered list of what needs the owner today, most pressing first. Pure, so it can be tested. */
-export function digestActions(d: DigestData, base = "https://www.paedsresus.com"): string[] {
-  const out: string[] = [];
+/** Structured, numbered list of what needs the owner today, most pressing first. */
+export function digestActionItems(d: DigestData, base = "https://www.paedsresus.com"): DigestAction[] {
+  const out: DigestAction[] = [];
   const ls = d.lifeSupport;
-  if (ls?.proofsWaiting) out.push(`Verify ${ls.proofsWaiting} AHA eLearning certificate upload(s). Learners cannot start Phase 2 until you do: ${base}/admin/aha-proof-review`);
-  if (ls?.ierpEvidenceWaiting) out.push(`Review ${ls.ierpEvidenceWaiting} IERP Phase 1 evidence submission(s): ${base}/admin/aha-proof-review`);
-  if (ls?.examResultsWaiting) out.push(`Verify ${ls.examResultsWaiting} AHA final exam result(s): ${base}/admin/final-exam`);
-  if (d.credentialsWaiting) out.push(`Review ${d.credentialsWaiting} professional credential(s): ${base}/admin/credential-verification`);
-  if (d.profilesWaiting) out.push(`Review ${d.profilesWaiting} intern posting letter(s).`);
+  if (ls?.proofsWaiting) out.push({ title: `Verify ${ls.proofsWaiting} AHA certificate${ls.proofsWaiting === 1 ? "" : "s"}`, detail: "These learners cannot continue to Phase 2 until their evidence is verified.", actionLabel: "Review certificates", actionUrl: "/admin/aha-proof-review", severity: "urgent" });
+  if (ls?.ierpEvidenceWaiting) out.push({ title: `Review ${ls.ierpEvidenceWaiting} IERP Phase 1 submission${ls.ierpEvidenceWaiting === 1 ? "" : "s"}`, detail: "Submitted evidence is waiting for your verification.", actionLabel: "Review IERP evidence", actionUrl: "/admin/aha-proof-review", severity: "attention" });
+  if (ls?.examResultsWaiting) out.push({ title: `Verify ${ls.examResultsWaiting} final exam result${ls.examResultsWaiting === 1 ? "" : "s"}`, detail: "These results are waiting for an administrative review.", actionLabel: "Review exam results", actionUrl: "/admin/final-exam", severity: "attention" });
+  if (d.credentialsWaiting) out.push({ title: `Review ${d.credentialsWaiting} professional credential${d.credentialsWaiting === 1 ? "" : "s"}`, detail: "Submitted credentials are waiting for your decision.", actionLabel: "Review credentials", actionUrl: "/admin/credential-verification", severity: "attention" });
+  if (d.profilesWaiting) out.push({ title: `Review ${d.profilesWaiting} intern posting letter${d.profilesWaiting === 1 ? "" : "s"}`, detail: "An IERP intern has submitted a posting letter for verification.", actionLabel: "Review posting letters", actionUrl: "/admin/ierp-campaigns", severity: "attention" });
   if (ls) {
     const waiting = ls.counts.filter(c => c.readyNoSession > 0);
     const total = waiting.reduce((n, c) => n + c.readyNoSession, 0);
     if (total) {
       const top = ls.requestedDays.slice(0, 3).map(x => `${dayLabel(x.date)} (${x.learners})`).join(", ");
-      out.push(`Schedule Phase 3: ${total} learner(s) are ready with no hands-on session booked (${waiting.map(c => `${COURSE_LABEL[c.course]} ${c.readyNoSession}`).join(", ")}).${top ? ` Days they asked for most: ${top}.` : ""} ${base}/admin/life-support-progress`);
+      out.push({ title: "Schedule a hands-on session", detail: `${total} learner${total === 1 ? " is" : "s are"} ready for Phase 3 but do not have a session booked.${top ? ` Most requested dates: ${top}.` : ""}`, actionLabel: "Open life-support progress", actionUrl: "/admin/life-support-progress", severity: "attention" });
     } else if (ls.requestedDays.length) {
-      out.push(`${ls.requestLearners} learner(s) have asked for Phase 3 days. Most asked: ${ls.requestedDays.slice(0, 3).map(x => `${dayLabel(x.date)} (${x.learners})`).join(", ")}. ${base}/admin/life-support-progress`);
+      out.push({ title: "Review requested Phase 3 dates", detail: `${ls.requestLearners} learner${ls.requestLearners === 1 ? " has" : "s have"} asked for hands-on session dates. Most requested: ${ls.requestedDays.slice(0, 3).map(x => `${dayLabel(x.date)} (${x.learners})`).join(", ")}.`, actionLabel: "Review requested dates", actionUrl: "/admin/life-support-progress", severity: "attention" });
     }
   }
   return out;
 }
 
-export function renderDigest(d: DigestData): { subject: string; text: string; html: string } {
-  const lines: string[] = [];
-  lines.push("WHERE EVERYONE IS");
-  for (const p of d.programs) lines.push(`• ${p.label}: ${p.enrolled} enrolled, ${p.paidInFull} paid in full, collected ${kes(p.collectedKes)}, outstanding ${kes(p.outstandingKes)}`);
-  if (!d.programs.length) lines.push("• No programme enrolments yet.");
-  lines.push("", `LAST 24 HOURS: ${d.newEnrolments.length} new enrolment(s), ${d.newPayments.length} payment(s)`);
-  for (const x of d.newEnrolments.slice(0, 15)) lines.push(`• ${x}`);
-  for (const x of d.newPayments.slice(0, 15)) lines.push(`• ${x}`);
-  const actions = digestActions(d);
-  lines.push("", `WHAT NEEDS YOU: ${actions.length ? `${actions.length} item(s)` : "nothing today"}`);
-  actions.forEach((a, i) => lines.push(`${i + 1}. ${a}`));
-  if (d.lifeSupport) {
-    lines.push("", "LIFE SUPPORT PROGRESS (learners who have finished each phase)");
-    for (const c of d.lifeSupport.counts) {
-      if (!c.enrolled) continue;
-      const proof = c.phase1AwaitingProof ? ` (+${c.phase1AwaitingProof} with certificates to check)` : "";
-      const exam = c.course === "bls" ? "" : `, final exam ${c.finalExam}`;
-      lines.push(`• ${COURSE_LABEL[c.course]}: ${c.enrolled} enrolled, Phase 1 ${c.phase1}${proof}, Phase 2 ${c.phase2}, Phase 3 ${c.phase3}${exam}. Ready for Phase 3: ${c.readyForPhase3}.`);
-    }
-  }
-  const text = lines.join("\n");
-  const subject = `Paeds Resus daily summary: ${d.newEnrolments.length} new, ${d.newPayments.length} payments, ${actions.length} need${actions.length === 1 ? "s" : ""} you`;
-  const html = `<div style="font-family:Arial,sans-serif;max-width:640px"><h2>Paeds Resus daily summary</h2><pre style="white-space:pre-wrap;font-size:13px;background:#f4f4f5;padding:12px">${esc(text)}</pre></div>`;
+/** Backward-compatible text action list for callers and tests that need plain prose. */
+export function digestActions(d: DigestData, base = "https://www.paedsresus.com"): string[] {
+  return digestActionItems(d, base).map(a => `${a.title}. ${a.detail} ${base}${a.actionUrl}`);
+}
+
+const escAttr = (s: string) => esc(s).replace(/"/g, "&quot;");
+const bulletList = (items: string[], limit = 5) => items.length ? `${items.slice(0, limit).map(x => `<li style="margin:0 0 5px">${esc(x)}</li>`).join("")}${items.length > limit ? `<li style="margin:0 0 5px;color:#667085">and ${items.length - limit} more in the admin dashboard</li>` : ""}` : `<li style="margin:0;color:#667085">None recorded</li>`;
+
+export function renderDigest(d: DigestData, opts: { date?: string; generatedAt?: Date } = {}): { subject: string; text: string; html: string } {
+  const date = opts.date ?? eatDay();
+  const dateLabel = fullDayLabel(date);
+  const generatedAt = eatTimeLabel(opts.generatedAt);
+  const actions = digestActionItems(d);
+  const actionCount = actions.length;
+  const subject = `Paeds Resus | Daily operations brief — ${dateLabel} | ${actionCount ? `${actionCount} action${actionCount === 1 ? "" : "s"}` : "All clear"}`;
+  const base = "https://www.paedsresus.com";
+  const actionText = actions.length ? actions.map((a, i) => `${i + 1}) ${a.title}\n   ${a.detail}\n   ${a.actionLabel}: ${base}${a.actionUrl}`).join("\n\n") : "Nothing requires your attention today.";
+  const progress = d.lifeSupport?.counts.filter(c => c.enrolled > 0) ?? [];
+  const lines = [
+    "PAEDS RESUS | DAILY OPERATIONS BRIEF",
+    `${dateLabel} · Prepared at ${generatedAt}`,
+    "",
+    "Good morning, Job.",
+    "",
+    "TODAY AT A GLANCE",
+    `${actionCount}     Needs attention`,
+    `${d.newEnrolments.length}     New enrolments`,
+    `${d.newPayments.length}     Payments received`,
+    `${d.credentialsWaiting + d.profilesWaiting + (d.lifeSupport?.proofsWaiting ?? 0) + (d.lifeSupport?.ierpEvidenceWaiting ?? 0) + (d.lifeSupport?.examResultsWaiting ?? 0)}     Reviews waiting`,
+    "",
+    "1. WHAT NEEDS YOU TODAY",
+    actionText,
+    "",
+    "2. WHAT CHANGED SINCE YESTERDAY",
+    `New enrolments (${d.newEnrolments.length})`,
+    ...d.newEnrolments.slice(0, 5).map(x => `- ${x}`),
+    d.newEnrolments.length > 5 ? `- and ${d.newEnrolments.length - 5} more in the admin dashboard` : "",
+    "",
+    `Payments received (${d.newPayments.length})`,
+    ...d.newPayments.slice(0, 5).map(x => `- ${x}`),
+    d.newPayments.length > 5 ? `- and ${d.newPayments.length - 5} more in the admin dashboard` : "",
+    "",
+    "3. LEARNER PROGRESS",
+    ...(progress.length ? progress.map(c => `${COURSE_LABEL[c.course]}: ${c.enrolled} enrolled · Phase 1 ${c.phase1} · Phase 2 ${c.phase2} · Phase 3 ${c.phase3} · Ready/no session ${c.readyNoSession}`) : ["No active programme enrolments yet."]),
+    "",
+    "4. FINANCIAL POSITION",
+    ...(d.programs.length ? d.programs.map(p => `${p.label}: ${p.enrolled} enrolled · ${kes(p.collectedKes)} collected · ${kes(p.outstandingKes)} outstanding`) : ["No programme enrolments yet."]),
+    "",
+    `This brief was generated on ${dateLabel} at ${generatedAt}.`,
+    "It is a summary, not a replacement for the live admin dashboard.",
+    `${base}/admin`,
+  ];
+  const text = lines.filter((line, i) => !(line === "" && lines[i - 1] === "")).join("\n");
+  const actionHtml = actions.length ? actions.map((a, i) => {
+    const border = a.severity === "urgent" ? "#b42318" : "#d97706";
+    const background = a.severity === "urgent" ? "#fff8f8" : "#fffbeb";
+    const button = a.severity === "urgent" ? "#b42318" : "#123b5d";
+    return `<div style="border-left:4px solid ${border};background:${background};border-radius:6px;padding:15px 16px;margin:0 0 12px"><div style="font-weight:bold;font-size:16px">${i + 1}. ${esc(a.title)}</div><div style="font-size:14px;color:#475467;margin:5px 0 12px">${esc(a.detail)}</div><a href="${escAttr(base + a.actionUrl)}" style="display:inline-block;background:${button};color:#ffffff;text-decoration:none;border-radius:6px;padding:9px 14px;font-size:13px;font-weight:bold">${esc(a.actionLabel)}</a></div>`;
+  }).join("") : `<div style="border:1px solid #b7dfc9;background:#f3fbf6;border-radius:6px;padding:15px 16px;color:#166534">Nothing requires your attention today.</div>`;
+  const progressRows = progress.length ? progress.map(c => `<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:10px 8px;font-weight:bold">${esc(COURSE_LABEL[c.course])}</td><td style="padding:10px 8px;text-align:right">${c.enrolled}</td><td style="padding:10px 8px;text-align:right">${c.phase1}</td><td style="padding:10px 8px;text-align:right">${c.phase2}</td><td style="padding:10px 8px;text-align:right">${c.phase3}</td><td style="padding:10px 8px;text-align:right;color:#b45309;font-weight:bold">${c.readyNoSession}</td></tr>`).join("") : `<tr><td colspan="6" style="padding:10px 8px;color:#667085">No active programme enrolments yet.</td></tr>`;
+  const financialRows = d.programs.length ? d.programs.map(p => `<div style="border:1px solid #dfe5ee;border-radius:8px;padding:13px 15px;margin:0 0 8px"><strong>${esc(p.label)}</strong><br>${p.enrolled} enrolled · <span style="color:#16704a;font-weight:bold">${kes(p.collectedKes)} collected</span> · <span style="color:#b42318;font-weight:bold">${kes(p.outstandingKes)} outstanding</span></div>`).join("") : `<div style="border:1px solid #dfe5ee;border-radius:8px;padding:13px 15px;color:#667085">No programme enrolments yet.</div>`;
+  const html = `<div style="margin:0;background:#f4f7fb;color:#172033;font-family:Arial,Helvetica,sans-serif;line-height:1.5;padding:24px 12px"><div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #dfe5ee;border-radius:12px;overflow:hidden"><div style="background:#123b5d;padding:28px 32px;color:#ffffff"><div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Paeds Resus</div><h1 style="font-size:26px;line-height:1.2;margin:8px 0 6px;color:#ffffff">Daily operations brief</h1><div style="font-size:15px;color:#dcecf8">${esc(dateLabel)} · Prepared at ${esc(generatedAt)}</div></div><div style="padding:24px 32px 8px"><p style="font-size:16px;margin:0 0 18px">Good morning, Job.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr>${[[actionCount, "Needs attention", "#b42318", "#fff8f8"], [d.newEnrolments.length, "New enrolments", "#123b5d", "#ffffff"], [d.newPayments.length, "Payments received", "#123b5d", "#ffffff"], [d.credentialsWaiting + d.profilesWaiting + (d.lifeSupport?.proofsWaiting ?? 0) + (d.lifeSupport?.ierpEvidenceWaiting ?? 0) + (d.lifeSupport?.examResultsWaiting ?? 0), "Reviews waiting", "#123b5d", "#ffffff"]].map((x, i) => `<td width="25%" style="padding:0 ${i === 3 ? 0 : 6}px 12px ${i === 0 ? 0 : 6}px;vertical-align:top"><div style="border:1px solid #dfe5ee;border-radius:8px;padding:13px;background:${x[3]}"><div style="font-size:28px;font-weight:bold;color:${x[2]}">${x[0]}</div><div style="font-size:12px;color:#667085">${x[1]}</div></div></td>`).join("")}</tr></table></div><div style="padding:8px 32px"><h2 style="font-size:19px;margin:18px 0 12px;color:#123b5d">1. What needs you today</h2>${actionHtml}<h2 style="font-size:19px;margin:24px 0 12px;color:#123b5d">2. What changed since yesterday</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td width="50%" style="vertical-align:top;padding:0 8px 0 0"><div style="border:1px solid #dfe5ee;border-radius:8px;padding:16px;min-height:150px"><div style="font-weight:bold;font-size:16px">New enrolments <span style="color:#667085;font-weight:normal">(${d.newEnrolments.length})</span></div><ul style="padding-left:18px;margin:8px 0;font-size:13px;color:#475467">${bulletList(d.newEnrolments)}</ul><a href="${base}/admin/users" style="color:#123b5d;font-size:13px;font-weight:bold">View all enrolments →</a></div></td><td width="50%" style="vertical-align:top;padding:0 0 0 8px"><div style="border:1px solid #dfe5ee;border-radius:8px;padding:16px;min-height:150px"><div style="font-weight:bold;font-size:16px">Payments received <span style="color:#667085;font-weight:normal">(${d.newPayments.length})</span></div><ul style="padding-left:18px;margin:8px 0;font-size:13px;color:#475467">${bulletList(d.newPayments)}</ul><a href="${base}/admin/payments" style="color:#123b5d;font-size:13px;font-weight:bold">Open payment ledger →</a></div></td></tr></table><h2 style="font-size:19px;margin:24px 0 12px;color:#123b5d">3. Learner progress</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="8" border="0" style="border-collapse:collapse;font-size:13px"><tr style="background:#eef4f8;color:#123b5d;text-align:left"><th style="padding:10px 8px">Programme</th><th style="padding:10px 8px;text-align:right">Enrolled</th><th style="padding:10px 8px;text-align:right">Phase 1</th><th style="padding:10px 8px;text-align:right">Phase 2</th><th style="padding:10px 8px;text-align:right">Phase 3</th><th style="padding:10px 8px;text-align:right">Ready/no session</th></tr>${progressRows}</table><p style="font-size:12px;color:#667085;margin:10px 0 0">Phase counts show learners who have completed each phase. “Ready/no session” identifies learners who may need scheduling attention.</p><h2 style="font-size:19px;margin:24px 0 12px;color:#123b5d">4. Financial position</h2>${financialRows}<p style="margin:15px 0 26px"><a href="${base}/admin" style="display:inline-block;background:#123b5d;color:#ffffff;text-decoration:none;border-radius:6px;padding:10px 16px;font-size:13px;font-weight:bold">Open admin dashboard</a></p></div><div style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:20px 32px;color:#667085;font-size:12px">This brief was generated on ${esc(dateLabel)} at ${esc(generatedAt)}.<br>It is a summary, not a replacement for the live admin dashboard.<br><br><a href="${base}/notification-preferences" style="color:#123b5d">Manage alert preferences</a> · <a href="${base}/admin" style="color:#123b5d">Open admin dashboard</a><br><br>Paeds Resus</div></div></div>`;
   return { subject, text, html };
 }
 
