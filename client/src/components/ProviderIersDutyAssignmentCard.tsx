@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CalendarClock, CheckCircle2, Clock3, ShieldCheck, UserRound, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { formatDutyDate } from "@/lib/format-duty-date";
 
 function formatDate(value: Date | string | null | undefined): string {
-  if (!value) return "Open-ended";
-  return new Date(value).toLocaleDateString();
+  return value ? formatDutyDate(value) : "Open-ended";
 }
 
 function formatShiftInterval(startTime: string | null | undefined, endTime: string | null | undefined, endDayOffset: number | null | undefined): string {

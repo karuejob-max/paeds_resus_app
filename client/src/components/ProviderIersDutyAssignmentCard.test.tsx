@@ -97,6 +97,9 @@ describe("ProviderIersDutyAssignmentCard", () => {
     render(<ProviderIersDutyAssignmentCard />);
 
     expect(screen.getAllByText(/21:30–05:30 \(\+1 day\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Monday, 24 August 2026/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Monday, 31 August 2026/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Sunday, 6 September 2026/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Exact hours pending/)).toBeNull();
     expect(screen.getByText(/View complete UTL and ERTL rota/)).toBeTruthy();
