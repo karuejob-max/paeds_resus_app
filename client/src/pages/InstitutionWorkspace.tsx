@@ -534,7 +534,18 @@ export default function InstitutionWorkspace() {
           <TabsContent value="iers">
             {iersEnabled ? (
               <Tabs value={activeIersTab} onValueChange={setIersTab}>
-                <TabsContent value="command"><IersActivationPanel institutionId={institutionId} /></TabsContent>
+                <TabsContent value="command" className="space-y-6">
+                  {canViewAccountability ? (
+                    <section aria-label="Preparedness orientation" className="space-y-2">
+                      <div>
+                        <h2 className="text-base font-semibold sm:text-lg">Your preparedness orientation</h2>
+                        <p className="text-sm text-muted-foreground">A role-scoped summary of the readiness records you can act on. It reports evidence and operational gaps; it is not a competence judgement or accreditation.</p>
+                      </div>
+                      <InstitutionReadinessBrief institutionId={institutionId} />
+                    </section>
+                  ) : null}
+                  <IersActivationPanel institutionId={institutionId} />
+                </TabsContent>
                 <TabsContent value="evidence"><IersEvidencePanel institutionId={institutionId} /></TabsContent>
                 <TabsContent value="drills"><IersDrillPanel institutionId={institutionId} /></TabsContent>
                 <TabsContent value="workforce" className="mt-4 min-w-0 space-y-10">
