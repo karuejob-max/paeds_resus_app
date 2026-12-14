@@ -58,6 +58,7 @@ const workspaceChunkLoaders = {
   IersDepartmentSetupPanel: () => import("@/components/IersDepartmentSetupPanel"),
   InstitutionAccountabilityPanel: () => import("@/components/InstitutionAccountabilityPanel"),
   InstitutionReadinessBrief: () => import("@/components/ReadinessBriefView"),
+  IersCoverageOrientationPanel: () => import("@/components/IersCoverageOrientationPanel"),
   InstitutionReportsInsightsCenter: () => import("@/components/InstitutionReportsInsightsCenter"),
   InstitutionalQualityBillingPanel: () => import("@/components/InstitutionalQualityBillingPanel"),
   DepartmentPeopleBrowser: () => import("@/components/DepartmentPeopleBrowser"),
@@ -82,6 +83,7 @@ const InstitutionErcoGovernancePanel = lazy(() => workspaceChunkLoaders.Institut
 const IersDepartmentSetupPanel = lazy(() => workspaceChunkLoaders.IersDepartmentSetupPanel().then(m => ({ default: m.IersDepartmentSetupPanel })));
 const InstitutionAccountabilityPanel = lazy(() => workspaceChunkLoaders.InstitutionAccountabilityPanel().then(m => ({ default: m.InstitutionAccountabilityPanel })));
 const InstitutionReadinessBrief = lazy(() => workspaceChunkLoaders.InstitutionReadinessBrief().then(m => ({ default: m.InstitutionReadinessBrief })));
+const IersCoverageOrientationPanel = lazy(() => workspaceChunkLoaders.IersCoverageOrientationPanel().then(m => ({ default: m.IersCoverageOrientationPanel })));
 const InstitutionReportsInsightsCenter = lazy(() => workspaceChunkLoaders.InstitutionReportsInsightsCenter().then(m => ({ default: m.InstitutionReportsInsightsCenter })));
 const InstitutionalQualityBillingPanel = lazy(() => workspaceChunkLoaders.InstitutionalQualityBillingPanel().then(m => ({ default: m.InstitutionalQualityBillingPanel })));
 const DepartmentPeopleBrowser = lazy(() => workspaceChunkLoaders.DepartmentPeopleBrowser().then(m => ({ default: m.DepartmentPeopleBrowser })));
@@ -542,6 +544,7 @@ export default function InstitutionWorkspace() {
                         <p className="text-sm text-muted-foreground">A role-scoped summary of the readiness records you can act on. It reports evidence and operational gaps; it is not a competence judgement or accreditation.</p>
                       </div>
                       <InstitutionReadinessBrief institutionId={institutionId} />
+                      <IersCoverageOrientationPanel institutionId={institutionId} />
                     </section>
                   ) : null}
                   <IersActivationPanel institutionId={institutionId} />

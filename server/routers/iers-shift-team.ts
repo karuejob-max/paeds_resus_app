@@ -30,6 +30,7 @@ import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval, currentShiftSortWeight, shiftSortKey, type ShiftState } from "../lib/iers-shift-current";
 import { assertShiftRoleTransition, normalizeShiftRoleKey, type ShiftRoleAssignmentStatus } from "../lib/iers-shift-role-state";
 import { ERT_ROLES, suggestMemberRoles } from "../../shared/duty-rota-ert";
+import { summarizeCoverage } from "../../shared/iers-coverage";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS, declineCategory } from "../../shared/ert-role-decline";
 import { sendRoleOutreach } from "../lib/role-outreach";
 import { roleLabel, roleLink, roleMessage, whatsappNudgeLink } from "../../shared/role-outreach";
@@ -481,6 +482,113 @@ export const iersShiftTeamRouter = router({
         if (isMissingTableError(error)) return [];
         throw error;
       }
+    }),
+
+  /** Read-only preparedness orientation. Unlike listMyShiftTeams, this never repairs legacy rosters. */
+  readinessCoverage: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), horizonDays: z.number().int().min(1).max(14).default(7) }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      let access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) {
+        await requireActiveMembership(db, ctx.user, input.institutionId);
+        try {
+          await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_viewer", "iers_responder", "iers_reviewer"]);
+          access = { role: "iers_governance", departmentIds: null };
+        } catch (error) {
+          if (!(error instanceof TRPCError) || !["FORBIDDEN", "PRECONDITION_FAILED"].includes(error.code)) throw error;
+        }
+      }
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to institutional ERT coverage." });
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const windowStart = new Date(today);
+      windowStart.setDate(windowStart.getDate() - 1);
+      const windowEnd = new Date(today);
+      windowEnd.setDate(windowEnd.getDate() + input.horizonDays);
+
+      const departments = await db
+        .select({ id: facilityDepartments.id, name: facilityDepartments.departmentName, poleId: facilityDepartments.poleId })
+        .from(facilityDepartments)
+        .where(and(eq(facilityDepartments.institutionId, input.institutionId), eq(facilityDepartments.isActive, true)));
+      const visibleDepartments = access.departmentIds == null
+        ? departments
+        : departments.filter((department) => access.departmentIds!.includes(department.id));
+      const visiblePoleIds = [...new Set(visibleDepartments.flatMap((department) => department.poleId == null ? [] : [department.poleId]))];
+      if (access.departmentIds != null && visiblePoleIds.length === 0) {
+        return { institutionId: input.institutionId, scope: "department" as const, poles: [] };
+      }
+
+      const poles = await db
+        .select({ id: facilityPoles.id, name: facilityPoles.poleName })
+        .from(facilityPoles)
+        .where(and(
+          eq(facilityPoles.institutionId, input.institutionId),
+          ...(access.departmentIds == null ? [] : [inArray(facilityPoles.id, visiblePoleIds)]),
+        ));
+      const teams = await db
+        .select({ team: iersShiftTeams, poleName: facilityPoles.poleName })
+        .from(iersShiftTeams)
+        .innerJoin(facilityPoles, eq(facilityPoles.id, iersShiftTeams.poleId))
+        .where(and(
+          eq(iersShiftTeams.institutionId, input.institutionId),
+          ...(access.departmentIds == null ? [] : [inArray(iersShiftTeams.poleId, visiblePoleIds)]),
+          gte(iersShiftTeams.shiftDate, windowStart),
+          lte(iersShiftTeams.shiftDate, windowEnd),
+          inArray(iersShiftTeams.status, ["published", "active"]),
+        ))
+        .orderBy(iersShiftTeams.shiftDate, iersShiftTeams.shiftType, desc(iersShiftTeams.teamVersion));
+      const teamIds = teams.map(({ team }) => team.id);
+      const assignmentRows = teamIds.length === 0 ? [] : await db
+        .select({ assignment: iersShiftRoleAssignments, providerName: users.name, departmentName: facilityDepartments.departmentName })
+        .from(iersShiftRoleAssignments)
+        .leftJoin(users, eq(users.id, iersShiftRoleAssignments.providerUserId))
+        .leftJoin(facilityDepartments, eq(facilityDepartments.id, iersShiftRoleAssignments.departmentId))
+        .where(and(
+          inArray(iersShiftRoleAssignments.teamId, teamIds),
+          inArray(iersShiftRoleAssignments.assignmentStatus, ["proposed", "approved", "pending_acceptance", "accepted", "declined"]),
+        ));
+
+      return {
+        institutionId: input.institutionId,
+        scope: access.departmentIds == null ? "institution" as const : "department" as const,
+        poles: poles.map((pole) => {
+          const poleTeams = teams.filter(({ team }) => team.poleId === pole.id);
+          return {
+            poleId: pole.id,
+            poleName: pole.name,
+            departments: visibleDepartments.filter((department) => department.poleId === pole.id).map(({ id, name }) => ({ id, name })),
+            shifts: poleTeams.map(({ team, poleName }) => {
+              const rows = assignmentRows.filter(({ assignment }) => assignment.teamId === team.id);
+              const summary = summarizeCoverage(rows.map(({ assignment }) => ({
+                roleScope: assignment.roleScope as "utl" | "ertl" | "ert_member",
+                roleKey: assignment.roleKey,
+                assignmentStatus: assignment.assignmentStatus as "proposed" | "approved" | "pending_acceptance" | "accepted" | "declined",
+              })), true);
+              const lead = (roleScope: "ertl" | "utl") => rows.find(({ assignment }) =>
+                assignment.roleScope === roleScope &&
+                assignment.assignmentStatus === "accepted" &&
+                (access.departmentIds == null || (assignment.departmentId != null && access.departmentIds.includes(assignment.departmentId)))
+              );
+              return {
+                teamId: team.id,
+                poleName,
+                shiftDate: team.shiftDate,
+                shiftType: team.shiftType,
+                shiftStartTime: team.shiftStartTime,
+                shiftEndTime: team.shiftEndTime,
+                teamState: classifyShiftInterval(team, new Date(), "Africa/Nairobi"),
+                gaps: summary.gaps,
+                ertl: { ...summary.ertl, name: lead("ertl")?.providerName ?? null },
+                utl: { ...summary.utl, name: lead("utl")?.providerName ?? null },
+                ertMembers: summary.ertMembers,
+              };
+            }),
+          };
+        }),
+      };
     }),
 
 
