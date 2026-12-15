@@ -66,7 +66,7 @@ export default function InstitutionMemberWorkspace({ institutionId, institutionN
 
   const teams = useMemo(() => (teamsQuery.data ?? []).filter(team => team.teamState !== "past"), [teamsQuery.data]);
   const currentTeam = teams.find(team => team.teamState === "current") ?? null;
-  const nextTeams = teams.slice(0, 6);
+  const nextTeams = teams;
   const selectedTeam = teams.find(team => team.teamId === selectedTeamId) ?? currentTeam ?? nextTeams[0] ?? null;
   useEffect(() => {
     setSelectedTeamId(previous => previous != null && teams.some(team => team.teamId === previous) ? previous : currentTeam?.teamId ?? nextTeams[0]?.teamId ?? null);
