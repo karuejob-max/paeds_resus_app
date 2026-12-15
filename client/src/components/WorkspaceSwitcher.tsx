@@ -56,7 +56,7 @@ export function WorkspaceSwitcher({ options, selected, waiting, previewDepartmen
       ) : null}
       {waiting.length > 0 ? (
         <p className="mt-2 text-xs text-muted-foreground">
-          Waiting for you to accept: {waiting.map(item => `${item.label} (${item.scope})`).join(", ")}. It becomes a workspace once you accept it on Home.
+          Waiting for you to accept: {waiting.map(item => `${item.label} (${item.scope})`).join(", ")}. Accept or decline it on Today in your member workspace at this hospital; it becomes a workspace once you accept.
         </p>
       ) : null}
     </section>
