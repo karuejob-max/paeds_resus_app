@@ -363,6 +363,8 @@ export default function CpdRegister() {
   }
 
   const event = currentEventQuery.data?.event ?? null;
+  const institutionBranding = currentEventQuery.data?.institutionBranding;
+  const institutionDisplayName = event?.institutionName ?? institutionBranding?.name ?? null;
   const existingAttendee = currentEventQuery.data?.myAttendee ?? null;
   const eventQuiz = (currentEventQuery.data?.quiz ?? null) as CpdRegistrationQuiz | null;
   const requiredQuiz = eventQuiz?.isRequired && eventQuiz.questions.length > 0 ? eventQuiz : null;
@@ -370,14 +372,17 @@ export default function CpdRegister() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-8">
-      <Card className="border-slate-100 shadow-sm">
-        <CardHeader className="text-center pb-2">
-          {event?.institutionName ? (
+      <Card className="border-slate-100 shadow-sm" style={institutionBranding?.accent ? { borderTopColor: institutionBranding.accent, borderTopWidth: 4 } : undefined}>
+        <CardHeader className="text-center pb-2" style={institutionBranding?.accent ? { backgroundColor: `${institutionBranding.accent}0d` } : undefined}>
+          {institutionBranding?.logoDataUrl ? (
+            <img src={institutionBranding.logoDataUrl} alt={`${institutionDisplayName ?? "Institution"} logo`} className="mx-auto mb-3 max-h-16 max-w-[220px] object-contain" />
+          ) : null}
+          {institutionDisplayName ? (
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
-              {event.institutionName}
+              {institutionDisplayName}
             </p>
           ) : null}
-          <CardTitle className="text-xl">Continuous Professional Development (CPD)</CardTitle>
+          <CardTitle className="text-xl" style={institutionBranding?.accent ? { color: institutionBranding.accent } : undefined}>Continuous Professional Development (CPD)</CardTitle>
           <p className="text-sm text-muted-foreground">Attendance Registration</p>
         </CardHeader>
         <CardContent>

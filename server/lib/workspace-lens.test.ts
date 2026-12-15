@@ -33,6 +33,10 @@ describe("narrowScopeToLens", () => {
   it("member workspace has no management scope", () => {
     expect(narrowScopeToLens(adminErco, { k: "member", i: 1 }, 1, held, false)).toMatchObject({ kind: "none", departmentIds: [] });
   });
+  it("Nursing Division workspace covers both institution-wide products", () => {
+    const division: InstitutionScope = { kind: "chair", departmentIds: null, iersChair: true, cpdChair: true, head: false, erco: false, cpdDepartment: false };
+    expect(narrowScopeToLens(division, { k: "nursing_division", i: 1 }, 1, held, false)).toMatchObject({ kind: "chair", departmentIds: null, iersChair: true, cpdChair: true });
+  });
   it("a lens for another institution is ignored", () => {
     expect(narrowScopeToLens(adminErco, { k: "member", i: 2 }, 1, held, false)).toBe(adminErco);
   });

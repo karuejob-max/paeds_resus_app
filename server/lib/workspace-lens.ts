@@ -32,6 +32,7 @@ export function narrowScopeToLens(full: InstitutionScope, lens: WorkspaceLens, i
   if (kind === "member") return { ...NONE, kind: "none", departmentIds: [] };
   if (kind === "iers_chair") return preview || full.iersChair ? { ...NONE, kind: "chair", departmentIds: null, iersChair: true } : full;
   if (kind === "cpd_chair") return preview || full.cpdChair ? { ...NONE, kind: "chair", departmentIds: null, cpdChair: true } : full;
+  if (kind === "nursing_division") return preview || (full.iersChair && full.cpdChair) ? { ...NONE, kind: "chair", departmentIds: null, iersChair: true, cpdChair: true } : full;
   const ids = preview ? lens.d ?? [] : held[kind];
   if (!preview && !ids.length) return full;
   const flag = kind === "head" ? { head: true } : kind === "erco" ? { erco: true } : { cpdDepartment: true };
