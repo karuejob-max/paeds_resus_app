@@ -176,6 +176,7 @@ export default function InstitutionHomePanel({
         <InstitutionPerformanceSnapshot
           institutionId={institutionId}
           enabled={canViewAccountability}
+          departmentScoped={!institutionWide}
           onOpenAccountability={onOpenAccountability}
           onOpenLearning={onOpenLearning}
           onOpenReadiness={onOpenReadiness}
