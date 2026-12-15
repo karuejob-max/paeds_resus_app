@@ -47,9 +47,12 @@ export function InstitutionPerformanceSnapshot({
   onOpenLearning,
   onOpenReadiness,
   onOpenAdministration,
+  departmentScoped = false,
 }: {
   institutionId: number;
   enabled: boolean;
+  /** True in a department workspace (Head, ERCo and the like), where the figures cover the person's own departments. */
+  departmentScoped?: boolean;
   onOpenAccountability: () => void;
   onOpenLearning: () => void;
   onOpenReadiness: () => void;
@@ -206,7 +209,7 @@ export function InstitutionPerformanceSnapshot({
       <CardHeader>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle className="flex items-center gap-2"><BarChart3 className="h-5 w-5 text-indigo-700" />Institution performance snapshot</CardTitle>
+            <CardTitle className="flex items-center gap-2"><BarChart3 className="h-5 w-5 text-indigo-700" />{departmentScoped ? "Department performance snapshot" : "Institution performance snapshot"}</CardTitle>
             <CardDescription className="mt-1">A transparent operating view across the selected period. These are evidence and activity states, not competence, accreditation, licence, or clinical-outcome claims.</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
