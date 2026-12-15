@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Users, Shield, Clock, AlertCircle, Star, Calendar, UserPlus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { ErtBillboardWidget } from "./ErtBillboardWidget";
+import UtlRotaSuggestions from "./UtlRotaSuggestions";
+import { Fold } from "./Fold";
 
 interface ErtRosterPanelProps {
   institutionId: number;
@@ -113,13 +115,13 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
   const todayStr = new Date().toISOString().split("T")[0];
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [monthStart, setMonthStart] = useState(`${todayStr.slice(0, 7)}-01`);
-  const [monthlyProviderSelections, setMonthlyProviderSelections] = useState<Record<number, string>>({});
   const [manualAddDepartmentId, setManualAddDepartmentId] = useState<number | null>(null);
   const [manualNurseName, setManualNurseName] = useState("");
   const [manualNurseEmail, setManualNurseEmail] = useState("");
   const [manualNursePhone, setManualNursePhone] = useState("");
   const [ercoSelections, setErcoSelections] = useState<Record<number, string>>({});
   const [bulkDepartmentId, setBulkDepartmentId] = useState("");
+  const [planDepartmentId, setPlanDepartmentId] = useState<number | null>(null);
   const [bulkUtlUserId, setBulkUtlUserId] = useState("");
   const [bulkNurseSearch, setBulkNurseSearch] = useState("");
   const [bulkDates, setBulkDates] = useState<string[]>([]);
@@ -180,10 +182,6 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
     { enabled: !!institutionId },
   );
 
-  const { data: monthlyRota } = trpc.institution.getMonthlyUtlRota.useQuery(
-    { institutionId, poleId: activePoleId ?? 0, monthStart },
-    { enabled: !!institutionId && !!activePoleId },
-  );
   const { data: ercoAssignments } = trpc.institution.getDepartmentResponseCoordinators.useQuery(
     { institutionId },
     { enabled: !!institutionId },
@@ -331,16 +329,6 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
     });
   };
 
-  const prepareMonthlyMutation = trpc.institution.autopopulateMonthlyUtlRota.useMutation({
-    onSuccess: (result) => {
-      toast.success(`Monthly UTL plan saved for ${result.assignedDepartments} department(s); ${result.generatedShifts} dated shift row(s) prepared.`);
-      void utils.institution.getMonthlyUtlRota.invalidate({ institutionId, poleId: activePoleId ?? 0, monthStart });
-      void utils.institution.getShiftUtlRoster.invalidate();
-      void utils.iersShiftTeam.listMyShiftTeams.invalidate();
-    },
-    onError: (err) => toast.error(err.message || "Could not save the monthly UTL plan."),
-  });
-
   const assignErcoMutation = trpc.institution.assignDepartmentResponseCoordinator.useMutation({
     onSuccess: () => {
       toast.success("ERCo assignment saved and sent for provider acceptance.");
@@ -362,11 +350,6 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
     onError: (err) => toast.error(err.message || "Could not add the nurse candidate."),
   });
 
-  useEffect(() => {
-    if (!monthlyRota) return;
-    setMonthlyProviderSelections(Object.fromEntries(monthlyRota.map((rotation) => [rotation.departmentId, rotation.providerUserId == null ? "none" : String(rotation.providerUserId)])));
-  }, [monthlyRota]);
-
   if (polesLoading) {
     return <div className="p-6 text-center text-muted-foreground">Loading ERT Roster Matrix...</div>;
   }
@@ -374,6 +357,7 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
   const poleList = poles ?? [];
   const poleDepartments = [...(departments?.filter((d) => d.poleId === activePoleId && d.isActive && d.confirmedAt != null && d.requiresPole) ?? [])].sort((a, b) => (a.poleSequence ?? Number.MAX_SAFE_INTEGER) - (b.poleSequence ?? Number.MAX_SAFE_INTEGER) || a.departmentName.localeCompare(b.departmentName));
   const rotaDepartments = poleDepartments.filter((department) => nurseCandidateGroups?.some((group) => group.departmentId === department.id) ?? false);
+  const activePlanDepartmentId = rotaDepartments.some((department) => department.id === planDepartmentId) ? planDepartmentId : rotaDepartments[0]?.id ?? null;
   const ertlDepartmentId = weeklyRotation?.departmentId ?? null;
   const isSelectedShiftUpcoming = new Date(`${selectedDate}T${selectedShiftStartTime.slice(0, 5)}:00`).getTime() > Date.now();
   const candidatesForDepartment = (departmentId: number) => nurseCandidateGroups?.find((group) => group.departmentId === departmentId)?.candidates ?? [];
@@ -386,19 +370,6 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
   });
   const filteredBulkAssignableCandidates = filteredBulkDepartmentCandidates.filter((candidate) => candidate.assignable && candidate.userId != null);
   const bulkPendingCandidates = filteredBulkDepartmentCandidates.filter((candidate) => !candidate.assignable);
-
-  const saveMonthlyPlan = () => {
-    if (!activePoleId || rotaDepartments.length === 0) return;
-    prepareMonthlyMutation.mutate({
-      institutionId,
-      poleId: activePoleId,
-      monthStart,
-      assignments: rotaDepartments.map((department) => ({
-        departmentId: department.id,
-        providerUserId: monthlyProviderSelections[department.id] && monthlyProviderSelections[department.id] !== "none" ? Number(monthlyProviderSelections[department.id]) : null,
-      })),
-    });
-  };
 
   const saveErco = (departmentId: number) => {
     const coordinatorUserId = Number(ercoSelections[departmentId]);
@@ -581,19 +552,34 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
         <Card className="min-w-0 border-dashed"><CardContent className="py-8 text-center"><p className="text-sm font-medium">No published ERT for this selected shift</p><p className="mt-1 text-xs text-muted-foreground">The institutional portal now shows only the canonical published/active team used by providers. Complete and publish dated staffing for this pole and shift to make it visible.</p></CardContent></Card>
       )}
 
-      {/* Explicit monthly UTL source planning */}
+      {/* UTLs come from the published duty rota; the older monthly plan is retired from this page (its records stay). */}
+      {activePoleId && activePlanDepartmentId ? (
+        <section aria-label="Plan UTLs from the rota" className="min-w-0 space-y-2">
+          {rotaDepartments.length > 1 ? (
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium sm:flex-row sm:items-center sm:gap-3">
+              Department
+              <Select value={String(activePlanDepartmentId)} onValueChange={(value) => setPlanDepartmentId(Number(value))}>
+                <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
+                <SelectContent>{rotaDepartments.map((department) => <SelectItem key={department.id} value={String(department.id)}>{department.departmentName}</SelectItem>)}</SelectContent>
+              </Select>
+            </label>
+          ) : null}
+          <UtlRotaSuggestions key={`${activePoleId}-${activePlanDepartmentId}`} institutionId={institutionId} poleId={activePoleId} departmentId={activePlanDepartmentId} today={todayStr} />
+        </section>
+      ) : null}
+
+      <Fold id="pole-departments" title="Departments, ERCos and nurse lists" hint="Assign a missing ERCo or add a nurse the rota names">
+      {/* Department ERCo status and nurse list for this pole */}
       <Card className="min-w-0 border-amber-500/30">
         <CardHeader>
-          <CardTitle className="flex items-start gap-2 text-base font-bold sm:text-lg"><Calendar className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />Step 3 — Prepare the monthly UTL plan</CardTitle>
-          <CardDescription>Every department assigned to this pole is listed. The ERCo or authorized IERS lead chooses a named nurse for the month, or deliberately leaves that department unassigned. This does not claim that the nurse will work every shift; choose the actual nurse again for each dated shift below.</CardDescription>
+          <CardTitle className="flex items-start gap-2 text-base font-bold sm:text-lg"><Calendar className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />Departments in this pole</CardTitle>
+          <CardDescription>Each department's ERCo and the nurses who can be its UTL. Add a nurse here if the rota names someone who is not on the list yet.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {poleDepartments.length === 0 ? <p className="text-sm text-muted-foreground">Assign confirmed operational departments to this pole in Departments & poles first.</p> : (
             <>
-              <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center"><Input type="month" value={monthStart.slice(0, 7)} onChange={(event) => setMonthStart(`${event.target.value}-01`)} className="w-full sm:w-48" /><Badge variant="outline" className="w-fit">{poleDepartments.length} pole department(s)</Badge></div>
               <div className="space-y-2">
                 {poleDepartments.map((department) => {
-                  const candidates = providersForDepartment(department.id);
                   const pendingLinks = pendingLinkCandidatesForDepartment(department.id);
                   const canWrite = nurseCandidateGroups?.some((group) => group.departmentId === department.id) ?? false;
                   const ercoAssignment = ercoAssignments?.find((assignment) => assignment.departmentId === department.id);
@@ -601,26 +587,27 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
                   return <div key={department.id} className="rounded-md border bg-background/70 p-3">
                     <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><span className="break-words text-sm font-medium">{department.departmentName}</span><Badge variant={ercoAssignment?.assignmentStatus === "active" ? "default" : "secondary"}>{ercoAssignment?.assignmentStatus === "active" ? "ERCo active" : ercoAssignment?.assignmentStatus === "pending_acceptance" ? "ERCo acceptance pending" : "ERCo not assigned"}</Badge></div>
                     {!ercoAssignment || ercoAssignment.assignmentStatus === "declined" || ercoAssignment.assignmentStatus === "ended" ? <div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center"><Select value={ercoSelections[department.id] ?? ""} onValueChange={(value) => setErcoSelections((current) => ({ ...current, [department.id]: value }))}><SelectTrigger className="w-full sm:w-72"><SelectValue placeholder="Assign ERCo now" /></SelectTrigger><SelectContent>{ercoCandidates.map((staff) => <SelectItem key={staff.userId} value={String(staff.userId)}>{staff.staffName} ({staff.staffRole})</SelectItem>)}</SelectContent></Select><Button size="sm" className="w-full sm:w-auto" onClick={() => saveErco(department.id)} disabled={assignErcoMutation.isPending || ercoCandidates.length === 0}>Assign ERCo</Button>{ercoCandidates.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">No linked active nurse is registered with this department yet.</p>}</div> : <p className="mt-2 text-xs text-muted-foreground">ERCo is a governance appointment, not shift coverage. Use the ERCo governance panel to assign a Deputy ERCo; older Assistant ERCo records remain available for review.</p>}
-                    {canWrite ? <div className="mt-3"><p className="mb-1 text-xs font-medium text-muted-foreground">Monthly nurse source (optional)</p><Select value={monthlyProviderSelections[department.id] ?? "none"} onValueChange={(value) => setMonthlyProviderSelections((current) => ({ ...current, [department.id]: value }))}><SelectTrigger className="w-full sm:w-72"><SelectValue placeholder="Leave unassigned" /></SelectTrigger><SelectContent><SelectItem value="none">Leave unassigned for now</SelectItem>{candidates.map((candidate) => <SelectItem key={candidate.userId} value={String(candidate.userId)}>{candidate.staffName}</SelectItem>)}</SelectContent></Select></div> : <Badge className="mt-3" variant="secondary">Accepted ERCo/lead access required to staff this department</Badge>}
+                    {!canWrite ? <Badge className="mt-3" variant="secondary">Accepted ERCo/lead access required to staff this department</Badge> : null}
                     {pendingLinks.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{pendingLinks.length} nurse candidate(s) need an account link before they can accept a dated UTL duty.</p>}
                     {canWrite && renderManualNurseForm(department.id)}
                   </div>;
                 })}
               </div>
-              {rotaDepartments.length > 0 && <Button className="w-full sm:w-auto" onClick={saveMonthlyPlan} disabled={prepareMonthlyMutation.isPending}>{prepareMonthlyMutation.isPending ? "Saving plan…" : "Save monthly UTL plan"}</Button>}
-              <p className="text-xs text-muted-foreground">Saving this plan creates dated source rows only for the departments you can manage. A named provider still must accept each dated assignment in the provider portal, and the actual on-shift nurse should be confirmed below.</p>
             </>
           )}
         </CardContent>
       </Card>
+      </Fold>
 
+      <Fold id="assign-utl-by-hand" title="Assign UTLs by hand" hint="For shifts the rota does not cover, or a whole month for one nurse">
       {/* Explicit day-by-day UTL staffing */}
       <Card className="min-w-0 border-emerald-500/30">
         <CardHeader>
-          <CardTitle className="flex items-start gap-2 text-base font-bold sm:text-lg"><Clock className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />Assign UTLs by day and shift</CardTitle>
+          <CardTitle className="flex items-start gap-2 text-base font-bold sm:text-lg"><Clock className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />Assign UTLs by hand</CardTitle>
           <CardDescription>Choose one department nurse, select the days they will actually be UTL, and save only those dated shifts. Change the time fields above when the facility uses a different interval. The same hours are reused for every selected day.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center sm:gap-3">Month<Input type="month" value={monthStart.slice(0, 7)} onChange={(event) => setMonthStart(`${event.target.value}-01`)} className="w-full sm:w-48" /></label>
           <div className="grid gap-3 rounded-md border bg-muted/20 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
             <label className="space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Saved facility hours</span><Select value={selectedTemplateId} onValueChange={(value) => { setSelectedTemplateId(value); if (value !== "none") applySavedTemplate(value); }}><SelectTrigger><SelectValue placeholder="Use a saved template" /></SelectTrigger><SelectContent><SelectItem value="none">Use a saved template</SelectItem>{(shiftTemplates ?? []).map((template) => <SelectItem key={template.id} value={String(template.id)}>{template.templateName} · {displayShiftTime(template.startTime)}–{displayShiftTime(template.endTime)}{template.endDayOffset === 1 ? " (+1 day)" : ""}</SelectItem>)}</SelectContent></Select></label>
             <Input aria-label="New shift-hours template name" placeholder="Name new hours (e.g. Long day)" value={newTemplateName} onChange={(event) => setNewTemplateName(event.target.value)} />
@@ -636,6 +623,7 @@ export function ErtRosterPanel({ institutionId }: ErtRosterPanelProps) {
           <p className="text-xs text-muted-foreground">Each checked date becomes a separate provider-owned dated duty. The selected provider must accept each duty in the provider portal. Changing an existing provider or interval reopens acceptance/readiness for that date.</p>
         </CardContent>
       </Card>
+      </Fold>
 
       {/* Shift UTL Roster Table */}
       <Card className="min-w-0">

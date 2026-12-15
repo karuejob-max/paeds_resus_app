@@ -101,7 +101,7 @@ export function IersDepartmentSetupPanel({ institutionId }: { institutionId: num
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <CardTitle className="flex min-w-0 items-start gap-2 break-words text-base sm:text-lg"><ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-primary" />Department and rota setup</CardTitle>
-            <CardDescription className="mt-1 break-words">The institutional admin confirms the canonical department list. The IERS Lead assigns poles. Linked providers with that department become the safe source for monthly UTL shifts.</CardDescription>
+            <CardDescription className="mt-1 break-words">The institutional admin confirms the canonical department list. The IERS Lead assigns poles. Linked providers with that department can be picked as its UTL from the duty rota.</CardDescription>
           </div>
           <Badge variant={unassignedCount === 0 && (departments?.length ?? 0) > 0 ? "default" : "secondary"} className="w-fit shrink-0 whitespace-normal">{unassignedCount === 0 && (departments?.length ?? 0) > 0 ? "Setup mapped" : `${unassignedCount} department(s) need a pole`}</Badge>
         </div>
@@ -158,7 +158,7 @@ export function IersDepartmentSetupPanel({ institutionId }: { institutionId: num
 
         <div className="rounded-lg border bg-muted/20 p-3 text-sm">
           <p className="font-semibold">Assign departments to poles</p>
-          <p className="mt-1 text-muted-foreground">Assigning a pole makes a confirmed department explicitly marked as IERS operational available in that pole’s weekly ERTL rotation and monthly UTL automation.</p>
+          <p className="mt-1 text-muted-foreground">Assigning a pole makes a confirmed department explicitly marked as IERS operational available in that pole’s weekly ERTL rotation and its UTL planning from the duty rota.</p>
           <div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
             <Select value={selectedPoleId || (poles?.[0]?.id ? String(poles[0].id) : undefined)} onValueChange={setSelectedPoleId}>
               <SelectTrigger className="w-full min-w-0 sm:w-64"><SelectValue placeholder="Select a pole" /></SelectTrigger>
