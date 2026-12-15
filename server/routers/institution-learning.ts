@@ -1711,7 +1711,7 @@ export const institutionLearningRouter = router({
     }),
 
   /** Personal institutional learning view. It is deliberately self-scoped. */
-  getMyLearningPlan: protectedProcedure.query(async ({ ctx }) => {
+  getMyLearningPlan: protectedProcedure.input(z.object({ institutionId: z.number().int().positive().optional() }).optional()).query(async ({ ctx, input }) => {
     const db = await requireDb();
     const memberships = await db
       .select({ institutionId: institutionMemberships.institutionalAccountId })
@@ -1720,8 +1720,11 @@ export const institutionLearningRouter = router({
         eq(institutionMemberships.userId, ctx.user.id),
         eq(institutionMemberships.membershipStatus, "active"),
       ));
-    if (!memberships.length) return null;
-    const institutionId = memberships[0].institutionId;
+    const membership = input?.institutionId == null
+      ? memberships[0]
+      : memberships.find(row => row.institutionId === input.institutionId);
+    if (!membership) return null;
+    const institutionId = membership.institutionId;
     const members = await loadInstitutionMemberDirectory(db, institutionId, { departmentIds: null });
     const me = members.filter(member => member.userId === ctx.user.id);
     if (!me.length) return null;

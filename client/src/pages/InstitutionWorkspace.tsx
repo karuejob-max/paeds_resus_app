@@ -41,6 +41,7 @@ import { StepSwitcher } from "@/components/StepSwitcher";
 import { IersWorkforceTab, resolveIersTab, workforceAnchor } from "@/lib/institution-readiness-navigation";
 import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-access";
 import { buildAdministrationUrl, resolveAdministrationLocation } from "@shared/institution-administration-location";
+import InstitutionMemberWorkspace from "@/components/InstitutionMemberWorkspace";
 
 
 // Each workspace area loads its own code when first opened, so the first screen arrives sooner
@@ -402,6 +403,7 @@ export default function InstitutionWorkspace() {
   const institutionName = myInstitution.institution.companyName || "Your institution";
   const iersEnabled = canUseProduct(productStatus.iers) && hasIersRole;
   const cpdEnabled = canUseProduct(productStatus.cpd_portal) && hasCpdRole;
+  const memberWorkspace = selectedWorkspace?.kind === "member";
 
   return (
     <>
@@ -494,6 +496,7 @@ export default function InstitutionWorkspace() {
               </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
+            {memberWorkspace ? <InstitutionMemberWorkspace institutionId={institutionId} institutionName={institutionName} /> : <>
             <ProviderInstitutionRoleAssignmentsCard pendingOnly />
             {canManageDepartmentRoles ? (
               <Alert className="border-violet-200 bg-violet-50/60">
@@ -529,6 +532,7 @@ export default function InstitutionWorkspace() {
                 </AlertDescription>
               </Alert>
             )}
+            </>}
           </TabsContent>
 
           {canManageDepartmentRoles ? <TabsContent value="team" className="space-y-6"><DepartmentRolesPanel institutionId={institutionId} /></TabsContent> : null}

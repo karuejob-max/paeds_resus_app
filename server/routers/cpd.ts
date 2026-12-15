@@ -1976,10 +1976,10 @@ export const cpdRouter = router({
    * suspended, ended, rejected, or removed the relationship.
    */
   /** The signed-in person's hospitals' CPD sessions for the next two weeks (for their Learn page). */
-  myUpcomingSessions: protectedProcedure.query(async ({ ctx }) => {
+  myUpcomingSessions: protectedProcedure.input(z.object({ institutionId: z.number().int().positive().optional() }).optional()).query(async ({ ctx, input }) => {
     const db = await requireDb();
     try {
-      return await listMyUpcomingCpdSessions(db, { id: ctx.user.id, email: ctx.user.email });
+      return await listMyUpcomingCpdSessions(db, { id: ctx.user.id, email: ctx.user.email }, new Date(), input?.institutionId);
     } catch (error) {
       console.error("[cpd.myUpcomingSessions]", error);
       return { today: "", sessions: [] };
