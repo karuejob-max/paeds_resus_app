@@ -169,6 +169,7 @@ type ShiftTeamAssignmentView = {
 type ShiftWardRosterView = {
   entryId: number;
   userId: number | null;
+  isCurrentUser: boolean;
   staffName: string;
   staffRole: string | null;
   departmentName: string | null;
@@ -354,7 +355,15 @@ export const iersShiftTeamRouter = router({
       horizon.setDate(horizon.getDate() + horizonDays);
 
       for (const { institutionId } of memberships) {
-        await assertInstitutionProductCapability(db, institutionId, "iers", "iers.workspace.read");
+        try {
+          await assertInstitutionProductCapability(db, institutionId, "iers", "iers.workspace.read");
+        } catch (error) {
+          // The individual portal asks across every institution the nurse belongs to. One institution without
+          // Emergency Readiness must not hide the teams of the others, so skip it there. The member workspace asks
+          // for one institution and still gets the refusal, so it can say why nothing is shown.
+          if (!input?.institutionId && error instanceof TRPCError && error.code === "FORBIDDEN") continue;
+          throw error;
+        }
         const staffRows = await db
           .select({ poleId: facilityDepartments.poleId, facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId })
           .from(institutionalStaffMembers)
@@ -441,7 +450,7 @@ export const iersShiftTeamRouter = router({
         if (teams.length === 0) continue;
         const teamIds = teams.map(({ team }) => team.id);
         const assignments = await db
-          .select({ assignment: iersShiftRoleAssignments, providerName: users.name, providerEmail: users.email, departmentName: facilityDepartments.departmentName })
+          .select({ assignment: iersShiftRoleAssignments, providerName: users.name, departmentName: facilityDepartments.departmentName })
           .from(iersShiftRoleAssignments)
           .leftJoin(users, eq(users.id, iersShiftRoleAssignments.providerUserId))
           .leftJoin(facilityDepartments, eq(facilityDepartments.id, iersShiftRoleAssignments.departmentId))
@@ -492,10 +501,11 @@ export const iersShiftTeamRouter = router({
             teamVersion: team.teamVersion,
                           teamStatus: team.status,
             teamState: classifyShiftInterval(team, new Date(), "Africa/Nairobi"),
-            assignments: teamAssignments.map(({ assignment, providerName, providerEmail, departmentName }) => ({
+            assignments: teamAssignments.map(({ assignment, providerName, departmentName }) => ({
               id: assignment.id,
               providerUserId: assignment.providerUserId,
-              providerName: providerName ?? providerEmail ?? "Provider",
+              // Never fall back to the email address: the team list is visible to everyone on the pole.
+              providerName: providerName?.trim() || "Name not recorded",
               departmentName: departmentName ?? null,
               institutionId: assignment.institutionId,
               poleId: assignment.poleId,
@@ -513,6 +523,7 @@ export const iersShiftTeamRouter = router({
             wardRoster: wardRosterRows.map(row => ({
               entryId: row.entryId,
               userId: row.userId,
+              isCurrentUser: row.userId === ctx.user.id,
               staffName: row.staffName || row.rawName,
               staffRole: row.staffRole ?? null,
               departmentName: row.departmentName ?? null,
