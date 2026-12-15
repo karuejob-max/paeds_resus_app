@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { ArrowRight, Building2, CalendarDays, GraduationCap, Radio, ShieldCheck, Siren } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -28,6 +28,18 @@ function statusVariant(status: string): "default" | "secondary" | "destructive" 
   return "outline";
 }
 
+function statusLabel(status: string): string {
+  if (status === "accepted") return "Accepted";
+  if (status === "declined") return "Declined";
+  return "Pending acceptance";
+}
+
+function assignmentOrder(assignment: { roleScope: string }): number {
+  if (assignment.roleScope === "ertl") return 0;
+  if (assignment.roleScope === "utl") return 1;
+  return 2;
+}
+
 function periodLabel(value: string): string {
   return value === "monthly" ? "Monthly" : value === "quarterly" ? "Quarterly" : "Annual";
 }
@@ -35,6 +47,7 @@ function periodLabel(value: string): string {
 export default function InstitutionMemberWorkspace({ institutionId, institutionName }: { institutionId: number; institutionName: string }) {
   const [, navigate] = useLocation();
   const [activeTab, setActiveTab] = useState("home");
+  const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
   const [activationTeamId, setActivationTeamId] = useState<number | null>(null);
   const [activationLocation, setActivationLocation] = useState("");
   const [activationBed, setActivationBed] = useState("");
@@ -54,6 +67,10 @@ export default function InstitutionMemberWorkspace({ institutionId, institutionN
   const teams = useMemo(() => (teamsQuery.data ?? []).filter(team => team.teamState !== "past"), [teamsQuery.data]);
   const currentTeam = teams.find(team => team.teamState === "current") ?? null;
   const nextTeams = teams.slice(0, 6);
+  const selectedTeam = teams.find(team => team.teamId === selectedTeamId) ?? currentTeam ?? nextTeams[0] ?? null;
+  useEffect(() => {
+    setSelectedTeamId(previous => previous != null && teams.some(team => team.teamId === previous) ? previous : currentTeam?.teamId ?? nextTeams[0]?.teamId ?? null);
+  }, [currentTeam?.teamId, nextTeams, teams]);
   const nextCpd = cpdQuery.data?.sessions?.[0] ?? null;
 
   return (
@@ -85,8 +102,14 @@ export default function InstitutionMemberWorkspace({ institutionId, institutionN
           </TabsContent>
 
           <TabsContent value="shift" className="space-y-4">
-            <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">My Shift</h2><p className="text-sm text-muted-foreground">Your next dated shifts, responsibilities, and the published ERT for your pole.</p></div><Button type="button" variant="outline" size="sm" onClick={() => void teamsQuery.refetch()} disabled={teamsQuery.isFetching}>Refresh</Button></div>
-            {teamsQuery.isLoading ? <Loading text="Loading your institution shifts…" /> : teamsQuery.isError ? <ErrorState text="Shift coverage could not be loaded. Refresh and try again." /> : nextTeams.length === 0 ? <EmptyState text="No published or active shift team is available for your institution and pole yet." /> : nextTeams.map(team => <ShiftCard key={team.teamId} team={team} currentUserId={undefined} activationTeamId={activationTeamId} onActivate={() => { setActivationTeamId(team.teamId); setActivationLocation(team.poleName); }} />)}
+            <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">My Shift</h2><p className="text-sm text-muted-foreground">The current shift is shown first. Choose another published shift to see its ward roster and ERT composition.</p></div><Button type="button" variant="outline" size="sm" onClick={() => void teamsQuery.refetch()} disabled={teamsQuery.isFetching}>Refresh</Button></div>
+            {teamsQuery.isLoading ? <Loading text="Loading your institution shifts…" /> : teamsQuery.isError ? <ErrorState text="Shift coverage could not be loaded. Refresh and try again." /> : nextTeams.length === 0 ? <EmptyState text="No published or active shift team is available for your institution and pole yet." /> : <>
+              <label className="block text-sm font-medium" htmlFor="institution-member-shift-choice">Choose a shift</label>
+              <select id="institution-member-shift-choice" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={selectedTeam?.teamId ?? ""} onChange={event => setSelectedTeamId(Number(event.target.value))}>
+                {nextTeams.map(team => <option key={team.teamId} value={team.teamId}>{team.teamState === "current" ? "Current · " : ""}{dateLabel(team.shiftDate)} · {team.shiftType} · {team.poleName}</option>)}
+              </select>
+              {selectedTeam ? <ShiftCard key={selectedTeam.teamId} team={selectedTeam} currentUserId={undefined} activationTeamId={activationTeamId} onActivate={() => { setActivationTeamId(selectedTeam.teamId); setActivationLocation(selectedTeam.poleName); }} /> : null}
+            </>}
             {activationTeamId != null && <ActivationForm team={teams.find(team => team.teamId === activationTeamId) ?? null} location={activationLocation} bed={activationBed} notes={activationNotes} setLocation={setActivationLocation} setBed={setActivationBed} setNotes={setActivationNotes} onCancel={() => setActivationTeamId(null)} onSubmit={() => { const team = teams.find(item => item.teamId === activationTeamId); if (!team || activationLocation.trim().length < 2) return; activate.mutate({ institutionId, teamId: team.teamId, activationType: "code_blue", location: activationLocation.trim(), bedNumber: activationBed.trim() || undefined, priority: "critical", notes: activationNotes.trim() || undefined }); }} pending={activate.isPending} />}
           </TabsContent>
 
@@ -107,10 +130,9 @@ function SummaryCard({ icon, title, value, detail }: { icon: ReactNode; title: s
 
 function ShiftCard({ team, activationTeamId, onActivate }: { team: any; currentUserId?: number; activationTeamId: number | null; onActivate: () => void }) {
   const ownAssignments = team.assignments.filter((assignment: any) => assignment.isCurrentUser);
-  const ertl = team.assignments.find((assignment: any) => assignment.roleScope === "ertl" && assignment.assignmentStatus === "accepted") ?? team.assignments.find((assignment: any) => assignment.roleScope === "ertl");
-  const utl = team.assignments.find((assignment: any) => assignment.roleScope === "utl" && assignment.assignmentStatus === "accepted") ?? team.assignments.find((assignment: any) => assignment.roleScope === "utl");
   const isCurrent = team.teamState === "current";
-  return <Card className={isCurrent ? "border-red-300 bg-red-50/30" : "border-slate-200"}><CardHeader className="pb-2"><div className="flex flex-wrap items-start justify-between gap-2"><div><CardTitle className="text-sm">{dateLabel(team.shiftDate)} · {team.shiftType} shift</CardTitle><CardDescription>{team.poleName} · {team.shiftStartTime.slice(0, 5)}–{team.shiftEndTime.slice(0, 5)}{team.shiftEndDayOffset === 1 ? " (+1 day)" : ""}</CardDescription></div><Badge variant={isCurrent ? "destructive" : "outline"}>{isCurrent ? "Current" : "Upcoming"}</Badge></div></CardHeader><CardContent className="space-y-3 text-sm"><div className="grid gap-2 sm:grid-cols-2"><p><span className="text-muted-foreground">ERTL:</span> {ertl?.providerName ?? "Not published"}</p><p><span className="text-muted-foreground">UTL:</span> {utl?.providerName ?? "Not published"}</p></div>{ownAssignments.length > 0 ? <div className="rounded-md border border-teal-200 bg-teal-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Your responsibility</p><div className="mt-1 flex flex-wrap gap-1">{ownAssignments.map((assignment: any) => <Badge key={assignment.id} variant={statusVariant(assignment.assignmentStatus)}>{roleLabel(assignment.roleScope, assignment.roleKey)} · {assignment.assignmentStatus.replaceAll("_", " ")}</Badge>)}</div></div> : <p className="text-xs text-muted-foreground">You are not assigned to this dated team. The pole ERT is shown so you know who to call.</p>}{isCurrent ? <Button type="button" className="w-full bg-red-600 text-white hover:bg-red-700" onClick={onActivate} disabled={activationTeamId === team.teamId}><Siren className="mr-2 h-4 w-4" />Activate ERT for this pole</Button> : null}</CardContent></Card>;
+  const orderedAssignments = [...team.assignments].filter((assignment: any) => !["superseded", "expired", "ended"].includes(assignment.assignmentStatus)).sort((left: any, right: any) => assignmentOrder(left) - assignmentOrder(right) || left.providerName.localeCompare(right.providerName));
+  return <Card className={isCurrent ? "border-red-300 bg-red-50/30" : "border-slate-200"}><CardHeader className="pb-2"><div className="flex flex-wrap items-start justify-between gap-2"><div><CardTitle className="text-sm">{dateLabel(team.shiftDate)} · {team.shiftType} shift</CardTitle><CardDescription>{team.poleName} · {team.shiftStartTime.slice(0, 5)}–{team.shiftEndTime.slice(0, 5)}{team.shiftEndDayOffset === 1 ? " (+1 day)" : ""}</CardDescription></div><Badge variant={isCurrent ? "destructive" : "outline"}>{isCurrent ? "Current" : "Upcoming"}</Badge></div></CardHeader><CardContent className="space-y-4 text-sm"><section><h3 className="font-semibold text-slate-950">Your ward roster</h3><p className="mt-1 text-xs text-muted-foreground">Staff scheduled to work in your linked ward(s) for this shift. This is a schedule, not proof that someone has arrived.</p>{team.wardRoster?.length ? <ul className="mt-2 divide-y rounded-md border bg-white">{team.wardRoster.map((person: any) => <li key={person.entryId} className="flex flex-wrap items-center justify-between gap-2 p-2"><div><p className="font-medium">{person.staffName}{person.userId == null ? " (not linked)" : ""}</p><p className="text-xs text-muted-foreground">{person.departmentName ?? "Ward"}{person.staffRole ? ` · ${person.staffRole}` : ""}</p></div><span className="text-xs text-muted-foreground">{person.startTime && person.endTime ? `${person.startTime}–${person.endTime}${person.endDayOffset === 1 ? " (+1 day)" : ""}` : "Scheduled"}</span></li>)}</ul> : <p className="mt-2 rounded-md border border-dashed p-3 text-xs text-muted-foreground">No published ward rota is available for this shift.</p>}</section><section><h3 className="font-semibold text-slate-950">Emergency response team</h3><p className="mt-1 text-xs text-muted-foreground">Ordered from the ERTL, then UTL and other assigned ERT roles. Acceptance status is shown for every dated assignment.</p>{orderedAssignments.length ? <ul className="mt-2 space-y-2">{orderedAssignments.map((assignment: any) => <li key={assignment.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 ${assignment.roleScope === "ertl" ? "border-red-200 bg-red-50" : "bg-white"}`}><div><p className="font-medium">{assignment.providerName}{assignment.isCurrentUser ? " (you)" : ""}</p><p className="text-xs text-muted-foreground">{roleLabel(assignment.roleScope, assignment.roleKey)}{assignment.departmentName ? ` · ${assignment.departmentName}` : ""}</p></div><Badge variant={statusVariant(assignment.assignmentStatus)}>{statusLabel(assignment.assignmentStatus)}</Badge></li>)}</ul> : <p className="mt-2 rounded-md border border-dashed p-3 text-xs text-muted-foreground">No ERT roles have been assigned to this shift yet.</p>}</section>{ownAssignments.length > 0 ? <div className="rounded-md border border-teal-200 bg-teal-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Your responsibility</p><div className="mt-1 flex flex-wrap gap-1">{ownAssignments.map((assignment: any) => <Badge key={assignment.id} variant={statusVariant(assignment.assignmentStatus)}>{roleLabel(assignment.roleScope, assignment.roleKey)} · {statusLabel(assignment.assignmentStatus)}</Badge>)}</div></div> : <p className="text-xs text-muted-foreground">You are not assigned to this dated ERT. The team is shown so you know who to call.</p>}{isCurrent ? <Button type="button" className="w-full bg-red-600 text-white hover:bg-red-700" onClick={onActivate} disabled={activationTeamId === team.teamId}><Siren className="mr-2 h-4 w-4" />Activate ERT for this pole</Button> : null}</CardContent></Card>;
 }
 
 function ActivationForm({ team, location, bed, notes, setLocation, setBed, setNotes, onCancel, onSubmit, pending }: { team: any; location: string; bed: string; notes: string; setLocation: (value: string) => void; setBed: (value: string) => void; setNotes: (value: string) => void; onCancel: () => void; onSubmit: () => void; pending: boolean }) {
