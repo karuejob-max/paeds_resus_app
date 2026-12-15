@@ -16,6 +16,7 @@ import type { DbClient } from "../db";
 import { assertShiftRoleTransition, type ShiftRoleAssignmentStatus } from "../lib/iers-shift-role-state";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { activeStaffCondition } from "../lib/institution-active-member";
+import { memberWorkspacePath } from "../../shared/member-workspace-link";
 
 type DbExecutor = Pick<DbClient, "select" | "update" | "insert">;
 
@@ -80,7 +81,7 @@ export async function requestErtlAcceptance(
     type: "iers_shift_team",
     title: "ERTL / Scene Commander acceptance required",
     body: `You are the Scene Commander for the ${input.team.shiftType} shift on ${input.team.shiftDate.toISOString().slice(0, 10)}. Accept this separate ERTL role before coordinating the dated ERT.`,
-    actionUrl: "/my-shift",
+    actionUrl: memberWorkspacePath(input.institutionId, `role-${input.assignmentId}`),
     relatedId: input.assignmentId,
     read: false,
   });

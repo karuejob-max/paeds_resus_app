@@ -20,6 +20,10 @@ describe("role outreach", () => {
     expect(roleLink("https://www.paedsresus.com/", 42)).toBe("https://www.paedsresus.com/my-shift?tab=team&focus=role-42");
   });
 
+  it("opens the hospital's member workspace when the hospital is known", () => {
+    expect(roleLink("https://www.paedsresus.com/", 42, 7)).toBe("https://www.paedsresus.com/institution?institutionId=7&workspace=member&focus=role-42");
+  });
+
   it("renders an action-first UTL reminder with a readable date and real CTA", () => {
     const m = roleMessage("reminder_1", {
       name: "Mercy Wanjiru",

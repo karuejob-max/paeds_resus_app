@@ -110,6 +110,15 @@ export default function InstitutionMemberWorkspace({ institutionId, institutionN
   const myTeamToday = todaysDuties.map(duty => teams.find(team => isoDay(team.shiftDate) === today && team.shiftType === duty.period)).find(Boolean) ?? null;
   const todayTeam = myTeamToday ?? currentTeam;
   // A UTL role that came from the UTL rota is answered on the duty card above (both stay in step), so it is not asked twice.
+  // Alerts link here with ?focus=role-<id>; once the Today answers have loaded, bring them into view.
+  const focus = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("focus");
+  const [focusDone, setFocusDone] = useState(false);
+  useEffect(() => {
+    if (!focus || focusDone || teamsQuery.isLoading) return;
+    setFocusDone(true);
+    setActiveTab("today");
+    window.setTimeout(() => (document.getElementById("focus-roles") ?? document.getElementById("focus-duty"))?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }, [focus, focusDone, teamsQuery.isLoading]);
   const rolesAwaitingMe = teams.flatMap(team => team.assignments.filter((assignment: any) => assignment.isCurrentUser && AWAITING_RESPONSE.includes(assignment.assignmentStatus) && !(assignment.roleScope === "utl" && assignment.shiftUtlRosterId != null)).map((assignment: any) => ({ assignment, team })));
   const nextDutyValue = dutiesQuery.isLoading ? "Loading…" : nextDuty ? `${nextDuty.date === today ? "Today" : dateLabel(nextDuty.date)} · ${nextDuty.label}` : "Not on the rota";
   const nextDutyDetail = dutiesQuery.isError ? "Your shifts could not be loaded. Refresh and try again." : nextDuty ? [nextDuty.startTime && nextDuty.endTime ? `${nextDuty.startTime}–${nextDuty.endTime}` : null, nextDuty.departmentName].filter(Boolean).join(" · ") || "Scheduled" : `No shift for you on ${institutionName}'s published rota in the next 14 days.`;

@@ -753,7 +753,7 @@ export const iersShiftTeamRouter = router({
           .filter(r => !scope || (r.departmentId != null && scope.includes(Number(r.departmentId))))
           .map(r => {
             const shiftDate = r.shiftDate instanceof Date ? r.shiftDate.toISOString().slice(0, 10) : String(r.shiftDate).slice(0, 10);
-            const msg = roleMessage("reminder_1", { name: r.name, roleKey: r.roleKey, shiftDate, shiftType: r.shiftType, link: roleLink(base, Number(r.id)) });
+            const msg = roleMessage("reminder_1", { name: r.name, roleKey: r.roleKey, shiftDate, shiftType: r.shiftType, link: roleLink(base, Number(r.id), input.institutionId) });
             return {
               assignmentId: Number(r.id), name: r.name as string | null, role: roleLabel(r.roleKey), shiftDate, shiftType: r.shiftType as string,
               daysWaiting: Math.floor(Number(r.hoursWaiting) / 24), messagesSent: Number(r.messagesSent), hasLicence: Boolean(Number(r.hasLicence)),

@@ -49,7 +49,7 @@ export function useWorkspaceAccess() {
       options.push({
         value: "institution",
         label: "Institution workspace",
-        description: "Institutional operations and administration",
+        description: "Your hospital: today's shift, your team, roles to answer, and any role you manage",
       });
     }
     return options;
