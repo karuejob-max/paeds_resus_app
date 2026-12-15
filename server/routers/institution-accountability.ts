@@ -508,7 +508,19 @@ export const institutionAccountabilityRouter = router({
       }
       const departmentIds = departmentRows.map(row => row.id);
 
-      const [ercoRows, cpdRows, staffRows] = await Promise.all([
+      const [headBoardRows, ercoRows, cpdRows, staffRows] = await Promise.all([
+        db.select({
+          id: institutionDepartmentHeads.id,
+          departmentId: institutionDepartmentHeads.departmentId,
+          userId: institutionDepartmentHeads.userId,
+          assignmentStatus: institutionDepartmentHeads.assignmentStatus,
+          deputyUserId: institutionDepartmentHeads.deputyUserId,
+          deputyAssignmentStatus: institutionDepartmentHeads.deputyAssignmentStatus,
+        }).from(institutionDepartmentHeads).where(and(
+          eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
+          inArray(institutionDepartmentHeads.departmentId, departmentIds),
+          inArray(institutionDepartmentHeads.assignmentStatus, ["active", "pending_acceptance"]),
+        )).orderBy(desc(institutionDepartmentHeads.id)),
         db.select().from(institutionDepartmentResponseCoordinators).where(and(
           eq(institutionDepartmentResponseCoordinators.institutionId, input.institutionId),
           inArray(institutionDepartmentResponseCoordinators.departmentId, departmentIds),
@@ -538,6 +550,7 @@ export const institutionAccountabilityRouter = router({
           .orderBy(asc(institutionalStaffMembers.staffName)),
       ]);
       const userIds = Array.from(new Set([
+        ...headBoardRows.flatMap(row => [row.userId, row.deputyUserId]),
         ...ercoRows.flatMap(row => [row.coordinatorUserId, row.deputyUserId]),
         ...cpdRows.flatMap(row => [row.userId, row.deputyUserId]),
       ].filter((id): id is number => id != null)));
@@ -556,10 +569,19 @@ export const institutionAccountabilityRouter = router({
         departments: departmentRows.map(department => {
           const erco = ercoRows.find(row => row.departmentId === department.id);
           const cpd = cpdRows.find(row => row.departmentId === department.id);
+          const head = headBoardRows.find(row => row.departmentId === department.id);
+          // Only the accepted Head (or an administrator or the Nursing Division) chooses the Deputy; a Deputy does not.
+          const viewerIsHead = head?.userId === ctx.user.id && head.assignmentStatus === "active";
           return {
             departmentId: department.id,
             departmentName: department.name,
             iersReady: Boolean(department.iersReady),
+            head: head ? {
+              assignmentId: head.id,
+              primary: holder(head.userId, head.assignmentStatus),
+              deputy: head.deputyAssignmentStatus === "ended" ? null : holder(head.deputyUserId, head.deputyAssignmentStatus),
+            } : null,
+            canAppointDeputyHead: Boolean(head) && (admin || division || viewerIsHead),
             erco: erco ? {
               assignmentId: erco.id,
               primary: holder(erco.coordinatorUserId, erco.assignmentStatus),

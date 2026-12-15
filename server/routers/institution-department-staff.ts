@@ -25,7 +25,7 @@ export const institutionDepartmentStaffRouter = router({
       if (scope.departmentIds != null && !scope.departmentIds.includes(input.departmentId)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "That department is outside your appointed scope." });
       }
-      return db.select({ id: institutionalStaffMembers.id, name: institutionalStaffMembers.staffName, role: institutionalStaffMembers.staffRole, hasAccount: institutionalStaffMembers.userId })
+      return db.select({ id: institutionalStaffMembers.id, name: institutionalStaffMembers.staffName, role: institutionalStaffMembers.staffRole, hasAccount: institutionalStaffMembers.userId, userId: institutionalStaffMembers.userId })
         .from(institutionalStaffMembers)
         .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), eq(institutionalStaffMembers.facilityDepartmentId, input.departmentId), isNull(institutionalStaffMembers.removedAt), notIntern))
         .orderBy(asc(institutionalStaffMembers.staffName))
