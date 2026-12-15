@@ -20,6 +20,7 @@ import { Progress } from "@/components/ui/progress";
 import { InstitutionOrientationActionCentre } from "@/components/OrientationActionCentre";
 import { InstitutionTrialBanner } from "@/components/InstitutionTrialBanner";
 import { OnDutyTodayCard } from "@/components/DutyRotaPanel";
+import { DepartmentAlertsCard } from "@/components/DepartmentAlertsCard";
 import { RoleHelpCard } from "@/components/RoleHelpCard";
 import type { MyRoleLine } from "@/components/MyRolesStrip";
 import { WORKSPACE_LABEL, type WorkspaceKind } from "@shared/institution-workspaces";
@@ -158,6 +159,7 @@ export default function InstitutionHomePanel({
         <InstitutionTrialBanner institutionId={institutionId} onOpenAdministration={onOpenAdministration} />
       ) : null}
       {isInstitutionAdmin ? <IlspProgrammeCard institutionId={institutionId} onOpen={onOpenLearning} /> : null}
+      {workspace === "head" || workspace === "erco" ? <DepartmentAlertsCard institutionId={institutionId} /> : null}
       {iersEnabled ? <OnDutyTodayCard institutionId={institutionId} /> : null}
       <InstitutionOrientationActionCentre
         institutionId={institutionId}

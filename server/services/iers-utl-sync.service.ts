@@ -6,7 +6,6 @@ import {
   iersShiftRoleEvents,
   iersShiftTeams,
   inAppNotifications,
-  institutionDepartmentResponseCoordinators,
   institutionMemberships,
   institutionalStaffMembers,
   shiftUtlRosters,
@@ -17,6 +16,7 @@ import { assertShiftRoleTransition, type ShiftRoleAssignmentStatus } from "../li
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { activeStaffCondition } from "../lib/institution-active-member";
 import { memberWorkspacePath } from "../../shared/member-workspace-link";
+import { notifyUtlDecline } from "../lib/department-alerts";
 
 type DbExecutor = Pick<DbClient, "select" | "update" | "insert">;
 
@@ -415,28 +415,7 @@ export async function notifyDepartmentErcoOfUtlDecline(
   db: DbExecutor,
   input: { institutionId: number; departmentId: number; rosterId: number; shiftDate: Date; shiftType: string; reason?: string | null },
 ) {
-  const [coordinator] = await db
-    .select({ coordinatorUserId: institutionDepartmentResponseCoordinators.coordinatorUserId, backupUserId: institutionDepartmentResponseCoordinators.backupUserId })
-    .from(institutionDepartmentResponseCoordinators)
-    .where(and(
-      eq(institutionDepartmentResponseCoordinators.institutionId, input.institutionId),
-      eq(institutionDepartmentResponseCoordinators.departmentId, input.departmentId),
-      eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
-    ))
-    .limit(1);
-  if (!coordinator) return;
-  const recipients = new Set([coordinator.coordinatorUserId, coordinator.backupUserId].filter((userId): userId is number => userId !== null));
-  for (const userId of recipients) {
-    await db.insert(inAppNotifications).values({
-      userId,
-      type: "iers_shift_team",
-      title: "UTL duty declined — replacement required",
-      body: `The assigned UTL declined the ${input.shiftType} duty on ${input.shiftDate.toISOString().slice(0, 10)}. Confirm a replacement before the shift. Reason: ${input.reason ?? "Not provided"}`,
-      actionUrl: "/institution?section=iers&iersTab=workforce&workforceTab=roster",
-      relatedId: input.rosterId,
-      read: false,
-    });
-  }
+  await notifyUtlDecline(db, { institutionId: input.institutionId, departmentId: input.departmentId, relatedId: input.rosterId, shiftDate: input.shiftDate, shiftType: input.shiftType, reason: input.reason });
 }
 
 export async function projectLegacyUtlRosterDecision(

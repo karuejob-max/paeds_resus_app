@@ -798,6 +798,8 @@ export const notificationsRouter = router({
       unreadOnly: z.boolean().default(false),
       domain: z.enum(["clinical", "role", "learning", "finance", "system"]).optional(),
       actionRequiredOnly: z.boolean().default(false),
+      institutionId: z.number().int().positive().optional(),
+      types: z.array(z.string().trim().min(1).max(64)).max(10).optional(),
     }))
     .query(async ({ input, ctx }) => {
       const notifications = await listCanonicalNotifications({ userId: ctx.user.id, ...input });

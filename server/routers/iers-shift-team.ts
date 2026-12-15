@@ -6,9 +6,6 @@ import {
   facilityDepartments,
   facilityPoles,
   inAppNotifications,
-  institutionDepartmentResponseCoordinators,
-  institutionProductRoles,
-  institutionalProducts,
   institutionMemberships,
   institutionalStaffMembers,
   iersShiftRoleAssignments,
@@ -39,6 +36,7 @@ import { roleLabel, roleLink, roleMessage, whatsappNudgeLink } from "../../share
 import { sql } from "drizzle-orm";
 import { getRotaAccess } from "../lib/duty-rota-service";
 import { isMissingTableError } from "../lib/is-missing-db-table";
+import { notifyUtlDecline } from "../lib/department-alerts";
 import { ensurePublishedTeamForLegacyUtlRoster, projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
 import { activeStaffCondition } from "../lib/institution-active-member";
 
@@ -194,43 +192,6 @@ type ShiftTeamView = {
   assignments: ShiftTeamAssignmentView[];
   wardRoster: ShiftWardRosterView[];
 };
-
-/** Active institution-level ERCo, chair and governance members: they own the whole institution's emergency readiness. */
-async function institutionErcoUserIds(db: DbClient, institutionId: number): Promise<number[]> {
-  try {
-    const rows = await db
-      .select({ userId: institutionProductRoles.userId })
-      .from(institutionProductRoles)
-      .innerJoin(institutionalProducts, eq(institutionalProducts.id, institutionProductRoles.productId))
-      .where(and(
-        eq(institutionProductRoles.institutionalAccountId, institutionId),
-        eq(institutionalProducts.productKey, "iers"),
-        eq(institutionProductRoles.roleStatus, "active"),
-        inArray(institutionProductRoles.roleKey, ["iers_coordinator", "iers_chair", "iers_governance"]),
-      ));
-    return rows.map(r => r.userId).filter((id): id is number => id !== null);
-  } catch (error) {
-    if (isMissingTableError(error)) return [];
-    throw error;
-  }
-}
-
-/** The department ERCo, backup and deputy, and also the institution ERCo (a department-only notice used to leave them blind). */
-async function notifyDepartmentErco(db: DbClient, institutionId: number, departmentId: number, title: string, body: string, relatedId: number) {
-  const [coordinator] = await db
-    .select({ coordinatorUserId: institutionDepartmentResponseCoordinators.coordinatorUserId, backupUserId: institutionDepartmentResponseCoordinators.backupUserId, deputyUserId: institutionDepartmentResponseCoordinators.deputyUserId })
-    .from(institutionDepartmentResponseCoordinators)
-    .where(and(
-      eq(institutionDepartmentResponseCoordinators.institutionId, institutionId),
-      eq(institutionDepartmentResponseCoordinators.departmentId, departmentId),
-      eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
-    ))
-    .limit(1);
-  const recipients = new Set<number>([...(coordinator ? [coordinator.coordinatorUserId, coordinator.backupUserId, coordinator.deputyUserId] : []), ...(await institutionErcoUserIds(db, institutionId))].filter((id): id is number => id !== null && id !== undefined));
-  for (const userId of recipients) {
-    await notifyUser(db, userId, title, body, relatedId, "/institution?section=iers&iersTab=workforce&workforceTab=roster");
-  }
-}
 
 export const iersShiftTeamRouter = router({
   /** IERS Lead/governance publishes one versioned team with explicit provider nominations. */
@@ -902,14 +863,14 @@ export const iersShiftTeamRouter = router({
         reason: declineText,
       });
       if (input.decision === "declined" && row.assignment.roleScope === "utl" && row.assignment.departmentId) {
-        await notifyDepartmentErco(
-          db,
-          row.assignment.institutionId,
-          row.assignment.departmentId,
-          "UTL duty declined — replacement required",
-          `The assigned UTL declined the ${row.team.shiftType} duty on ${row.team.shiftDate.toISOString().slice(0, 10)}. Confirm a replacement before the shift. Reason: ${declineText}`,
-          row.assignment.id,
-        );
+        await notifyUtlDecline(db, {
+          institutionId: row.assignment.institutionId,
+          departmentId: row.assignment.departmentId,
+          relatedId: row.assignment.id,
+          shiftDate: row.team.shiftDate,
+          shiftType: row.team.shiftType,
+          reason: declineText,
+        });
       }
       return { success: true, assignmentStatus: nextStatus };
     }),
