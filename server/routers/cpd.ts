@@ -41,6 +41,7 @@ import { canRegisterForEvent, canReviewAttendanceTransition, countsAsVerifiedAtt
 import { bestCpdQuizAttemptPassed, scoreCpdQuiz, type CpdQuizAnswer } from "../lib/cpd-quiz";
 import { getCpdPresenterSearchScope, matchesScopedPresenterDepartment } from "../lib/cpd-presenter-search";
 import { createInstitutionalCpdSession } from "../lib/institutional-cpd-session";
+import { loadInstitutionBrand } from "../lib/institution-branding-data";
 
 /** Shared cadre validator for input validation, matching the cpdAttendees.cadre column. */
 const cadreEnum = z.string().trim().min(1, "Please select or specify your cadre").max(128);
@@ -1030,7 +1031,13 @@ export const cpdRouter = router({
         )
         .orderBy(desc(cpdEvents.id))
         .limit(1);
-      if (!event) return { event: null, openEvents: [] };
+      const institutionBrand = await loadInstitutionBrand(db, input.institutionId);
+      const publicBrand = {
+        name: institutionBrand.name,
+        accent: institutionBrand.accent,
+        logoDataUrl: institutionBrand.logoDataUrl,
+      };
+      if (!event) return { event: null, institutionBranding: publicBrand, openEvents: [] };
       if (!input.eventId) {
         // Several sessions may be open at once; never guess which one a person is in.
         const openRows = await db
@@ -1053,6 +1060,7 @@ export const cpdRouter = router({
         if (choices.length > 1) {
           return {
             event: null,
+            institutionBranding: publicBrand,
             openEvents: choices.map(row => ({
               id: row.id,
               name: row.name,
@@ -1225,7 +1233,9 @@ export const cpdRouter = router({
           audienceLabel: event.audienceLabel,
           facilityDepartmentId: event.facilityDepartmentId,
           institutionName: inst?.institutionName ?? null,
+          institutionBranding: publicBrand,
         },
+        institutionBranding: publicBrand,
         userDepartment,
         userFacilityDepartmentId,
         registrationDepartments,

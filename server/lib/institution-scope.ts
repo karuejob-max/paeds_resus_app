@@ -182,6 +182,9 @@ export async function describeMyRoles(db: AppDb, user: ScopeUser, institutionId:
   const scope = await resolveFullInstitutionScope(db, user, institutionId);
   const roles: MyRoleLine[] = [];
   if (scope.kind === "admin") roles.push({ key: "institution_admin", label: "Institution Administrator", scope: "Whole institution", workspace: "admin" });
+  if (await isNursingDivisionAdministrator(db, user.id, institutionId)) {
+    roles.push({ key: "nursing_division", label: "Nursing Division", scope: "Whole institution", workspace: "nursing_division" });
+  }
   if (scope.iersChair) roles.push({ key: "iers_chair", label: "Emergency Readiness Chair", scope: "Whole institution", workspace: "iers_chair" });
   if (scope.cpdChair) roles.push({ key: "cpd_chair", label: "CPD Chairperson", scope: "Whole institution", workspace: "cpd_chair" });
   const deputyRows = await db

@@ -3,14 +3,15 @@
  * A workspace is a lens on access the person already has. It can narrow what they see and what the server returns, never widen it.
  * Platform admins can also act in any workspace without holding the role; what they do is recorded under their own name.
  */
-export type WorkspaceKind = "admin" | "iers_chair" | "cpd_chair" | "head" | "erco" | "cpd_dept" | "member";
+export type WorkspaceKind = "admin" | "iers_chair" | "cpd_chair" | "nursing_division" | "head" | "erco" | "cpd_dept" | "member";
 
-export const WORKSPACE_ORDER: readonly WorkspaceKind[] = ["admin", "iers_chair", "cpd_chair", "head", "erco", "cpd_dept", "member"];
+export const WORKSPACE_ORDER: readonly WorkspaceKind[] = ["admin", "iers_chair", "cpd_chair", "nursing_division", "head", "erco", "cpd_dept", "member"];
 
 export const WORKSPACE_LABEL: Record<WorkspaceKind, string> = {
   admin: "Institution Administrator",
   iers_chair: "Emergency Readiness Chair",
   cpd_chair: "CPD Chairperson",
+  nursing_division: "Nursing Division",
   head: "Departmental Head",
   erco: "Departmental ERCo",
   cpd_dept: "Departmental CPD Coordinator",
@@ -21,6 +22,7 @@ export const WORKSPACE_BLURB: Record<WorkspaceKind, string> = {
   admin: "People, roles, billing and everything in the institution.",
   iers_chair: "Emergency readiness for the whole institution. Deputies work here too.",
   cpd_chair: "CPD sessions and learning for the whole institution. Deputies work here too.",
+  nursing_division: "Nursing leadership across the whole institution. The Division Head and deputies work here.",
   head: "Your department: its team, readiness and learning.",
   erco: "Your department's emergency readiness, duties and drills.",
   cpd_dept: "Your department's CPD sessions and attendance.",
@@ -69,7 +71,7 @@ export function deriveWorkspaces(input: { roles: readonly WorkspaceRoleLine[]; i
         departmentIds: isDept ? Array.from(entry.depts.keys()) : null,
         scopeText: isDept ? Array.from(new Set(entry.depts.values())).join(", ") || "Your department" : kind === "member" ? "Your own work" : "Whole institution",
       });
-    } else if (input.isPlatformAdmin) {
+    } else if (input.isPlatformAdmin || input.isInstitutionAdmin) {
       options.push({ kind, label: WORKSPACE_LABEL[kind], preview: true, needsDepartment: isDept, departmentIds: isDept ? [] : null, scopeText: isDept ? "Choose a department" : "Whole institution" });
     }
   }
@@ -79,17 +81,17 @@ export function deriveWorkspaces(input: { roles: readonly WorkspaceRoleLine[]; i
 export type WorkspaceAccessBase = { isInstitutionAdmin: boolean; roleKeys: string[]; canViewAccountability: boolean; canManageDepartmentRoles: boolean };
 
 const KIND_ROLE_KEYS: Record<WorkspaceKind, string[]> = {
-  admin: [], iers_chair: ["iers_chair"], cpd_chair: ["cpd_coordinator"], head: ["department_head"], erco: ["department_erco"], cpd_dept: ["cpd_education_coordinator"], member: [],
+  admin: [], iers_chair: ["iers_chair"], cpd_chair: ["cpd_coordinator"], nursing_division: ["iers_chair", "cpd_coordinator"], head: ["department_head"], erco: ["department_erco"], cpd_dept: ["cpd_education_coordinator"], member: [],
 };
 
 /** What the portal pages may show in a workspace. Only ever narrows real access; a preview takes the shape of the role. */
 export function applyWorkspaceToAccess(base: WorkspaceAccessBase, kind: WorkspaceKind, preview: boolean): WorkspaceAccessBase {
-  const accountability = kind === "admin" || kind === "iers_chair" || kind === "cpd_chair" || kind === "head";
+  const accountability = kind === "admin" || kind === "iers_chair" || kind === "cpd_chair" || kind === "nursing_division" || kind === "head";
   return {
-    isInstitutionAdmin: kind === "admin" && base.isInstitutionAdmin,
+    isInstitutionAdmin: base.isInstitutionAdmin,
     roleKeys: KIND_ROLE_KEYS[kind],
-    canViewAccountability: accountability && base.canViewAccountability,
-    canManageDepartmentRoles: kind === "head" && (preview || base.canManageDepartmentRoles),
+    canViewAccountability: base.isInstitutionAdmin || (accountability && base.canViewAccountability),
+    canManageDepartmentRoles: base.isInstitutionAdmin || (kind === "head" && (preview || base.canManageDepartmentRoles)),
   };
 }
 
