@@ -57,6 +57,7 @@ import {
   type NckFormSession,
 } from "../../shared/cpd-nck-form";
 import { buildNckFormDocx } from "../lib/nck-cpd-form-docx";
+import { activeDeputyHead } from "../lib/department-head-deputy";
 
 const sessionEventTypes = [
   "cne",
@@ -192,7 +193,7 @@ async function assertLearningAccessFull(
           eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
           or(
             and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-            and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+            activeDeputyHead(user.id),
           )
         )
       );

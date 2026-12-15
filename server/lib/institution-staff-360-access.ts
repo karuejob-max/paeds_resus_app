@@ -10,6 +10,7 @@ import {
 import type { User } from "../../drizzle/schema";
 import type { AppDb } from "./institution-access";
 import { isInstitutionAdmin } from "./institution-access";
+import { activeDeputyHead } from "./department-head-deputy";
 
 export type Staff360Scope = {
   authority: "platform_admin" | "institution_admin" | "institution_role" | "department_role";
@@ -37,7 +38,7 @@ async function getDepartmentRoleScope(db: AppDb, user: Pick<User, "id">, institu
       .from(institutionDepartmentHeads)
       .where(and(eq(institutionDepartmentHeads.institutionalAccountId, institutionId), or(
         and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+        activeDeputyHead(user.id),
       ))),
     db.select({ departmentId: institutionDepartmentResponseCoordinators.departmentId })
       .from(institutionDepartmentResponseCoordinators)

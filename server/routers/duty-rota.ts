@@ -55,6 +55,7 @@ import {
   loadLegend,
   loadLifeSupportHolders,
 } from "../lib/duty-rota-service";
+import { isLiveHeadStatus } from "../lib/department-head-deputy";
 
 async function requireDb() {
   const db = await getDb();
@@ -466,7 +467,7 @@ export const dutyRotaRouter = router({
         const first = deptRowsHere.find(r => r.entryId === Math.min(...deptRowsHere.filter(x => x.userId != null).map(x => x.entryId)));
         const h = heads.find(x => x.departmentId === departmentId && x.status === "active");
         const headId = h?.userId ?? null;
-        const deputyId = h && h.deputyStatus === "active" ? h.deputyUserId : null;
+        const deputyId = h && h.deputyStatus === "active" && isLiveHeadStatus(h.status) ? h.deputyUserId : null;
         const onRota = new Set(deptRowsHere.map(r => r.userId));
         return {
           departmentId, departmentName: deptName.get(departmentId) ?? `Department ${departmentId}`,

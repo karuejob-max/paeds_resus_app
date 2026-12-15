@@ -84,7 +84,7 @@ import { classifyShiftInterval } from "../lib/iers-shift-current";
 import { assertInstitutionProductRole } from "../lib/institution-product-roles";
 import { assertInstitutionScope, departmentNamesForScope } from "../lib/institution-scope";
 import { INTERN_DESIGNATIONS, isRotatingIntern } from "../lib/intern-placements";
-import { assertCanManageArea, assertCanManageDepartmentHead } from "../lib/institution-role-authority";
+import { assertCanManageArea } from "../lib/institution-role-authority";
 import { assertCurrentClinicalLicence } from "../lib/professional-credential-safety";
 import { isRegisteredRnProfile } from "../lib/iers-provider-eligibility";
 import { buildAdministrationUrl } from "../../shared/institution-administration-location";
@@ -131,6 +131,7 @@ import {
 } from "../lib/institutional-action-log-status";
 import { activeStaffCondition } from "../lib/institution-active-member";
 import { INVITATION_EXPIRED_MESSAGE, invitationExpiresAt, isInvitationExpired, updateMatchedNoRows } from "../lib/invitation-expiry";
+import { activeDeputyHead } from "../lib/department-head-deputy";
 
 type DbClient = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -360,7 +361,7 @@ async function assertDepartmentConflictReportAccess(
       eq(institutionDepartmentHeads.departmentId, departmentId),
       or(
         and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+        activeDeputyHead(user.id),
       ),
     ))
     .limit(1);
@@ -403,7 +404,7 @@ async function assertIersInstitutionReadAccess(
           eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
           or(
             and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-            and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+            activeDeputyHead(user.id),
           ),
         ));
       if (heads.length > 0) return { roleKey: "department_head" as const, departmentIds: heads.map((head) => head.departmentId) };
@@ -5962,22 +5963,8 @@ export const institutionRouter = router({
       }
     }),
 
-  assignDepartmentHead: protectedProcedure
-    .input(z.object({ institutionId: z.number().int().positive(), departmentId: z.number().int().positive(), userId: z.number().int().positive() }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId);
-      const [department] = await db.select({ id: facilityDepartments.id }).from(facilityDepartments).where(and(eq(facilityDepartments.id, input.departmentId), eq(facilityDepartments.institutionId, input.institutionId), eq(facilityDepartments.isActive, true))).limit(1);
-      if (!department) throw new TRPCError({ code: "NOT_FOUND", message: "Active department not found in this institution." });
-      const [staff] = await db.select({ userId: institutionalStaffMembers.userId, facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId, facilityLinkStatus: institutionalStaffMembers.facilityLinkStatus }).from(institutionalStaffMembers).where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), eq(institutionalStaffMembers.userId, input.userId), eq(institutionalStaffMembers.facilityDepartmentId, input.departmentId), activeStaffCondition())).limit(1);
-      if (!staff?.userId) throw new TRPCError({ code: "BAD_REQUEST", message: "Select an active linked staff member assigned to this department." });
-      await db.transaction(async tx => {
-        await tx.update(institutionDepartmentHeads).set({ assignmentStatus: "ended", activeAssignmentKey: null, endedAt: new Date(), updatedAt: new Date() }).where(and(eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId), eq(institutionDepartmentHeads.departmentId, input.departmentId), eq(institutionDepartmentHeads.assignmentStatus, "active")));
-        await tx.insert(institutionDepartmentHeads).values({ institutionalAccountId: input.institutionId, departmentId: input.departmentId, userId: input.userId, assignmentStatus: "active", activeAssignmentKey: `${input.institutionId}:${input.departmentId}`, assignedByUserId: ctx.user.id });
-      });
-      return { success: true as const };
-    }),
+  // Departmental Heads are appointed through institutionAccountability.assignDepartmentHead, which asks the
+  // appointee to accept. The older direct-activation path that lived here was removed (Dec 2026).
 
   getFacilityDepartments: protectedProcedure
     .input(z.object({ institutionId: z.number() }))

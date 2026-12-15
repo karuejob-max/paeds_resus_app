@@ -12,6 +12,7 @@ import {
 } from "../../drizzle/schema";
 import type { User } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { liveDeputyHead } from "./department-head-deputy";
 
 const INSTITUTION_FORBIDDEN =
   "This action is for institution administrators. Your appointed role does not include it. If you expected access, ask an institution administrator to check your role.";
@@ -182,7 +183,7 @@ export async function hasInstitutionRelationship(
         eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
         or(
           and(eq(institutionDepartmentHeads.userId, user.id), ne(institutionDepartmentHeads.assignmentStatus, "ended")),
-          and(eq(institutionDepartmentHeads.deputyUserId, user.id), ne(institutionDepartmentHeads.deputyAssignmentStatus, "ended")),
+          liveDeputyHead(user.id),
         ),
       )).limit(1),
     db.select({ id: institutionEducationCoordinators.id }).from(institutionEducationCoordinators)
