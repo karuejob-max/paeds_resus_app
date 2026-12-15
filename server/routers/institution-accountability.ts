@@ -38,6 +38,8 @@ import {
 } from "../lib/institution-access";
 import { assertInstitutionAccountScope } from "../lib/institution-account-scopes";
 import { assertCanManageDepartmentHead } from "../lib/institution-role-authority";
+import { notifyAppointerOfRoleResponse } from "../lib/role-response-notice";
+import { memberWorkspacePath } from "../../shared/member-workspace-link";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { evaluateClinicalLicenceRows } from "../lib/professional-credential-safety";
 import { expiredCredentialBlocksVerification } from "../lib/licence-facts";
@@ -1960,8 +1962,8 @@ export const institutionAccountabilityRouter = router({
           severity: "action_required",
           requiresAction: true,
           title: "Deputy Departmental Head role assigned — acceptance required",
-          body: `You were assigned Deputy Departmental Head for ${deputyPlace}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Deputy Departmental Head for ${deputyPlace}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
           relatedId: primary.id,
           dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "deputy_department_head", assignmentId: primary.id, action: "accept_or_decline" }),
           dedupeKey: `institution-role:deputy-department-head:${primary.id}:${input.userId}`,
@@ -2161,8 +2163,8 @@ export const institutionAccountabilityRouter = router({
           severity: "action_required",
           requiresAction: true,
           title: "Departmental Head role assigned — acceptance required",
-          body: `You were assigned Departmental Head for ${headPlace}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Departmental Head for ${headPlace}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
           relatedId: result.assignmentId,
           dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "department_head", assignmentId: result.assignmentId, action: "accept_or_decline" }),
           dedupeKey: `institution-role:department-head:${result.assignmentId}:${input.userId}`,
@@ -2233,6 +2235,19 @@ export const institutionAccountabilityRouter = router({
       if (input.roleKey === "department_head" && input.response === "decline" && assignment.deputyUserId != null && assignment.deputyAssignmentStatus !== "ended" && assignment.deputyAssignmentStatus !== "declined") {
         await notifyHeadRoleEnded(db, { userId: assignment.deputyUserId, institutionId: assignment.institutionalAccountId, departmentId: assignment.departmentId, assignmentId: assignment.id, deputy: true, reason: "The Departmental Head appointment was declined." });
       }
+      const headDeputy = input.roleKey === "deputy_department_head";
+      await notifyAppointerOfRoleResponse(db, {
+        appointerUserId: headDeputy ? (assignment.deputyAssignedByUserId ?? assignment.assignedByUserId) : assignment.assignedByUserId,
+        responderUserId: ctx.user.id,
+        institutionId: assignment.institutionalAccountId,
+        departmentId: assignment.departmentId,
+        assignmentId: assignment.id,
+        roleKey: input.roleKey,
+        roleLabel: headDeputy ? "Deputy Departmental Head" : "Departmental Head",
+        response: input.response,
+        declineReason: input.declineReason,
+        actionUrl: `/institution?institutionId=${assignment.institutionalAccountId}&section=accountability`,
+      });
       return { success: true as const, assignmentStatus: input.response === "accept" ? "active" as const : "declined" as const };
     }),
 
