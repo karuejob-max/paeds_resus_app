@@ -3,10 +3,10 @@ import {
   facilityDepartments, inAppNotifications, institutionDepartmentHeads, institutionDutyEntries, institutionDutyRotas,
   institutionalStaffMembers, users,
 } from "../../drizzle/schema";
+import { departmentAlertsPath, departmentLeaderUserIds, institutionErcoUserIds } from "./department-alerts";
 import { getDb } from "../db";
 import { activeStaffCondition } from "./institution-active-member";
 import { isRegisteredRnProfile } from "./iers-provider-eligibility";
-import { departmentAlertsPath, departmentLeaderUserIds, institutionErcoUserIds } from "./department-alerts";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
