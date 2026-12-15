@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { MyDutiesCard } from "@/components/MyDutiesCard";
 import ProviderDutyAcceptCard from "@/components/ProviderDutyAcceptCard";
+import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS } from "@shared/ert-role-decline";
 
 function dateLabel(value: string | Date | null | undefined): string {
@@ -117,7 +118,7 @@ export default function InstitutionMemberWorkspace({ institutionId, institutionN
     if (!focus || focusDone || teamsQuery.isLoading) return;
     setFocusDone(true);
     setActiveTab("today");
-    window.setTimeout(() => (document.getElementById("focus-roles") ?? document.getElementById("focus-duty"))?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    window.setTimeout(() => (document.getElementById(focus === "role-offer" ? "focus-role-offers" : "focus-roles") ?? document.getElementById("focus-roles") ?? document.getElementById("focus-duty"))?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }, [focus, focusDone, teamsQuery.isLoading]);
   const rolesAwaitingMe = teams.flatMap(team => team.assignments.filter((assignment: any) => assignment.isCurrentUser && AWAITING_RESPONSE.includes(assignment.assignmentStatus) && !(assignment.roleScope === "utl" && assignment.shiftUtlRosterId != null)).map((assignment: any) => ({ assignment, team })));
   const nextDutyValue = dutiesQuery.isLoading ? "Loading…" : nextDuty ? `${nextDuty.date === today ? "Today" : dateLabel(nextDuty.date)} · ${nextDuty.label}` : "Not on the rota";
@@ -140,6 +141,8 @@ export default function InstitutionMemberWorkspace({ institutionId, institutionN
           <TabsContent value="today" className="space-y-4">
             <ProviderDutyAcceptCard institutionId={institutionId} onOpenReadiness={() => navigate("/my-shift?tab=readiness")} />
             {rolesAwaitingMe.length > 0 ? <RoleResponses items={rolesAwaitingMe} /> : null}
+            {/* Departmental Head, Deputy, ERCo and CPD Coordinator appointments at this hospital are answered here, not in the individual portal. */}
+            <ProviderInstitutionRoleAssignmentsCard pendingOnly institutionId={institutionId} />
             <TodayStatus loading={dutiesQuery.isLoading} failed={dutiesQuery.isError} duties={todaysDuties} institutionName={institutionName} />
             {emergencyNotEnabled ? <EmptyState text={`${institutionName} does not use emergency teams on Paeds Resus yet, so there is no team to show.`} /> : teamsQuery.isLoading ? <Loading text="Loading today's team…" /> : teamsQuery.isError ? <ErrorState text="Today's team could not be loaded. Refresh and try again." /> : todayTeam ? <>
               <p className="flex items-center gap-2 text-sm font-semibold text-slate-950"><Users className="h-4 w-4 text-teal-700" />{myTeamToday ? "Your team today" : "Team on duty now"}</p>

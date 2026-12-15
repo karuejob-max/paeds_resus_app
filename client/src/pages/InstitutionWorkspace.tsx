@@ -497,7 +497,7 @@ export default function InstitutionWorkspace() {
 
           <TabsContent value="overview" className="space-y-6">
             {memberWorkspace ? <InstitutionMemberWorkspace institutionId={institutionId} institutionName={institutionName} /> : <>
-            <ProviderInstitutionRoleAssignmentsCard pendingOnly />
+            <ProviderInstitutionRoleAssignmentsCard pendingOnly institutionId={institutionId ?? undefined} />
             {canManageDepartmentRoles ? (
               <Alert className="border-violet-200 bg-violet-50/60">
                 <Users className="h-4 w-4" />

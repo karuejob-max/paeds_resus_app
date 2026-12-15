@@ -2,6 +2,7 @@ import { and, eq, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { institutionDepartmentHeads, type User } from "../../drizzle/schema";
 import { isInstitutionAdmin, type AppDb } from "./institution-access";
+import { activeDeputyHead } from "./department-head-deputy";
 
 export type IlsAuthority =
   | { scope: "institution"; departmentIds: null }
@@ -29,10 +30,7 @@ export async function resolveIlsAuthority(
         eq(institutionDepartmentHeads.assignmentStatus, "active"),
         or(
           eq(institutionDepartmentHeads.userId, user.id),
-          and(
-            eq(institutionDepartmentHeads.deputyUserId, user.id),
-            eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")
-          )
+          activeDeputyHead(user.id)
         )
       )
     );

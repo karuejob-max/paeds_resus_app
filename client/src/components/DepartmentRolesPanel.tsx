@@ -10,15 +10,17 @@ import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { CheckCircle2, CircleDashed, Clock3, UserPlus, Users, XCircle } from "lucide-react";
 
 type Holder = { userId: number; name: string; status: "pending_acceptance" | "active" | "declined" | "ended" } | null;
-type Kind = "erco" | "erco_deputy" | "cpd" | "cpd_deputy";
+type Kind = "head_deputy" | "erco" | "erco_deputy" | "cpd" | "cpd_deputy";
 
 const LABEL: Record<Kind, string> = {
+  head_deputy: "Deputy Departmental Head",
   erco: "Emergency Response Coordinator (ERCo)",
   erco_deputy: "Deputy ERCo",
   cpd: "Departmental CPD Coordinator",
   cpd_deputy: "Deputy CPD Coordinator",
 };
 const HELP: Record<Kind, string> = {
+  head_deputy: "Shares the running of this department with you. They must accept before the role takes effect.",
   erco: "A registered nurse in this department who owns emergency readiness for the unit.",
   erco_deputy: "Covers the ERCo. Appoint after the ERCo has accepted.",
   cpd: "Plans and runs CPD sessions for this department.",
@@ -51,6 +53,7 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
       utils.institutionAccountability.getMyDepartmentRoleBoard.invalidate({ institutionId }),
       utils.institution.getDepartmentResponseCoordinators.invalidate({ institutionId }),
       utils.institutionLearning.listEducationCoordinators.invalidate({ institutionId }),
+      utils.institutionAccountability.listDepartmentHeads.invalidate(),
     ]);
   };
   const onError = (error: { message: string }) => toast.error(error.message);
@@ -58,7 +61,9 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
   const endErco = trpc.institution.endDepartmentResponseCoordinatorAssignment.useMutation({ onSuccess: async () => { toast.success("Done."); await refresh(); }, onError });
   const assignCpd = trpc.institutionLearning.assignEducationCoordinator.useMutation({ onSuccess: async () => { toast.success("Invitation sent. They must accept before the role takes effect."); await refresh(); }, onError });
   const endCpd = trpc.institutionLearning.endEducationCoordinator.useMutation({ onSuccess: async () => { toast.success("Done."); await refresh(); }, onError });
-  const busy = [assignErco, endErco, assignCpd, endCpd].some(m => m.isPending);
+  const assignHead = trpc.institutionAccountability.assignDepartmentHead.useMutation({ onSuccess: async () => { toast.success("Invitation sent. They must accept before the role takes effect."); await refresh(); }, onError });
+  const endHead = trpc.institutionAccountability.endDepartmentHead.useMutation({ onSuccess: async () => { toast.success("Done."); await refresh(); }, onError });
+  const busy = [assignErco, endErco, assignCpd, endCpd, assignHead, endHead].some(m => m.isPending);
 
   if (board.isLoading) return <Card><CardContent className="p-6 text-sm text-muted-foreground">Loading your department team…</CardContent></Card>;
   if (board.isError) return <Card><CardContent className="p-6 text-sm text-destructive">{board.error.message}</CardContent></Card>;
@@ -72,7 +77,8 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
     );
     if (!reason) return;
     const role = kind.endsWith("deputy") ? "deputy" as const : "primary" as const;
-    if (kind.startsWith("erco")) endErco.mutate({ institutionId, assignmentId, reason, role });
+    if (kind === "head_deputy") endHead.mutate({ institutionId, assignmentId, note: reason, role: "deputy" });
+    else if (kind.startsWith("erco")) endErco.mutate({ institutionId, assignmentId, reason, role });
     else endCpd.mutate({ institutionId, assignmentId, reason, role });
   };
 
@@ -81,11 +87,12 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
       <Card className="border-violet-200 bg-violet-50/30">
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5 text-violet-700" />My department team</CardTitle>
-          <CardDescription>Appoint, replace or withdraw your department's ERCo and CPD Coordinator here. Each person must accept before the role takes effect. You can withdraw an invitation that has not been accepted yet.</CardDescription>
+          <CardDescription>Appoint, replace or withdraw your Deputy, ERCo and CPD Coordinator here. Each person must accept before the role takes effect. You can withdraw an invitation that has not been accepted yet.</CardDescription>
         </CardHeader>
       </Card>
       {board.data.departments.map(department => {
         const slots: Array<{ kind: Kind; holder: Holder; assignmentId: number | null; blockedReason: string | null }> = [
+          ...(department.canAppointDeputyHead ? [{ kind: "head_deputy" as const, holder: department.head?.deputy ?? null, assignmentId: department.head?.assignmentId ?? null, blockedReason: department.head?.primary?.status === "active" ? null : "The Departmental Head must accept their appointment before a Deputy is added." }] : []),
           { kind: "erco", holder: department.erco?.primary ?? null, assignmentId: department.erco?.assignmentId ?? null, blockedReason: department.iersReady ? null : "This department is not set up for emergency readiness yet. Ask an institution administrator to confirm it first." },
           { kind: "erco_deputy", holder: department.erco?.deputy ?? null, assignmentId: department.erco?.assignmentId ?? null, blockedReason: department.erco?.primary?.status === "active" ? null : "Appoint the ERCo and wait for them to accept first." },
           { kind: "cpd", holder: department.cpd?.primary ?? null, assignmentId: department.cpd?.assignmentId ?? null, blockedReason: null },
@@ -99,13 +106,15 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
                 const key = `${department.departmentId}-${slot.kind}`;
                 const isOpen = openSlot === key;
                 const excluded = new Set<number>([
+                  ...(slot.kind === "head_deputy" ? [department.head?.primary?.userId ?? 0] : []),
                   ...(slot.kind === "erco_deputy" ? [department.erco?.primary?.userId ?? 0] : []),
                   ...(slot.kind === "cpd_deputy" ? [department.cpd?.primary?.userId ?? 0] : []),
                 ]);
                 const submit = () => {
                   const userId = Number(picked);
                   if (!userId) return;
-                  if (slot.kind === "erco") assignErco.mutate({ institutionId, departmentId: department.departmentId, coordinatorUserId: userId, deputyUserId: null, backupUserId: null, effectiveFrom: new Date().toISOString().slice(0, 10), effectiveUntil: null });
+                  if (slot.kind === "head_deputy") assignHead.mutate({ institutionId, departmentId: department.departmentId, userId, assignmentRole: "deputy" });
+                  else if (slot.kind === "erco") assignErco.mutate({ institutionId, departmentId: department.departmentId, coordinatorUserId: userId, deputyUserId: null, backupUserId: null, effectiveFrom: new Date().toISOString().slice(0, 10), effectiveUntil: null });
                   else if (slot.kind === "erco_deputy") assignErco.mutate({ institutionId, departmentId: department.departmentId, coordinatorUserId: department.erco!.primary!.userId, deputyUserId: userId, backupUserId: null, effectiveFrom: new Date().toISOString().slice(0, 10), effectiveUntil: null });
                   else assignCpd.mutate({ institutionId, departmentId: department.departmentId, userId, assignmentRole: slot.kind === "cpd_deputy" ? "deputy" : "primary" });
                 };

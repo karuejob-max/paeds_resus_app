@@ -18,7 +18,11 @@ function statusLabel(status: string): string {
   return status;
 }
 
-export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = false }: { pendingOnly?: boolean } = {}) {
+/**
+ * Standing institutional roles (Departmental Head, Deputy, ERCo, CPD Coordinator) and their Accept/Decline.
+ * With institutionId, only that hospital's roles are shown, so the hospital workspace asks about its own roles.
+ */
+export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = false, institutionId }: { pendingOnly?: boolean; institutionId?: number } = {}) {
   const utils = trpc.useUtils();
   const { data: departmentHeads, isLoading: headsLoading } = trpc.institutionAccountability.getMyDepartmentHeadAssignments.useQuery(undefined, { staleTime: 15_000 });
   const { data: educationCoordinators, isLoading: educationLoading } = trpc.institutionLearning.getMyEducationCoordinatorAssignments.useQuery(undefined, { staleTime: 15_000 });
@@ -38,9 +42,10 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
   });
 
   if (headsLoading || educationLoading || ercoLoading) return null;
-  const headRows = departmentHeads ?? [];
-  const educationRows = educationCoordinators ?? [];
-  const ercoRows = (ercoAssignments ?? []).filter((row: any) => row.roleKey === "erco" || row.roleKey === "deputy_erco");
+  const atThisHospital = (row: { institutionId?: number | null }) => institutionId == null || Number(row.institutionId) === institutionId;
+  const headRows = (departmentHeads ?? []).filter(atThisHospital);
+  const educationRows = (educationCoordinators ?? []).filter(atThisHospital);
+  const ercoRows = (ercoAssignments ?? []).filter((row: any) => (row.roleKey === "erco" || row.roleKey === "deputy_erco") && atThisHospital(row));
   if (headRows.length === 0 && educationRows.length === 0 && ercoRows.length === 0) return null;
   if (pendingOnly && ![...headRows, ...educationRows, ...ercoRows].some((row: any) => row.assignmentStatus === "pending_acceptance")) return null;
 
@@ -54,7 +59,7 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
   };
 
   return (
-    <Card className={pendingOnly ? "border-amber-300 bg-amber-50/60" : "border-violet-200 bg-violet-50/30"}>
+    <Card id={pendingOnly ? "focus-role-offers" : undefined} className={pendingOnly ? "border-amber-300 bg-amber-50/60" : "border-violet-200 bg-violet-50/30"}>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-violet-950"><BriefcaseBusiness className="h-5 w-5 text-violet-700" />{pendingOnly ? "A role is waiting for your answer" : "Institution roles assigned to you"}</CardTitle>
         <CardDescription>{pendingOnly ? "Your institution appointed you. Accept to start, or decline with a reason." : "This is the central place to accept, decline, and review your standing institutional roles. Department Heads can manage ERCo and CPD Coordinator roles within their accepted department."}</CardDescription>
@@ -66,7 +71,7 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
           return (
             <div key={key} className="rounded-lg border bg-white p-4">
               <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-                <div><p className="font-semibold">{row.title}</p><p className="text-sm text-muted-foreground">{row.departmentName ?? `Department ${row.departmentId}`}</p></div>
+                <div><p className="font-semibold">{row.title}</p><p className="text-sm text-muted-foreground">{row.departmentName ?? "Department name not recorded"}</p></div>
                 <Badge variant={pending ? "secondary" : row.assignmentStatus === "declined" ? "destructive" : "default"}>{statusLabel(row.assignmentStatus)}</Badge>
               </div>
               {pending ? (

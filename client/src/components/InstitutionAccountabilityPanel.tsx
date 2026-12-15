@@ -851,10 +851,11 @@ export function InstitutionAccountabilityPanel({
           <CardHeader>
             <CardTitle>Departmental Head appointments</CardTitle>
             <CardDescription>
-              Each department may have one active Departmental Head. The
-              appointment grants department-scoped learning and credential
-              accountability only; it is not an IERS duty or unrestricted
-              institution administration.
+              Each department may have one active Departmental Head, with an
+              optional Deputy. The appointment covers that department only:
+              its learning and credential accountability, its team
+              appointments, duty rota and drills. It is not institution-wide
+              administration.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

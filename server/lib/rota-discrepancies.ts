@@ -1,11 +1,13 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  facilityDepartments, inAppNotifications, institutionDepartmentHeads, institutionDutyEntries, institutionDutyRotas, institutionProductRoles, institutionalProducts,
+  facilityDepartments, inAppNotifications, institutionDepartmentHeads, institutionDutyEntries, institutionDutyRotas,
   institutionalStaffMembers, users,
 } from "../../drizzle/schema";
+import { departmentAlertsPath, departmentLeaderUserIds, institutionErcoUserIds } from "./department-alerts";
 import { getDb } from "../db";
 import { activeStaffCondition } from "./institution-active-member";
 import { isRegisteredRnProfile } from "./iers-provider-eligibility";
+import { isLiveHeadStatus } from "./department-head-deputy";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -47,7 +49,7 @@ export async function findRotaDiscrepancies(db: Db, institutionId: number, depar
     const seenUsers = new Set<number>();
     for (const h of heads.filter(x => x.departmentId === departmentId)) {
       if (h.status === "active" && !usersOnRota.has(h.userId)) { items.push({ kind: "head_not_on_rota", name: nameOf.get(h.userId) ?? `User ${h.userId}`, userId: h.userId, staffMemberId: null }); seenUsers.add(h.userId); }
-      if (h.deputyStatus === "active" && h.deputyUserId != null && !usersOnRota.has(h.deputyUserId)) { items.push({ kind: "deputy_not_on_rota", name: nameOf.get(h.deputyUserId) ?? `User ${h.deputyUserId}`, userId: h.deputyUserId, staffMemberId: null }); seenUsers.add(h.deputyUserId); }
+      if (h.deputyStatus === "active" && isLiveHeadStatus(h.status) && h.deputyUserId != null && !usersOnRota.has(h.deputyUserId)) { items.push({ kind: "deputy_not_on_rota", name: nameOf.get(h.deputyUserId) ?? `User ${h.deputyUserId}`, userId: h.deputyUserId, staffMemberId: null }); seenUsers.add(h.deputyUserId); }
     }
     for (const s of staff.filter(x => x.departmentId === departmentId)) {
       if (staffOnRota.has(s.id) || (s.userId != null && (usersOnRota.has(s.userId) || seenUsers.has(s.userId)))) continue;
@@ -58,20 +60,26 @@ export async function findRotaDiscrepancies(db: Db, institutionId: number, depar
   }).filter(d => d.items.length > 0).sort((a, b) => a.departmentName.localeCompare(b.departmentName));
 }
 
-/** Raised for review when a ward publishes: the institution ERCo is told once per published rota. */
+/**
+ * Raised for review when a ward publishes: the institution ERCo and the ward's own Departmental Head and Deputy are told
+ * once per published rota, since the ward list is theirs to keep right.
+ */
 export async function raiseRotaDiscrepancies(db: Db, institutionId: number, departmentId: number, rotaId: number): Promise<number> {
   const [found] = await findRotaDiscrepancies(db, institutionId, [departmentId]);
   if (!found) return 0;
-  const recipients = await db.select({ userId: institutionProductRoles.userId }).from(institutionProductRoles)
-    .innerJoin(institutionalProducts, eq(institutionalProducts.id, institutionProductRoles.productId))
-    .where(and(eq(institutionProductRoles.institutionalAccountId, institutionId), eq(institutionalProducts.productKey, "iers"), eq(institutionProductRoles.roleStatus, "active"), inArray(institutionProductRoles.roleKey, ["iers_coordinator", "iers_chair", "iers_governance"])));
-  const ids = [...new Set(recipients.map(r => r.userId).filter((x): x is number => x != null))];
+  const [institutionErco, leaders] = await Promise.all([
+    institutionErcoUserIds(db, institutionId),
+    departmentLeaderUserIds(db, institutionId, departmentId),
+  ]);
+  const ids = [...new Set([...institutionErco, ...leaders])];
   if (!ids.length) return found.items.length;
   const head = found.items.some(i => i.kind !== "on_list_not_on_rota");
   await db.insert(inAppNotifications).values(ids.map(userId => ({
-    userId, type: "rota_discrepancy", title: `${found.departmentName}: rota and ward list differ`,
+    userId, type: "rota_discrepancy", domain: "role", severity: "action_required", requiresAction: true,
+    title: `${found.departmentName}: rota and ward list differ`,
     body: `${found.items.length} ${found.items.length === 1 ? "person is" : "people are"} on the ward list but not on the published rota${head ? ", including the ward head or deputy (the in-charge may have changed)" : ""}. Please review: moved, on leave, resigned, or left off by mistake.`,
-    actionUrl: "/institution?section=iers&iersTab=workforce", relatedId: rotaId, institutionId, departmentId, read: false,
+    actionUrl: institutionErco.includes(userId) ? `/institution?institutionId=${institutionId}&section=iers&iersTab=workforce` : departmentAlertsPath(institutionId),
+    relatedId: rotaId, institutionId, departmentId, read: false,
   })));
   return found.items.length;
 }

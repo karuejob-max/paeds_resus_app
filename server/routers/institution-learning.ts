@@ -33,6 +33,8 @@ import {
   type InstitutionalProductRoleKey,
 } from "../lib/institution-product-roles";
 import { assertCanManageArea } from "../lib/institution-role-authority";
+import { departmentAtHospital, notifyAppointerOfRoleResponse } from "../lib/role-response-notice";
+import { memberWorkspacePath } from "../../shared/member-workspace-link";
 import {
   buildLearningReportCsv,
   LEARNING_METRIC_KEYS,
@@ -57,6 +59,7 @@ import {
   type NckFormSession,
 } from "../../shared/cpd-nck-form";
 import { buildNckFormDocx } from "../lib/nck-cpd-form-docx";
+import { activeDeputyHead } from "../lib/department-head-deputy";
 
 const sessionEventTypes = [
   "cne",
@@ -192,7 +195,7 @@ async function assertLearningAccessFull(
           eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
           or(
             and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-            and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+            activeDeputyHead(user.id),
           )
         )
       );
@@ -749,8 +752,8 @@ export const institutionLearningRouter = router({
           severity: "action_required",
           requiresAction: true,
           title: "Deputy Departmental CPD Coordinator role assigned — acceptance required",
-          body: `You were assigned Deputy Departmental CPD Coordinator for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Deputy Departmental CPD Coordinator for ${await departmentAtHospital(db, input.institutionId, input.departmentId)}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
           relatedId: primary.id,
           dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "deputy_department_cpd_coordinator", assignmentId: primary.id, action: "accept_or_decline" }),
           dedupeKey: `institution-role:deputy-department-cpd-coordinator:${primary.id}:${input.userId}`,
@@ -807,8 +810,8 @@ export const institutionLearningRouter = router({
         severity: "action_required",
         requiresAction: true,
         title: "Departmental CPD Coordinator role assigned — acceptance required",
-        body: `You were assigned Departmental CPD Coordinator for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-        actionUrl: "/my-shift?tab=team",
+        body: `You were appointed Departmental CPD Coordinator for ${await departmentAtHospital(db, input.institutionId, input.departmentId)}. Accept or decline it on Today in your member workspace at this hospital.`,
+        actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
         relatedId: assignmentId,
         dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "department_cpd_coordinator", assignmentId, action: "accept_or_decline" }),
         dedupeKey: `institution-role:department-cpd-coordinator:${assignmentId}:${input.userId}`,
@@ -875,6 +878,19 @@ export const institutionLearningRouter = router({
         ? (input.response === "accept" ? { deputyAssignmentStatus: "active" as const, deputyAcceptedAt: new Date(), deputyDeclinedAt: null, deputyDeclineReason: null, updatedAt: new Date() } : { deputyAssignmentStatus: "declined" as const, deputyAcceptedAt: null, deputyDeclinedAt: new Date(), deputyDeclineReason: input.declineReason, updatedAt: new Date() })
         : (input.response === "accept" ? { assignmentStatus: "active" as const, acceptedAt: new Date(), declinedAt: null, declineReason: null, updatedAt: new Date() } : { assignmentStatus: "declined" as const, acceptedAt: null, declinedAt: new Date(), declineReason: input.declineReason, updatedAt: new Date() })
       ).where(eq(institutionEducationCoordinators.id, assignment.id));
+      const cpdDeputy = input.roleKey === "deputy_department_cpd_coordinator";
+      await notifyAppointerOfRoleResponse(db, {
+        appointerUserId: cpdDeputy ? (assignment.deputyAssignedByUserId ?? assignment.assignedByUserId) : assignment.assignedByUserId,
+        responderUserId: ctx.user.id,
+        institutionId: assignment.institutionalAccountId,
+        departmentId: assignment.departmentId,
+        assignmentId: assignment.id,
+        roleKey: input.roleKey,
+        roleLabel: cpdDeputy ? "Deputy Departmental CPD Coordinator" : "Departmental CPD Coordinator",
+        response: input.response,
+        declineReason: input.declineReason,
+        actionUrl: `/institution?institutionId=${assignment.institutionalAccountId}&section=learning`,
+      });
       return { success: true as const, assignmentStatus: input.response === "accept" ? "active" as const : "declined" as const };
     }),
 

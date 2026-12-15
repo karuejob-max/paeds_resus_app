@@ -5,6 +5,7 @@ import type { getDb } from "../db";
 import { getRotaAccess } from "./duty-rota-service";
 import { assertInstitutionProductRole } from "./institution-product-roles";
 import type { BriefFocus } from "../../shared/readiness-brief";
+import { activeDeputyHead } from "./department-head-deputy";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type BriefUser = { id: number; role?: string | null; email?: string | null };
@@ -58,7 +59,7 @@ export async function getBriefAccess(db: Db, user: BriefUser, institutionId: num
       eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
       or(
         and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+        activeDeputyHead(user.id),
       ))),
     db.select({ id: institutionDepartmentResponseCoordinators.departmentId }).from(institutionDepartmentResponseCoordinators).where(and(
       eq(institutionDepartmentResponseCoordinators.institutionId, institutionId),

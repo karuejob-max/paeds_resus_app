@@ -39,6 +39,6 @@ describe("institution access gate ordering", () => {
     const start = source.indexOf("async function assertCpdInstitutionAccess");
     const body = source.slice(start, source.indexOf("async function syncUserProfileDepartment"));
     expect(body).toContain("institutionDepartmentHeads");
-    expect(body).toContain("deputyAssignmentStatus");
+    expect(body).toContain("activeDeputyHead(");
   });
 });
