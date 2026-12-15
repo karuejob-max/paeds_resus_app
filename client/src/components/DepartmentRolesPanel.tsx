@@ -9,6 +9,7 @@ import { DepartmentStaffPanel } from "@/components/DepartmentStaffPanel";
 import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
 import { CalendarClock, CheckCircle2, CircleDashed, Clock3, UserPlus, Users, XCircle } from "lucide-react";
 import { formatAwayDate, MAX_AWAY_DAYS } from "@shared/head-away";
+import { nairobiToday } from "@shared/duty-rota";
 
 type Holder = { userId: number; name: string; status: "pending_acceptance" | "active" | "declined" | "ended" } | null;
 type Kind = "head_deputy" | "erco" | "erco_deputy" | "cpd" | "cpd_deputy";
@@ -189,7 +190,7 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
                   deputy={department.head.deputy}
                   away={department.head.away}
                   canSet={department.canSetHeadAway}
-                  today={board.data.today}
+                  today={board.data.today ?? nairobiToday()}
                   onSaved={refresh}
                 />
               )}
