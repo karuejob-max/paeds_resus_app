@@ -24,6 +24,7 @@ import ProviderIersEvidenceCard from "@/components/ProviderIersEvidenceCard";
 import ProviderIersOperationsCard from "@/components/ProviderIersOperationsCard";
 import ProviderIersShiftTeamCard from "@/components/ProviderIersShiftTeamCard";
 import ProviderDutyAcceptCard from "@/components/ProviderDutyAcceptCard";
+import { MemberWorkspaceLinks } from "@/components/MemberWorkspaceLinks";
 import ProviderShiftReadinessCard from "@/components/ProviderShiftReadinessCard";
 import ProviderCrashCartReadinessCard from "@/components/ProviderCrashCartReadinessCard";
 import ShiftTeamRosterPanel from "@/components/ShiftTeamRosterPanel";
@@ -109,6 +110,7 @@ export default function ProviderMyShift() {
           </CardHeader>
         </Card>
 
+        <MemberWorkspaceLinks />
         <ProviderDutyAcceptCard onOpenReadiness={() => setActiveTab("readiness")} />
         <IersNotificationSetup />
         <Tabs value={activeTab} onValueChange={changeTab} className="space-y-4">

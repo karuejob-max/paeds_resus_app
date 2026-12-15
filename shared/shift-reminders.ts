@@ -1,3 +1,4 @@
+import { memberWorkspacePath } from "./member-workspace-link";
 import { niceDate } from "./alert-reasons";
 import { nextDay } from "./duty-rota";
 
@@ -35,7 +36,10 @@ export function shiftReminderText(input: { kind: ShiftReminderKind; dutyDate: st
   return { title: `Tomorrow: ${input.label} shift`, body: `${niceDate(input.dutyDate)}${times}${where}.${role}` };
 }
 
-/** Where a shift reminder sends the person. Everyone lands on My Shift; a UTL with a pending duty sees Accept/Decline pinned at the top of that page. */
-export function shiftReminderPath(_utlStatus?: string | null): string {
-  return "/my-shift";
+/**
+ * Where a shift reminder sends the person: the member workspace of the hospital the shift is at, where Today shows
+ * the shift, the team and any duty waiting for an answer. Without a hospital, the individual My Shift page.
+ */
+export function shiftReminderPath(_utlStatus?: string | null, institutionId?: number | null): string {
+  return institutionId ? memberWorkspacePath(institutionId) : "/my-shift";
 }

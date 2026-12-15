@@ -4,6 +4,7 @@ import { nairobiToday, nextDay } from "../../shared/duty-rota";
 import { getDb } from "../db";
 import { saveShiftUtlRosterRow } from "../routers/institution";
 import { computeRolePlan } from "./ert-role-plan";
+import { memberWorkspacePath } from "../../shared/member-workspace-link";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 const PERIODS = ["morning", "evening", "night"] as const;
@@ -39,7 +40,7 @@ export async function syncErtFromRotas(db: Db, institutionId: number, actorUserI
               await db.insert(inAppNotifications).values({
                 userId: utl.person.userId, type: "utl_duty_from_rota", title: "You are the unit team leader (UTL)",
                 body: `From the published duty rota you are ${utl.departmentName}'s UTL on ${day.date} (${period}). Please accept it, or decline with a reason; the page also explains what is expected of you.`,
-                actionUrl: "/my-shift", relatedId: saved.id, institutionId, departmentId: utl.departmentId, read: false,
+                actionUrl: memberWorkspacePath(institutionId), relatedId: saved.id, institutionId, departmentId: utl.departmentId, read: false,
               });
             }
           } catch (error) {

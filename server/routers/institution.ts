@@ -78,6 +78,7 @@ import { assertInstitutionAccess, assertInstitutionScopedAccess, getAdministered
 import { assertInstitutionAccountScope } from "../lib/institution-account-scopes";
 import { materializeMembershipAndStaff } from "./facility-linking";
 import { assertInstitutionProductCapability, assertWritableProductAccess } from "../lib/institution-entitlements";
+import { memberWorkspacePath } from "../../shared/member-workspace-link";
 import { asDateOnly, derivePoleRotationDepartmentId, isoWeekMonday, mondayForDate, rotationAnchorForLeadershipWeek } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval } from "../lib/iers-shift-current";
 import { assertInstitutionProductRole } from "../lib/institution-product-roles";
@@ -7622,7 +7623,7 @@ export const institutionRouter = router({
           type: "iers_shift_team",
           title: "Future UTL duty canceled",
           body: `Your ${roster.shiftType} UTL duty on ${asDateOnly(roster.shiftDate)} was canceled. Reason: ${input.reason}`,
-          actionUrl: "/my-shift?tab=team",
+          actionUrl: memberWorkspacePath(roster.institutionId),
           relatedId: roster.id,
           read: false,
         });

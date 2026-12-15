@@ -17,7 +17,7 @@ function formatShiftInterval(start?: string | null, end?: string | null, offset?
  * Top of My Shift: the dated duty that needs a yes or no, so the person never has to hunt for it.
  * Reminders link here. After accepting, one tap goes to the readiness check.
  */
-export default function ProviderDutyAcceptCard({ onOpenReadiness }: { onOpenReadiness: () => void }) {
+export default function ProviderDutyAcceptCard({ onOpenReadiness, institutionId }: { onOpenReadiness: () => void; institutionId?: number }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const { data } = trpc.institution.getMyProviderDutyAssignments.useQuery(undefined, { enabled: !!user, staleTime: 15_000 });
@@ -36,9 +36,11 @@ export default function ProviderDutyAcceptCard({ onOpenReadiness }: { onOpenRead
   });
   const decline = () => askReason("Why are you declining? This helps the institution arrange cover.", { title: "Decline this duty", confirmLabel: "Decline" });
 
-  const pendingUtl = (data?.utl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance");
-  const pendingErtl = (data?.ertl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance");
-  const acceptedNext = data?.nextUtl && data.nextUtl.assignmentStatus === "active" && !data.nextUtl.readinessSignOffAt ? data.nextUtl : null;
+  // In an institution's member workspace only that hospital's duties are shown; the individual portal shows all.
+  const atThisHospital = (row: { institutionId: number }) => institutionId == null || row.institutionId === institutionId;
+  const pendingUtl = (data?.utl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance" && atThisHospital(d));
+  const pendingErtl = (data?.ertl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance" && atThisHospital(d));
+  const acceptedNext = data?.nextUtl && data.nextUtl.assignmentStatus === "active" && !data.nextUtl.readinessSignOffAt && atThisHospital(data.nextUtl) ? data.nextUtl : null;
   if (!pendingUtl.length && !pendingErtl.length && !acceptedNext) return null;
   const busy = respondUtl.isPending || respondErtl.isPending;
 

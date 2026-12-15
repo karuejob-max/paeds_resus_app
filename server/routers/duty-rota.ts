@@ -14,6 +14,7 @@ import {
   institutionDutyRotas,
   institutionDutyShiftCodes,
   institutionMemberships,
+  institutionalAccounts,
   institutionalStaffMembers,
   certificates,
   professionalCredentials,
@@ -258,8 +259,12 @@ export const dutyRotaRouter = router({
     return { success: true, rotaId, version, people: resolved.counts.matched, shifts: resolved.counts.workShifts, ert, discrepancies };
   }),
 
-  /** The signed-in provider's own shifts, across every institution they work in. */
-  myDuties: protectedProcedure.input(z.object({ days: z.number().int().min(1).max(31).default(14) }).optional()).query(async ({ ctx, input }) => {
+  /**
+   * The provider's own published rota duties. With institutionId (the institution member workspace) only that
+   * institution's duties are returned; without it (the individual portal) every institution's, each named, so a
+   * nurse who works at two hospitals sees one calendar and can tell which hospital each shift is at.
+   */
+  myDuties: protectedProcedure.input(z.object({ days: z.number().int().min(1).max(31).default(14), institutionId: z.number().int().positive().optional() }).optional()).query(async ({ ctx, input }) => {
     const db = await requireDb();
     const from = nairobiToday();
     let to = from;
@@ -276,6 +281,7 @@ export const dutyRotaRouter = router({
         endDayOffset: institutionDutyEntries.endDayOffset,
         period: institutionDutyEntries.period,
         institutionId: institutionDutyEntries.institutionId,
+        institutionName: institutionalAccounts.companyName,
         departmentId: institutionDutyEntries.departmentId,
         departmentName: facilityDepartments.departmentName,
         rotaMonth: institutionDutyRotas.month,
@@ -284,7 +290,13 @@ export const dutyRotaRouter = router({
       .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
       .innerJoin(institutionMemberships, and(eq(institutionMemberships.userId, ctx.user.id), eq(institutionMemberships.institutionalAccountId, institutionDutyEntries.institutionId), eq(institutionMemberships.membershipStatus, "active")))
       .leftJoin(facilityDepartments, eq(facilityDepartments.id, institutionDutyEntries.departmentId))
-      .where(and(eq(institutionDutyEntries.userId, ctx.user.id), gte(institutionDutyEntries.dutyDate, from), lte(institutionDutyEntries.dutyDate, to)))
+      .leftJoin(institutionalAccounts, eq(institutionalAccounts.id, institutionDutyEntries.institutionId))
+      .where(and(
+        eq(institutionDutyEntries.userId, ctx.user.id),
+        gte(institutionDutyEntries.dutyDate, from),
+        lte(institutionDutyEntries.dutyDate, to),
+        ...(input?.institutionId ? [eq(institutionDutyEntries.institutionId, input.institutionId)] : []),
+      ))
       .orderBy(asc(institutionDutyEntries.dutyDate), asc(institutionDutyEntries.startTime));
     const confirmed = rows.length
       ? new Set((await db.select({ entryId: institutionDutyConfirmations.entryId }).from(institutionDutyConfirmations).where(and(eq(institutionDutyConfirmations.userId, ctx.user.id), inArray(institutionDutyConfirmations.entryId, rows.map(r => r.entryId))))).map(r => r.entryId))
