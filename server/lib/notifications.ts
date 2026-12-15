@@ -1,5 +1,5 @@
 import { insertIdOf } from "./insert-id";
-import { and, count, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { getDb } from "../db";
 import { inAppNotifications } from "../../drizzle/schema";
 
@@ -103,6 +103,9 @@ export async function listCanonicalNotifications(input: {
   unreadOnly?: boolean;
   domain?: NotificationDomain;
   actionRequiredOnly?: boolean;
+  /** Only notices raised for this hospital. Still limited to the caller's own notices. */
+  institutionId?: number;
+  types?: string[];
 }) {
   const db = await getDb();
   if (!db) return [];
@@ -115,6 +118,8 @@ export async function listCanonicalNotifications(input: {
   if (input.unreadOnly) conditions.push(eq(inAppNotifications.read, false));
   if (input.domain) conditions.push(eq(inAppNotifications.domain, input.domain));
   if (input.actionRequiredOnly) conditions.push(eq(inAppNotifications.requiresAction, true));
+  if (input.institutionId) conditions.push(eq(inAppNotifications.institutionId, input.institutionId));
+  if (input.types?.length) conditions.push(inArray(inAppNotifications.type, input.types));
   const rows = await db
     .select()
     .from(inAppNotifications)
