@@ -79,6 +79,7 @@ import { assertInstitutionAccountScope } from "../lib/institution-account-scopes
 import { materializeMembershipAndStaff } from "./facility-linking";
 import { assertInstitutionProductCapability, assertWritableProductAccess } from "../lib/institution-entitlements";
 import { memberWorkspacePath } from "../../shared/member-workspace-link";
+import { departmentAtHospital, notifyAppointerOfRoleResponse } from "../lib/role-response-notice";
 import { asDateOnly, derivePoleRotationDepartmentId, isoWeekMonday, mondayForDate, rotationAnchorForLeadershipWeek } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval } from "../lib/iers-shift-current";
 import { assertInstitutionProductRole } from "../lib/institution-product-roles";
@@ -6742,12 +6743,13 @@ export const institutionRouter = router({
           actorUserId: ctx.user.id,
           note: "Deputy ERCo assigned without changing the accepted primary ERCo appointment.",
         });
+        const deputyPlace = await departmentAtHospital(db, input.institutionId, input.departmentId);
         await db.insert(inAppNotifications).values({
           userId: input.deputyUserId!,
           type: "institution_role_assignment",
           title: "Deputy ERCo role assigned — acceptance required",
-          body: `You were assigned Deputy ERCo for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Deputy ERCo for ${deputyPlace}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
           relatedId: existing.id,
           read: false,
         });
@@ -6795,13 +6797,15 @@ export const institutionRouter = router({
         actorUserId: ctx.user.id,
         note: input.effectiveUntil ? `Coverage from ${input.effectiveFrom} through ${input.effectiveUntil}.` : `Coverage from ${input.effectiveFrom} with no end date.`,
       });
+      const ercoPlace = await departmentAtHospital(db, input.institutionId, input.departmentId);
+      const ercoOfferUrl = memberWorkspacePath(input.institutionId, "role-offer");
       await db.insert(inAppNotifications).values([
         {
           userId: input.coordinatorUserId,
           type: "institution_role_assignment",
           title: "ERCo role assigned — acceptance required",
-          body: `You were assigned ERCo for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed ERCo for ${ercoPlace}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: ercoOfferUrl,
           relatedId: assignmentId,
           read: false,
         },
@@ -6809,8 +6813,8 @@ export const institutionRouter = router({
           userId: input.backupUserId,
           type: "institution_role_assignment",
           title: "Assistant ERCo role assigned — acceptance required",
-          body: `You were assigned Assistant ERCo for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Assistant ERCo for ${ercoPlace}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: ercoOfferUrl,
           relatedId: assignmentId,
           read: false,
         }]),
@@ -6865,6 +6869,18 @@ export const institutionRouter = router({
         actorUserId: ctx.user.id,
         note: input.response === "decline" ? input.declineReason : "ERCo accepted the dated department assignment.",
       });
+      await notifyAppointerOfRoleResponse(db, {
+        appointerUserId: assignment.assignedByUserId,
+        responderUserId: ctx.user.id,
+        institutionId: assignment.institutionId,
+        departmentId: assignment.departmentId,
+        assignmentId: assignment.id,
+        roleKey: deputy ? "deputy_erco" : "erco",
+        roleLabel: deputy ? "Deputy ERCo" : "ERCo",
+        response: input.response,
+        declineReason: input.declineReason,
+        actionUrl: `/institution?institutionId=${assignment.institutionId}&section=iers`,
+      });
       return { success: true, assignmentStatus: input.response === "accept" ? "active" : "declined" as const };
     }),
 
@@ -6911,6 +6927,18 @@ export const institutionRouter = router({
         eventType: input.response === "accept" ? "backup_accepted" : "backup_declined",
         actorUserId: ctx.user.id,
         note: input.response === "decline" ? input.declineReason : "Backup provider accepted the dated department assignment.",
+      });
+      await notifyAppointerOfRoleResponse(db, {
+        appointerUserId: assignment.assignedByUserId,
+        responderUserId: ctx.user.id,
+        institutionId: assignment.institutionId,
+        departmentId: assignment.departmentId,
+        assignmentId: assignment.id,
+        roleKey: "assistant_erco",
+        roleLabel: "Assistant ERCo",
+        response: input.response,
+        declineReason: input.declineReason,
+        actionUrl: `/institution?institutionId=${assignment.institutionId}&section=iers`,
       });
       return { success: true, backupStatus: input.response === "accept" ? "accepted" : "declined" as const };
     }),
