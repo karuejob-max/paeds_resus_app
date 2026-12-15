@@ -13,6 +13,7 @@ import { assertInstitutionProductRole, userHoldsProductRole } from "./institutio
 import { isNursingDivisionAdministrator } from "./nursing-division";
 import { getWorkspaceLens, narrowScopeToLens, type HeldDepartments } from "./workspace-lens";
 import type { WorkspaceKind } from "../../shared/institution-workspaces";
+import { activeDeputyHead, isLiveHeadStatus } from "./department-head-deputy";
 
 /**
  * One answer to "what is this person's authority in this institution, and over which departments?"
@@ -64,7 +65,7 @@ export async function resolveFullInstitutionScope(db: AppDb, user: ScopeUser, in
       eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
       or(
         and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+        activeDeputyHead(user.id),
       ),
     )),
     db.select({ departmentId: institutionDepartmentResponseCoordinators.departmentId }).from(institutionDepartmentResponseCoordinators).where(and(
@@ -98,7 +99,7 @@ export async function heldDepartmentIds(db: AppDb, user: ScopeUser, institutionI
       eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
       or(
         and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+        activeDeputyHead(user.id),
       ),
     )),
     db.select({ departmentId: institutionDepartmentResponseCoordinators.departmentId }).from(institutionDepartmentResponseCoordinators).where(and(
@@ -224,7 +225,7 @@ export async function describeMyRoles(db: AppDb, user: ScopeUser, institutionId:
   }
   for (const r of heads) {
     if (r.userId === user.id && r.assignmentStatus !== "ended" && r.assignmentStatus !== "declined") roles.push({ key: `head-${r.id}`, label: "Departmental Head", scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "head", pending: r.assignmentStatus === "pending_acceptance" });
-    if (r.deputyUserId === user.id && r.deputyAssignmentStatus !== "ended" && r.deputyAssignmentStatus !== "declined") roles.push({ key: `dhead-${r.id}`, label: "Deputy Departmental Head", scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "head", pending: r.deputyAssignmentStatus === "pending_acceptance" });
+    if (r.deputyUserId === user.id && r.deputyAssignmentStatus !== "ended" && r.deputyAssignmentStatus !== "declined" && isLiveHeadStatus(r.assignmentStatus)) roles.push({ key: `dhead-${r.id}`, label: "Deputy Departmental Head", scope: nameOf(r.departmentId), departmentId: r.departmentId, workspace: "head", pending: r.deputyAssignmentStatus === "pending_acceptance" });
   }
   for (const r of ercos) {
     if (r.assignmentStatus === "ended" || r.assignmentStatus === "declined") continue;

@@ -6,6 +6,7 @@ import {
 import { getDb } from "../db";
 import { activeStaffCondition } from "./institution-active-member";
 import { isRegisteredRnProfile } from "./iers-provider-eligibility";
+import { isLiveHeadStatus } from "./department-head-deputy";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -47,7 +48,7 @@ export async function findRotaDiscrepancies(db: Db, institutionId: number, depar
     const seenUsers = new Set<number>();
     for (const h of heads.filter(x => x.departmentId === departmentId)) {
       if (h.status === "active" && !usersOnRota.has(h.userId)) { items.push({ kind: "head_not_on_rota", name: nameOf.get(h.userId) ?? `User ${h.userId}`, userId: h.userId, staffMemberId: null }); seenUsers.add(h.userId); }
-      if (h.deputyStatus === "active" && h.deputyUserId != null && !usersOnRota.has(h.deputyUserId)) { items.push({ kind: "deputy_not_on_rota", name: nameOf.get(h.deputyUserId) ?? `User ${h.deputyUserId}`, userId: h.deputyUserId, staffMemberId: null }); seenUsers.add(h.deputyUserId); }
+      if (h.deputyStatus === "active" && isLiveHeadStatus(h.status) && h.deputyUserId != null && !usersOnRota.has(h.deputyUserId)) { items.push({ kind: "deputy_not_on_rota", name: nameOf.get(h.deputyUserId) ?? `User ${h.deputyUserId}`, userId: h.deputyUserId, staffMemberId: null }); seenUsers.add(h.deputyUserId); }
     }
     for (const s of staff.filter(x => x.departmentId === departmentId)) {
       if (staffOnRota.has(s.id) || (s.userId != null && (usersOnRota.has(s.userId) || seenUsers.has(s.userId)))) continue;

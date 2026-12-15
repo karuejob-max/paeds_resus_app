@@ -42,6 +42,7 @@ import { bestCpdQuizAttemptPassed, scoreCpdQuiz, type CpdQuizAnswer } from "../l
 import { getCpdPresenterSearchScope, matchesScopedPresenterDepartment } from "../lib/cpd-presenter-search";
 import { createInstitutionalCpdSession } from "../lib/institutional-cpd-session";
 import { loadInstitutionBrand } from "../lib/institution-branding-data";
+import { activeDeputyHead } from "../lib/department-head-deputy";
 
 /** Shared cadre validator for input validation, matching the cpdAttendees.cadre column. */
 const cadreEnum = z.string().trim().min(1, "Please select or specify your cadre").max(128);
@@ -236,7 +237,7 @@ async function assertCpdInstitutionAccessFull(
             eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
             or(
               and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-              and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+              activeDeputyHead(user.id),
             ),
           )),
         db
