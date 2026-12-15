@@ -7,7 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { toast } from "sonner";
 import { DepartmentStaffPanel } from "@/components/DepartmentStaffPanel";
 import { InternPlacementsPanel } from "@/components/InternPlacementsPanel";
-import { CheckCircle2, CircleDashed, Clock3, UserPlus, Users, XCircle } from "lucide-react";
+import { CalendarClock, CheckCircle2, CircleDashed, Clock3, UserPlus, Users, XCircle } from "lucide-react";
+import { formatAwayDate, MAX_AWAY_DAYS } from "@shared/head-away";
 
 type Holder = { userId: number; name: string; status: "pending_acceptance" | "active" | "declined" | "ended" } | null;
 type Kind = "head_deputy" | "erco" | "erco_deputy" | "cpd" | "cpd_deputy";
@@ -39,6 +40,83 @@ function ErcoCandidates({ institutionId, departmentId, children }: { institution
   const query = trpc.institution.getDepartmentNurseCandidates.useQuery({ institutionId, departmentId }, { retry: false, staleTime: 30_000 });
   const people = (query.data ?? []).filter(row => row.userId != null && row.assignable).map(row => ({ userId: row.userId as number, name: row.staffName, email: row.staffEmail }));
   return <>{children(people, { loading: query.isLoading, error: query.error?.message ?? null })}</>;
+}
+
+type AwayInfo = { from: string; until: string; note: string | null; state: "away_now" | "upcoming" } | null;
+
+/**
+ * Away cover. The Deputy works alongside the Head at all times; while the Head is away the Deputy
+ * shows as acting head. The accepted Head (or an administrator, or the Nursing Division) sets the dates.
+ */
+function HeadAwayCover({ institutionId, assignmentId, headName, deputy, away, canSet, today, onSaved }: {
+  institutionId: number;
+  assignmentId: number;
+  headName: string;
+  deputy: Holder;
+  away: AwayInfo;
+  canSet: boolean;
+  today: string;
+  onSaved: () => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [from, setFrom] = useState(away?.from ?? today);
+  const [until, setUntil] = useState(away?.until ?? "");
+  const [note, setNote] = useState(away?.note ?? "");
+  const save = trpc.institutionAccountability.setDepartmentHeadAway.useMutation({
+    onSuccess: async result => {
+      toast.success(result.cleared ? "Away dates cleared." : "Away dates saved.");
+      setEditing(false);
+      await onSaved();
+    },
+    onError: error => toast.error(error.message),
+  });
+  const activeDeputy = deputy?.status === "active" ? deputy : null;
+  const acting = activeDeputy ? activeDeputy.name : null;
+  if (!away && !canSet) return null;
+  return (
+    <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3">
+      <div className="flex items-start gap-2">
+        <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-sm font-semibold">Away cover</p>
+          {away?.state === "away_now" ? (
+            <p className="text-sm">{headName} is away until {formatAwayDate(away.until)}. {acting ? <><span className="font-medium">{acting}</span> is acting head.</> : "No Deputy has accepted yet, so nobody is acting head."}</p>
+          ) : away?.state === "upcoming" ? (
+            <p className="text-sm">{headName} is away from {formatAwayDate(away.from)} to {formatAwayDate(away.until)}. {acting ? <>{acting} will be acting head.</> : "No Deputy has accepted yet, so nobody will be acting head."}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">The Deputy works alongside the Head at all times. Set the dates the Head is away and the Deputy shows as acting head for them.</p>
+          )}
+          {away?.note ? <p className="text-xs text-muted-foreground">{away.note}</p> : null}
+        </div>
+      </div>
+      {canSet && !editing && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => { setFrom(away?.from ?? today); setUntil(away?.until ?? ""); setNote(away?.note ?? ""); setEditing(true); }}>{away ? "Change away dates" : "Set away dates"}</Button>
+          {away && <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={() => save.mutate({ institutionId, assignmentId, awayFrom: null, awayUntil: null })}>{away.state === "away_now" ? "Back early, clear dates" : "Clear away dates"}</Button>}
+        </div>
+      )}
+      {canSet && editing && (
+        <div className="mt-3 space-y-2 rounded-md border bg-background p-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block text-sm"><span className="mb-1 block font-medium">First day away</span>
+              <input type="date" className="min-h-11 w-full rounded-md border bg-background px-3" value={from} onChange={event => setFrom(event.target.value)} />
+            </label>
+            <label className="block text-sm"><span className="mb-1 block font-medium">Last day away</span>
+              <input type="date" className="min-h-11 w-full rounded-md border bg-background px-3" min={from || today} value={until} onChange={event => setUntil(event.target.value)} />
+            </label>
+          </div>
+          <label className="block text-sm"><span className="mb-1 block font-medium">Note for the team (optional)</span>
+            <input type="text" maxLength={200} placeholder="For example: annual leave, or a course in Nairobi" className="min-h-11 w-full rounded-md border bg-background px-3" value={note} onChange={event => setNote(event.target.value)} />
+          </label>
+          <p className="text-xs text-muted-foreground">Up to {MAX_AWAY_DAYS} days at a time. {acting ? `${acting} is told they will be acting head.` : "Appoint a Deputy so someone shows as acting head."}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={!from || !until || save.isPending} onClick={() => save.mutate({ institutionId, assignmentId, awayFrom: from, awayUntil: until, note: note.trim() || undefined })}>{save.isPending ? "Saving…" : "Save away dates"}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function DepartmentRolesPanel({ institutionId }: { institutionId: number }) {
@@ -102,6 +180,19 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
           <Card key={department.departmentId}>
             <CardHeader className="pb-2"><CardTitle className="text-base">{department.departmentName}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
+              {department.head?.primary?.status === "active" && (
+                <HeadAwayCover
+                  key={`away-${department.head.assignmentId}-${department.head.away?.from ?? ""}-${department.head.away?.until ?? ""}`}
+                  institutionId={institutionId}
+                  assignmentId={department.head.assignmentId}
+                  headName={department.head.primary.name}
+                  deputy={department.head.deputy}
+                  away={department.head.away}
+                  canSet={department.canSetHeadAway}
+                  today={board.data.today}
+                  onSaved={refresh}
+                />
+              )}
               {slots.map(slot => {
                 const key = `${department.departmentId}-${slot.kind}`;
                 const isOpen = openSlot === key;
