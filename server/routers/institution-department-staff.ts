@@ -29,7 +29,7 @@ export const institutionDepartmentStaffRouter = router({
         .from(institutionalStaffMembers)
         .where(and(eq(institutionalStaffMembers.institutionalAccountId, input.institutionId), eq(institutionalStaffMembers.facilityDepartmentId, input.departmentId), isNull(institutionalStaffMembers.removedAt), notIntern))
         .orderBy(asc(institutionalStaffMembers.staffName))
-        .then(rows => rows.map(row => ({ id: row.id, name: row.name, role: row.role, hasAccount: row.hasAccount != null })));
+        .then(rows => rows.map(row => ({ id: row.id, name: row.name, role: row.role, hasAccount: row.hasAccount != null, userId: row.userId })));
     }),
 
   /** Find someone registered in another department, to bring into this one. Names and current department only. */
