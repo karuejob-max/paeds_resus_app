@@ -44,7 +44,10 @@ export function DepartmentStaffPanel({ institutionId, departmentId, departmentNa
           {list.data?.map(person => (
             <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
               <span className="min-w-0"><span className="font-medium">{person.name}</span> <span className="text-xs text-muted-foreground">{person.role?.replaceAll("_", " ")}{person.hasAccount ? "" : " · no account yet"}</span></span>
-              <Button size="sm" variant="ghost" onClick={() => setMoving({ staffId: person.id, name: person.name, toDepartmentId: null, reason: "" })}>Wrong department?</Button>
+              <span className="flex flex-wrap gap-1">
+                {person.userId ? <Button asChild size="sm" variant="outline"><a href={`/institution/staff?institutionId=${institutionId}&staffId=${person.userId}`}>Staff 360</a></Button> : null}
+                <Button size="sm" variant="ghost" onClick={() => setMoving({ staffId: person.id, name: person.name, toDepartmentId: null, reason: "" })}>Wrong department?</Button>
+              </span>
             </li>
           ))}
         </ul>

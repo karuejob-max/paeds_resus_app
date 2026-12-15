@@ -23,6 +23,7 @@ import { protectedProcedure, router } from "../_core/trpc";
 import {
   inAppNotifications,
   institutionMemberships,
+  institutionDepartmentHeads,
   institutionalStaffMembers,
   iersActivationEvents,
   iersActivationResponders,
@@ -238,12 +239,58 @@ async function assertInstitutionOrMember(
   }
 }
 
-/** Drill programme: only institution admins and IERS leaders manage drills and schedules. */
-async function assertDrillLeader(db: DbClient, user: { id: number; role?: string | null; email?: string | null }, institutionId: number, action: string) {
+/** Departments where the person is the accepted Head, or the accepted Deputy while the Head's appointment is live. */
+async function leadDepartmentIds(db: DbClient, userId: number, institutionId: number): Promise<number[]> {
+  const rows = await db
+    .select({ departmentId: institutionDepartmentHeads.departmentId, userId: institutionDepartmentHeads.userId, status: institutionDepartmentHeads.assignmentStatus, deputyUserId: institutionDepartmentHeads.deputyUserId, deputyStatus: institutionDepartmentHeads.deputyAssignmentStatus })
+    .from(institutionDepartmentHeads)
+    .where(and(
+      eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
+      or(eq(institutionDepartmentHeads.userId, userId), eq(institutionDepartmentHeads.deputyUserId, userId)),
+    ));
+  const ids = rows
+    .filter(row => (row.userId === userId && row.status === "active") || (row.deputyUserId === userId && row.deputyStatus === "active" && (row.status === "active" || row.status === "pending_acceptance")))
+    .map(row => row.departmentId);
+  if (!ids.length || !(await getMembership(db, userId, institutionId))) return [];
+  return Array.from(new Set(ids));
+}
+
+/**
+ * Who may read the drill programme. Admins and IERS members read it all; a Departmental Head or Deputy without an IERS
+ * role reads their own departments only (departmentIds set).
+ */
+async function resolveDrillReader(db: DbClient, user: { id: number; role?: string | null; email?: string | null }, institutionId: number): Promise<{ departmentIds: number[] | null }> {
+  try {
+    await assertInstitutionOrMember(db, user, institutionId);
+    return { departmentIds: null };
+  } catch (error) {
+    if (!(error instanceof TRPCError) || error.code !== "FORBIDDEN") throw error;
+    const departmentIds = await leadDepartmentIds(db, user.id, institutionId);
+    if (!departmentIds.length) throw error;
+    return { departmentIds };
+  }
+}
+
+/**
+ * Drill programme: institution admins and IERS leaders manage drills and schedules anywhere. A Departmental Head or
+ * Deputy manages them for their own department through the head appointment itself, without an extra IERS role.
+ */
+async function assertDrillLeader(db: DbClient, user: { id: number; role?: string | null; email?: string | null }, institutionId: number, action: string, departmentId?: number | null) {
   await assertInstitutionProductCapability(db, institutionId, "iers", "iers.drills.operate");
-  const access = await assertInstitutionOrMember(db, user, institutionId);
+  if (departmentId && !(await hasInstitutionAdminAccess(db, user, institutionId)) && (await leadDepartmentIds(db, user.id, institutionId)).includes(departmentId)) {
+    return { kind: "department_lead" as const, membership: null };
+  }
+  let access: Awaited<ReturnType<typeof assertInstitutionOrMember>>;
+  try {
+    access = await assertInstitutionOrMember(db, user, institutionId);
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+      throw new TRPCError({ code: "FORBIDDEN", message: `Only an institution leader, or the Departmental Head or Deputy for this unit, can ${action}.` });
+    }
+    throw error;
+  }
   if (access.kind === "provider" && !LEAD_ROLES.includes(access.membership?.responsibilityRole as ResponsibilityRole)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: `Only an institution leader can ${action}.` });
+    throw new TRPCError({ code: "FORBIDDEN", message: `Only an institution leader, or the Departmental Head or Deputy for this unit, can ${action}.` });
   }
   return access;
 }
@@ -759,8 +806,11 @@ export const iersRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
-      await assertInstitutionOrMember(db, ctx.user, input.institutionId);
-      return db.select().from(iersDrills).where(eq(iersDrills.institutionId, input.institutionId)).orderBy(desc(iersDrills.scheduledAt)).limit(input.limit);
+      const reader = await resolveDrillReader(db, ctx.user, input.institutionId);
+      return db.select().from(iersDrills).where(and(
+        eq(iersDrills.institutionId, input.institutionId),
+        ...(reader.departmentIds ? [inArray(iersDrills.facilityDepartmentId, reader.departmentIds)] : []),
+      )).orderBy(desc(iersDrills.scheduledAt)).limit(input.limit);
     }),
 
   /** Provider: list upcoming and active drills for every active institution membership. */
@@ -917,11 +967,7 @@ export const iersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.drills.operate");
-      const access = await assertInstitutionOrMember(db, ctx.user, input.institutionId);
-      if (access.kind === "provider" && !LEAD_ROLES.includes(access.membership?.responsibilityRole as ResponsibilityRole)) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Only an institution leader can schedule an IERS drill." });
-      }
+      await assertDrillLeader(db, ctx.user, input.institutionId, "schedule an IERS drill", input.facilityDepartmentId ?? null);
       if (input.facilityDepartmentId) await getInstitutionDepartment(db, input.institutionId, input.facilityDepartmentId);
       const result = await db.insert(iersDrills).values({
         institutionId: input.institutionId,
@@ -947,12 +993,8 @@ export const iersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.drills.operate");
-      const access = await assertInstitutionOrMember(db, ctx.user, input.institutionId);
-      if (access.kind === "provider" && !LEAD_ROLES.includes(access.membership?.responsibilityRole as ResponsibilityRole)) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Only an institution leader can start an IERS drill." });
-      }
       const [drill] = await db.select().from(iersDrills).where(and(eq(iersDrills.id, input.drillId), eq(iersDrills.institutionId, input.institutionId))).limit(1);
+      await assertDrillLeader(db, ctx.user, input.institutionId, "start an IERS drill", drill?.facilityDepartmentId ?? null);
       if (!drill) throw new TRPCError({ code: "NOT_FOUND", message: "Drill not found." });
       if (drill.status !== "planned") throw new TRPCError({ code: "BAD_REQUEST", message: "Only planned drills can be started." });
       if (!drill.isSimulation || drill.simulationLabel !== "NOT A REAL EMERGENCY" || !drill.noPatientIdentifiersAcknowledged) {
@@ -1009,12 +1051,8 @@ export const iersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.drills.operate");
-      const access = await assertInstitutionOrMember(db, ctx.user, input.institutionId);
-      if (access.kind === "provider" && !LEAD_ROLES.includes(access.membership?.responsibilityRole as ResponsibilityRole)) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Only an institution leader can close a drill debrief." });
-      }
       const [drill] = await db.select().from(iersDrills).where(and(eq(iersDrills.id, input.drillId), eq(iersDrills.institutionId, input.institutionId))).limit(1);
+      await assertDrillLeader(db, ctx.user, input.institutionId, "close a drill debrief", drill?.facilityDepartmentId ?? null);
       if (!drill) throw new TRPCError({ code: "NOT_FOUND", message: "Drill not found." });
       if (drill.status !== "in_progress") throw new TRPCError({ code: "BAD_REQUEST", message: "Only an in-progress drill can be debriefed." });
       if (!drill.isSimulation || drill.simulationLabel !== "NOT A REAL EMERGENCY" || !drill.noPatientIdentifiersAcknowledged) {
@@ -1075,8 +1113,8 @@ export const iersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertDrillLeader(db, ctx.user, input.institutionId, "cancel an IERS drill");
       const [drill] = await db.select().from(iersDrills).where(and(eq(iersDrills.id, input.drillId), eq(iersDrills.institutionId, input.institutionId))).limit(1);
+      await assertDrillLeader(db, ctx.user, input.institutionId, "cancel an IERS drill", drill?.facilityDepartmentId ?? null);
       if (!drill) throw new TRPCError({ code: "NOT_FOUND", message: "Drill not found." });
       if (drill.status !== "planned") throw new TRPCError({ code: "BAD_REQUEST", message: "Only a planned drill can be cancelled." });
       const now = new Date();
@@ -1096,16 +1134,22 @@ export const iersRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       await assertInstitutionProductCapability(db, input.institutionId, "iers", "iers.workspace.read");
-      await assertInstitutionOrMember(db, ctx.user, input.institutionId);
+      const reader = await resolveDrillReader(db, ctx.user, input.institutionId);
       const departments = await db
         .select({ id: facilityDepartments.id, departmentName: facilityDepartments.departmentName, isActive: facilityDepartments.isActive })
         .from(facilityDepartments)
-        .where(eq(facilityDepartments.institutionId, input.institutionId))
+        .where(and(
+          eq(facilityDepartments.institutionId, input.institutionId),
+          ...(reader.departmentIds ? [inArray(facilityDepartments.id, reader.departmentIds)] : []),
+        ))
         .orderBy(asc(facilityDepartments.departmentName));
       const schedules = await db
         .select()
         .from(iersDrillSchedules)
-        .where(eq(iersDrillSchedules.institutionId, input.institutionId))
+        .where(and(
+          eq(iersDrillSchedules.institutionId, input.institutionId),
+          ...(reader.departmentIds ? [inArray(iersDrillSchedules.facilityDepartmentId, reader.departmentIds)] : []),
+        ))
         .orderBy(asc(iersDrillSchedules.facilityDepartmentId), asc(iersDrillSchedules.scenarioType));
       const scheduleIds = schedules.map((row) => row.id);
       const drills = scheduleIds.length
@@ -1159,7 +1203,7 @@ export const iersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertDrillLeader(db, ctx.user, input.institutionId, "set a drill rhythm");
+      await assertDrillLeader(db, ctx.user, input.institutionId, "set a drill rhythm", input.facilityDepartmentId);
       const department = await getInstitutionDepartment(db, input.institutionId, input.facilityDepartmentId);
       if (!department.isActive) throw new TRPCError({ code: "BAD_REQUEST", message: "That unit is inactive. Reactivate it before scheduling drills." });
       const [existing] = await db
@@ -1199,8 +1243,8 @@ export const iersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
-      await assertDrillLeader(db, ctx.user, input.institutionId, "change a drill rhythm");
       const [schedule] = await db.select().from(iersDrillSchedules).where(and(eq(iersDrillSchedules.id, input.scheduleId), eq(iersDrillSchedules.institutionId, input.institutionId))).limit(1);
+      await assertDrillLeader(db, ctx.user, input.institutionId, "change a drill rhythm", schedule?.facilityDepartmentId ?? null);
       if (!schedule) throw new TRPCError({ code: "NOT_FOUND", message: "Drill rhythm not found." });
       const now = new Date();
       if (input.isActive && !schedule.isActive) {
