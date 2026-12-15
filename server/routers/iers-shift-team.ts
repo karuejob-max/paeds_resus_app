@@ -316,16 +316,21 @@ export const iersShiftTeamRouter = router({
 
   /** All active nurses with institution membership can read the current team for their pole. */
   listMyShiftTeams: protectedProcedure
-    .input(z.object({ horizonDays: z.number().int().min(0).max(14).default(7) }).optional())
+    .input(z.object({ institutionId: z.number().int().positive().optional(), horizonDays: z.number().int().min(0).max(14).default(7) }).optional())
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       const horizonDays = input?.horizonDays ?? 7;
       try {
+      const membershipConditions = [
+        eq(institutionMemberships.userId, ctx.user.id),
+        eq(institutionMemberships.membershipStatus, "active"),
+        ...(input?.institutionId ? [eq(institutionMemberships.institutionalAccountId, input.institutionId)] : []),
+      ];
       const memberships = await db
         .select({ institutionId: institutionMemberships.institutionalAccountId })
         .from(institutionMemberships)
-        .where(and(eq(institutionMemberships.userId, ctx.user.id), eq(institutionMemberships.membershipStatus, "active")));
+        .where(and(...membershipConditions));
       const result: ShiftTeamView[] = [];
       const today = new Date();
       today.setHours(0, 0, 0, 0);
