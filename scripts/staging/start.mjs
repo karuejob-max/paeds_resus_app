@@ -8,7 +8,7 @@
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -155,8 +155,9 @@ if (/^\d+$/.test(target)) {
 
 const worktree = path.join(stagingRoot, "worktrees", slug);
 if (existsSync(worktree)) {
-  // Files the install or build rewrites are not edits worth keeping; anything else is.
   if (git(worktree, "rev-parse", "HEAD") !== commit) {
+    // The repo tracks todo.md and TODO.md, which Windows stores as one file and so always shows as edited.
+    tryGit(worktree, "checkout", "--", "TODO.md");
     if (tryGit(worktree, "checkout", "--detach", commit) === null) {
       stop(`${worktree} has local edits that block updating it. Save or discard them, then run again.`);
     }
@@ -200,13 +201,23 @@ await startDatabase();
 
 const reportPath = path.join(stagingRoot, "reports", `${slug}.json`);
 mkdirSync(path.dirname(reportPath), { recursive: true });
+const commitFile = path.join(stagingRoot, "reports", `${slug}.commit`);
+if (options.keep) {
+  const builtFrom = existsSync(commitFile) ? readFileSync(commitFile, "utf8").trim() : null;
+  if (!builtFrom) stop(`There is no finished database for "${target}" to keep. Run again without --keep.`);
+  if (builtFrom !== commit) {
+    console.warn(`WARNING: the kept database was built from ${builtFrom.slice(0, 8)}, the code is now ${commit.slice(0, 8)}. Run without --keep if the schema changed.`);
+  }
+}
 if (!options.keep) {
+  rmSync(commitFile, { force: true });
   console.log(`Building a fresh database "${databaseName}" (a few minutes)...`);
   runStep([path.join(here, "build-database.mjs"), reportPath]);
   runStep(["--import", "tsx", path.join(here, "seed.mjs")]);
+  writeFileSync(commitFile, `${commit}\n`);
 }
 
-console.log(`\nSign in with any @staging.test address above. Password: ${password}`);
+console.log(`\nSign in with any address listed by the seed step (for example admin@staging.test). Password: ${password}`);
 console.log(`Build report: ${reportPath}`);
 if (options["build-only"]) process.exit(0);
 

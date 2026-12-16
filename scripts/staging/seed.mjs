@@ -62,7 +62,6 @@ const qa = spawnSync(process.execPath, ["--import", "tsx", "scripts/seed-qa-inst
 if (qa.status !== 0) throw new Error(`seed-qa-institution.ts failed:\n${qa.stderr || qa.stdout || qa.error}`);
 
 const hospital = await one("SELECT id FROM institutionalAccounts WHERE companyName = ?", ["Paeds Resus QA Test Institution"]);
-const admin = await one("SELECT id FROM users WHERE email = ?", [ADMIN]);
 const now = new Date();
 
 // The QA fixture switches on IERS only.
@@ -127,6 +126,6 @@ await db.query(
 );
 
 const [users] = await db.query("SELECT email, name FROM users ORDER BY email");
-console.log(`\nSeeded "Paeds Resus QA Test Institution" (made up), IERS and CPD Portal on, ${admin ? users.length : 0} test users:`);
+console.log(`\nSeeded "Paeds Resus QA Test Institution" (made up), IERS and CPD Portal on, ${users.length} test users:`);
 for (const u of users) console.log(`  ${u.email.padEnd(44)} ${u.name}`);
 await db.end();
