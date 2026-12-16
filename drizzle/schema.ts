@@ -11249,6 +11249,13 @@ export const codeReadyEnrollments = mysqlTable(
     paidKes: int("paidKes").default(0).notNull(),
     source: mysqlEnum("source", ["direct", "nerp", "ierp", "admin"]).default("direct").notNull(),
     pendingTeamId: int("pendingTeamId"),
+    /** Stage 3 (migration 0227): the furthest ladder stage a NERP or IERP learner already had open. Never goes down. */
+    openedStage: int("openedStage").default(0).notNull(),
+    movedFrom: varchar("movedFrom", { length: 8 }),
+    movedAt: timestamp("movedAt"),
+    /** NULL until the moved learner chooses; NULL means they keep the ACLS card. */
+    keepsAclsCard: boolean("keepsAclsCard"),
+    aclsCardBoughtAt: timestamp("aclsCardBoughtAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },
@@ -11357,5 +11364,26 @@ export const codeReadyEvents = mysqlTable(
   },
   table => ({
     teamIndex: index("code_ready_events_team_idx").on(table.teamId, table.createdAt),
+  })
+);
+
+/** M-Pesa requests for Code Ready steps (migration 0228). A completed one is credited to codeReadyPaymentEntries once. */
+export const codeReadyMpesaPayments = mysqlTable(
+  "codeReadyMpesaPayments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    amountKes: int("amountKes").notNull(),
+    checkoutRequestId: varchar("checkoutRequestId", { length: 120 }),
+    phoneNumber: varchar("phoneNumber", { length: 20 }),
+    mpesaReceiptNumber: varchar("mpesaReceiptNumber", { length: 50 }),
+    status: mysqlEnum("status", ["pending", "completed", "failed"]).default("pending").notNull(),
+    failureReason: varchar("failureReason", { length: 500 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    checkoutUnique: uniqueIndex("code_ready_mpesa_checkout_uq").on(table.checkoutRequestId),
+    userIndex: index("code_ready_mpesa_user_idx").on(table.userId, table.status),
   })
 );

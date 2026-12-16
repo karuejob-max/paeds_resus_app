@@ -1,18 +1,31 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/mysql-core";
+import { ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
 import { appRouter } from "../routers";
 import { getDb } from "../db";
 import type { TrpcContext } from "../_core/context";
 import { ACLS_TEAM_DDL } from "../lib/acls-team-ddl";
+import { reconcileCodeReadyMpesaPayment } from "../lib/code-ready-checkout";
 
 /**
  * Real-router Code Ready teams test against a DISPOSABLE local database (same fail-closed rule as the IERS staging
  * tests): CODE_READY_STAGING_ENABLE=1, and CODE_READY_STAGING_DATABASE_URL points at localhost with "staging" in the
- * database name. Migration 0226 must already be applied (pnpm run db:apply-0226). Never run this against production.
+ * database name. Migrations 0226 to 0228 must already be applied. Never run this against production.
  *
  *   CODE_READY_STAGING_ENABLE=1 CODE_READY_STAGING_DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging \
  *   DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging pnpm run test:code-ready:staging
  */
+// No prompt is ever sent to a phone from a test.
+vi.mock("../mpesa", async (original) => {
+  let n = 0;
+  return {
+    ...(await original<typeof import("../mpesa")>()),
+    initiateStkPush: vi.fn(async () => ({ success: true, checkoutRequestID: `ws_CO_test_${++n}` })),
+    queryStk: vi.fn(async () => ({ resultCode: "pending", resultDesc: "still waiting" })),
+  };
+});
+
 const stagingUrl = process.env.CODE_READY_STAGING_DATABASE_URL || "";
 const isLocalStaging =
   process.env.CODE_READY_STAGING_ENABLE === "1" &&
@@ -38,6 +51,14 @@ const ctxFor = (id: number, role: "user" | "admin" = "user"): TrpcContext => ({
 });
 const as = (id: number, role: "user" | "admin" = "user") => appRouter.createCaller(ctxFor(id, role));
 
+const LEGACY = [nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments];
+/** Bare copies of the old ledgers: every column nullable, which is all a read-only carry-over needs. */
+const bareTable = (t: (typeof LEGACY)[number]) => {
+  const c = getTableConfig(t);
+  const cols = c.columns.map((x) => (x.name === "id" ? "`id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY" : `\`${x.name}\` ${x.getSQLType()} NULL`));
+  return `CREATE TABLE \`${c.name}\` (${cols.join(", ")})`;
+};
+
 describeStaging("Code Ready teams (real router, disposable database)", () => {
   const ADMIN = 9001;
   const firstId = 5000;
@@ -50,11 +71,15 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
   beforeAll(async () => {
     process.env.CODE_READY_TEAMS_ENABLED = "true";
     db = (await getDb())!;
-    await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, PRIMARY KEY (id))`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, PRIMARY KEY (id))`);
     for (const ddl of ACLS_TEAM_DDL) await db.execute(sql.raw(ddl));
-    for (const t of ["codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
+    for (const t of ["codeReadyMpesaPayments", "codeReadyMpesaPayments", "codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
     await db.execute(sql.raw("DELETE FROM users"));
-    for (let n = 0; n < 40; n++) await db.execute(sql`INSERT INTO users (id, name) VALUES (${uid(n)}, ${`Nurse${uid(n)} Test`})`);
+    for (const t of LEGACY) {
+      await db.execute(sql.raw(`DROP TABLE IF EXISTS \`${getTableConfig(t).name}\``));
+      await db.execute(sql.raw(bareTable(t)));
+    }
+    for (let n = 0; n < 60; n++) await db.execute(sql`INSERT INTO users (id, name) VALUES (${uid(n)}, ${`Nurse${uid(n)} Test`})`);
     await db.execute(sql`INSERT INTO users (id, name) VALUES (${ADMIN}, 'Admin Test')`);
   });
   afterAll(async () => {
@@ -168,6 +193,98 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     await expect(outsider.aclsTeam.join({ code: opened.roomCode, role: "scribe" })).rejects.toThrow(/Code Ready team you are not in/);
     await expect(mate.aclsTeam.join({ code: opened.roomCode, role: "scribe" })).resolves.toMatchObject({ code: opened.roomCode });
     expect((await mate.codeReady.openSessionRoom({ sessionId: session.id, role: "scribe" })).roomCode).toBe(opened.roomCode);
+  });
+
+  it("moves a NERP learner: preview writes nothing, apply carries each payment once, later payments on a rerun", async () => {
+    const u = uid(40);
+    await db.execute(sql`INSERT INTO nerp_offer_enrollments (id, user_id, offer_key, status, total_amount_kes, monthly_installment_kes, installment_count, amount_paid_kes) VALUES (1, ${u}, 'nerp-acls-2026', 'active', 15000, 2500, 6, 2500)`);
+    await db.execute(sql`INSERT INTO payments (id, enrollmentId, userId, amount, status, nerpOfferEnrollmentId) VALUES (101, 1, ${u}, 2500, 'completed', 1)`);
+    const admin = as(ADMIN, "admin").codeReady;
+    const preview = (await admin.adminMovePreview()).find((r) => r.userId === u)!;
+    expect(preview).toMatchObject({ programme: "nerp", paidKes: 2500, openedStage: 3, blocked: false, alreadyMoved: false });
+    expect((await as(u).codeReady.me()).paidKes).toBe(0);
+    await admin.adminMoveApply({ userIds: [u] });
+    await admin.adminMoveApply({ userIds: [u] });
+    let me = await as(u).codeReady.me();
+    expect(me.paidKes).toBe(2500);
+    expect(me.stage).toBe(3);
+    expect(me.features).toContain("acls_coursework");
+    expect(me.legacy).toMatchObject({ from: "nerp", keepsAclsCard: true, owedKes: 15000, balanceKes: 12500 });
+    await db.execute(sql`INSERT INTO payments (id, enrollmentId, userId, amount, status, nerpOfferEnrollmentId) VALUES (102, 1, ${u}, 2500, 'completed', 1)`);
+    await db.execute(sql`UPDATE nerp_offer_enrollments SET amount_paid_kes = 5000 WHERE id = 1`);
+    await admin.adminMoveApply({ userIds: [u] });
+    me = await as(u).codeReady.me();
+    expect(me.paidKes).toBe(5000);
+    await as(u).codeReady.setCardChoice({ keep: false });
+    me = await as(u).codeReady.me();
+    expect(me.legacy).toMatchObject({ keepsAclsCard: false, owedKes: 7000, balanceKes: 2000 });
+    await admin.adminMarkCardBought({ userId: u });
+    await expect(as(u).codeReady.setCardChoice({ keep: false })).rejects.toThrow(/already bought/);
+    expect((await as(u).codeReady.me()).legacy).toMatchObject({ keepsAclsCard: true, cardBought: true });
+  });
+
+  it("will not send a welcome note while teams are switched off, or to someone not moved", async () => {
+    const admin = as(ADMIN, "admin").codeReady;
+    process.env.CODE_READY_TEAMS_ENABLED = "false";
+    await expect(admin.adminSendWelcome({ userId: uid(40) })).rejects.toThrow(/Turn Code Ready teams on/);
+    process.env.CODE_READY_TEAMS_ENABLED = "true";
+    await expect(admin.adminSendWelcome({ userId: uid(44) })).rejects.toThrow(/Move this learner first/);
+    // No mail credentials here, so nothing can leave the machine: the failed send must release the claim for a retry.
+    delete process.env.AWS_ACCESS_KEY_ID;
+    delete process.env.AWS_SECRET_ACCESS_KEY;
+    await db.execute(sql`UPDATE users SET email = 'learner@example.test' WHERE id = ${uid(40)}`);
+    await expect(admin.adminSendWelcome({ userId: uid(40) })).rejects.toThrow(/did not send/);
+    await expect(admin.adminSendWelcome({ userId: uid(40) })).rejects.toThrow(/did not send/);
+  });
+
+  it("carries a paid-in-full intern with the hands-on stage open, and holds a sponsored one for review", async () => {
+    const full = uid(41);
+    const sponsored = uid(42);
+    await db.execute(sql`INSERT INTO ierpProgramEnrollments (id, userId, lifecycleStatus, totalPaidAmount, paymentStatus) VALUES (1, ${full}, 'active', 15000, 'paid_in_full'), (2, ${sponsored}, 'active', 0, 'not_required')`);
+    await db.execute(sql`INSERT INTO ierpPayments (id, programEnrollmentId, userId, amountKsh, status) VALUES (1, 1, ${full}, 15000, 'completed')`);
+    const result = await as(ADMIN, "admin").codeReady.adminMoveApply({ userIds: [full, sponsored, uid(43)] });
+    expect(result).toEqual([
+      { userId: full, moved: true },
+      { userId: sponsored, moved: false, reason: "sponsored_or_discounted_fee_review" },
+      { userId: uid(43), moved: false, reason: "Not a NERP or IERP learner." },
+    ]);
+    const me = await as(full).codeReady.me();
+    expect(me.stage).toBe(4);
+    expect(me.legacy).toMatchObject({ from: "ierp", balanceKes: 0 });
+    await expect(as(sponsored).codeReady.setCardChoice({ keep: false })).rejects.toThrow(/NERP or IERP/);
+  });
+
+  it("charges the next step by M-Pesa, credits it once, and joins the team followed before paying", async () => {
+    const host = await paidUser(50);
+    const { code } = await host.codeReady.createTeam({ name: "Pay team", mode: "ward" });
+    const u = as(uid(51));
+    await u.codeReady.join({ code });
+    const started = await u.codeReady.pay({ phoneNumber: "0712345678" });
+    expect(started.amountKes).toBe(1000);
+    await expect(u.codeReady.pay({ phoneNumber: "0712345678" })).rejects.toThrow(/already on your phone/);
+    const [[row]] = (await db.execute(sql`SELECT checkoutRequestId AS c FROM codeReadyMpesaPayments WHERE id = ${started.paymentId}`)) as unknown as [[{ c: string }]];
+    const callback = { checkoutRequestId: row.c, resultCode: 0, resultDesc: "ok", amount: 1000, mpesaReceiptNumber: "TEST123" };
+    expect(await reconcileCodeReadyMpesaPayment(db, { ...callback, amount: 1 })).toMatchObject({ status: "amount_mismatch" });
+    expect((await u.codeReady.me()).paidKes).toBe(0);
+    await reconcileCodeReadyMpesaPayment(db, callback);
+    expect(await reconcileCodeReadyMpesaPayment(db, callback)).toMatchObject({ duplicate: true });
+    const me = await u.codeReady.me();
+    expect(me.paidKes).toBe(1000);
+    expect(me.team?.team.code).toBe(code);
+    expect((await u.codeReady.paymentStatus({ paymentId: started.paymentId })).status).toBe("completed");
+    await expect(as(uid(50)).codeReady.paymentStatus({ paymentId: started.paymentId })).rejects.toThrow(/not found/);
+    expect((await u.codeReady.pay({ phoneNumber: "0712345678", payAll: true })).amountKes).toBe(6000);
+  });
+
+  it("ignores callbacks that are not Code Ready, records a refusal, and does not charge NERP or IERP learners", async () => {
+    expect(await reconcileCodeReadyMpesaPayment(db, { checkoutRequestId: "ws_CO_someone_else", resultCode: 0, resultDesc: "", amount: 5, mpesaReceiptNumber: null })).toBeNull();
+    const u = as(uid(52));
+    const started = await u.codeReady.pay({ phoneNumber: "0712345678" });
+    const [[row]] = (await db.execute(sql`SELECT checkoutRequestId AS c FROM codeReadyMpesaPayments WHERE id = ${started.paymentId}`)) as unknown as [[{ c: string }]];
+    await reconcileCodeReadyMpesaPayment(db, { checkoutRequestId: row.c, resultCode: 1032, resultDesc: "Cancelled by user", amount: null, mpesaReceiptNumber: null });
+    expect((await u.codeReady.paymentStatus({ paymentId: started.paymentId })).status).toBe("failed");
+    expect((await u.codeReady.me()).paidKes).toBe(0);
+    await expect(as(uid(40)).codeReady.pay({ phoneNumber: "0712345678" })).rejects.toThrow(/NERP or IERP/);
   });
 
   it("does not let a non-admin record payments", async () => {

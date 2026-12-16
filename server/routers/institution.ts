@@ -109,6 +109,7 @@ import { ensureDefaultUtlReadinessTemplate } from "../services/iers-readiness-te
 import { autoLinkCpdFacilitiesForInstitution } from "../services/facility-registry.service";
 import { createAdminInvite } from "../lib/institution-admin-grants";
 import { endMembershipAccess, leaveInstitutionMembership } from "../lib/institution-membership-exit";
+import { endDepartmentSeatsForUser } from "../lib/department-seat-exit";
 import { getIsoWeekKey, getIsoWeekRange, getMonthlyShiftRows, monthStartFromShiftDate, normalizeMonthStart } from "../lib/iers-monthly-rota";
 import { insertCanonicalFacilityDepartments } from "../lib/iers-department-setup";
 import { DEFAULT_SHIFT_TEMPLATES, formatShiftInterval, shiftTemplateForType, validateShiftInterval } from "../lib/iers-shift-times";
@@ -1779,6 +1780,7 @@ export const institutionRouter = router({
               gte(shiftUtlRosters.shiftDate, now),
               or(eq(shiftUtlRosters.assignmentStatus, "unassigned"), eq(shiftUtlRosters.assignmentStatus, "pending_acceptance"), eq(shiftUtlRosters.assignmentStatus, "active")),
             ));
+          await endDepartmentSeatsForUser(tx, { institutionId: input.institutionId, userId: membership.userId, departmentId: null, actorUserId: ctx.user.id, reason: input.reason, now });
         }
         await tx.insert(institutionMembershipEvents).values({
           institutionalAccountId: input.institutionId,
@@ -1917,6 +1919,7 @@ export const institutionRouter = router({
               gte(shiftUtlRosters.shiftDate, now),
               or(eq(shiftUtlRosters.assignmentStatus, "unassigned"), eq(shiftUtlRosters.assignmentStatus, "pending_acceptance"), eq(shiftUtlRosters.assignmentStatus, "active")),
             ));
+          await endDepartmentSeatsForUser(tx, { institutionId: input.institutionId, userId: staff.userId, departmentId: null, actorUserId: ctx.user.id, reason: input.reason, now });
         }
 
         await tx.insert(institutionalActionLogs).values({
@@ -5361,6 +5364,10 @@ export const institutionRouter = router({
               gte(shiftUtlRosters.shiftDate, now),
               or(eq(shiftUtlRosters.assignmentStatus, "unassigned"), eq(shiftUtlRosters.assignmentStatus, "pending_acceptance"), eq(shiftUtlRosters.assignmentStatus, "active")),
             ));
+          // Head, Deputy Head, CPD Coordinator, Deputy ERCo and ERTL seats in the department they are leaving end too.
+          if (staff.facilityDepartmentId != null && staff.facilityDepartmentId !== department.id) {
+            await endDepartmentSeatsForUser(tx, { institutionId: input.institutionId, userId: staff.userId, departmentId: staff.facilityDepartmentId, actorUserId: ctx.user.id, reason: `Moved to ${department.departmentName}: ${input.reason}`, now });
+          }
         }
         await tx.insert(institutionalActionLogs).values({
           institutionalAccountId: input.institutionId,
@@ -5407,7 +5414,7 @@ export const institutionRouter = router({
       if (membership.membershipStatus === "ended") return { success: true as const, alreadyUnlinked: true as const };
       const now = new Date();
       await db.transaction(async (tx) => {
-        await endMembershipAccess(tx, { institutionId: input.institutionId, membership, now });
+        await endMembershipAccess(tx, { institutionId: input.institutionId, membership, now, actorUserId: ctx.user.id, reason: input.reason });
         await tx.insert(institutionMembershipEvents).values({
           institutionalAccountId: input.institutionId,
           membershipId: membership.id,

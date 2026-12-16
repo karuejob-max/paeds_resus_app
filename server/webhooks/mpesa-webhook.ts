@@ -26,6 +26,7 @@ import {
   validateIlsInstitutionalPaymentAmount,
 } from "../lib/institutional-life-support-payments";
 import { reconcileIerpMpesaPayment } from "../lib/ierp-payment-reconciliation";
+import { reconcileCodeReadyMpesaPayment } from "../lib/code-ready-checkout";
 import {
   parseStkCallback,
   reconcileMicroCourseStkCallback,
@@ -427,6 +428,19 @@ export async function handleMpesaWebhook(req: Request, res: Response) {
         .where(eq(payments.transactionId, lookupId));
 
       if (paymentRecords.length === 0) {
+        // Code Ready keeps its own payment requests, outside the course ledger.
+        const codeReady = await reconcileCodeReadyMpesaPayment(db, {
+          checkoutRequestId: lookupId,
+          resultCode: Number(ResultCode),
+          resultDesc: String(ResultDesc ?? ""),
+          amount: Number.isFinite(Number(amount)) ? Number(amount) : null,
+          mpesaReceiptNumber: mpesaReceiptNumber ? String(mpesaReceiptNumber).trim() : null,
+        });
+        if (codeReady) {
+          log.paymentId = codeReady.paymentId;
+          log.outcome = codeReady.status === "completed" ? "payment_completed" : codeReady.status === "failed" ? "payment_failed" : "acknowledged";
+          return res.status(200).json({ success: true, message: "Code Ready payment processed" });
+        }
         console.warn(`Payment not found for CheckoutRequestID: ${lookupId}`);
         log.outcome = "payment_not_found";
         // Callback can race checkout persistence after STK initiation. Do not
@@ -836,7 +850,14 @@ export async function handleMpesaTimeoutWebhook(req: Request, res: Response) {
         );
         log.outcome = "payment_failed";
       } else {
-        log.outcome = "payment_not_found";
+        const codeReady = await reconcileCodeReadyMpesaPayment(db, {
+          checkoutRequestId: String(CheckoutRequestID ?? ""),
+          resultCode: Number(ResultCode),
+          resultDesc: String(ResultDesc ?? ""),
+          amount: null,
+          mpesaReceiptNumber: null,
+        });
+        log.outcome = codeReady ? (codeReady.status === "failed" ? "payment_failed" : "already_finalized") : "payment_not_found";
       }
     }
 
