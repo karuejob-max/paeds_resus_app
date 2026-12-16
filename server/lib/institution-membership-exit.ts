@@ -1,6 +1,7 @@
 import { and, eq, gte, isNull, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import type { getDb } from "../db";
+import { endDepartmentSeatsForUser } from "./department-seat-exit";
 import {
   inAppNotifications,
   institutionAccountScopes,
@@ -35,6 +36,9 @@ export async function endMembershipAccess(
     institutionId: number;
     membership: { id: number; userId: number | null; staffMemberId: number | null };
     now: Date;
+    /** Who ended it and why, for the appointment history. Defaults to the person themselves (they left). */
+    actorUserId?: number;
+    reason?: string;
   },
 ) {
   const { institutionId, membership, now } = input;
@@ -59,6 +63,8 @@ export async function endMembershipAccess(
     await tx.update(institutionDepartmentResponseCoordinators).set({ assignmentStatus: "ended", updatedAt: now }).where(and(eq(institutionDepartmentResponseCoordinators.institutionId, institutionId), or(eq(institutionDepartmentResponseCoordinators.coordinatorUserId, userId), eq(institutionDepartmentResponseCoordinators.backupUserId, userId)), or(eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"), eq(institutionDepartmentResponseCoordinators.assignmentStatus, "pending_acceptance"))));
     await tx.update(monthlyUtlRotations).set({ assignmentStatus: "ended", providerUserId: null, updatedAt: now }).where(and(eq(monthlyUtlRotations.institutionId, institutionId), eq(monthlyUtlRotations.providerUserId, userId), or(eq(monthlyUtlRotations.assignmentStatus, "unassigned"), eq(monthlyUtlRotations.assignmentStatus, "pending_acceptance"), eq(monthlyUtlRotations.assignmentStatus, "active"))));
     await tx.update(shiftUtlRosters).set({ assignmentStatus: "ended", status: "absent" }).where(and(eq(shiftUtlRosters.institutionId, institutionId), eq(shiftUtlRosters.utlUserId, userId), gte(shiftUtlRosters.shiftDate, now), or(eq(shiftUtlRosters.assignmentStatus, "unassigned"), eq(shiftUtlRosters.assignmentStatus, "pending_acceptance"), eq(shiftUtlRosters.assignmentStatus, "active"))));
+    // Head, Deputy Head, CPD Coordinator (and deputy), Deputy ERCo and future ERTL weeks were left standing before.
+    await endDepartmentSeatsForUser(tx, { institutionId, userId, departmentId: null, actorUserId: input.actorUserId ?? userId, reason: input.reason ?? "Left the institution", now });
   }
 }
 

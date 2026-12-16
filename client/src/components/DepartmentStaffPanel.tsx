@@ -24,18 +24,28 @@ export function DepartmentStaffPanel({ institutionId, departmentId, departmentNa
     },
     onError: error => toast.error(error.message),
   });
+  const [leaving, setLeaving] = useState<{ staffId: number; name: string; reason: string } | null>(null);
+  const depart = trpc.institutionDepartmentStaff.recordDeparture.useMutation({
+    onSuccess: async result => {
+      toast.success(result.alreadyRemoved ? "Already recorded as left." : result.endedAppointments.length ? `Recorded. Ended: ${result.endedAppointments.join(", ")}.` : "Recorded. Their access and future duties have ended.");
+      setLeaving(null);
+      await Promise.all([utils.institutionDepartmentStaff.list.invalidate(), utils.institutionDepartmentStaff.findElsewhere.invalidate(), utils.institution.getStaffMembers.invalidate(), utils.institutionAccountability.getMyDepartmentRoleBoard.invalidate()]);
+    },
+    onError: error => toast.error(error.message),
+  });
   const options = (departments.data ?? []).filter((d: { id: number }) => d.id !== departmentId) as Array<{ id: number; departmentName: string }>;
   const submit = () => {
     if (!moving?.toDepartmentId) return;
     move.mutate({ institutionId, staffMemberId: moving.staffId, departmentId: moving.toDepartmentId, reason: moving.reason.trim() });
   };
   const reasonOk = (moving?.reason.trim().length ?? 0) >= 10;
+  const leaveReasonOk = (leaving?.reason.trim().length ?? 0) >= 10;
 
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base"><Users className="h-4 w-4" aria-hidden />People in {departmentName}</CardTitle>
-        <CardDescription>Registered in the wrong department? Move them out, or bring someone in. Interns are not listed here; they are placed under Interns. Every change is recorded with your reason.</CardDescription>
+        <CardDescription>Keep this list true. If someone has moved to another department, choose "Moved". If they have resigned or left the hospital, choose "Left". Interns are not listed here; they are placed under Interns. Every change is recorded with your reason.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {list.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : list.error ? <p className="text-sm text-destructive">{list.error.message}</p> : null}
@@ -46,7 +56,8 @@ export function DepartmentStaffPanel({ institutionId, departmentId, departmentNa
               <span className="min-w-0"><span className="font-medium">{person.name}</span> <span className="text-xs text-muted-foreground">{person.role?.replaceAll("_", " ")}{person.hasAccount ? "" : " · no account yet"}</span></span>
               <span className="flex flex-wrap gap-1">
                 {person.userId ? <Button asChild size="sm" variant="outline"><a href={`/institution/staff?institutionId=${institutionId}&staffId=${person.userId}`}>Staff 360</a></Button> : null}
-                <Button size="sm" variant="ghost" onClick={() => setMoving({ staffId: person.id, name: person.name, toDepartmentId: null, reason: "" })}>Wrong department?</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setLeaving(null); setMoving({ staffId: person.id, name: person.name, toDepartmentId: null, reason: "" }); }}>Moved</Button>
+                <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { setMoving(null); setLeaving({ staffId: person.id, name: person.name, reason: "" }); }}>Left</Button>
               </span>
             </li>
           ))}
@@ -66,6 +77,17 @@ export function DepartmentStaffPanel({ institutionId, departmentId, departmentNa
             </ul>
           ) : search.trim().length >= 2 && found.data ? <p className="text-xs text-muted-foreground">Nobody found. Check the spelling, or ask an administrator.</p> : null}
         </div>
+        {leaving ? (
+          <div className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3" role="dialog" aria-label={`${leaving.name} has left`}>
+            <p className="text-sm font-medium">{leaving.name} has left the hospital</p>
+            <p className="text-xs text-muted-foreground">This ends their access to the institution and every appointment and future duty they held here (Head or Deputy, ERCo, CPD Coordinator, ERTL, UTL). Their CPD, attendance and past records stay. Administrators are told, and can invite them back if this is a mistake. If they only moved to another department, use "Moved" instead.</p>
+            <textarea className={field} rows={2} placeholder="Why? For example: resigned, last day 30 November (10+ characters)" value={leaving.reason} onChange={e => setLeaving({ ...leaving, reason: e.target.value })} />
+            <div className="flex gap-2">
+              <Button size="sm" variant="destructive" disabled={!leaveReasonOk || depart.isPending} onClick={() => depart.mutate({ institutionId, staffMemberId: leaving.staffId, reason: leaving.reason.trim() })}>{depart.isPending ? "Recording…" : "Confirm: they have left"}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setLeaving(null)}>Cancel</Button>
+            </div>
+          </div>
+        ) : null}
         {moving ? (
           <div className="space-y-2 rounded-lg border bg-muted/30 p-3" role="dialog" aria-label={`Move ${moving.name}`}>
             <p className="text-sm font-medium">Move {moving.name}</p>
