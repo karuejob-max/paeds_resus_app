@@ -555,7 +555,7 @@ Provider identity (users + providerProfiles)
     │          shared certificate ledger and are separately identifiable from
     │          official AHA certificates.
     │
-    ├── Code Ready (codeReadyEnrollments + codeReadyPaymentEntries + codeReadyTeams + codeReadyTeamMembers + codeReadyTeamSessions + codeReadyEvents + codeReadyMpesaPayments; migrations 0226-0230; resusPasses holds ResusPass check codes; a learner's paid step opens BLS, ACLS, team simulations and hands-on booking)
+    ├── Code Ready (codeReadyEnrollments + codeReadyPaymentEntries + codeReadyTeams + codeReadyTeamMembers + codeReadyTeamSessions + codeReadyEvents + codeReadyMpesaPayments; migrations 0226-0230; resusPasses holds ResusPass check codes; a learner's paid step opens BLS, ACLS, team simulations and hands-on booking) Hands-on days (migration 0231): codeReadyHandsOnDays, codeReadyHandsOnResults (checklist marks, video key, sign-off, instructor pay record), codeReadyDayReviews (monthly sample; a failed review holds that instructor until an admin lifts it).
     │       └── a learner's KES 7,000 payment ladder (billing stays per person), and the ward teams of 6 to 8 who train together; not live until the switch CODE_READY_TEAMS_ENABLED is on
     │
     ├── Institutional Life Support state (enrollments + institutionalTrainingOrders + institutionalTrainingOrderProviders + ilsCredentialRequests)

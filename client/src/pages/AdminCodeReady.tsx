@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { CodeReadyHandsOnAdmin } from "@/components/CodeReadyHandsOnAdmin";
 import CodeReadyMovePanel from "@/components/CodeReadyMovePanel";
 import {
   CODE_READY_LADDER,
@@ -153,6 +154,7 @@ export default function AdminCodeReady() {
         </Card>
       ) : null}
 
+      <CodeReadyHandsOnAdmin />
       <CodeReadyMovePanel />
     </div>
   );

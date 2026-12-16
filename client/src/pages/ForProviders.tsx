@@ -7,6 +7,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Footer from "@/components/Footer";
 import { JsonLdScript } from "@/components/JsonLdScript";
@@ -262,6 +263,8 @@ export default function ForProviders() {
               ))}
             </div>
           </section>
+
+          <CodeReadyAddOns />
 
           <section
             className="grid gap-5 md:grid-cols-3"

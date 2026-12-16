@@ -14,6 +14,8 @@ import {
   drawQuestions, EXAM_ATTEMPTS_PER_DAY, EXAM_MINUTES, EXAM_PASS_PERCENT, LIFE_SUPPORT_EXAM_BANK, LIFE_SUPPORT_EXAM_BANK_VERSION, markAttempt,
 } from "../lib/life-support-exam-bank";
 import { EXAM_LIVE_KEY, isExamLive } from "../lib/life-support-exam-live";
+import { codeReadyOpened } from "../lib/code-ready-access";
+import { issueCertificateForEnrollmentIfEligible } from "../certificates";
 
 const rowsOf = (r: unknown): any[] => (Array.isArray(r) && Array.isArray(r[0]) ? r[0] : (r as any[]) ?? []);
 async function requireDb() {
@@ -34,11 +36,12 @@ async function examEligibility(db: any, userId: number, course: "bls" | "acls") 
   const live = await isExamLive(db);
   const ilsp = await hasPaidIlsProgramEnrollment(db, userId);
   const phase2 = await isPhase2CompleteForCourse(db, userId, course);
+  const onCodeReady = !ilsp && (await codeReadyOpened(db, userId)).features.includes("final_exam");
   const [passed] = rowsOf(await db.execute(sql`SELECT score FROM final_exam_records WHERE user_id = ${userId} AND program_type = ${course} AND status = 'verified' LIMIT 1`));
   const [today] = rowsOf(await db.execute(sql`SELECT COUNT(*) AS n FROM life_support_exam_attempts WHERE user_id = ${userId} AND course = ${course} AND started_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)`));
   const attemptsToday = Number(today?.n ?? 0);
   const reason = !live ? "The Life Support final exam opens once our clinical team has finished reviewing the questions."
-    : !ilsp ? "This exam is for learners on the Paeds Resus Life Support programme. AHA learners take the AHA online exam."
+    : !ilsp && !onCodeReady ? "This exam is for learners on the Paeds Resus Life Support programme and Code Ready. AHA learners take the AHA online exam."
     : !phase2 ? "The exam opens once you have finished Phase 2 (the online simulations) for this course."
     : passed ? "You have already passed this exam."
     : attemptsToday >= EXAM_ATTEMPTS_PER_DAY ? `You can take the exam ${EXAM_ATTEMPTS_PER_DAY} times a day. Please try again tomorrow.`
@@ -119,6 +122,9 @@ export const lifeSupportProgressRouter = router({
         await db.execute(sql`INSERT INTO final_exam_records (user_id, program_type, score, passed, source, status, reviewed_at)
           VALUES (${ctx.user.id}, ${a.course}, ${result.percent}, 1, 'paeds_resus', 'verified', NOW())
           ON DUPLICATE KEY UPDATE score = VALUES(score), passed = 1, source = 'paeds_resus', status = 'verified', reviewed_at = NOW(), rejection_reason = NULL`);
+        // A Code Ready learner's certificate waits for this exam, so issue it now if the hands-on day is done.
+        const [e] = rowsOf(await db.execute(sql`SELECT id FROM enrollments WHERE userId = ${ctx.user.id} AND programType = ${a.course} AND practicalSkillsSignedOff = 1 ORDER BY id DESC LIMIT 1`));
+        if (e) await issueCertificateForEnrollmentIfEligible(Number(e.id)).catch((err) => console.error("[LifeSupportExam] certificate issue failed:", err));
       }
       // Show which questions were missed and why, without the full key.
       const byId = new Map(LIFE_SUPPORT_EXAM_BANK.map(q => [q.id, q]));

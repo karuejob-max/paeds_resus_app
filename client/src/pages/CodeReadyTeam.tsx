@@ -10,6 +10,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
 import { trpc } from "@/lib/trpc";
 import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
+import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
 import { teamShareLink, teamShareMessage, whatsappShareUrl, type TeamMode } from "@shared/code-ready-teams";
 import { TEAM_ROOM_ROLES } from "@shared/acls-team-room";
 
@@ -44,6 +45,8 @@ export default function CodeReadyTeam() {
           {data.features.includes("acls_coursework") ? <Button asChild variant="outline"><a href="/micro-course/acls?programType=acls">Open ACLS</a></Button> : null}
         </div>
       ) : null}
+      <CodeReadyStepsCard />
+      {data.team ? <CodeReadyHandsOnCard /> : null}
       <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
       {!data.legacy && data.nextStep ? <PayCard nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}

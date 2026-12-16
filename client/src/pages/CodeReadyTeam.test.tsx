@@ -8,6 +8,7 @@ import CodeReadyTeam from "./CodeReadyTeam";
 vi.mock("@/components/CodeReadyAddOns", () => ({ CodeReadyAddOns: () => null }));
 
 let routeCode: string | undefined;
+vi.mock("@/components/CodeReadyHandsOn", () => ({ CodeReadyStepsCard: () => null, CodeReadyHandsOnCard: () => null }));
 vi.mock("wouter", () => ({ useParams: () => ({ code: routeCode }) }));
 vi.mock("@/lib/trpc", () => {
   const mutation = () => ({ useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined })) });
