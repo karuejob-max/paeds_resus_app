@@ -17,6 +17,7 @@ import {
 import { ensureInstructorCourseCatalog } from "./lib/ensure-instructor-course-catalog";
 import { ensureInstitutionalLifeSupportCatalog } from "./lib/ensure-institutional-life-support-catalog";
 import { getAhaAccessDecision } from "./lib/aha-access";
+import { gatePassFilter } from "./lib/resuspass";
 import { syncInstructorQualificationsForUser, isInstructorQualifiedForCourse } from "./lib/instructor-qualifications";
 import { resolveAhaCourseAnchor } from "./lib/resolve-aha-course-anchor";
 import { resolvePinnedBlsCourse } from "./lib/resolve-enrollment-course";
@@ -1026,6 +1027,7 @@ export async function getCertificateForDownload(
       .limit(1);
     const cert = certRows[0];
     if (!cert || cert.userId !== userId) return null;
+    if ((await gatePassFilter(db, userId))(cert)) return null;
 
     const enrollRows = await db
       .select({ trainingDate: enrollments.trainingDate })

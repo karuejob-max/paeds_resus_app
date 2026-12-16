@@ -11387,3 +11387,18 @@ export const codeReadyMpesaPayments = mysqlTable(
     userIndex: index("code_ready_mpesa_user_idx").on(table.userId, table.status),
   })
 );
+
+/** ResusPass check codes (migration 0230). The courses shown come from `certificates`, never from this table. */
+export const resusPasses = mysqlTable(
+  "resusPasses",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    code: varchar("code", { length: 64 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    userUnique: uniqueIndex("resus_passes_user_uq").on(table.userId),
+    codeUnique: uniqueIndex("resus_passes_code_uq").on(table.code),
+  })
+);
