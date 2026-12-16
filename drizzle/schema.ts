@@ -11402,3 +11402,58 @@ export const resusPasses = mysqlTable(
     codeUnique: uniqueIndex("resus_passes_code_uq").on(table.code),
   })
 );
+
+/** Code Ready stage 5: a team's hands-on day, each learner's result on it, and the sampled quality reviews. */
+export const codeReadyHandsOnDays = mysqlTable(
+  "codeReadyHandsOnDays",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    teamId: int("teamId").notNull(),
+    requestedByUserId: int("requestedByUserId").notNull(),
+    preferredDate: varchar("preferredDate", { length: 10 }),
+    requestNote: varchar("requestNote", { length: 500 }),
+    venue: varchar("venue", { length: 255 }),
+    status: mysqlEnum("status", ["requested", "scheduled", "completed", "cancelled"]).notNull().default("requested"),
+    scheduledFor: timestamp("scheduledFor"),
+    instructorUserId: int("instructorUserId"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    teamIdx: index("cr_days_team_idx").on(table.teamId),
+    instructorIdx: index("cr_days_instructor_idx").on(table.instructorUserId),
+  })
+);
+
+export const codeReadyHandsOnResults = mysqlTable(
+  "codeReadyHandsOnResults",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    dayId: int("dayId").notNull(),
+    userId: int("userId").notNull(),
+    blsMarks: text("blsMarks"),
+    aclsMarks: text("aclsMarks"),
+    checklistVersions: varchar("checklistVersions", { length: 64 }),
+    videoKey: varchar("videoKey", { length: 512 }),
+    assessorId: int("assessorId"),
+    signedOffAt: timestamp("signedOffAt"),
+    payoutKes: int("payoutKes"),
+    payoutPaidAt: timestamp("payoutPaidAt"),
+  },
+  table => ({ dayUserUnique: uniqueIndex("cr_results_day_user_uq").on(table.dayId, table.userId) })
+);
+
+export const codeReadyDayReviews = mysqlTable(
+  "codeReadyDayReviews",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    dayId: int("dayId").notNull(),
+    instructorUserId: int("instructorUserId").notNull(),
+    reviewerId: int("reviewerId").notNull(),
+    outcome: mysqlEnum("outcome", ["pass", "fail"]).notNull(),
+    note: varchar("note", { length: 1000 }),
+    liftedAt: timestamp("liftedAt"),
+    liftedByUserId: int("liftedByUserId"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({ dayUnique: uniqueIndex("cr_reviews_day_uq").on(table.dayId) })
+);

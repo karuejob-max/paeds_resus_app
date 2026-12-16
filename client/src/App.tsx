@@ -51,6 +51,7 @@ const AdminAccessGrants = lazy(() => import("./pages/AdminAccessGrants"));
 const AdminPricing = lazy(() => import("./pages/AdminPricing"));
 const AdminCodeReady = lazy(() => import("./pages/AdminCodeReady"));
 const CodeReadyTeam = lazy(() => import("./pages/CodeReadyTeam"));
+const CodeReadyInstructor = lazy(() => import("./pages/CodeReadyInstructor"));
 const AdminReports = lazy(() => import("./pages/AdminReports"));
 const AdminUser360 = lazy(() => import("./pages/AdminUser360"));
 const AdminMpesaReconciliation = lazy(() => import("./pages/AdminMpesaReconciliation"));
@@ -860,6 +861,11 @@ function Router() {
             </RoleGate>
           )}</Route>
           <Route path="/resuspass/:code">{() => <ResusPassCheck />}</Route>
+          <Route path="/code-ready/instructor">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyInstructor />
+            </RoleGate>
+          )}</Route>
           <Route path="/code-ready/team">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <CodeReadyTeam />

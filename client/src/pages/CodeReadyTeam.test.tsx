@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc";
 import CodeReadyTeam from "./CodeReadyTeam";
 
 let routeCode: string | undefined;
+vi.mock("@/components/CodeReadyHandsOn", () => ({ CodeReadyStepsCard: () => null, CodeReadyHandsOnCard: () => null }));
 vi.mock("wouter", () => ({ useParams: () => ({ code: routeCode }) }));
 vi.mock("@/lib/trpc", () => {
   const mutation = () => ({ useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined })) });

@@ -25,6 +25,10 @@ import { applyMove, previewMove } from "../lib/code-ready-move";
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
+import {
+  adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
+  myHandsOnDay, recordReview, requestHandsOnDay, reviewQueue, saveAssessment, scheduleHandsOnDay, setDayStatus, signOffLearner,
+} from "../lib/code-ready-handson";
 import { canChooseCard, CARD_CHOICE_MESSAGES } from "@shared/code-ready-move";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
@@ -239,4 +243,63 @@ export const codeReadyRouter = router({
     return out;
   }),
 
+  // ── Hands-on day (stage 5) ───────────────────────────────────────────────
+
+  /** What the learner has finished and what comes next, with links. */
+  mySteps: learnerProcedure.query(async ({ ctx }) => learnerSteps(await requireDb(), ctx.user.id)),
+
+  myHandsOnDay: learnerProcedure.query(async ({ ctx }) => myHandsOnDay(await requireDb(), ctx.user.id)),
+
+  requestHandsOnDay: learnerProcedure
+    .input(z.object({ preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"), venue: z.string().trim().min(3).max(255), note: z.string().trim().max(500).optional() }))
+    .mutation(async ({ ctx, input }) => guard(async () => requestHandsOnDay(await requireDb(), ctx.user.id, { preferredDate: input.preferredDate, venue: input.venue, note: input.note }))),
+
+  /** The days this instructor runs, and whether they also review others. Empty for anyone else. */
+  instructorDays: learnerProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    return { days: await instructorDays(db, ctx.user.id), reviewer: await canReview(db, ctx.user) };
+  }),
+
+  dayDetail: learnerProcedure.input(z.object({ dayId: z.number().int().positive() })).query(async ({ ctx, input }) => guard(async () => handsOnDayDetail(await requireDb(), input.dayId, ctx.user))),
+
+  saveAssessment: learnerProcedure
+    .input(z.object({
+      dayId: z.number().int().positive(),
+      learnerId: z.number().int().positive(),
+      blsMarks: z.record(z.string(), z.boolean()),
+      aclsMarks: z.record(z.string(), z.boolean()),
+      video: z.object({ contentType: z.string().max(40), dataBase64: z.string().min(1).max(36_000_000) }).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => guard(async () => saveAssessment(await requireDb(), ctx.user, { dayId: input.dayId, learnerId: input.learnerId, blsMarks: input.blsMarks as Record<string, boolean>, aclsMarks: input.aclsMarks as Record<string, boolean>, video: input.video as { contentType: string; dataBase64: string } | undefined }))),
+
+  signOffLearner: learnerProcedure
+    .input(z.object({ dayId: z.number().int().positive(), learnerId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => guard(async () => signOffLearner(await requireDb(), ctx.user, { dayId: input.dayId, learnerId: input.learnerId }))),
+
+  reviewQueue: learnerProcedure.input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) })).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    return (await canReview(db, ctx.user)) ? reviewQueue(db, input.month) : [];
+  }),
+
+  dayVideos: learnerProcedure.input(z.object({ dayId: z.number().int().positive() })).query(async ({ ctx, input }) => guard(async () => dayVideos(await requireDb(), input.dayId, ctx.user))),
+
+  recordReview: learnerProcedure
+    .input(z.object({ dayId: z.number().int().positive(), outcome: z.enum(["pass", "fail"]), note: z.string().trim().max(1000).optional() }))
+    .mutation(async ({ ctx, input }) => guard(async () => recordReview(await requireDb(), ctx.user, { dayId: input.dayId, outcome: input.outcome as "pass" | "fail", note: input.note }))),
+
+  adminHandsOn: adminProcedure.query(async () => adminHandsOnOverview(await requireDb())),
+
+  adminScheduleDay: adminProcedure
+    .input(z.object({ teamId: z.number().int().positive(), scheduledFor: z.coerce.date(), venue: z.string().trim().min(3).max(255), instructorUserId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => guard(async () => scheduleHandsOnDay(await requireDb(), ctx.user.id, { teamId: input.teamId, scheduledFor: input.scheduledFor as Date, venue: input.venue, instructorUserId: input.instructorUserId }))),
+
+  adminSetDayStatus: adminProcedure
+    .input(z.object({ dayId: z.number().int().positive(), status: z.enum(["cancelled", "completed"]) }))
+    .mutation(async ({ input }) => guard(async () => setDayStatus(await requireDb(), input.dayId, input.status as "cancelled" | "completed"))),
+
+  adminLiftHold: adminProcedure.input(z.object({ instructorUserId: z.number().int().positive() })).mutation(async ({ ctx, input }) => liftInstructorHold(await requireDb(), ctx.user.id, input.instructorUserId)),
+
+  adminMarkInstructorPaid: adminProcedure
+    .input(z.object({ instructorUserId: z.number().int().positive(), upToResultId: z.number().int().positive() }))
+    .mutation(async ({ input }) => markInstructorPaid(await requireDb(), input.instructorUserId, input.upToResultId)),
 });

@@ -1823,9 +1823,13 @@ export const coursesRouter = router({
         // The AHA course gives one combined certificate; it stands as both the prework and the self-assessment certificate.
         if (document.documentType === "video_prework" && !input.documents.some(d => d.documentType === "precourse_assessment")) updates.precourseAssessmentCertificateUrl = stored.key;
       }
+      // Code Ready (owner decision, 16 Dec 2026): a passing proof is accepted at once and spot checked afterwards.
+      const autoAccept = input.programType === "acls" && (await codeReadyOpened(db, ctx.user.id)).features.includes("acls_coursework")
+        && (await getAhaAccessDecision(db, ctx.user.id, "acls")).pathway === "code_ready";
+      if (autoAccept) updates.elearningProofVerifiedAt = new Date();
       await db.update(enrollments).set(updates).where(eq(enrollments.id, proof.row.id));
-      void notifyOwner({ title: "AHA prework awaiting review", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Review it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
-      return { success: true as const, message: "Your score and certificate were submitted privately. Phase 2 opens once a reviewer verifies them." };
+      void notifyOwner({ title: autoAccept ? "AHA prework accepted: spot check" : "AHA prework awaiting review", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). ${autoAccept ? "Accepted automatically (Code Ready); check it" : "Review it"} under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
+      return { success: true as const, message: autoAccept ? "Accepted. Your ACLS simulations are open." : "Your score and certificate were submitted privately. Phase 2 opens once a reviewer verifies them." };
     }),
 
   // ─────────────────────────────────────────────────────────────────────────
