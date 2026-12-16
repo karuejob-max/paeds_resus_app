@@ -29,6 +29,7 @@ import {
 import { hasConfirmedNerpPayment } from "./nerp-offer";
 import { hasPaidIlsProgramEnrollment } from "./ilsp-provider-path";
 import { hasCompletedBundlePayment } from "./aha-bundle";
+import { codeReadyOpened } from "./code-ready-access";
 import { completeFourBlockReason, ensureCompleteFourEnrollment } from "./complete-four";
 
 export type AhaAccessPathway =
@@ -37,6 +38,7 @@ export type AhaAccessPathway =
   | "ilsp"
   | "independent"
   | "complete_four"
+  | "code_ready"
   | "admin_grant";
 
 export type AhaAccessDecision =
@@ -471,6 +473,15 @@ export async function getAhaAccessDecision(
   // BLS + ACLS combo: paid once up front. ACLS still needs the BLS cognitive modules (checked above).
   if ((programType === "bls" || programType === "acls") && (await hasCompletedBundlePayment(db, userId))) {
     return allowed("independent", `Access granted through the ${INDEPENDENT_AHA_PATHWAY_LABEL} BLS + ACLS combo.`);
+  }
+
+  // Code Ready: the first step opens BLS, the second opens ACLS. Checked after every other route, so the
+  // "code_ready" pathway means it is the learner's only one.
+  if (programType === "bls" || programType === "acls") {
+    const { features } = await codeReadyOpened(db, userId);
+    if (features.includes(programType === "bls" ? "bls_coursework" : "acls_coursework")) {
+      return allowed("code_ready", "Access granted through Code Ready.");
+    }
   }
 
   // The Complete Four: NERP and IERP members also get PALS then NRP, opened in sequence.

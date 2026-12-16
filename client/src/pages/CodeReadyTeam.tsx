@@ -37,6 +37,12 @@ export default function CodeReadyTeam() {
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
       {data.legacy ? <LegacyCard legacy={data.legacy} onChange={refresh} /> : null}
+      {!data.legacy && data.features.includes("bls_coursework") ? (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><a href="/micro-course/bls?programType=bls">Open BLS</a></Button>
+          {data.features.includes("acls_coursework") ? <Button asChild variant="outline"><a href="/micro-course/acls?programType=acls">Open ACLS</a></Button> : null}
+        </div>
+      ) : null}
       {!data.legacy && data.nextStep ? <PayCard nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
     </div>
