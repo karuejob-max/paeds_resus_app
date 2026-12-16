@@ -1180,6 +1180,8 @@ export const iersRouter = router({
       return {
         schedules: rows,
         departments: departments.filter((row) => row.isActive),
+        /** "department": a Departmental Head or Deputy who may plan drills only for these units, so a unit is required. */
+        scope: reader.departmentIds ? ("department" as const) : ("institution" as const),
         summary: {
           active: rows.filter((row) => row.isActive).length,
           overdue: rows.filter((row) => row.status === "overdue").length,

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BriefcaseBusiness, CheckCircle2, Clock3, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { memberWorkspacePath } from "@shared/member-workspace-link";
 
 function declineReason(): Promise<string | null> {
   return askReason("Why are you declining this role? The institution needs a reason to arrange cover.", { title: "Decline this role", confirmLabel: "Decline" });
@@ -21,8 +22,9 @@ function statusLabel(status: string): string {
 /**
  * Standing institutional roles (Departmental Head, Deputy, ERCo, CPD Coordinator) and their Accept/Decline.
  * With institutionId, only that hospital's roles are shown, so the hospital workspace asks about its own roles.
+ * With answerInWorkspace (the individual My Shift), roles are listed but answered in that hospital's workspace.
  */
-export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = false, institutionId }: { pendingOnly?: boolean; institutionId?: number } = {}) {
+export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = false, institutionId, answerInWorkspace = false }: { pendingOnly?: boolean; institutionId?: number; answerInWorkspace?: boolean } = {}) {
   const utils = trpc.useUtils();
   const { data: departmentHeads, isLoading: headsLoading } = trpc.institutionAccountability.getMyDepartmentHeadAssignments.useQuery(undefined, { staleTime: 15_000 });
   const { data: educationCoordinators, isLoading: educationLoading } = trpc.institutionLearning.getMyEducationCoordinatorAssignments.useQuery(undefined, { staleTime: 15_000 });
@@ -74,7 +76,13 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
                 <div><p className="font-semibold">{row.title}</p><p className="text-sm text-muted-foreground">{row.departmentName ?? "Department name not recorded"}</p></div>
                 <Badge variant={pending ? "secondary" : row.assignmentStatus === "declined" ? "destructive" : "default"}>{statusLabel(row.assignmentStatus)}</Badge>
               </div>
-              {pending ? (
+              {pending && answerInWorkspace ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+                  <Clock3 className="h-4 w-4 shrink-0 text-amber-700" />
+                  <p className="min-w-0 flex-1 text-sm text-amber-950">Your answer is needed. Accept or decline it in {"institutionName" in row && row.institutionName ? `${row.institutionName}'s` : "your hospital's"} workspace.</p>
+                  <Button asChild size="sm"><a href={memberWorkspacePath(Number(row.institutionId), "role-offer")}>Answer in hospital workspace</a></Button>
+                </div>
+              ) : pending ? (
                 <div className="mt-3 flex flex-wrap gap-2 rounded-md border border-amber-200 bg-amber-50 p-3">
                   <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                   <div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-950">Acceptance required</p><p className="text-xs text-amber-900/80">Accept to activate this role, or decline with a reason so the institution can arrange cover.</p>{row.kind === "erco" && <p className="mt-1 text-xs font-medium text-amber-950">ERCo is a clinical emergency-responsibility role. A current regulatory licence number and evidence are required before acceptance. <a className="underline" href="/provider-profile#professional-credentials">Open Professional Profile → Professional Credentials</a>.</p>}</div>
