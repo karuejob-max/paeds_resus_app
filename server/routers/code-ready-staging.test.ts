@@ -1,19 +1,20 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/mysql-core";
-import { ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
+import { certificates, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
 import { appRouter } from "../routers";
 import { getDb } from "../db";
 import type { TrpcContext } from "../_core/context";
 import { ACLS_TEAM_DDL } from "../lib/acls-team-ddl";
 import { reconcileCodeReadyMpesaPayment } from "../lib/code-ready-checkout";
 import { codeReadyOpened } from "../lib/code-ready-access";
+import { checkResusPass, gatePassFilter, myResusPass } from "../lib/resuspass";
 import { loadReceiptData, signReceiptToken, verifyReceiptToken } from "../lib/payment-receipts";
 
 /**
  * Real-router Code Ready teams test against a DISPOSABLE local database (same fail-closed rule as the IERS staging
  * tests): CODE_READY_STAGING_ENABLE=1, and CODE_READY_STAGING_DATABASE_URL points at localhost with "staging" in the
- * database name. Migrations 0226 to 0228 must already be applied. Never run this against production.
+ * database name. Migrations 0226 to 0230 must already be applied. Never run this against production.
  *
  *   CODE_READY_STAGING_ENABLE=1 CODE_READY_STAGING_DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging \
  *   DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging pnpm run test:code-ready:staging
@@ -53,7 +54,7 @@ const ctxFor = (id: number, role: "user" | "admin" = "user"): TrpcContext => ({
 });
 const as = (id: number, role: "user" | "admin" = "user") => appRouter.createCaller(ctxFor(id, role));
 
-const LEGACY = [nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments];
+const LEGACY = [nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments, certificates];
 /** Bare copies of the old ledgers: every column nullable, which is all a read-only carry-over needs. */
 const bareTable = (t: (typeof LEGACY)[number]) => {
   const c = getTableConfig(t);
@@ -75,7 +76,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     db = (await getDb())!;
     await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, PRIMARY KEY (id))`);
     for (const ddl of ACLS_TEAM_DDL) await db.execute(sql.raw(ddl));
-    for (const t of ["codeReadyMpesaPayments", "codeReadyMpesaPayments", "codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
+    for (const t of ["resusPasses", "codeReadyMpesaPayments", "codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
     await db.execute(sql.raw("DELETE FROM users"));
     for (const t of LEGACY) {
       await db.execute(sql.raw(`DROP TABLE IF EXISTS \`${getTableConfig(t).name}\``));
@@ -311,6 +312,29 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     expect(await loadReceiptData(db, "codeready", started.paymentId)).toMatchObject({ program: "code_ready", amountKes: 1000, paidToDateKes: 3000, balanceKes: 4000, mpesaReceipt: "RCPT1" });
     const token = signReceiptToken("codeready", started.paymentId);
     expect(verifyReceiptToken(token)).toEqual({ source: "codeready", paymentId: started.paymentId });
+  });
+
+  it("gives a ResusPass only for completed courses, checks it publicly, and hides Code Ready phase certificates", async () => {
+    const u = uid(61);
+    await pay(u, 1000, "pass-1");
+    expect((await myResusPass(db, u)).code).toBeNull();
+    await db.execute(sql`INSERT INTO certificates (enrollmentId, userId, recipientName, certificateNumber, programType, issueDate, expiryDate) VALUES
+      (1, ${u}, 'Test Holder', ${`C1-${u}`}, 'bls_cognitive', NOW(), NULL),
+      (1, ${u}, 'Test Holder', ${`C2-${u}`}, 'paeds_resus_bls_provider', NOW(), DATE_ADD(NOW(), INTERVAL 2 YEAR))`);
+    const mine = await myResusPass(db, u);
+    expect(mine.code).toMatch(/^[a-f0-9]{32}$/);
+    expect((await myResusPass(db, u)).code).toBe(mine.code);
+    expect(mine.courses.map((c) => c.course)).toEqual(["bls"]);
+    expect(mine.stamps).toEqual([{ course: "bls", phases: [true, false, false] }]);
+    const checked = await checkResusPass(db, mine.code!);
+    expect(checked).toMatchObject({ found: true, name: "Test Holder" });
+    expect(JSON.stringify(checked)).not.toMatch(/email|phone|paidKes/i);
+    expect(await checkResusPass(db, "0".repeat(32))).toEqual({ found: false });
+    const isGatePass = await gatePassFilter(db, u);
+    expect(isGatePass({ programType: "bls_cognitive", issueDate: new Date(Date.now() + 86_400_000) })).toBe(true);
+    expect(isGatePass({ programType: "bls_cognitive", issueDate: new Date("2025-01-01") })).toBe(false);
+    expect(isGatePass({ programType: "paeds_resus_bls_provider", issueDate: new Date(Date.now() + 86_400_000) })).toBe(false);
+    expect((await gatePassFilter(db, uid(40)))({ programType: "bls_cognitive", issueDate: new Date(Date.now() + 86_400_000) })).toBe(false);
   });
 
   it("does not let a non-admin record payments", async () => {
