@@ -8325,6 +8325,12 @@ export const institutionDepartmentHeads = mysqlTable(
     deputyAcceptedAt: timestamp("deputyAcceptedAt"),
     deputyDeclinedAt: timestamp("deputyDeclinedAt"),
     deputyDeclineReason: varchar("deputyDeclineReason", { length: 500 }),
+    /** Migration 0225: dates the Head is away (inclusive). While today falls in them, the Deputy shows as acting head. */
+    headAwayFrom: date("headAwayFrom", { mode: "string" }),
+    headAwayUntil: date("headAwayUntil", { mode: "string" }),
+    headAwayNote: varchar("headAwayNote", { length: 200 }),
+    headAwaySetByUserId: int("headAwaySetByUserId"),
+    headAwaySetAt: timestamp("headAwaySetAt"),
     activeAssignmentKey: varchar("activeAssignmentKey", { length: 128 }),
     assignedByUserId: int("assignedByUserId").notNull(),
     assignedAt: timestamp("assignedAt").defaultNow().notNull(),

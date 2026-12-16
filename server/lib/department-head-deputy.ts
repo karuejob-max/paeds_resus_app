@@ -31,7 +31,10 @@ export function liveDeputyHead(userId: number) {
   );
 }
 
-/** Values that end a deputy alongside a Head who has been replaced, ended or has declined. */
+/**
+ * Values that end a deputy alongside a Head who has been replaced, ended or has declined.
+ * The Head's away dates go too, so a reused row never carries an old away period.
+ */
 export function endDeputyWithHeadValues() {
   return {
     deputyAssignmentStatus: "ended" as const,
@@ -39,5 +42,15 @@ export function endDeputyWithHeadValues() {
     deputyAcceptedAt: null,
     deputyDeclinedAt: null,
     deputyDeclineReason: null,
+    ...clearHeadAwayValues(),
+  };
+}
+
+/** Values that clear a Head's away period. */
+export function clearHeadAwayValues() {
+  return {
+    headAwayFrom: null,
+    headAwayUntil: null,
+    headAwayNote: null,
   };
 }
