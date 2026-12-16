@@ -30,6 +30,7 @@ const ALLOWED_PUBLIC = new Set<string>([
   "cprClock.getMedications",
   "cprClock.getProtocol",
   "cprSession.joinSession",
+  "resusPass.check",
   "diagnosis.getConditions",
   "diagnosis.getSymptoms",
   "emergencyProtocols.getAllProtocols",

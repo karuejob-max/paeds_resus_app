@@ -43,6 +43,7 @@ export default function CodeReadyTeam() {
           {data.features.includes("acls_coursework") ? <Button asChild variant="outline"><a href="/micro-course/acls?programType=acls">Open ACLS</a></Button> : null}
         </div>
       ) : null}
+      <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
       {!data.legacy && data.nextStep ? <PayCard nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
     </div>

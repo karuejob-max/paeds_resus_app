@@ -122,6 +122,8 @@ const ProviderIersStaffing = lazy(() => import("./pages/ProviderIersStaffing"));
 const IersOrientationPublic = lazy(() => import("./pages/IersOrientationPublic"));
 const CPRMonitoring = lazy(() => import("./pages/CPRMonitoring"));
 const VerifyCertificate = lazy(() => import("./pages/VerifyCertificate"));
+const ResusPass = lazy(() => import("./pages/ResusPass"));
+const ResusPassCheck = lazy(() => import("./pages/ResusPass").then((m) => ({ default: m.ResusPassCheck })));
 const Referral = lazy(() => import("./pages/Referral"));
 const PersonalImpactDashboard = lazy(() =>
   import("./pages/PersonalImpactDashboard").then((m) => ({ default: m.PersonalImpactDashboard }))
@@ -852,6 +854,12 @@ function Router() {
               <AHAPracticeLab />
             </RoleGate>
           )}</Route>
+          <Route path="/resuspass">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <ResusPass />
+            </RoleGate>
+          )}</Route>
+          <Route path="/resuspass/:code">{() => <ResusPassCheck />}</Route>
           <Route path="/code-ready/team">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <CodeReadyTeam />
