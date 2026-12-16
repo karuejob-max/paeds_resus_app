@@ -22,10 +22,14 @@ function responseReason(): Promise<string | null> {
   return askReason("Why are you declining? This helps the institution arrange cover.", { title: "Decline this duty", confirmLabel: "Decline" });
 }
 
-export default function ProviderIersDutyAssignmentCard() {
+/**
+ * With appointmentsInWorkspace (the individual My Shift), ERCo appointments are answered in the hospital workspace,
+ * so only legacy "additional ERCo cover" rows still waiting for this person's answer are shown here: nowhere else asks.
+ */
+export default function ProviderIersDutyAssignmentCard({ appointmentsInWorkspace = false }: { appointmentsInWorkspace?: boolean } = {}) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
-  const { data: ercoAssignments, isLoading: ercoLoading } = trpc.institution.getMyDepartmentResponseAssignments.useQuery(undefined, {
+  const { data: allErcoAssignments, isLoading: ercoLoading } = trpc.institution.getMyDepartmentResponseAssignments.useQuery(undefined, {
     enabled: !!user,
     staleTime: 15_000,
   });
@@ -57,6 +61,9 @@ export default function ProviderIersDutyAssignmentCard() {
   });
 
   if (ercoLoading || dutyLoading) return null;
+  const ercoAssignments = appointmentsInWorkspace
+    ? allErcoAssignments?.filter((assignment) => assignment.backupUserId === user?.id && !assignment.backupAcceptedAt && !assignment.backupDeclinedAt && assignment.assignmentStatus !== "ended")
+    : allErcoAssignments;
   const hasErco = Boolean(ercoAssignments?.length);
   const hasErtl = Boolean(dutyAssignments?.ertl?.length);
   const hasUtl = Boolean(dutyAssignments?.utl?.length);

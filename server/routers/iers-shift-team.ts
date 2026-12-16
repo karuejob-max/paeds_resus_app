@@ -37,7 +37,7 @@ import { sql } from "drizzle-orm";
 import { getRotaAccess } from "../lib/duty-rota-service";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { notifyUtlDecline } from "../lib/department-alerts";
-import { ensurePublishedTeamForLegacyUtlRoster, projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
+import { projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
 import { activeStaffCondition } from "../lib/institution-active-member";
 
 const IERS_PROVIDER_ROLES: InstitutionalProductRoleKey[] = ["iers_coordinator", "iers_responder", "iers_reviewer", "iers_governance", "iers_viewer"];
@@ -365,49 +365,9 @@ export const iersShiftTeamRouter = router({
             inArray(iersShiftTeams.status, ["published", "active"]),
           ))
           .orderBy(iersShiftTeams.shiftDate, iersShiftTeams.shiftType, desc(iersShiftTeams.teamVersion));
-        let teams = await loadTeams();
-        const rosterKey = (roster: { institutionId: number; poleId: number; shiftDate: Date; shiftType: string; shiftStartTime: string; shiftEndTime: string; shiftEndDayOffset: number }) => [
-          roster.institutionId,
-          roster.poleId,
-          roster.shiftDate.toISOString().slice(0, 10),
-          roster.shiftType,
-          roster.shiftStartTime,
-          roster.shiftEndTime,
-          roster.shiftEndDayOffset,
-        ].join("|");
-        const teamKeysMissingErtl = new Set<string>();
-        if (teams.length > 0) {
-          const teamIds = teams.map(({ team }) => team.id);
-          const existingRoles = await db
-            .select({ teamId: iersShiftRoleAssignments.teamId, roleScope: iersShiftRoleAssignments.roleScope, assignmentStatus: iersShiftRoleAssignments.assignmentStatus })
-            .from(iersShiftRoleAssignments)
-            .where(inArray(iersShiftRoleAssignments.teamId, teamIds));
-          const teamsWithErtl = new Set(existingRoles.filter((role) => role.roleScope === "ertl" && ["proposed", "approved", "pending_acceptance", "accepted", "declined"].includes(role.assignmentStatus)).map((role) => role.teamId));
-          for (const { team } of teams) {
-            if (!teamsWithErtl.has(team.id)) teamKeysMissingErtl.add(rosterKey(team));
-          }
-        }
-        const repairRosters = new Map<string, typeof shiftUtlRosters.$inferSelect>();
-        if (teams.length === 0 || teamKeysMissingErtl.size > 0) {
-          const candidateRosters = await db.select().from(shiftUtlRosters).where(and(
-            eq(shiftUtlRosters.institutionId, institutionId),
-            inArray(shiftUtlRosters.poleId, poleIds),
-            gte(shiftUtlRosters.shiftDate, windowStart),
-            lte(shiftUtlRosters.shiftDate, horizon),
-            eq(shiftUtlRosters.status, "active"),
-            inArray(shiftUtlRosters.assignmentStatus, ["pending_acceptance", "active"]),
-          ));
-          for (const roster of candidateRosters) {
-            const key = rosterKey(roster);
-            if (teams.length === 0 || teamKeysMissingErtl.has(key)) repairRosters.set(key, roster);
-          }
-        }
-        for (const roster of repairRosters.values()) {
-          await ensurePublishedTeamForLegacyUtlRoster(db, { roster, actorUserId: ctx.user.id });
-        }
-        if (repairRosters.size > 0) {
-          teams = await loadTeams();
-        }
+        // Read only. Teams missing for older UTL rosters are published by the scheduler (repairLegacyUtlRosterTeams),
+        // so opening My Shift never creates records with the nurse recorded as the person who made them.
+        const teams = await loadTeams();
         if (teams.length === 0) continue;
         const teamIds = teams.map(({ team }) => team.id);
         const assignments = await db

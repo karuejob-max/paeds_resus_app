@@ -722,3 +722,68 @@ export async function projectShiftRoleDecisionToLegacyUtlRoster(
   ).where(eq(shiftUtlRosters.id, roster.id));
   return { projected: true as const, rosterId: roster.id, assignmentStatus: input.decision === "accepted" ? "active" as const : "declined" as const };
 }
+
+/** Records made by the platform itself, not by a person (same convention as CPD session housekeeping). */
+export const SYSTEM_SHIFT_TEAM_ACTOR_USER_ID = 0;
+
+function legacyRosterKey(row: { institutionId: number; poleId: number; shiftDate: Date; shiftType: string; shiftStartTime: string; shiftEndTime: string; shiftEndDayOffset: number }) {
+  return [row.institutionId, row.poleId, new Date(row.shiftDate).toISOString().slice(0, 10), row.shiftType, row.shiftStartTime, row.shiftEndTime, row.shiftEndDayOffset].join("|");
+}
+
+/**
+ * Background safety net for UTL rosters written before rosters created their own shift team, or whose sync failed:
+ * publishes the missing team (or its missing ERTL) for shifts from yesterday to `horizonDays` ahead.
+ * Runs on the scheduler so that reading My Shift never writes, and the system, not a nurse, is recorded as the actor.
+ */
+export async function repairLegacyUtlRosterTeams(db: DbExecutor, options: { now?: Date; horizonDays?: number } = {}) {
+  const today = new Date(options.now ?? new Date());
+  today.setHours(0, 0, 0, 0);
+  const windowStart = new Date(today);
+  windowStart.setDate(windowStart.getDate() - 1);
+  const horizon = new Date(today);
+  horizon.setDate(horizon.getDate() + (options.horizonDays ?? 7));
+
+  const rosters = await db.select().from(shiftUtlRosters).where(and(
+    gte(shiftUtlRosters.shiftDate, windowStart),
+    lte(shiftUtlRosters.shiftDate, horizon),
+    eq(shiftUtlRosters.status, "active"),
+    inArray(shiftUtlRosters.assignmentStatus, ["pending_acceptance", "active"]),
+  )).orderBy(asc(shiftUtlRosters.id));
+  if (rosters.length === 0) return { checked: 0, repaired: 0 };
+
+  const institutionIds = [...new Set(rosters.map((roster) => roster.institutionId))];
+  const teams = await db.select().from(iersShiftTeams).where(and(
+    inArray(iersShiftTeams.institutionId, institutionIds),
+    gte(iersShiftTeams.shiftDate, windowStart),
+    lte(iersShiftTeams.shiftDate, horizon),
+    inArray(iersShiftTeams.status, ["published", "active"]),
+  ));
+  const teamIds = teams.map((team) => team.id);
+  const ertlRoles = teamIds.length === 0 ? [] : await db
+    .select({ teamId: iersShiftRoleAssignments.teamId })
+    .from(iersShiftRoleAssignments)
+    .where(and(
+      inArray(iersShiftRoleAssignments.teamId, teamIds),
+      eq(iersShiftRoleAssignments.roleScope, "ertl"),
+      inArray(iersShiftRoleAssignments.assignmentStatus, ["proposed", "approved", "pending_acceptance", "accepted", "declined"]),
+    ));
+  const teamsWithErtl = new Set(ertlRoles.map((role) => role.teamId));
+  const healthyKeys = new Set(teams.filter((team) => teamsWithErtl.has(team.id)).map(legacyRosterKey));
+
+  // One call per shift is enough: ensurePublishedTeamForLegacyUtlRoster reads every roster of that shift itself.
+  const toRepair = new Map<string, typeof shiftUtlRosters.$inferSelect>();
+  for (const roster of rosters) {
+    const key = legacyRosterKey(roster);
+    if (!healthyKeys.has(key) && !toRepair.has(key)) toRepair.set(key, roster);
+  }
+  let repaired = 0;
+  for (const roster of toRepair.values()) {
+    try {
+      const result = await ensurePublishedTeamForLegacyUtlRoster(db, { roster, actorUserId: SYSTEM_SHIFT_TEAM_ACTOR_USER_ID });
+      if ((result as { projected?: boolean }).projected !== false) repaired += 1;
+    } catch (error) {
+      console.error(`[iers-utl-sync] legacy roster ${roster.id} repair failed:`, error);
+    }
+  }
+  return { checked: toRepair.size, repaired };
+}
