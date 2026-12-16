@@ -17,6 +17,9 @@ describe("Deputy Departmental Head lifecycle", () => {
       deputyAcceptedAt: null,
       deputyDeclinedAt: null,
       deputyDeclineReason: null,
+      headAwayFrom: null,
+      headAwayUntil: null,
+      headAwayNote: null,
     });
   });
 });
