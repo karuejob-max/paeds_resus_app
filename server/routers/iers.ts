@@ -69,6 +69,7 @@ import { assertInstitutionProcedureAccess } from "../lib/institution-capabilitie
 import { classifyShiftInterval } from "../lib/iers-shift-current";
 import { createActivationQrNonce, createActivationQrToken, parseActivationQrToken } from "../lib/iers-activation-qr";
 import { ensurePublishedTeamForLegacyUtlRoster } from "../services/iers-utl-sync.service";
+import { summarizeRoleAnswers } from "../lib/iers-role-answers";
 import { assertCurrentClinicalLicence } from "../lib/professional-credential-safety";
 import { dispatchIersActivationClosurePush, dispatchIersActivationPush } from "./iers-notifications";
 
@@ -1819,8 +1820,16 @@ export const iersRouter = router({
           .where(eq(iersActivationEvents.institutionalAccountId, input.institutionId))
           .orderBy(desc(iersActivationEvents.triggeredAt))
           .limit(actDeptNames == null ? input.limit : 500);
-        if (actDeptNames == null) return activationRows;
-        return activationRows.filter(row => actDeptNames.some(name => departmentLabelsMatch(name, row.department))).slice(0, input.limit);
+        const visibleRows = actDeptNames == null
+          ? activationRows
+          : activationRows.filter(row => actDeptNames.some(name => departmentLabelsMatch(name, row.department))).slice(0, input.limit);
+        // Everyone on the shift team is paged, accepted or not. Say how many had not accepted their role when it started.
+        const snapshotRows = visibleRows.length === 0 ? [] : await db
+          .select({ activationEventId: iersActivationTeamSnapshots.activationEventId, providerUserId: iersActivationTeamSnapshots.providerUserId, assignmentStatus: iersActivationTeamSnapshots.assignmentStatus })
+          .from(iersActivationTeamSnapshots)
+          .where(inArray(iersActivationTeamSnapshots.activationEventId, visibleRows.map(row => row.id)));
+        const answers = summarizeRoleAnswers(snapshotRows);
+        return visibleRows.map(row => ({ ...row, pagedCount: answers.get(row.id)?.paged ?? 0, notYetAcceptedCount: answers.get(row.id)?.notYetAccepted ?? 0 }));
       } catch (error) {
         if (isMissingTableError(error, "iersActivationEvents")) return [];
         throw error;
