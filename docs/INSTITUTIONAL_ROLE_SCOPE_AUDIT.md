@@ -64,3 +64,22 @@ Use a test Departmental Head in a non-production test institution and verify:
 10. An Institutional Admin retains institution-wide access.
 
 This smoke test is required before claiming the role system is globally ready; the code-level scope and terminology changes alone are not evidence of production authorization correctness.
+
+## Update 2026-12-16: leavers, Deputy Departmental Head, and a smaller head workspace
+
+**Gap found.** A Departmental Head or Deputy Head could move a person to another department but could not record that someone had resigned or left the hospital. Real removal was administrator-only. The shared exit code also left Head, Deputy Head, CPD Coordinator (and deputy), Deputy ERCo and future ERTL seats standing, and a person who left on their own stayed on the department list.
+
+**Rules now in force.**
+
+| Action | Who | Effect |
+|---|---|---|
+| Moved (to another department) | Head or Deputy of the old or new department; administrator; Chair | Roster row moves. Appointments and duties in the old department end. |
+| Left (resigned or left the hospital) | Head or Deputy of the person's department; administrator; Chair | Institution access, product roles, every appointment and all future duties end. History is kept. Administrators are notified and can invite the person back. |
+
+A Head or Deputy cannot record Left for someone a department leader moved into the ward in the last 30 days (an administrator can; this closes the "move them in, then mark them Left" route found in the live check). A Head or Deputy also cannot record their own departure, a person outside their department, an institution administrator, or (as a Deputy) the Departmental Head. A Deputy Head's authority still depends on the Head's appointment being live.
+
+**Shared exit.** `endMembershipAccess` calls `endDepartmentSeatsForUser`, so provider-initiated leave, administrator unlink, legacy-review removal, member removal, roster retirement and the Head's "Left" action end the same set of seats.
+
+**Workspace.** A Head or Deputy Head opens on one page: Needs you, My people, My team. Readiness, Learning, Reports and Accountability are under a collapsed "More" in the menu.
+
+**Open decision.** The Head's "Left" takes effect immediately with administrators notified. If the owner prefers administrator approval, add a request record and an administrator queue.

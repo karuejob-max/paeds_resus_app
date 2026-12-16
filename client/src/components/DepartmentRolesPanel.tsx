@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { askReason } from "@/lib/ask-reason";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -122,6 +123,7 @@ function HeadAwayCover({ institutionId, assignmentId, headName, deputy, away, ca
 
 export function DepartmentRolesPanel({ institutionId }: { institutionId: number }) {
   const utils = trpc.useUtils();
+  const { user } = useAuth();
   const board = trpc.institutionAccountability.getMyDepartmentRoleBoard.useQuery({ institutionId }, { staleTime: 15_000 });
   const [openSlot, setOpenSlot] = useState<string | null>(null);
   const [picked, setPicked] = useState<string>("");
@@ -165,10 +167,16 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
     <div className="space-y-5">
       <Card className="border-violet-200 bg-violet-50/30">
         <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5 text-violet-700" />My department team</CardTitle>
-          <CardDescription>Appoint, replace or withdraw your Deputy, ERCo and CPD Coordinator here. Each person must accept before the role takes effect. You can withdraw an invitation that has not been accepted yet.</CardDescription>
+          <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5 text-violet-700" />My people and team</CardTitle>
+          <CardDescription>First, your people: record who has moved or left. Then your team: appoint, replace or withdraw your Deputy, ERCo and CPD Coordinator. Each person must accept before the role takes effect.</CardDescription>
         </CardHeader>
       </Card>
+      {board.data.departments.map(department => (
+        <DepartmentStaffPanel key={`staff-${department.departmentId}`} institutionId={institutionId} departmentId={department.departmentId} departmentName={department.departmentName} />
+      ))}
+      {board.data.departments.map(department => (
+        <InternPlacementsPanel key={`interns-${department.departmentId}`} institutionId={institutionId} departmentId={department.departmentId} canPlace />
+      ))}
       {board.data.departments.map(department => {
         const slots: Array<{ kind: Kind; holder: Holder; assignmentId: number | null; blockedReason: string | null }> = [
           ...(department.canAppointDeputyHead ? [{ kind: "head_deputy" as const, holder: department.head?.deputy ?? null, assignmentId: department.head?.assignmentId ?? null, blockedReason: department.head?.primary?.status === "active" ? null : "The Departmental Head must accept their appointment before a Deputy is added." }] : []),
@@ -179,8 +187,11 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
         ];
         return (
           <Card key={department.departmentId}>
-            <CardHeader className="pb-2"><CardTitle className="text-base">{department.departmentName}</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="text-base">{department.departmentName} team</CardTitle></CardHeader>
             <CardContent className="space-y-3">
+              {user && department.head?.deputy?.userId === user.id && department.head.deputy.status === "active" && department.head.primary
+                ? <p className="rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm">You are Deputy Departmental Head here, working alongside <span className="font-medium">{department.head.primary.name}</span>. {department.head.primary.status === "active" ? "Your authority follows their appointment: if it ends, yours ends with it." : "Your authority starts once they have accepted."}</p>
+                : null}
               {department.head?.primary?.status === "active" && (
                 <HeadAwayCover
                   key={`away-${department.head.assignmentId}-${department.head.away?.from ?? ""}-${department.head.away?.until ?? ""}`}
@@ -262,12 +273,6 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
           </Card>
         );
       })}
-      {board.data.departments.map(department => (
-        <DepartmentStaffPanel key={`staff-${department.departmentId}`} institutionId={institutionId} departmentId={department.departmentId} departmentName={department.departmentName} />
-      ))}
-      {board.data.departments.map(department => (
-        <InternPlacementsPanel key={`interns-${department.departmentId}`} institutionId={institutionId} departmentId={department.departmentId} canPlace />
-      ))}
     </div>
   );
 }
