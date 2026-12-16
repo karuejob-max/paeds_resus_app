@@ -3,9 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import { and, eq } from "drizzle-orm";
-import { enrollments, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments, users } from "../../drizzle/schema";
+import { CODE_READY_TOTAL_KES } from "@shared/code-ready-pricing";
+import { codeReadyEnrollments, codeReadyMpesaPayments, enrollments, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments, users } from "../../drizzle/schema";
 
-export type ReceiptSource = "payments" | "ierp";
+export type ReceiptSource = "payments" | "ierp" | "codeready";
 
 export type ReceiptData = {
   source: ReceiptSource;
@@ -16,7 +17,7 @@ export type ReceiptData = {
   amountKes: number;
   mpesaReceipt: string | null;
   phone: string | null;
-  program: "nerp" | "ierp" | "aha_direct";
+  program: "nerp" | "ierp" | "aha_direct" | "code_ready";
   /** Plain-words description of what the payment was for. */
   title: string;
   detail: string | null;
@@ -42,19 +43,19 @@ function secret() {
 }
 
 export function signReceiptToken(source: ReceiptSource, paymentId: number): string {
-  const body = `${source === "payments" ? "p" : "i"}.${paymentId}`;
+  const body = `${source === "payments" ? "p" : source === "ierp" ? "i" : "c"}.${paymentId}`;
   const mac = crypto.createHmac("sha256", secret()).update(`receipt:${body}`).digest("hex").slice(0, 24);
   return `${body}.${mac}`;
 }
 
 export function verifyReceiptToken(token: string): { source: ReceiptSource; paymentId: number } | null {
   const [kind, id, mac] = String(token ?? "").split(".");
-  if ((kind !== "p" && kind !== "i") || !/^\d{1,10}$/.test(id ?? "") || !mac) return null;
+  if ((kind !== "p" && kind !== "i" && kind !== "c") || !/^\d{1,10}$/.test(id ?? "") || !mac) return null;
   const expected = crypto.createHmac("sha256", secret()).update(`receipt:${kind}.${id}`).digest("hex").slice(0, 24);
   const a = Buffer.from(mac);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  return { source: kind === "p" ? "payments" : "ierp", paymentId: Number(id) };
+  return { source: kind === "p" ? "payments" : kind === "i" ? "ierp" : "codeready", paymentId: Number(id) };
 }
 
 const money = (n: number) => `KES ${Math.round(n).toLocaleString("en-KE")}`;
@@ -62,7 +63,7 @@ export { money as formatKes };
 
 function receiptNumber(source: ReceiptSource, id: number, at: Date) {
   const ym = `${at.getUTCFullYear()}${String(at.getUTCMonth() + 1).padStart(2, "0")}`;
-  return `PR-${ym}-${source === "payments" ? "P" : "I"}${String(id).padStart(6, "0")}`;
+  return `PR-${ym}-${source === "payments" ? "P" : source === "ierp" ? "I" : "C"}${String(id).padStart(6, "0")}`;
 }
 
 /** Loads everything a receipt or thank-you needs. Returns null for payments we do not email (institutional, free, not completed). */
@@ -80,6 +81,21 @@ export async function loadReceiptData(db: any, source: ReceiptSource, paymentId:
       amountKes: Number(row.amountKsh), mpesaReceipt: row.mpesaReceiptNumber ?? null, phone: row.phoneNumber ?? null,
       program: "ierp", title: "Interns Emergency Readiness Program (IERP)", detail: "Instalment towards your programme fee",
       paidToDateKes: paid, totalKes: total, balanceKes: Math.max(0, total - paid),
+      learnerName: user?.name ?? "", email: user?.email ?? null,
+    };
+  }
+  if (source === "codeready") {
+    const [row] = await db.select().from(codeReadyMpesaPayments).where(eq(codeReadyMpesaPayments.id, paymentId)).limit(1);
+    if (!row || row.status !== "completed" || Number(row.amountKes) <= 0) return null;
+    const [user] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, row.userId)).limit(1);
+    const [enrolment] = await db.select({ paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, row.userId)).limit(1);
+    const paid = Number(enrolment?.paidKes ?? row.amountKes);
+    const paidAt: Date = row.updatedAt ?? row.createdAt;
+    return {
+      source, paymentId, userId: row.userId, receiptNumber: receiptNumber(source, paymentId, paidAt), paidAt,
+      amountKes: Number(row.amountKes), mpesaReceipt: row.mpesaReceiptNumber ?? null, phone: row.phoneNumber ?? null,
+      program: "code_ready", title: "Code Ready", detail: "Payment towards BLS and ACLS",
+      paidToDateKes: paid, totalKes: CODE_READY_TOTAL_KES, balanceKes: Math.max(0, CODE_READY_TOTAL_KES - paid),
       learnerName: user?.name ?? "", email: user?.email ?? null,
     };
   }

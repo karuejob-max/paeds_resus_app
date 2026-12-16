@@ -45,6 +45,7 @@ import {
   refreshIerpPhase2Status,
 } from "../lib/ierp-program-state";
 import { getAhaAccessDecision } from "../lib/aha-access";
+import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { ensurePhase2CompletionCertificateForUser } from "../lib/paeds-resus-certificate-issuance";
 import { getCanonicalAhaEnrollment } from "../lib/aha-learning-records";
 import { selectBestCurrentEnrollments } from "../lib/professional-progress-calculation";
@@ -1034,6 +1035,15 @@ export const coursesRouter = router({
         : null;
       const automatedPhase2Complete = automatedProgramType !== null
         && await hasCurrentAutomatedPhase2Mastery(db, ctx.user.id, automatedProgramType);
+
+      // Code Ready's hands-on day is the fourth step. Only applies when Code Ready is their one route to the course.
+      if (ctx.user.role !== "admin" && (session.trainingType === "hands_on" || session.trainingType === "hybrid") && (session.programType === "bls" || session.programType === "acls")) {
+        const opened = await codeReadyOpened(db, ctx.user.id);
+        if (opened.features.length && !opened.features.includes("hands_on_booking")) {
+          const access = await getAhaAccessDecision(db, ctx.user.id, session.programType);
+          if (access.pathway === "code_ready") throw new TRPCError({ code: "FORBIDDEN", message: codeReadyLockedMessage(opened.paidKes) });
+        }
+      }
 
       // Phase 2 before Phase 3 for every learner (owner policy), not only cohort and IERP staff.
       {

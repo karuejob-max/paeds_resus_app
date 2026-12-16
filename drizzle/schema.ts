@@ -11229,7 +11229,7 @@ export const completeFourReferrals = mysqlTable("completeFourReferrals", {
 /** One thank-you email per completed payment (claimed before sending so it can never go out twice). */
 export const paymentThanks = mysqlTable("paymentThanks", {
   id: int("id").autoincrement().primaryKey(),
-  source: mysqlEnum("source", ["payments", "ierp"]).notNull(),
+  source: mysqlEnum("source", ["payments", "ierp", "codeready"]).notNull(),
   paymentId: int("paymentId").notNull(),
   userId: int("userId").notNull(),
   sentAt: timestamp("sentAt").defaultNow().notNull(),

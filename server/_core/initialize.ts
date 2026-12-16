@@ -96,7 +96,7 @@ export async function runMigrations() {
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS paymentThanks (
         id INT NOT NULL AUTO_INCREMENT,
-        source ENUM('payments','ierp') NOT NULL,
+        source ENUM('payments','ierp','codeready') NOT NULL,
         paymentId INT NOT NULL,
         userId INT NOT NULL,
         sentAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

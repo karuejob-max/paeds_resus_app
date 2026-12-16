@@ -7,6 +7,8 @@ import { getDb } from "../db";
 import type { TrpcContext } from "../_core/context";
 import { ACLS_TEAM_DDL } from "../lib/acls-team-ddl";
 import { reconcileCodeReadyMpesaPayment } from "../lib/code-ready-checkout";
+import { codeReadyOpened } from "../lib/code-ready-access";
+import { loadReceiptData, signReceiptToken, verifyReceiptToken } from "../lib/payment-receipts";
 
 /**
  * Real-router Code Ready teams test against a DISPOSABLE local database (same fail-closed rule as the IERS staging
@@ -184,6 +186,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     const mate = await paidUser(31);
     await mate.codeReady.join({ code });
     const outsider = await paidUser(32);
+    await pay(uid(30), 4000, "sim-host-top-up");
     await expect(outsider.codeReady.scheduleSession({ scheduledFor: new Date(Date.now() + 3_600_000) })).rejects.toThrow(/not in a team/);
     await expect(mate.codeReady.scheduleSession({ scheduledFor: new Date(Date.now() + 3_600_000) })).rejects.toThrow(/organiser/);
     await org.codeReady.scheduleSession({ scheduledFor: new Date(Date.now() + 3_600_000) });
@@ -191,6 +194,10 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     const opened = await org.codeReady.openSessionRoom({ sessionId: session.id, role: "team_leader" });
     expect(opened.roomCode).toHaveLength(6);
     await expect(outsider.aclsTeam.join({ code: opened.roomCode, role: "scribe" })).rejects.toThrow(/Code Ready team you are not in/);
+    // The team simulations open at the third step (KES 5,000 paid).
+    await expect(mate.aclsTeam.join({ code: opened.roomCode, role: "scribe" })).rejects.toThrow(/KES 2,000 opens ACLS/);
+    await expect(mate.codeReady.openSessionRoom({ sessionId: session.id, role: "scribe" })).rejects.toThrow(/KES 2,000 opens ACLS/);
+    await pay(uid(31), 4000, "sim-mate-top-up");
     await expect(mate.aclsTeam.join({ code: opened.roomCode, role: "scribe" })).resolves.toMatchObject({ code: opened.roomCode });
     expect((await mate.codeReady.openSessionRoom({ sessionId: session.id, role: "scribe" })).roomCode).toBe(opened.roomCode);
   });
@@ -285,6 +292,25 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     expect((await u.codeReady.paymentStatus({ paymentId: started.paymentId })).status).toBe("failed");
     expect((await u.codeReady.me()).paidKes).toBe(0);
     await expect(as(uid(40)).codeReady.pay({ phoneNumber: "0712345678" })).rejects.toThrow(/NERP or IERP/);
+  });
+
+  it("opens BLS then ACLS as the steps are paid, and can produce a receipt for an M-Pesa step", async () => {
+    const u = as(uid(60));
+    expect((await codeReadyOpened(db, uid(60))).features).toEqual([]);
+    const started = await u.codeReady.pay({ phoneNumber: "0712345678" });
+    const [[row]] = (await db.execute(sql`SELECT checkoutRequestId AS c FROM codeReadyMpesaPayments WHERE id = ${started.paymentId}`)) as unknown as [[{ c: string }]];
+    expect(await loadReceiptData(db, "codeready", started.paymentId)).toBeNull();
+    await reconcileCodeReadyMpesaPayment(db, { checkoutRequestId: row.c, resultCode: 0, resultDesc: "ok", amount: 1000, mpesaReceiptNumber: "RCPT1" });
+    let opened = await codeReadyOpened(db, uid(60));
+    expect(opened.features).toContain("bls_coursework");
+    expect(opened.features).not.toContain("acls_coursework");
+    await pay(uid(60), 2000, "step-two");
+    opened = await codeReadyOpened(db, uid(60));
+    expect(opened.features).toContain("acls_coursework");
+    expect(opened.features).not.toContain("hands_on_booking");
+    expect(await loadReceiptData(db, "codeready", started.paymentId)).toMatchObject({ program: "code_ready", amountKes: 1000, paidToDateKes: 3000, balanceKes: 4000, mpesaReceipt: "RCPT1" });
+    const token = signReceiptToken("codeready", started.paymentId);
+    expect(verifyReceiptToken(token)).toEqual({ source: "codeready", paymentId: started.paymentId });
   });
 
   it("does not let a non-admin record payments", async () => {

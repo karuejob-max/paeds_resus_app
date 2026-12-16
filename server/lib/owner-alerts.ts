@@ -86,6 +86,15 @@ export async function runOwnerAlertSweep(db: any): Promise<{ enrolments: number;
       if (await emitOwnerAlert(db, { event: "payment", dedupeKey: `paid:${r.ledgerId}:${Math.round(Number(r.totalPaidKes))}`, baseline, title: text.title, body: text.body, actionUrl: `/admin/users?userId=${r.userId}` })) out.payments++;
     }
   }
+  try {
+    // Code Ready keeps its own payment requests, outside the admin payment ledger.
+    const [paid] = await db.execute(sql`SELECT p.id, p.userId, p.amountKes, e.paidKes, u.name FROM codeReadyMpesaPayments p JOIN users u ON u.id = p.userId JOIN codeReadyEnrollments e ON e.userId = p.userId WHERE p.status = 'completed' ORDER BY p.id`);
+    for (const r of paid as Row[]) {
+      const who = r.name || "A learner";
+      if (await emitOwnerAlert(db, { event: "enrolment", dedupeKey: `enrol:codeready:${r.userId}`, baseline, title: `New enrolment: ${who}`, body: `${who} joined Code Ready.`, actionUrl: "/admin/code-ready" })) out.enrolments++;
+      if (await emitOwnerAlert(db, { event: "payment", dedupeKey: `paid:codeready:${r.id}`, baseline, title: `${who} paid`, body: `${who} paid ${kes(Number(r.amountKes))} for Code Ready and has now paid ${kes(Number(r.paidKes))}.`, actionUrl: "/admin/code-ready" })) out.payments++;
+    }
+  } catch (error) { console.warn("[owner-alerts] Code Ready scan failed:", error instanceof Error ? error.message : error); }
   const [creds] = await db.execute(sql`SELECT c.id, c.credentialType, u.name FROM professionalCredentials c JOIN users u ON u.id = c.userId WHERE c.status = 'pending'`);
   for (const c of creds as Row[]) {
     if (await emitOwnerAlert(db, { event: "review_waiting", dedupeKey: `cred:${c.id}`, baseline, title: `Credential to review: ${c.name || "a learner"}`, body: `${c.name || "A learner"} submitted a ${String(c.credentialType).replace(/_/g, " ")} for review.`, actionUrl: adminLink("/admin/credential-verification", `credential-${c.id}`) })) out.reviews++;

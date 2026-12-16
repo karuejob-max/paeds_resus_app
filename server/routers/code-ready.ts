@@ -22,6 +22,7 @@ import {
   teamPreview,
 } from "../lib/code-ready-teams";
 import { applyMove, previewMove } from "../lib/code-ready-move";
+import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { canChooseCard, CARD_CHOICE_MESSAGES } from "@shared/code-ready-move";
@@ -175,6 +176,10 @@ export const codeReadyRouter = router({
         const [s] = await db.select().from(codeReadyTeamSessions).where(eq(codeReadyTeamSessions.id, input.sessionId)).limit(1);
         if (!m || !s || s.teamId !== m.teamId) throw new CodeReadyError("not_found", "That session is not one of your team's.");
         if (s.status === "cancelled") throw new CodeReadyError("bad_request", "That session was cancelled.");
+        if (ctx.user.role !== "admin") {
+          const opened = await codeReadyOpened(db, ctx.user.id);
+          if (!opened.features.includes("acls_team_simulations")) throw new CodeReadyError("bad_request", codeReadyLockedMessage(opened.paidKes));
+        }
         if (s.roomCode) return { roomCode: s.roomCode, created: false as const };
         const scenarioId = (s.scenarioId as AdultAclsScenarioId | null) ?? teamRoomScenarios()[0];
         for (let attempt = 0; attempt < 5; attempt++) {
