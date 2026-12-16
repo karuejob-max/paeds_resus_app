@@ -73,8 +73,8 @@ This smoke test is required before claiming the role system is globally ready; t
 
 | Action | Who | Effect |
 |---|---|---|
-| Moved (to another department) | Head or Deputy of the old or new department; administrator; Chair | Roster row moves. Appointments and duties in the old department end. |
-| Left (resigned or left the hospital) | Head or Deputy of the person's department; administrator; Chair | Institution access, product roles, every appointment and all future duties end. History is kept. Administrators are notified and can invite the person back. |
+| Moved department | Head or Deputy of the old or new department; administrator; Chair | Roster row moves. Appointments and duties in the old department end. |
+| Resigned / left hospital | Head or Deputy of the person's department; administrator; Chair | Institution access, product roles, every appointment and all future duties end. History is kept. Administrators are notified and can invite the person back. |
 
 A Head or Deputy cannot record Left for someone a department leader moved into the ward in the last 30 days (an administrator can; this closes the "move them in, then mark them Left" route found in the live check). A Head or Deputy also cannot record their own departure, a person outside their department, an institution administrator, or (as a Deputy) the Departmental Head. A Deputy Head's authority still depends on the Head's appointment being live.
 
@@ -83,3 +83,5 @@ A Head or Deputy cannot record Left for someone a department leader moved into t
 **Workspace.** A Head or Deputy Head opens on one page: Needs you, My people, My team. Readiness, Learning, Reports and Accountability are under a collapsed "More" in the menu.
 
 **Open decision.** The Head's "Left" takes effect immediately with administrators notified. If the owner prefers administrator approval, add a request record and an administrator queue.
+
+**Decision 2026-12-16 (owner):** heads know when someone has resigned or left, and administrators can bring them back, so "Resigned / left hospital" stays immediate, with administrators notified. The head must tick "I confirm that {name} has resigned or left the hospital" before the button enables, and the server refuses the request without that confirmation (`confirmedLeftHospital`, stored in the action log). Buttons renamed from "Moved"/"Left" to "Moved department" and "Resigned / left hospital".
