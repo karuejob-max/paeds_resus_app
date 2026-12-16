@@ -16,7 +16,7 @@ vi.mock("@/lib/trpc", () => {
         me: { useQuery: vi.fn() },
         preview: { useQuery: vi.fn() },
         mySessions: { useQuery: vi.fn(() => ({ data: [] })) },
-        createTeam: mutation(), join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
+        setCardChoice: mutation(), createTeam: mutation(), join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
       },
     },
   };

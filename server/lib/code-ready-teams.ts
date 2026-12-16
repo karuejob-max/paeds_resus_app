@@ -82,7 +82,7 @@ async function lockTeamByCode(tx: Db, code: string) {
   return team as typeof codeReadyTeams.$inferSelect;
 }
 
-async function ensureEnrollment(db: Db, userId: number, source: "direct" | "nerp" | "ierp" | "admin" = "direct") {
+export async function ensureEnrollment(db: Db, userId: number, source: "direct" | "nerp" | "ierp" | "admin" = "direct") {
   await db.insert(codeReadyEnrollments).values({ userId, source }).onDuplicateKeyUpdate({ set: { userId } });
 }
 

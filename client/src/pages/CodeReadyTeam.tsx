@@ -36,8 +36,34 @@ export default function CodeReadyTeam() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
-      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.nextStep ?? ""} onDone={refresh} /> : null}
+      {data.legacy ? <LegacyCard legacy={data.legacy} onChange={refresh} /> : null}
+      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : data.nextStep ?? ""} onDone={refresh} /> : null}
     </div>
+  );
+}
+
+function LegacyCard({ legacy, onChange }: { legacy: NonNullable<CodeReadyMe["legacy"]>; onChange: () => void }) {
+  const choose = trpc.codeReady.setCardChoice.useMutation({ onSuccess: onChange });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Welcome to Code Ready</CardTitle>
+        <CardDescription>What you paid counts, and nothing you had open has closed.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <p>You have paid {kes(legacy.paidKes)}. {legacy.balanceKes > 0 ? `${kes(legacy.balanceKes)} to go.` : "Nothing more to pay."}</p>
+        {legacy.creditKes > 0 ? <p>{kes(legacy.creditKes)} stays as credit towards PALS, NRP or your yearly Code Ready check.</p> : null}
+        {legacy.cardBought ? <p>Your AHA ACLS card is already bought.</p> : (
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{legacy.keepsAclsCard ? "Your AHA ACLS card is included." : "You have dropped the AHA ACLS card."}</span>
+            <Button size="sm" variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ keep: !legacy.keepsAclsCard })}>
+              {legacy.keepsAclsCard ? "Drop the card and pay KES 7,000 in total" : "Keep the card"}
+            </Button>
+          </div>
+        )}
+        {choose.error ? <p className="text-destructive" role="alert">{choose.error.message}</p> : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -137,7 +163,7 @@ function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void 
             <div className="flex gap-2"><Input id="team-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
               <Button asChild variant="outline"><a href={whatsappShareUrl(message)} target="_blank" rel="noreferrer"><MessageCircle className="mr-1 h-4 w-4" aria-hidden />WhatsApp</a></Button></div>
           </div>
-          {data.nextStep ? <p className="text-sm font-medium">{data.nextStep}</p> : null}
+          {data.nextStep && !data.legacy ? <p className="text-sm font-medium">{data.nextStep}</p> : null}
         </CardContent>
       </Card>
       <Sessions isOrganiser={isOrganiser} />
