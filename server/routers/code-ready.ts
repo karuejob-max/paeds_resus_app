@@ -23,6 +23,7 @@ import {
 } from "../lib/code-ready-teams";
 import { applyMove, previewMove } from "../lib/code-ready-move";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
+import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { canChooseCard, CARD_CHOICE_MESSAGES } from "@shared/code-ready-move";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
@@ -94,6 +95,15 @@ export const codeReadyRouter = router({
     await db.insert(codeReadyEvents).values({ teamId: null, userId: ctx.user.id, kind: input.keep ? "card_kept" : "card_dropped" });
     return { keepsAclsCard: input.keep };
   }),
+
+  /** Sends the M-Pesa prompt for the next step, or for everything left. The server sets the amount. */
+  pay: learnerProcedure
+    .input(z.object({ phoneNumber: z.string().trim().min(9).max(16), payAll: z.boolean().default(false) }))
+    .mutation(async ({ ctx, input }) => guard(async () => startCodeReadyPayment(await requireDb(), ctx.user.id, { phoneNumber: input.phoneNumber, payAll: input.payAll ?? false }))),
+
+  paymentStatus: learnerProcedure
+    .input(z.object({ paymentId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => guard(async () => codeReadyPaymentStatus(await requireDb(), ctx.user.id, input.paymentId))),
 
   /** What anyone holding a link may see about a team. */
   preview: learnerProcedure.input(z.object({ code })).query(async ({ input }) => guard(async () => teamPreview(await requireDb(), input.code))),

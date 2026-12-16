@@ -172,6 +172,7 @@
     "db:apply-0225": "node scripts/apply-0225-department-head-away.mjs",
     "db:apply-0226": "node scripts/apply-0226-code-ready-teams.mjs",
     "db:apply-0227": "node scripts/apply-0227-code-ready-move.mjs",
+    "db:apply-0228": "node scripts/apply-0228-code-ready-mpesa.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
     "kmhfl:import": "node scripts/import-kmhfl-csv.mjs",

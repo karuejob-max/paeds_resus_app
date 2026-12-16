@@ -16,7 +16,7 @@ vi.mock("@/lib/trpc", () => {
         me: { useQuery: vi.fn() },
         preview: { useQuery: vi.fn() },
         mySessions: { useQuery: vi.fn(() => ({ data: [] })) },
-        setCardChoice: mutation(), createTeam: mutation(), join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
+        setCardChoice: mutation(), pay: mutation(), paymentStatus: { useQuery: vi.fn(() => ({ data: undefined })) }, createTeam: mutation(), join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
       },
     },
   };
@@ -33,6 +33,7 @@ describe("CodeReadyTeam", () => {
     meWith({});
     render(<CodeReadyTeam />);
     expect(screen.getByText(/Next: KES 1,000/)).toBeTruthy();
+    expect(screen.getByText("Pay this step")).toBeTruthy();
     expect(document.body.textContent).not.toContain("7,000");
   });
 
