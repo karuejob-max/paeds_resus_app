@@ -1,4 +1,4 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, gte, inArray, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import type { getDb } from "../db";
 import {
@@ -48,6 +48,30 @@ export function assertMayRecordDeparture(scope: Pick<InstitutionScope, "kind" | 
   if (target.holdsHeadSeat) {
     throw new TRPCError({ code: "FORBIDDEN", message: "This person is a Departmental Head. Only an administrator can record that a Head has left." });
   }
+}
+
+/** A Head or Deputy cannot mark someone Left for this long after a department leader moved them into the ward. */
+export const RECENT_MOVE_IN_DAYS = 30;
+
+type MoveLog = { gapIdentified: string | null; notes: string | null; createdAt: Date | string };
+
+/**
+ * True when a department leader (not an administrator) moved this person into this department within the window.
+ * Stops the two-step "move them into my ward, then mark them Left" route to ending someone else's access.
+ * Reads the DEPARTMENT_REALLOCATION history the move action already writes.
+ */
+export function wasRecentlyMovedInByLeader(logs: MoveLog[], staffMemberId: number, departmentId: number, now: Date): boolean {
+  const since = now.getTime() - RECENT_MOVE_IN_DAYS * 24 * 60 * 60 * 1000;
+  return logs.some((log) => {
+    if (new Date(log.createdAt).getTime() < since) return false;
+    if (!(log.gapIdentified ?? "").includes("by a department leader")) return false;
+    try {
+      const notes = JSON.parse(log.notes ?? "{}") as { staffMemberId?: number; toFacilityDepartmentId?: number };
+      return notes.staffMemberId === staffMemberId && notes.toFacilityDepartmentId === departmentId;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -106,6 +130,20 @@ export async function recordStaffDeparture(
     holdsHeadSeat: headSeat.length > 0,
   });
   if (staff.removedAt) return { success: true as const, alreadyRemoved: true as const, endedAppointments: [] as string[] };
+
+  if (scope.kind !== "admin" && scope.kind !== "chair" && staff.facilityDepartmentId != null) {
+    const moves = await db
+      .select({ gapIdentified: institutionalActionLogs.gapIdentified, notes: institutionalActionLogs.notes, createdAt: institutionalActionLogs.createdAt })
+      .from(institutionalActionLogs)
+      .where(and(
+        eq(institutionalActionLogs.institutionalAccountId, input.institutionId),
+        eq(institutionalActionLogs.systemChange, "DEPARTMENT_REALLOCATION"),
+        gte(institutionalActionLogs.createdAt, new Date(Date.now() - RECENT_MOVE_IN_DAYS * 24 * 60 * 60 * 1000)),
+      ));
+    if (wasRecentlyMovedInByLeader(moves, staff.id, staff.facilityDepartmentId, new Date())) {
+      throw new TRPCError({ code: "FORBIDDEN", message: `${staff.staffName} was moved into this department in the last ${RECENT_MOVE_IN_DAYS} days. To record that they have left, ask an institution administrator.` });
+    }
+  }
 
   const reason = input.reason.trim();
   const membershipTarget = staff.userId != null

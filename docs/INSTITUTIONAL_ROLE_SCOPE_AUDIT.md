@@ -76,7 +76,7 @@ This smoke test is required before claiming the role system is globally ready; t
 | Moved (to another department) | Head or Deputy of the old or new department; administrator; Chair | Roster row moves. Appointments and duties in the old department end. |
 | Left (resigned or left the hospital) | Head or Deputy of the person's department; administrator; Chair | Institution access, product roles, every appointment and all future duties end. History is kept. Administrators are notified and can invite the person back. |
 
-A Head or Deputy cannot record their own departure, a person outside their department, an institution administrator, or (as a Deputy) the Departmental Head. A Deputy Head's authority still depends on the Head's appointment being live.
+A Head or Deputy cannot record Left for someone a department leader moved into the ward in the last 30 days (an administrator can; this closes the "move them in, then mark them Left" route found in the live check). A Head or Deputy also cannot record their own departure, a person outside their department, an institution administrator, or (as a Deputy) the Departmental Head. A Deputy Head's authority still depends on the Head's appointment being live.
 
 **Shared exit.** `endMembershipAccess` calls `endDepartmentSeatsForUser`, so provider-initiated leave, administrator unlink, legacy-review removal, member removal, roster retirement and the Head's "Left" action end the same set of seats.
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { recordStaffDeparture } from "./department-departure";
+import { recordStaffDeparture, wasRecentlyMovedInByLeader } from "./department-departure";
 import {
   inAppNotifications,
   institutionDepartmentHeadEvents,
@@ -33,14 +33,14 @@ const caller = { id: 100, name: "Sister Head" };
 const staff = { id: 42, userId: 200, staffName: "Resigned Nurse", staffEmail: "n@example.test", department: "Paeds", facilityDepartmentId: 5, removedAt: null };
 const account = { ownerUserId: 1, companyName: "Test Hospital" };
 
-// select order in recordStaffDeparture: staff, account, admins, head-seat check, memberships;
+// select order in recordStaffDeparture: staff, account, admins, head-seat check, recent-move history (non-admin callers), memberships;
 // then in the transaction, 6 seat lookups (head, deputy-head, cpd, cpd-deputy, erco-deputy, ertl).
 
 describe("recordStaffDeparture", () => {
   beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 
   it("ends access and appointments, retires the roster row, logs it and tells admins and the person", async () => {
-    const f = fakeDb([[staff], [account], [{ userId: 2 }], [], [{ id: 7, userId: 200, staffMemberId: 42, membershipStatus: "active" }], [], [{ id: 9, departmentId: 5 }], [], [], [], []]);
+    const f = fakeDb([[staff], [account], [{ userId: 2 }], [], [], [{ id: 7, userId: 200, staffMemberId: 42, membershipStatus: "active" }], [], [{ id: 9, departmentId: 5 }], [], [], [], []]);
     const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned, last day 30 November" });
     expect(result).toMatchObject({ success: true, alreadyRemoved: false });
     expect(result.endedAppointments).toEqual(["Deputy Departmental Head appointment (1)"]);
@@ -59,7 +59,7 @@ describe("recordStaffDeparture", () => {
   });
 
   it("also works for a person with no membership row and no account", async () => {
-    const f = fakeDb([[{ ...staff, userId: null }], [account], [], [], ]);
+    const f = fakeDb([[{ ...staff, userId: null }], [account], [], [], []]);
     const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Left the hospital in October" });
     expect(result).toMatchObject({ success: true, alreadyRemoved: false, endedAppointments: [] });
     expect(f.updates.some(u => u.table === institutionalStaffMembers && u.set.removedAt instanceof Date)).toBe(true);
@@ -92,3 +92,35 @@ describe("recordStaffDeparture", () => {
   });
 });
 
+describe("move-in then Left loophole", () => {
+  const moveLog = (over: Record<string, unknown> = {}) => ({
+    gapIdentified: "Resigned Nurse department membership was reallocated by a department leader.",
+    notes: JSON.stringify({ staffMemberId: 42, toFacilityDepartmentId: 5, fromFacilityDepartmentId: 6 }),
+    createdAt: new Date(),
+    ...over,
+  });
+
+  it("refuses a Head recording Left for someone a leader moved into the ward recently, changing nothing", async () => {
+    const f = fakeDb([[staff], [account], [], [], [moveLog()]]);
+    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November" })).rejects.toThrow(/moved into this department in the last 30 days.*administrator/);
+    expect(f.db.transaction).not.toHaveBeenCalled();
+    expect(f.updates).toHaveLength(0);
+  });
+
+  it("lets an administrator do it regardless, without even looking at the history", async () => {
+    const f = fakeDb([[staff], [account], [], [], [], [], [], [], [], []]);
+    const result = await recordStaffDeparture(f.db, { ...headScope, kind: "admin", head: false, departmentIds: null } as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November" });
+    expect(result).toMatchObject({ success: true, alreadyRemoved: false });
+  });
+
+  it("matches only a leader's move into this department for this person within 30 days", () => {
+    const now = new Date();
+    const old = new Date(now.getTime() - 31 * 86400000);
+    expect(wasRecentlyMovedInByLeader([moveLog()], 42, 5, now)).toBe(true);
+    expect(wasRecentlyMovedInByLeader([moveLog({ createdAt: old })], 42, 5, now)).toBe(false);
+    expect(wasRecentlyMovedInByLeader([moveLog({ gapIdentified: "X department membership was reallocated by an administrator." })], 42, 5, now)).toBe(false);
+    expect(wasRecentlyMovedInByLeader([moveLog()], 43, 5, now)).toBe(false);
+    expect(wasRecentlyMovedInByLeader([moveLog()], 42, 6, now)).toBe(false);
+    expect(wasRecentlyMovedInByLeader([moveLog({ notes: "not json" })], 42, 5, now)).toBe(false);
+  });
+});
