@@ -1,0 +1,76 @@
+/** @vitest-environment jsdom */
+/** Code Ready team page (stage 2): says only the next step, never the total, and holds a seat for a learner who has not paid. */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, fireEvent, cleanup, screen } from "@testing-library/react";
+import { trpc } from "@/lib/trpc";
+import CodeReadyTeam from "./CodeReadyTeam";
+
+let routeCode: string | undefined;
+vi.mock("wouter", () => ({ useParams: () => ({ code: routeCode }) }));
+vi.mock("@/lib/trpc", () => {
+  const mutation = () => ({ useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined })) });
+  return {
+    trpc: {
+      useUtils: () => ({ codeReady: { me: { invalidate: vi.fn() }, mySessions: { invalidate: vi.fn() } } }),
+      codeReady: {
+        me: { useQuery: vi.fn() },
+        preview: { useQuery: vi.fn() },
+        mySessions: { useQuery: vi.fn(() => ({ data: [] })) },
+        createTeam: mutation(), join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
+      },
+    },
+  };
+});
+
+const meWith = (over: Record<string, unknown>) =>
+  vi.mocked(trpc.codeReady.me.useQuery).mockReturnValue({ isLoading: false, error: null, data: { paidKes: 0, stage: 0, features: [], nextStep: "Next: KES 1,000 starts your team.", team: null, teamLine: null, handsOn: null, ...over } } as never);
+
+describe("CodeReadyTeam", () => {
+  beforeEach(() => { routeCode = undefined; });
+  afterEach(cleanup);
+
+  it("tells a learner who has not paid what the first step is and does not quote the total", () => {
+    meWith({});
+    render(<CodeReadyTeam />);
+    expect(screen.getByText(/Next: KES 1,000/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("7,000");
+  });
+
+  it("shows the team, the share prompt and a WhatsApp link once in a team", () => {
+    meWith({
+      paidKes: 1000,
+      nextStep: "Next: KES 2,000 opens ACLS with your team.",
+      teamLine: "Your team has 2. You can run simulations now.",
+      team: {
+        team: { id: 1, code: "ABCDEFGH", name: "Ward 5B", facilityName: "Test Hospital", wardName: "5B", county: "Nairobi", mode: "ward", visibility: "private", handsOnLocked: false, organiserUserId: 1 },
+        members: [
+          { userId: 1, firstName: "Wanjiru", isOrganiser: true, isYou: true, paidKes: 1000 },
+          { userId: 2, firstName: "Otieno", isOrganiser: false, isYou: false, paidKes: 3000 },
+        ],
+      },
+    });
+    render(<CodeReadyTeam />);
+    expect(screen.getByText("Ward 5B")).toBeTruthy();
+    expect(screen.getByText("Bring a colleague into your cohort")).toBeTruthy();
+    const whatsapp = screen.getByText("WhatsApp").closest("a")!;
+    expect(whatsapp.getAttribute("href")).toContain("https://wa.me/?text=");
+    expect((screen.getByLabelText("Bring a colleague into your cohort") as HTMLInputElement).value).toContain("/code-ready/join/ABCDEFGH");
+    expect(screen.getByText("Next: KES 2,000 opens ACLS with your team.")).toBeTruthy();
+  });
+
+  it("shows the invitation for someone following a link, with the first-payment wording", () => {
+    routeCode = "ABCDEFGH";
+    meWith({});
+    vi.mocked(trpc.codeReady.preview.useQuery).mockReturnValue({ data: { name: "Ward 5B", wardName: "5B", facilityName: "Test Hospital", memberCount: 3, organiserFirstName: "Wanjiru", status: "forming" } } as never);
+    render(<CodeReadyTeam />);
+    expect(screen.getByText(/Wanjiru invited you to Ward 5B/)).toBeTruthy();
+    expect(screen.getByText(/Start with KES 1,000/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Join Ward 5B"));
+  });
+
+  it("shows a plain message when teams are not open yet", () => {
+    vi.mocked(trpc.codeReady.me.useQuery).mockReturnValue({ isLoading: false, error: { message: "nope" }, data: undefined } as never);
+    render(<CodeReadyTeam />);
+    expect(screen.getByText("Code Ready teams are not open yet.")).toBeTruthy();
+  });
+});
