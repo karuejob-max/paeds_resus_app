@@ -1,0 +1,189 @@
+import { z } from "zod";
+import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import { TRPCError } from "@trpc/server";
+import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
+import { getDb } from "../db";
+import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
+import { codeReadyEnrollments, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, users } from "../../drizzle/schema";
+import {
+  CodeReadyError,
+  codeReadyTeamsEnabled,
+  createTeam,
+  creditPayment,
+  getActiveMembership,
+  getPaidKes,
+  joinOrRemember,
+  leaveTeam,
+  listOpenTeams,
+  memberIds,
+  myTeamView,
+  takeSeat,
+  teamPreview,
+} from "../lib/code-ready-teams";
+import { paidStage, unlockedFeatures, nextStep } from "@shared/code-ready-pricing";
+import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
+import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_ROLES, teamRoomScenarios } from "@shared/acls-team-room";
+import type { AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
+
+const code = z.string().transform(normaliseTeamCode).refine(isTeamCode, "That is not a team code");
+const mode = z.enum(["ward", "open_local", "open_online"]);
+
+/** Turns a rules failure into a clean tRPC error; anything else is a real fault and is left to surface. */
+async function guard<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof CodeReadyError) {
+      const trpcCode = e.block === "not_found" ? "NOT_FOUND" : e.block === "not_organiser" ? "FORBIDDEN" : e.block === "bad_request" ? "BAD_REQUEST" : "CONFLICT";
+      throw new TRPCError({ code: trpcCode, message: e.message });
+    }
+    throw e;
+  }
+}
+
+async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+  return db;
+}
+
+const learnerProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  assertTrainingWorkspaceOrAdmin(ctx.user);
+  if (!codeReadyTeamsEnabled(ctx.user)) throw new TRPCError({ code: "NOT_FOUND", message: "Code Ready teams are not open yet." });
+  return next();
+});
+
+const newRoomCode = () => Array.from({ length: 6 }, () => TEAM_ROOM_CODE_ALPHABET[randomInt(TEAM_ROOM_CODE_ALPHABET.length)]).join("");
+
+export const codeReadyRouter = router({
+  /** Where the learner stands: what they have paid, which step is next, and their team. */
+  me: learnerProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    const paidKes = await getPaidKes(db, ctx.user.id);
+    const team = await myTeamView(db, ctx.user.id);
+    const features = unlockedFeatures(paidKes, { cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
+    return {
+      paidKes,
+      stage: paidStage(paidKes),
+      features,
+      nextStep: nextStep(paidKes)?.wording ?? null,
+      team,
+      teamLine: team ? teamFillLine(team.members.length) : null,
+      handsOn: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)) : null,
+    };
+  }),
+
+  /** What anyone holding a link may see about a team. */
+  preview: learnerProcedure.input(z.object({ code })).query(async ({ input }) => guard(async () => teamPreview(await requireDb(), input.code))),
+
+  createTeam: learnerProcedure
+    .input(z.object({ name: z.string().trim().min(2).max(120), facilityName: z.string().trim().max(255).optional(), wardName: z.string().trim().max(160).optional(), county: z.string().trim().max(80).optional(), mode }))
+    .mutation(async ({ ctx, input }) => guard(async () => createTeam(await requireDb(), ctx.user.id, { ...input, mode: input.mode as TeamMode }))),
+
+  /** Join by link. If the first payment is not in yet, the team is remembered and joined when the payment lands. */
+  join: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => joinOrRemember(await requireDb(), ctx.user.id, input.code))),
+
+  move: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => takeSeat(await requireDb(), ctx.user.id, input.code, true))),
+
+  leave: learnerProcedure.mutation(async ({ ctx }) => guard(async () => leaveTeam(await requireDb(), ctx.user.id))),
+
+  /** Open teams a solo learner could join, nearest first. */
+  openTeams: learnerProcedure.input(z.object({ county: z.string().trim().max(80).optional() }).optional()).query(async ({ input }) => {
+    const db = await requireDb();
+    const teams = await listOpenTeams(db, input?.county ?? null);
+    return teams.map(({ id: _id, createdAtMs: _c, ...t }) => t);
+  }),
+
+  /** One tap for a learner with no colleagues: the best open team near them, or online. */
+  joinOpenTeam: learnerProcedure.input(z.object({ county: z.string().trim().max(80).optional() }).optional()).mutation(async ({ ctx, input }) =>
+    guard(async () => {
+      const db = await requireDb();
+      const teams = await listOpenTeams(db, null);
+      const pick = pickOpenTeam(teams, input?.county ?? null);
+      if (!pick) throw new CodeReadyError("not_found", "No open team has a seat right now. You can start one and others will find it.");
+      return joinOrRemember(db, ctx.user.id, pick.code);
+    })),
+
+  /** Organiser books a simulation time for the team. */
+  scheduleSession: learnerProcedure
+    .input(z.object({ scheduledFor: z.coerce.date(), scenarioId: z.string().max(64).optional() }))
+    .mutation(async ({ ctx, input }) =>
+      guard(async () => {
+        const db = await requireDb();
+        const view = await myTeamView(db, ctx.user.id);
+        if (!view) throw new CodeReadyError("not_found", "You are not in a team.");
+        if (view.team.organiserUserId !== ctx.user.id) throw new CodeReadyError("not_organiser", "Only the team organiser books simulation times.");
+        if (view.members.length < TEAM_MIN_FOR_ROOM) throw new CodeReadyError("bad_request", `A simulation room needs at least ${TEAM_MIN_FOR_ROOM} people in the team.`);
+        if (input.scheduledFor.getTime() < Date.now() - 60_000) throw new CodeReadyError("bad_request", "Pick a time in the future.");
+        if (input.scenarioId && !teamRoomScenarios().includes(input.scenarioId as AdultAclsScenarioId)) throw new CodeReadyError("bad_request", "That case is not available for team play.");
+        await db.insert(codeReadyTeamSessions).values({ teamId: view.team.id, scheduledFor: input.scheduledFor, scenarioId: input.scenarioId ?? null, createdByUserId: ctx.user.id });
+        await db.insert(codeReadyEvents).values({ teamId: view.team.id, userId: ctx.user.id, kind: "session_scheduled", detail: input.scheduledFor.toISOString() });
+        return { ok: true as const };
+      })),
+
+  mySessions: learnerProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    const m = await getActiveMembership(db, ctx.user.id);
+    if (!m) return [];
+    return db
+      .select({ id: codeReadyTeamSessions.id, scheduledFor: codeReadyTeamSessions.scheduledFor, scenarioId: codeReadyTeamSessions.scenarioId, roomCode: codeReadyTeamSessions.roomCode, status: codeReadyTeamSessions.status })
+      .from(codeReadyTeamSessions)
+      .where(and(eq(codeReadyTeamSessions.teamId, m.teamId), gte(codeReadyTeamSessions.scheduledFor, sql`(NOW() - INTERVAL 1 DAY)`)))
+      .orderBy(asc(codeReadyTeamSessions.scheduledFor))
+      .limit(20);
+  }),
+
+  /** Opens the simulation room for a booked session. The room code stays private to the team (see acls-team join). */
+  openSessionRoom: learnerProcedure
+    .input(z.object({ sessionId: z.number().int().positive(), role: z.enum(TEAM_ROOM_ROLES) }))
+    .mutation(async ({ ctx, input }) =>
+      guard(async () => {
+        const db = await requireDb();
+        const m = await getActiveMembership(db, ctx.user.id);
+        const [s] = await db.select().from(codeReadyTeamSessions).where(eq(codeReadyTeamSessions.id, input.sessionId)).limit(1);
+        if (!m || !s || s.teamId !== m.teamId) throw new CodeReadyError("not_found", "That session is not one of your team's.");
+        if (s.status === "cancelled") throw new CodeReadyError("bad_request", "That session was cancelled.");
+        if (s.roomCode) return { roomCode: s.roomCode, created: false as const };
+        const scenarioId = (s.scenarioId as AdultAclsScenarioId | null) ?? teamRoomScenarios()[0];
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const c = newRoomCode();
+          try {
+            const res = (await db.execute(sql`INSERT INTO acls_team_rooms (code, scenario_id, seed, host_id) VALUES (${c}, ${scenarioId}, ${randomInt(1, 2_000_000_000)}, ${ctx.user.id})`)) as unknown as any[];
+            await db.execute(sql`INSERT INTO acls_team_members (room_id, user_id, role) VALUES (${Number(res[0].insertId)}, ${ctx.user.id}, ${input.role})`);
+            const claimed = await db.update(codeReadyTeamSessions).set({ roomCode: c, status: "open" }).where(and(eq(codeReadyTeamSessions.id, s.id), sql`${codeReadyTeamSessions.roomCode} IS NULL`));
+            if (Number((claimed as any)[0]?.affectedRows ?? 0) !== 1) {
+              const [again] = await db.select().from(codeReadyTeamSessions).where(eq(codeReadyTeamSessions.id, s.id)).limit(1);
+              return { roomCode: again?.roomCode ?? c, created: false as const };
+            }
+            await db.insert(codeReadyEvents).values({ teamId: s.teamId, userId: ctx.user.id, kind: "room_opened", detail: c });
+            return { roomCode: c, created: true as const };
+          } catch (e) {
+            if (attempt === 4) throw e;
+          }
+        }
+        throw new CodeReadyError("bad_request", "Could not open the room. Try again.");
+      })),
+
+  /** Admin: record a payment received outside M-Pesa checkout (bank, cash) or carry one over. Idempotent on the reference. */
+  adminRecordPayment: adminProcedure
+    .input(z.object({ userId: z.number().int().positive(), amountKes: z.number().int().positive().max(100_000), kind: z.enum(["bank", "cash", "carried_over", "admin_credit"]), reference: z.string().trim().min(3).max(120), note: z.string().trim().max(255).optional() }))
+    .mutation(async ({ ctx, input }) => guard(async () => creditPayment(await requireDb(), { ...input, recordedByUserId: ctx.user.id }))),
+
+  /** Admin: where every team stands, for the operational brief. No learner contact details. */
+  adminOverview: adminProcedure.query(async () => {
+    const db = await requireDb();
+    const teams = await db.select().from(codeReadyTeams).orderBy(sql`${codeReadyTeams.createdAt} DESC`).limit(200);
+    const out = [];
+    for (const t of teams) {
+      const ids = await memberIds(db, t.id);
+      const paid = ids.length
+        ? await db.select({ paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(sql`${codeReadyEnrollments.userId} IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`)
+        : [];
+      const [org] = await db.select({ name: users.name }).from(users).where(eq(users.id, t.organiserUserId)).limit(1);
+      out.push({ id: t.id, code: t.code, name: t.name, facilityName: t.facilityName, wardName: t.wardName, county: t.county, mode: t.mode, status: t.status, members: ids.length, organiser: org?.name ?? "", hands_on: handsOnBookable(paid.map((p: any) => p.paidKes)), createdAt: t.createdAt });
+    }
+    return out;
+  }),
+
+});

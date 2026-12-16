@@ -158,6 +158,7 @@ import { adminNotifications } from "./routers/admin-notifications";
 import { ownerAlertsRouter } from "./routers/owner-alerts";
 import { aclsDrillsRouter } from "./routers/acls-drills";
 import { aclsTeamRouter } from "./routers/acls-team";
+import { codeReadyRouter } from "./routers/code-ready";
 import { acquisitionRouter } from "./routers/acquisition";
 import { aclsReviewRouter } from "./routers/acls-review";
 import { institutionDepartmentReconciliation } from "./routers/institution-department-reconciliation";
@@ -654,6 +655,7 @@ export const appRouter = router({
   ownerAlerts: ownerAlertsRouter,
   aclsDrills: aclsDrillsRouter,
   aclsTeam: aclsTeamRouter,
+  codeReady: codeReadyRouter,
   acquisition: acquisitionRouter,
   aclsReview: aclsReviewRouter,
   institutionDepartmentReconciliation,

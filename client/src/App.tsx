@@ -50,6 +50,7 @@ const AdminHub = lazy(() => import("./pages/AdminHub"));
 const AdminAccessGrants = lazy(() => import("./pages/AdminAccessGrants"));
 const AdminPricing = lazy(() => import("./pages/AdminPricing"));
 const AdminCodeReady = lazy(() => import("./pages/AdminCodeReady"));
+const CodeReadyTeam = lazy(() => import("./pages/CodeReadyTeam"));
 const AdminReports = lazy(() => import("./pages/AdminReports"));
 const AdminUser360 = lazy(() => import("./pages/AdminUser360"));
 const AdminMpesaReconciliation = lazy(() => import("./pages/AdminMpesaReconciliation"));
@@ -849,6 +850,16 @@ function Router() {
           <Route path="/aha-courses/practice">{() => (
             <RoleGate allowed={["provider"]}>
               <AHAPracticeLab />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/team">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyTeam />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/join/:code">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyTeam />
             </RoleGate>
           )}</Route>
           <Route path="/simulation-hub">{() => (

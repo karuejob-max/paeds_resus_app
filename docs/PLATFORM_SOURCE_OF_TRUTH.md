@@ -555,6 +555,9 @@ Provider identity (users + providerProfiles)
     │          shared certificate ledger and are separately identifiable from
     │          official AHA certificates.
     │
+    ├── Code Ready (codeReadyEnrollments + codeReadyPaymentEntries + codeReadyTeams + codeReadyTeamMembers + codeReadyTeamSessions + codeReadyEvents; migration 0226)
+    │       └── a learner's KES 7,000 payment ladder (billing stays per person), and the ward teams of 6 to 8 who train together; not live until the switch CODE_READY_TEAMS_ENABLED is on
+    │
     ├── Institutional Life Support state (enrollments + institutionalTrainingOrders + institutionalTrainingOrderProviders + ilsCredentialRequests)
     │       └── feeds Paeds Resus competency certification, institution-paid provider cohorts, and separately reviewed AHA credentialing requests
     │
