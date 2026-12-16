@@ -1,6 +1,7 @@
 /**
  * Canonical facility registry — search, resolve merges, sync institutions, geographic rollups.
  */
+import { countyKey } from "../../shared/code-ready-team-form";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import {
@@ -270,6 +271,7 @@ export async function ensureFacilityRegistrySeeded() {
 export async function searchCareFacilities(input: {
   query: string;
   country?: string;
+  county?: string;
   limit?: number;
 }): Promise<{ results: FacilitySearchResult[] }> {
   await ensureFacilityRegistrySeeded();
@@ -281,6 +283,8 @@ export async function searchCareFacilities(input: {
   if (q.length < 1) return { results: [] };
 
   const pattern = `%${q}%`;
+  const wantedCounty = input.county ? countyKey(input.county) : "";
+  const inCounty = (column: unknown) => sql`LOWER(REPLACE(REPLACE(REPLACE(${column}, '''', ''), '-', ''), ' ', '')) = ${wantedCounty}`;
 
   // Official registry matches become care facilities (one per MFL code) so a reporter can pick them.
   // Only official numeric codes qualify; the old sample rows never appear.
@@ -292,6 +296,7 @@ export async function searchCareFacilities(input: {
         sql`${kmhflFacilities.code} ${OFFICIAL_CODE_SQL}`,
         or(isNull(kmhflFacilities.operationalStatus), sql`${kmhflFacilities.operationalStatus} <> 'non_operational'`),
         or(like(kmhflFacilities.name, pattern), like(kmhflFacilities.code, `${q}%`)),
+        wantedCounty ? inCounty(kmhflFacilities.county) : undefined,
       ),
     )
     .limit(limit);
@@ -303,6 +308,7 @@ export async function searchCareFacilities(input: {
     isNull(careFacilities.mergedIntoId),
     or(like(careFacilities.name, pattern), like(careFacilities.mflCode, `${q}%`)),
   ];
+  if (wantedCounty) filters.push(inCounty(careFacilities.county));
   if (input.country?.trim()) {
     filters.push(eq(careFacilities.country, input.country.trim()));
   }

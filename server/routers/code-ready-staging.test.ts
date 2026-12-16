@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/mysql-core";
-import { certificates, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
+import { careFacilities, certificates, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
 import { appRouter } from "../routers";
 import { getDb } from "../db";
 import type { TrpcContext } from "../_core/context";
@@ -14,7 +14,7 @@ import { loadReceiptData, signReceiptToken, verifyReceiptToken } from "../lib/pa
 /**
  * Real-router Code Ready teams test against a DISPOSABLE local database (same fail-closed rule as the IERS staging
  * tests): CODE_READY_STAGING_ENABLE=1, and CODE_READY_STAGING_DATABASE_URL points at localhost with "staging" in the
- * database name. Migrations 0226 to 0230 must already be applied. Never run this against production.
+ * database name. Migrations 0226 to 0232 must already be applied. Never run this against production.
  *
  *   CODE_READY_STAGING_ENABLE=1 CODE_READY_STAGING_DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging \
  *   DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging pnpm run test:code-ready:staging
@@ -54,7 +54,7 @@ const ctxFor = (id: number, role: "user" | "admin" = "user"): TrpcContext => ({
 });
 const as = (id: number, role: "user" | "admin" = "user") => appRouter.createCaller(ctxFor(id, role));
 
-const LEGACY = [nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments, certificates];
+const LEGACY = [careFacilities, nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments, certificates];
 /** Bare copies of the old ledgers: every column nullable, which is all a read-only carry-over needs. */
 const bareTable = (t: (typeof LEGACY)[number]) => {
   const c = getTableConfig(t);
@@ -90,9 +90,9 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
   });
 
   it("will not let an unpaid learner start a team, then lets them after KES 1,000", async () => {
-    await expect(as(uid(0)).codeReady.createTeam({ name: "Ward 5B", mode: "ward" })).rejects.toThrow(/first KES 1,000/);
+    await expect(as(uid(0)).codeReady.createTeam({ name: "Code Ready team", mode: "ward" })).rejects.toThrow(/first KES 1,000/);
     const a = await paidUser(0);
-    const t = await a.codeReady.createTeam({ name: "Ward 5B", wardName: "5B", facilityName: "Test Hospital", mode: "ward" });
+    const t = await a.codeReady.createTeam({ name: "ICU team", wardName: "ICU", mode: "ward" });
     expect(t.code).toHaveLength(8);
     const me = await a.codeReady.me();
     expect(me.paidKes).toBe(1000);
@@ -136,7 +136,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
 
   it("gives the last seat to only one of two people who ask at once", async () => {
     const owner = await paidUser(10);
-    const { code } = await owner.codeReady.createTeam({ name: "Race team", mode: "ward" });
+    const { code } = await owner.codeReady.createTeam({ name: "Code Ready team", mode: "ward" });
     for (let n = 11; n <= 16; n++) await (await paidUser(n)).codeReady.join({ code }); // 7 in the team
     const x = await paidUser(17);
     const y = await paidUser(18);
@@ -147,7 +147,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
 
   it("moves a learner to another team, payments staying with them, and hands the organiser role on", async () => {
     const other = await paidUser(20);
-    const { code: otherCode } = await other.codeReady.createTeam({ name: "Ward 7", mode: "ward" });
+    const { code: otherCode } = await other.codeReady.createTeam({ name: "Code Ready team", mode: "ward" });
     const mover = as(uid(3));
     const before = (await mover.codeReady.me()).paidKes;
     await mover.codeReady.move({ code: otherCode });
@@ -163,7 +163,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
 
   it("closes a team when the last member leaves, and refuses a join into it", async () => {
     const solo = await paidUser(21);
-    const { code } = await solo.codeReady.createTeam({ name: "Ghost", mode: "ward" });
+    const { code } = await solo.codeReady.createTeam({ name: "Code Ready team", mode: "ward" });
     await solo.codeReady.leave();
     const late = await paidUser(22);
     await expect(late.codeReady.join({ code })).rejects.toThrow(/closed/);
@@ -171,19 +171,19 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
 
   it("finds an open team for a learner with no colleagues, local before online", async () => {
     const host = await paidUser(23);
-    await host.codeReady.createTeam({ name: "Open Nairobi", county: "Nairobi", mode: "open_local" });
+    await host.codeReady.createTeam({ name: "Code Ready day team", county: "Nairobi", mode: "open_local" });
     const host2 = await paidUser(24);
-    await host2.codeReady.createTeam({ name: "Open online", mode: "open_online" });
+    await host2.codeReady.createTeam({ name: "Code Ready night team", mode: "open_online" });
     const solo = await paidUser(25);
     const r = await solo.codeReady.joinOpenTeam({ county: "Nairobi" });
     expect(r).toMatchObject({ joined: true });
-    expect((await solo.codeReady.me()).team?.team.name).toBe("Open Nairobi");
-    expect((await solo.codeReady.openTeams({ county: "Mombasa" })).map((t) => t.name)).toContain("Open online");
+    expect((await solo.codeReady.me()).team?.team.name).toBe("Code Ready day team");
+    expect((await solo.codeReady.openTeams({ county: "Mombasa" })).map((t) => t.name)).toContain("Code Ready night team");
   });
 
   it("books a session, opens a private room, and keeps outsiders out of it", async () => {
     const org = await paidUser(30);
-    const { code } = await org.codeReady.createTeam({ name: "Sim team", mode: "ward" });
+    const { code } = await org.codeReady.createTeam({ name: "Code Ready team", mode: "ward" });
     const mate = await paidUser(31);
     await mate.codeReady.join({ code });
     const outsider = await paidUser(32);
@@ -264,7 +264,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
 
   it("charges the next step by M-Pesa, credits it once, and joins the team followed before paying", async () => {
     const host = await paidUser(50);
-    const { code } = await host.codeReady.createTeam({ name: "Pay team", mode: "ward" });
+    const { code } = await host.codeReady.createTeam({ name: "Code Ready team", mode: "ward" });
     const u = as(uid(51));
     await u.codeReady.join({ code });
     const started = await u.codeReady.pay({ phoneNumber: "0712345678" });
@@ -281,7 +281,21 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     expect(me.team?.team.code).toBe(code);
     expect((await u.codeReady.paymentStatus({ paymentId: started.paymentId })).status).toBe("completed");
     await expect(as(uid(50)).codeReady.paymentStatus({ paymentId: started.paymentId })).rejects.toThrow(/not found/);
-    expect((await u.codeReady.pay({ phoneNumber: "0712345678", payAll: true })).amountKes).toBe(6000);
+    expect((await u.codeReady.pay({ phoneNumber: "0712345678", amountKes: 6000 })).amountKes).toBe(6000);
+  });
+
+  it("takes the team's place from the facility list and checks the chosen amount", async () => {
+    await db.execute(sql`INSERT INTO careFacilities (id, name, county, country) VALUES (9901, 'Test County Hospital', 'MURANGA', 'Kenya') ON DUPLICATE KEY UPDATE name = name`);
+    const u = await paidUser(70);
+    await expect(u.codeReady.createTeam({ name: "ICU team", wardName: "Made up ward", facilityId: 9901, mode: "ward" })).rejects.toThrow(/ward from the list/);
+    await expect(u.codeReady.createTeam({ name: "My own words", wardName: "ICU", facilityId: 9901, mode: "ward" })).rejects.toThrow(/team name from the list/);
+    await u.codeReady.createTeam({ name: "ICU team", wardName: "ICU", facilityId: 9901, county: "Nairobi", mode: "ward" });
+    expect((await u.codeReady.me()).team?.team).toMatchObject({ facilityName: "Test County Hospital", county: "Murang'a" });
+    const [[saved]] = (await db.execute(sql`SELECT facilityId AS f FROM codeReadyTeams WHERE organiserUserId = ${uid(70)}`)) as unknown as [[{ f: number }]];
+    expect(saved.f).toBe(9901);
+    await expect(u.codeReady.pay({ phoneNumber: "0712345678", amountKes: 1999 })).rejects.toThrow(/between KES 2,000 and KES 6,000/);
+    await expect(u.codeReady.pay({ phoneNumber: "0712345678", amountKes: 6001 })).rejects.toThrow(/between/);
+    expect((await u.codeReady.pay({ phoneNumber: "0712345678", amountKes: 3500 })).amountKes).toBe(3500);
   });
 
   it("ignores callbacks that are not Code Ready, records a refusal, and does not charge NERP or IERP learners", async () => {

@@ -117,7 +117,7 @@ async function endSeat(tx: Db, team: typeof codeReadyTeams.$inferSelect, userId:
 export async function createTeam(
   db: Db,
   userId: number,
-  input: { name: string; facilityName?: string | null; wardName?: string | null; county?: string | null; mode: TeamMode },
+  input: { name: string; facilityName?: string | null; facilityId?: number | null; wardName?: string | null; county?: string | null; mode: TeamMode },
 ) {
   return db.transaction(async (tx: Db) => {
     const paidKes = await getPaidKes(tx, userId);
@@ -133,6 +133,7 @@ export async function createTeam(
           name: input.name.trim(),
           organiserUserId: userId,
           facilityName: input.facilityName?.trim() || null,
+          facilityId: input.facilityId ?? null,
           wardName: input.wardName?.trim() || null,
           county: input.county?.trim() || null,
           mode: input.mode,

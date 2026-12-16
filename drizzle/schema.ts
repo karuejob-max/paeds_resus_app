@@ -11293,6 +11293,8 @@ export const codeReadyTeams = mysqlTable(
     name: varchar("name", { length: 120 }).notNull(),
     organiserUserId: int("organiserUserId").notNull(),
     facilityName: varchar("facilityName", { length: 255 }),
+    /** careFacilities.id: one Ministry of Health facility, so a team can be linked to its institution. */
+    facilityId: int("facilityId"),
     wardName: varchar("wardName", { length: 160 }),
     county: varchar("county", { length: 80 }),
     mode: mysqlEnum("mode", ["ward", "open_local", "open_online"]).default("ward").notNull(),

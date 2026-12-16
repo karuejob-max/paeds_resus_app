@@ -23,6 +23,7 @@ export const facilitiesRouter = router({
       z.object({
         query: z.string().min(1).max(120),
         country: z.string().max(128).optional(),
+        county: z.string().max(80).optional(),
         limit: z.number().int().min(1).max(20).default(12),
       })
     )
