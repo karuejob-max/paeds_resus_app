@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "wouter";
 import { Loader2, MessageCircle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,8 +37,46 @@ export default function CodeReadyTeam() {
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
       {data.legacy ? <LegacyCard legacy={data.legacy} onChange={refresh} /> : null}
-      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : data.nextStep ?? ""} onDone={refresh} /> : null}
+      {!data.legacy && data.nextStep ? <PayCard nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
+      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
     </div>
+  );
+}
+
+function PayCard({ nextStepText, paidKes, onPaid }: { nextStepText: string; paidKes: number; onPaid: () => void }) {
+  const [phone, setPhone] = useState("");
+  const [paymentId, setPaymentId] = useState<number | null>(null);
+  const pay = trpc.codeReady.pay.useMutation({ onSuccess: (r) => setPaymentId(r.paymentId) });
+  const status = trpc.codeReady.paymentStatus.useQuery(
+    { paymentId: paymentId ?? 0 },
+    { enabled: paymentId !== null, refetchInterval: (q) => (q.state.data && q.state.data.status !== "pending" ? false : 4000) },
+  );
+  const state = paymentId === null ? null : status.data?.status ?? "pending";
+  useEffect(() => {
+    if (state === "completed") onPaid();
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const send = (payAll: boolean) => { setPaymentId(null); pay.mutate({ phoneNumber: phone, payAll }); };
+  const busy = pay.isPending || state === "pending";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{nextStepText}</CardTitle>
+        <CardDescription>{paidKes > 0 ? `You have paid ${kes(paidKes)}.` : "Pay by M-Pesa. Fees are not refundable."}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <Label htmlFor="mpesa-phone">M-Pesa number</Label>
+        <Input id="mpesa-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" />
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => send(false)} disabled={phone.trim().length < 9 || busy}>Pay this step</Button>
+          <Button variant="ghost" onClick={() => send(true)} disabled={phone.trim().length < 9 || busy}>Pay everything left</Button>
+        </div>
+        {state === "pending" ? <p className="text-sm">Check your phone and enter your M-Pesa PIN.</p> : null}
+        {state === "completed" ? <p className="text-sm">Payment received.</p> : null}
+        {state === "failed" ? <p className="text-sm text-destructive">That payment did not go through. Try again, or contact support if M-Pesa took the money.</p> : null}
+        {pay.error ? <p className="text-sm text-destructive" role="alert">{pay.error.message}</p> : null}
+        <p className="text-xs text-muted-foreground">By paying you accept the <a className="underline" href="/terms">Terms of Use</a>.</p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -163,7 +201,6 @@ function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void 
             <div className="flex gap-2"><Input id="team-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
               <Button asChild variant="outline"><a href={whatsappShareUrl(message)} target="_blank" rel="noreferrer"><MessageCircle className="mr-1 h-4 w-4" aria-hidden />WhatsApp</a></Button></div>
           </div>
-          {data.nextStep && !data.legacy ? <p className="text-sm font-medium">{data.nextStep}</p> : null}
         </CardContent>
       </Card>
       <Sessions isOrganiser={isOrganiser} />
