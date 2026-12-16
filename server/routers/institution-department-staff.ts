@@ -6,7 +6,7 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertInstitutionScope } from "../lib/institution-scope";
 import { INTERN_DESIGNATIONS } from "../lib/intern-placements";
-import { recordStaffDeparture } from "../lib/department-departure";
+import { recordDepartureInput, recordStaffDeparture } from "../lib/department-departure";
 
 const notIntern = or(isNull(institutionalStaffMembers.designation), notInArray(institutionalStaffMembers.designation, [...INTERN_DESIGNATIONS]));
 /** Someone whose institution link was ended (they left, or were removed) is not part of a department any more, even if the roster row was kept. */
@@ -57,11 +57,7 @@ export const institutionDepartmentStaffRouter = router({
    * and keeps all history. Moving someone to another department is a different action (reallocate), not this one.
    */
   recordDeparture: protectedProcedure
-    .input(z.object({
-      institutionId: z.number().int().positive(),
-      staffMemberId: z.number().int().positive(),
-      reason: z.string().trim().min(10, "Say why, in at least 10 characters. For example: resigned, last day 30 November.").max(1000),
-    }))
+    .input(recordDepartureInput)
     .mutation(async ({ ctx, input }) => {
       const db = await dbOrThrow();
       const scope = await assertInstitutionScope(db, ctx.user, input.institutionId, "any");

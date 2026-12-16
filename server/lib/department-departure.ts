@@ -1,5 +1,6 @@
 import { and, eq, gte, inArray, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { z } from "zod";
 import type { getDb } from "../db";
 import {
   inAppNotifications,
@@ -50,6 +51,18 @@ export function assertMayRecordDeparture(scope: Pick<InstitutionScope, "kind" | 
   }
 }
 
+/**
+ * Input for recording that someone has left. The leader must explicitly confirm the person has resigned or left the
+ * hospital (a person who has only changed department is a "move", not this); the server refuses anything else.
+ */
+export const recordDepartureInput = z.object({
+  institutionId: z.number().int().positive(),
+  staffMemberId: z.number().int().positive(),
+  reason: z.string().trim().min(10, "Say why, in at least 10 characters. For example: resigned, last day 30 November.").max(1000),
+  confirmedLeftHospital: z.literal(true, { error: "Confirm that this person has resigned or left the hospital. If they only changed department, use Moved instead." }),
+});
+export type RecordDepartureInput = z.infer<typeof recordDepartureInput>;
+
 /** A Head or Deputy cannot mark someone Left for this long after a department leader moved them into the ward. */
 export const RECENT_MOVE_IN_DAYS = 30;
 
@@ -83,7 +96,7 @@ export async function recordStaffDeparture(
   db: Db,
   scope: InstitutionScope,
   user: { id: number; name?: string | null },
-  input: { institutionId: number; staffMemberId: number; reason: string },
+  input: RecordDepartureInput,
 ) {
   const [staff] = await db
     .select({
@@ -197,7 +210,7 @@ export async function recordStaffDeparture(
       gapIdentified: `${staff.staffName} was recorded as having left${staff.department ? ` ${staff.department}` : ""} by a department leader.`,
       systemChange: "STAFF_DEPARTURE_RECORDED",
       status: "completed",
-      notes: JSON.stringify({ staffMemberId: staff.id, userId: staff.userId, facilityDepartmentId: staff.facilityDepartmentId, reason, recordedByUserId: user.id, hadMembership: memberships.length > 0 }),
+      notes: JSON.stringify({ staffMemberId: staff.id, userId: staff.userId, facilityDepartmentId: staff.facilityDepartmentId, reason, recordedByUserId: user.id, hadMembership: memberships.length > 0, confirmedLeftHospital: true }),
     });
   });
 
