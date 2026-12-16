@@ -89,10 +89,10 @@ function PayCard({ nextStepText, paidKes, onPaid }: { nextStepText: string; paid
         <Input id="mpesa-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" />
         <Label htmlFor="mpesa-amount">Amount (KES)</Label>
         <Input id="mpesa-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
-        <p className="text-xs text-muted-foreground">{stepKes < balance ? `Pay ${kes(stepKes)} for this step, or more, up to ${kes(balance)}.` : `${kes(balance)} is left to pay.`}</p>
+        <p className="text-xs text-muted-foreground">{stepKes >= balance ? `${kes(balance)} is left to pay.` : paidKes > 0 ? `Pay ${kes(stepKes)} for this step, or more, up to ${kes(balance)}.` : `Pay ${kes(stepKes)} for this step, or more if you wish.`}</p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={send} disabled={phone.trim().length < 9 || !amountOk || busy}>{amountOk ? `Pay ${kes(amountKes)}` : "Pay"}</Button>
-          {stepKes < balance && amountKes !== balance ? <Button variant="ghost" onClick={() => setAmount(String(balance))}>Pay everything ({kes(balance)})</Button> : null}
+          <Button onClick={send} disabled={phone.trim().length < 9 || !amountOk || busy}>{amountKes === stepKes ? "Pay this step" : amountOk ? `Pay ${kes(amountKes)}` : "Pay"}</Button>
+          {stepKes < balance && amountKes !== balance ? <Button variant="ghost" onClick={() => setAmount(String(balance))}>Pay everything{paidKes > 0 ? ` (${kes(balance)})` : ""}</Button> : null}
         </div>
         {state === "pending" ? <p className="text-sm">Check your phone and enter your M-Pesa PIN.</p> : null}
         {state === "completed" ? <p className="text-sm">Payment received.</p> : null}

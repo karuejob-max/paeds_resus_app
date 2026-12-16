@@ -14,8 +14,8 @@ vi.mock("@/lib/trpc", () => {
   const mutation = () => ({ useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined })) });
   return {
     trpc: {
-      useUtils: () => ({ facilities: { search: { useQuery: vi.fn(() => ({ data: undefined })) } },
-      codeReady: { me: { invalidate: vi.fn() }, mySessions: { invalidate: vi.fn() } } }),
+      useUtils: () => ({ codeReady: { me: { invalidate: vi.fn() }, mySessions: { invalidate: vi.fn() } } }),
+      facilities: { search: { useQuery: vi.fn(() => ({ data: undefined })) } },
       codeReady: {
         me: { useQuery: vi.fn() },
         preview: { useQuery: vi.fn() },
