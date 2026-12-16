@@ -1,9 +1,9 @@
 # Terms of Use
 
 **Document:** TERMS_OF_USE_FULL.md  
-**Version:** 1.3.0  
+**Version:** 1.6.0  
 **Effective date:** 27 August 2026  
-**Last updated:** 5 December 2026  
+**Last updated:** 16 December 2026  
 **Status:** Counsel review draft — not legal advice  
 **Contracting entity:** Paeds Resus Limited, Nairobi, Kenya  
 
@@ -184,6 +184,10 @@ Applies if your designation is Permanent Nurse.
 
 - Registration requires a valid nursing licence number on file.
 - **Payment of KES 2,500 per month is required from enrolment — there is no deferral period.** Your account balance is checked against a running total of KES 2,500 for each full month since you joined; if your payments fall behind that pace, you will lose the ability to book further Phase 2 online simulation sessions until your payments catch up. Progress already recorded is not deleted while access is paused, and booking access resumes once you're caught up.
+
+#### 6.4.3 Moving into Code Ready
+
+NERP and IERP learners move into Code Ready. Payments already made are credited in full and stay with the learner. Stages already open stay open. The fee stays KES 15,000 with the AHA ACLS card. A learner whose card has not yet been bought may drop it, after which the fee is KES 7,000; any amount already paid above that becomes credit towards other Paeds Resus training or the yearly Code Ready check and is not refunded. All other payment terms in this section continue to apply.
 
 ### 6.5 Consumer protection
 
