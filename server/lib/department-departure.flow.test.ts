@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { recordStaffDeparture, wasRecentlyMovedInByLeader } from "./department-departure";
+import { recordDepartureInput, recordStaffDeparture, wasRecentlyMovedInByLeader } from "./department-departure";
 import {
   inAppNotifications,
   institutionDepartmentHeadEvents,
@@ -41,7 +41,7 @@ describe("recordStaffDeparture", () => {
 
   it("ends access and appointments, retires the roster row, logs it and tells admins and the person", async () => {
     const f = fakeDb([[staff], [account], [{ userId: 2 }], [], [], [{ id: 7, userId: 200, staffMemberId: 42, membershipStatus: "active" }], [], [{ id: 9, departmentId: 5 }], [], [], [], []]);
-    const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned, last day 30 November" });
+    const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned, last day 30 November", confirmedLeftHospital: true });
     expect(result).toMatchObject({ success: true, alreadyRemoved: false });
     expect(result.endedAppointments).toEqual(["Deputy Departmental Head appointment (1)"]);
     expect(f.db.transaction).toHaveBeenCalledTimes(1);
@@ -60,7 +60,7 @@ describe("recordStaffDeparture", () => {
 
   it("also works for a person with no membership row and no account", async () => {
     const f = fakeDb([[{ ...staff, userId: null }], [account], [], [], []]);
-    const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Left the hospital in October" });
+    const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Left the hospital in October", confirmedLeftHospital: true });
     expect(result).toMatchObject({ success: true, alreadyRemoved: false, endedAppointments: [] });
     expect(f.updates.some(u => u.table === institutionalStaffMembers && u.set.removedAt instanceof Date)).toBe(true);
     expect(f.inserts.some(i => i.table === institutionMembershipEvents)).toBe(false);
@@ -68,27 +68,27 @@ describe("recordStaffDeparture", () => {
 
   it("refuses a Head for a person in another department and changes nothing", async () => {
     const f = fakeDb([[{ ...staff, facilityDepartmentId: 6 }], [account], [], []]);
-    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November" })).rejects.toThrow(/Head or Deputy of this person's department/);
+    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November", confirmedLeftHospital: true })).rejects.toThrow(/Head or Deputy of this person's department/);
     expect(f.db.transaction).not.toHaveBeenCalled();
     expect(f.updates).toHaveLength(0);
   });
 
   it("stops a Deputy removing the Departmental Head", async () => {
     const f = fakeDb([[staff], [account], [], [{ id: 3 }]]);
-    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November" })).rejects.toThrow(/Only an administrator can record that a Head/);
+    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November", confirmedLeftHospital: true })).rejects.toThrow(/Only an administrator can record that a Head/);
     expect(f.db.transaction).not.toHaveBeenCalled();
   });
 
   it("is a no-op when the person was already retired", async () => {
     const f = fakeDb([[{ ...staff, removedAt: new Date() }], [account], [], []]);
-    const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November" });
+    const result = await recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November", confirmedLeftHospital: true });
     expect(result).toMatchObject({ success: true, alreadyRemoved: true });
     expect(f.db.transaction).not.toHaveBeenCalled();
   });
 
   it("rejects a person who is not in this institution", async () => {
     const f = fakeDb([[]]);
-    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 999, reason: "Resigned in November" })).rejects.toThrow(/not found/);
+    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 999, reason: "Resigned in November", confirmedLeftHospital: true })).rejects.toThrow(/not found/);
   });
 });
 
@@ -102,14 +102,14 @@ describe("move-in then Left loophole", () => {
 
   it("refuses a Head recording Left for someone a leader moved into the ward recently, changing nothing", async () => {
     const f = fakeDb([[staff], [account], [], [], [moveLog()]]);
-    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November" })).rejects.toThrow(/moved into this department in the last 30 days.*administrator/);
+    await expect(recordStaffDeparture(f.db, headScope as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November", confirmedLeftHospital: true })).rejects.toThrow(/moved into this department in the last 30 days.*administrator/);
     expect(f.db.transaction).not.toHaveBeenCalled();
     expect(f.updates).toHaveLength(0);
   });
 
   it("lets an administrator do it regardless, without even looking at the history", async () => {
     const f = fakeDb([[staff], [account], [], [], [], [], [], [], [], []]);
-    const result = await recordStaffDeparture(f.db, { ...headScope, kind: "admin", head: false, departmentIds: null } as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November" });
+    const result = await recordStaffDeparture(f.db, { ...headScope, kind: "admin", head: false, departmentIds: null } as any, caller, { institutionId: 1, staffMemberId: 42, reason: "Resigned in November", confirmedLeftHospital: true });
     expect(result).toMatchObject({ success: true, alreadyRemoved: false });
   });
 
@@ -122,5 +122,22 @@ describe("move-in then Left loophole", () => {
     expect(wasRecentlyMovedInByLeader([moveLog()], 43, 5, now)).toBe(false);
     expect(wasRecentlyMovedInByLeader([moveLog()], 42, 6, now)).toBe(false);
     expect(wasRecentlyMovedInByLeader([moveLog({ notes: "not json" })], 42, 5, now)).toBe(false);
+  });
+});
+
+describe("recordDepartureInput", () => {
+  const ok = { institutionId: 1, staffMemberId: 42, reason: "Resigned, last day 30 November", confirmedLeftHospital: true };
+  it("accepts a confirmed departure", () => {
+    expect(recordDepartureInput.safeParse(ok).success).toBe(true);
+  });
+  it("refuses a missing or false confirmation, with a message that points to Moved", () => {
+    for (const bad of [{ ...ok, confirmedLeftHospital: false }, { ...ok, confirmedLeftHospital: undefined }, { institutionId: 1, staffMemberId: 42, reason: ok.reason }]) {
+      const result = recordDepartureInput.safeParse(bad);
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues[0].message).toMatch(/resigned or left the hospital.*Moved/);
+    }
+  });
+  it("still needs a real reason", () => {
+    expect(recordDepartureInput.safeParse({ ...ok, reason: "left" }).success).toBe(false);
   });
 });
