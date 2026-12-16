@@ -11,20 +11,16 @@
  * called an AHA card. PALS and NRP bonus certificates are Paeds Resus certificates, never AHA cards.
  */
 
-/** The shilling-to-dollar rate every card figure below was set at. */
+/**
+ * The shilling-to-dollar rate used until an admin sets today's. The AHA card add-ons are priced in dollars
+ * (owner decision, 16 Dec 2026), so the rate changes only what a learner pays in shillings, never the price.
+ */
 export const CODE_READY_REFERENCE_KES_PER_USD = 130;
-/** Review the card add-ons when the rate moves more than this share away from the reference rate. */
-export const CODE_READY_RATE_REVIEW_SHARE = 0.05;
 
 export type CodeReadyCard = "bls" | "acls" | "pals";
 
-/**
- * AHA's fee per learner (eCard plus the required eBook) as the add-on is priced: the top of the owner's
- * range, in KES at the reference rate. Kept in dollars so the add-on follows the rate.
- */
-const CARD_PRICING_BASIS_KES_AT_REFERENCE: Record<CodeReadyCard, number> = { bls: 3_000, acls: 6_000, pals: 7_000 };
-/** The fixed handling fee Paeds Resus keeps on each card add-on. */
-export const CODE_READY_CARD_HANDLING_KES: Record<CodeReadyCard, number> = { bls: 500, acls: 2_000, pals: 2_500 };
+/** The AHA card add-on prices in US dollars. */
+export const CODE_READY_CARD_USD: Record<CodeReadyCard, number> = { bls: 27, acls: 62, pals: 73 };
 /**
  * What each card actually costs Paeds Resus per learner at the reference rate (owner figures, 15 Dec 2026),
  * used only to show the real margin in the admin preview. It is not a price.
@@ -38,31 +34,14 @@ export const CODE_READY_INSTRUCTOR_PAY_KES = 1_500;
 
 export const CODE_READY_CARD_LABEL: Record<CodeReadyCard, string> = { bls: "AHA BLS card", acls: "AHA ACLS card", pals: "AHA PALS card" };
 
-/** The dollar value of one card's pricing basis; the add-on is this times the live rate, plus handling. */
-function basisUsd(card: CodeReadyCard): number {
-  return CARD_PRICING_BASIS_KES_AT_REFERENCE[card] / CODE_READY_REFERENCE_KES_PER_USD;
-}
-
 function assertRate(kesPerUsd: number) {
   if (!Number.isFinite(kesPerUsd) || kesPerUsd <= 0) throw new Error("The shilling-to-dollar rate must be a positive number");
 }
 
-/** AHA's fee for a card at the given rate, rounded to the nearest KES 100 (the basis the add-on is priced from). */
-export function ahaCardFeeKes(card: CodeReadyCard, kesPerUsd: number = CODE_READY_REFERENCE_KES_PER_USD): number {
-  assertRate(kesPerUsd);
-  return Math.round((basisUsd(card) * kesPerUsd) / 100) * 100;
-}
-
-/** The AHA card add-on price: AHA's fee at the live rate plus the fixed handling fee. +3,500 / +8,000 / +9,500 at 130. */
+/** What the add-on costs in shillings at the given rate: the dollar price converted, to the nearest shilling. */
 export function cardAddOnKes(card: CodeReadyCard, kesPerUsd: number = CODE_READY_REFERENCE_KES_PER_USD): number {
-  return ahaCardFeeKes(card, kesPerUsd) + CODE_READY_CARD_HANDLING_KES[card];
-}
-
-/** True when the rate has moved more than 5% from 130 (above 136.50 or below 123.50), so the add-ons need a decision. */
-export function cardPricesNeedReview(kesPerUsd: number): boolean {
   assertRate(kesPerUsd);
-  const move = Math.abs(kesPerUsd - CODE_READY_REFERENCE_KES_PER_USD) / CODE_READY_REFERENCE_KES_PER_USD;
-  return move > CODE_READY_RATE_REVIEW_SHARE + 1e-9;
+  return Math.round(CODE_READY_CARD_USD[card] * kesPerUsd);
 }
 
 /** What is left for Paeds Resus on a card after AHA's real cost at the live rate (the cost scales with the rate). */
@@ -92,7 +71,7 @@ export function codeReadyPriceList(
     { key: "code_ready", label: "Code Ready (BLS and ACLS)", priceKes: CODE_READY_TOTAL_KES },
     { key: "add_on_bls", label: "AHA BLS card add-on", priceKes: bls },
     { key: "add_on_acls", label: "AHA ACLS card add-on", priceKes: acls },
-    { key: "code_ready_acls_card", label: "Code Ready with the AHA ACLS card (today's NERP and IERP)", priceKes: CODE_READY_TOTAL_KES + acls },
+    { key: "code_ready_acls_card", label: "Code Ready with the AHA ACLS card (new learners)", priceKes: CODE_READY_TOTAL_KES + acls },
     { key: "code_ready_both_cards", label: "Code Ready with both AHA cards", priceKes: CODE_READY_TOTAL_KES + bls + acls },
   ];
   if (isPalsCardOffered({ palsIssuingSiteAvailable: options.palsIssuingSiteAvailable === true })) {
@@ -229,8 +208,8 @@ export function stalledReminder(totalPaidKes: number): string | null {
 // Moving existing NERP and IERP learners. Their deal stays intact; nothing already opened closes.
 // ---------------------------------------------------------------------------------------------
 
-/** Today's NERP and IERP price: Code Ready plus the AHA ACLS card at the reference rate. */
-export const CODE_READY_LEGACY_TOTAL_WITH_CARD_KES = CODE_READY_TOTAL_KES + cardAddOnKes("acls");
+/** The NERP and IERP price with the AHA ACLS card. Their deal is fixed in shillings and does not follow the rate. */
+export const CODE_READY_LEGACY_TOTAL_WITH_CARD_KES = 15_000;
 
 export type LegacyMove = {
   /** What the learner owes in total on the new list. */
@@ -251,10 +230,9 @@ export function moveLegacyLearner(input: {
   keepsAclsCard: boolean;
   /** The furthest ladder stage already opened for them under NERP or IERP (0 to 4). */
   alreadyOpenedStage?: number;
-  kesPerUsd?: number;
 }): LegacyMove {
   const paidKes = Math.max(0, Number(input.paidKes) || 0);
-  const owedKes = input.keepsAclsCard ? CODE_READY_TOTAL_KES + cardAddOnKes("acls", input.kesPerUsd) : CODE_READY_TOTAL_KES;
+  const owedKes = input.keepsAclsCard ? CODE_READY_LEGACY_TOTAL_WITH_CARD_KES : CODE_READY_TOTAL_KES;
   const opened = Math.min(4, Math.max(0, Math.floor(input.alreadyOpenedStage ?? 0)));
   return {
     owedKes,

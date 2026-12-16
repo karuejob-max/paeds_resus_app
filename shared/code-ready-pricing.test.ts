@@ -3,11 +3,10 @@ import {
   CODE_READY_LADDER,
   CODE_READY_LEGACY_TOTAL_WITH_CARD_KES,
   CODE_READY_PUBLIC_WORDING,
-  ahaCardFeeKes,
   canBookHandsOn,
+  CODE_READY_CARD_USD,
   cardAddOnKes,
   cardMarginKes,
-  cardPricesNeedReview,
   codeReadyMarginKes,
   codeReadyPriceList,
   colleagueCounts,
@@ -19,39 +18,29 @@ import {
   unlockedFeatures,
 } from "./code-ready-pricing";
 
-describe("card add-ons and the dollar rule", () => {
-  it("prices the add-ons at +3,500 BLS, +8,000 ACLS and +9,500 PALS at 130 to the dollar", () => {
-    expect(cardAddOnKes("bls")).toBe(3_500);
-    expect(cardAddOnKes("acls")).toBe(8_000);
-    expect(cardAddOnKes("pals")).toBe(9_500);
+describe("card add-ons priced in dollars", () => {
+  it("is USD 27 BLS, 62 ACLS and 73 PALS", () => {
+    expect(CODE_READY_CARD_USD).toEqual({ bls: 27, acls: 62, pals: 73 });
+    expect(cardAddOnKes("bls")).toBe(3_510);
+    expect(cardAddOnKes("acls")).toBe(8_060);
+    expect(cardAddOnKes("pals")).toBe(9_490);
   });
 
-  it("follows the dollar: at 150 the ACLS card costs about 6,900 and its add-on about 8,900", () => {
-    expect(ahaCardFeeKes("acls", 150)).toBe(6_900);
-    expect(cardAddOnKes("acls", 150)).toBe(8_900);
+  it("keeps the dollar price and moves only the shillings", () => {
+    expect(cardAddOnKes("acls", 150)).toBe(9_300);
+    expect(cardAddOnKes("bls", 129.45)).toBe(3_495);
   });
 
-  it("asks for a review only when the rate moves more than 5% from 130", () => {
-    expect(cardPricesNeedReview(130)).toBe(false);
-    expect(cardPricesNeedReview(136.5)).toBe(false);
-    expect(cardPricesNeedReview(123.5)).toBe(false);
-    expect(cardPricesNeedReview(136.6)).toBe(true);
-    expect(cardPricesNeedReview(123.4)).toBe(true);
-    expect(cardPricesNeedReview(150)).toBe(true);
-  });
-
-  it("keeps a positive margin on every card at the reference rate and shows it falling if the dollar rises with prices unreviewed", () => {
-    expect(cardMarginKes("bls")).toBe(3_500 - 2_483);
-    expect(cardMarginKes("acls")).toBe(8_000 - 5_948);
-    expect(cardMarginKes("pals")).toBe(9_500 - 7_293);
-    // add-ons re-price with the rate, so the margin does not collapse at 150
-    expect(cardMarginKes("acls", 150)).toBeGreaterThan(1_500);
+  it("keeps a positive margin on every card, at the reference rate and above it", () => {
+    expect(cardMarginKes("bls")).toBe(3_510 - 2_483);
+    expect(cardMarginKes("acls")).toBe(8_060 - 5_948);
+    expect(cardMarginKes("pals")).toBe(9_490 - 7_293);
+    expect(cardMarginKes("acls", 150)).toBeGreaterThan(2_000);
   });
 
   it("refuses a nonsense rate", () => {
     expect(() => cardAddOnKes("bls", 0)).toThrow();
     expect(() => cardAddOnKes("bls", Number.NaN)).toThrow();
-    expect(() => cardPricesNeedReview(-1)).toThrow();
   });
 });
 
@@ -60,25 +49,25 @@ describe("price list", () => {
 
   it("matches the approved list", () => {
     expect(list.bls_alone).toBe(3_000);
-    expect(list.bls_with_card).toBe(6_500);
+    expect(list.bls_with_card).toBe(6_510);
     expect(list.code_ready).toBe(7_000);
-    expect(list.add_on_bls).toBe(3_500);
-    expect(list.add_on_acls).toBe(8_000);
-    expect(list.code_ready_acls_card).toBe(15_000);
-    expect(list.code_ready_both_cards).toBe(18_500);
+    expect(list.add_on_bls).toBe(3_510);
+    expect(list.add_on_acls).toBe(8_060);
+    expect(list.code_ready_acls_card).toBe(15_060);
+    expect(list.code_ready_both_cards).toBe(18_570);
   });
 
   it("lists the PALS card only while an issuing site is available", () => {
     expect(list.add_on_pals).toBeUndefined();
-    expect(codeReadyPriceList(130, { palsIssuingSiteAvailable: true }).find((line) => line.key === "add_on_pals")?.priceKes).toBe(9_500);
+    expect(codeReadyPriceList(130, { palsIssuingSiteAvailable: true }).find((line) => line.key === "add_on_pals")?.priceKes).toBe(9_490);
   });
 
-  it("equals today's NERP and IERP price when the ACLS card is kept", () => {
+  it("equals today's NERP and IERP price when the ACLS card is kept, whatever the rate", () => {
     expect(CODE_READY_LEGACY_TOTAL_WITH_CARD_KES).toBe(15_000);
   });
 
   it("matches ILSP's both-cards add-on to 11,500 so an institution never pays more than its own staff", () => {
-    expect(ilspBothCardsAddOnKes()).toBe(11_500);
+    expect(ilspBothCardsAddOnKes()).toBe(11_570);
   });
 
   it("keeps about 5,500 of 7,000 after the instructor", () => {

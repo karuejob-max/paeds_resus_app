@@ -5,6 +5,8 @@ import { render, fireEvent, cleanup, screen } from "@testing-library/react";
 import { trpc } from "@/lib/trpc";
 import CodeReadyTeam from "./CodeReadyTeam";
 
+vi.mock("@/components/CodeReadyAddOns", () => ({ CodeReadyAddOns: () => null }));
+
 let routeCode: string | undefined;
 vi.mock("@/components/CodeReadyHandsOn", () => ({ CodeReadyStepsCard: () => null, CodeReadyHandsOnCard: () => null }));
 vi.mock("wouter", () => ({ useParams: () => ({ code: routeCode }) }));
