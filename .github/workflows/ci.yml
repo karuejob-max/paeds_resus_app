@@ -16,7 +16,7 @@ jobs:
       # `drizzle-kit push` below, not via the (stale, see WORK_STATUS.md)
       # drizzle-kit migration history.
       mysql:
-        image: mysql:8.0
+        image: mirror.gcr.io/library/mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: paeds_resus_ci
