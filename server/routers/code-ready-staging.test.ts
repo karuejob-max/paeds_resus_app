@@ -60,7 +60,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
   beforeAll(async () => {
     process.env.CODE_READY_TEAMS_ENABLED = "true";
     db = (await getDb())!;
-    await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, PRIMARY KEY (id))`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, PRIMARY KEY (id))`);
     for (const ddl of ACLS_TEAM_DDL) await db.execute(sql.raw(ddl));
     for (const t of ["codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
     await db.execute(sql.raw("DELETE FROM users"));
@@ -210,6 +210,20 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     await admin.adminMarkCardBought({ userId: u });
     await expect(as(u).codeReady.setCardChoice({ keep: false })).rejects.toThrow(/already bought/);
     expect((await as(u).codeReady.me()).legacy).toMatchObject({ keepsAclsCard: true, cardBought: true });
+  });
+
+  it("will not send a welcome note while teams are switched off, or to someone not moved", async () => {
+    const admin = as(ADMIN, "admin").codeReady;
+    process.env.CODE_READY_TEAMS_ENABLED = "false";
+    await expect(admin.adminSendWelcome({ userId: uid(40) })).rejects.toThrow(/Turn Code Ready teams on/);
+    process.env.CODE_READY_TEAMS_ENABLED = "true";
+    await expect(admin.adminSendWelcome({ userId: uid(44) })).rejects.toThrow(/Move this learner first/);
+    // No mail credentials here, so nothing can leave the machine: the failed send must release the claim for a retry.
+    delete process.env.AWS_ACCESS_KEY_ID;
+    delete process.env.AWS_SECRET_ACCESS_KEY;
+    await db.execute(sql`UPDATE users SET email = 'learner@example.test' WHERE id = ${uid(40)}`);
+    await expect(admin.adminSendWelcome({ userId: uid(40) })).rejects.toThrow(/did not send/);
+    await expect(admin.adminSendWelcome({ userId: uid(40) })).rejects.toThrow(/did not send/);
   });
 
   it("carries a paid-in-full intern with the hands-on stage open, and holds a sponsored one for review", async () => {

@@ -22,6 +22,7 @@ import {
   teamPreview,
 } from "../lib/code-ready-teams";
 import { applyMove, previewMove } from "../lib/code-ready-move";
+import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { canChooseCard, CARD_CHOICE_MESSAGES } from "@shared/code-ready-move";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
@@ -198,6 +199,9 @@ export const codeReadyRouter = router({
     if (Number((res as any)[0]?.affectedRows ?? 0) !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "That learner has not been moved yet." });
     return { ok: true as const };
   }),
+
+  /** Admin: send one moved learner the approved welcome note. Once per learner. */
+  adminSendWelcome: adminProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(async ({ ctx, input }) => guard(async () => sendWelcomeNote(await requireDb(), input.userId, ctx.user.id))),
 
   /** Admin: record a payment received outside M-Pesa checkout (bank, cash) or carry one over. Idempotent on the reference. */
   adminRecordPayment: adminProcedure

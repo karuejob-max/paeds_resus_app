@@ -16,12 +16,13 @@ export default function CodeReadyMovePanel() {
   const done = () => utils.codeReady.adminMovePreview.invalidate();
   const move = trpc.codeReady.adminMoveApply.useMutation({ onSuccess: done });
   const bought = trpc.codeReady.adminMarkCardBought.useMutation({ onSuccess: done });
+  const welcome = trpc.codeReady.adminSendWelcome.useMutation({ onSuccess: done });
   const skipped = move.data?.filter((r) => !r.moved) ?? [];
   return (
     <Card>
       <CardHeader>
         <CardTitle>Move NERP and IERP learners</CardTitle>
-        <CardDescription>A dry run until you press Move. Nothing is sent to the learner. Press Move again to pick up payments made since.</CardDescription>
+        <CardDescription>A dry run until you press Move. A learner gets the welcome note only if you press Send welcome note. Press Move again to pick up payments made since.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         {preview.isLoading ? <p>Reading the NERP and IERP records…</p> : null}
@@ -33,6 +34,11 @@ export default function CodeReadyMovePanel() {
               <span className="font-medium">{r.name || `User ${r.userId}`} <Badge variant="outline">{r.programme.toUpperCase()}</Badge></span>
               <span className="flex gap-2">
                 {r.alreadyMoved ? <Button size="sm" variant="ghost" disabled={bought.isPending} onClick={() => bought.mutate({ userId: r.userId })}>Card already bought</Button> : null}
+                {r.alreadyMoved ? (
+                  <Button size="sm" variant="ghost" disabled={r.welcomeSent || welcome.isPending} onClick={() => { if (window.confirm(`Email the welcome note to ${r.name || "this learner"}?`)) welcome.mutate({ userId: r.userId }); }}>
+                    {r.welcomeSent ? "Welcome sent" : "Send welcome note"}
+                  </Button>
+                ) : null}
                 <Button size="sm" variant="outline" disabled={r.blocked || move.isPending || (r.alreadyMoved && r.newMoneyKes === 0)} onClick={() => move.mutate({ userIds: [r.userId] })}>
                   {r.alreadyMoved ? (r.newMoneyKes > 0 ? `Carry ${kes(r.newMoneyKes)}` : "Moved") : "Move"}
                 </Button>
@@ -43,7 +49,7 @@ export default function CodeReadyMovePanel() {
           </div>
         ))}
         {skipped.map((s) => <p key={s.userId} className="text-destructive" role="alert">User {s.userId} was not moved: {s.reason}</p>)}
-        {[move.error, bought.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
+        {[move.error, bought.error, welcome.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
       </CardContent>
     </Card>
   );

@@ -63,7 +63,7 @@ export async function gatherLegacyLearners(db: Db): Promise<LegacyLearner[]> {
   return out;
 }
 
-export type MoveRow = MovePlan & { name: string; alreadyMoved: boolean; newMoneyKes: number };
+export type MoveRow = MovePlan & { name: string; alreadyMoved: boolean; newMoneyKes: number; welcomeSent: boolean };
 
 /** The dry run: who would move, what they keep and owe, and who needs a look first. Writes nothing. */
 export async function previewMove(db: Db): Promise<MoveRow[]> {
@@ -74,6 +74,7 @@ export async function previewMove(db: Db): Promise<MoveRow[]> {
   if (!ids.length) return [];
   const names = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
   const moved = await db.select({ userId: codeReadyEnrollments.userId, movedAt: codeReadyEnrollments.movedAt, paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(inArray(codeReadyEnrollments.userId, ids));
+  const welcomed = await db.select({ userId: codeReadyEvents.userId }).from(codeReadyEvents).where(and(inArray(codeReadyEvents.userId, ids), eq(codeReadyEvents.kind, "welcome_sent")));
   return learners.map((l) => {
     const plan = planMove(l, { inBothProgrammes: (count.get(l.userId) ?? 0) > 1 });
     const already = moved.find((m: any) => m.userId === l.userId);
@@ -81,6 +82,7 @@ export async function previewMove(db: Db): Promise<MoveRow[]> {
       ...plan,
       name: String(names.find((n: any) => n.id === l.userId)?.name ?? ""),
       alreadyMoved: !!already?.movedAt,
+      welcomeSent: welcomed.some((w: any) => w.userId === l.userId),
       newMoneyKes: already?.movedAt ? Math.max(0, plan.paidKes - Number(already.paidKes)) : plan.paidKes,
     };
   });
