@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { departmentAlertsPath, leadersFromHeadRows, utlDeclineAlertText } from "./department-alerts";
+import { departmentAlertsPath, leadersFromHeadRows, unansweredUtlAlertText, utlDeclineAlertText } from "./department-alerts";
 
 describe("department leads who get alerts", () => {
   it("includes the accepted Head and the accepted Deputy while the Head's appointment is live", () => {
@@ -33,5 +33,21 @@ describe("UTL decline alert", () => {
 
   it("links leads to Home in their Departmental Head workspace at that hospital", () => {
     expect(departmentAlertsPath(7)).toBe("/institution?institutionId=7&workspace=head");
+  });
+});
+
+describe("unanswered UTL alert", () => {
+  const shiftDate = new Date("2026-12-18T00:00:00Z");
+
+  it("asks for an answer today and names the ERCo as follow-up when there is one", () => {
+    const text = unansweredUtlAlertText({ departmentName: "Casualty", shiftType: "night", shiftDate, hasDepartmentErco: true });
+    expect(text.title).toBe("UTL has not answered for tomorrow");
+    expect(text.body).toContain("Casualty: the UTL for the night duty on Fri 18 Dec has not accepted or declined.");
+    expect(text.body).toContain("The department ERCo follows this up");
+  });
+
+  it("hands it to the Head or Deputy when the department has no ERCo", () => {
+    const text = unansweredUtlAlertText({ departmentName: "Male Surgical", shiftType: "morning", shiftDate, hasDepartmentErco: false });
+    expect(text.body).toContain("no ERCo, so following this up is for the Departmental Head or Deputy");
   });
 });

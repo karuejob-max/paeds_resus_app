@@ -1,7 +1,7 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import {
   facilityDepartments, inAppNotifications, institutionDepartmentHeads, institutionDepartmentResponseCoordinators,
-  institutionProductRoles, institutionalProducts,
+  institutionProductRoles, institutionalProducts, shiftUtlRosters,
 } from "../../drizzle/schema";
 import type { DbClient } from "../db";
 import { isMissingTableError } from "./is-missing-db-table";
@@ -127,4 +127,68 @@ export async function notifyUtlDecline(db: Writer, input: { institutionId: numbe
     });
   }
   return recipients.length;
+}
+
+export function unansweredUtlAlertText(input: { departmentName: string; shiftType: string; shiftDate: Date; hasDepartmentErco: boolean }): { title: string; body: string } {
+  const owner = input.hasDepartmentErco
+    ? " The department ERCo follows this up; you are told so you know."
+    : " The department has no ERCo, so following this up is for the Departmental Head or Deputy.";
+  return {
+    title: "UTL has not answered for tomorrow",
+    body: `${input.departmentName}: the UTL for the ${input.shiftType} duty on ${shiftDay(input.shiftDate)} has not accepted or declined. Ask them to answer today, or arrange another UTL, before the shift.${owner}`.slice(0, 1000),
+  };
+}
+
+/**
+ * Evening before a shift: tell the people who can fix it about every UTL duty tomorrow that is still unanswered, so
+ * nobody finds out when the shift starts. Each person is told once per duty. Recipients match a UTL decline.
+ */
+export async function runUnansweredUtlSweep(db: Writer, now = new Date()): Promise<{ alerts: number }> {
+  const nairobiToday = new Date(now.getTime() + 3 * 3600_000).toISOString().slice(0, 10);
+  const tomorrow = new Date(`${nairobiToday}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const rosters = await db
+    .select({ id: shiftUtlRosters.id, institutionId: shiftUtlRosters.institutionId, departmentId: shiftUtlRosters.departmentId, shiftDate: shiftUtlRosters.shiftDate, shiftType: shiftUtlRosters.shiftType, departmentName: facilityDepartments.departmentName })
+    .from(shiftUtlRosters)
+    .leftJoin(facilityDepartments, eq(facilityDepartments.id, shiftUtlRosters.departmentId))
+    .where(and(
+      gte(shiftUtlRosters.shiftDate, tomorrow),
+      lte(shiftUtlRosters.shiftDate, tomorrow),
+      eq(shiftUtlRosters.status, "active"),
+      eq(shiftUtlRosters.assignmentStatus, "pending_acceptance"),
+    ))
+    .limit(2000);
+  let alerts = 0;
+  for (const roster of rosters) {
+    const [departmentErco, institutionErco, leaders] = await Promise.all([
+      departmentErcoUserIds(db, roster.institutionId, roster.departmentId),
+      institutionErcoUserIds(db, roster.institutionId),
+      departmentLeaderUserIds(db, roster.institutionId, roster.departmentId),
+    ]);
+    const { title, body } = unansweredUtlAlertText({ departmentName: roster.departmentName?.trim() || "Your department", shiftType: roster.shiftType, shiftDate: new Date(roster.shiftDate), hasDepartmentErco: departmentErco.length > 0 });
+    const leaderSet = new Set(leaders);
+    for (const userId of new Set([...departmentErco, ...institutionErco, ...leaders])) {
+      const [already] = await db.select({ id: inAppNotifications.id }).from(inAppNotifications)
+        .where(and(eq(inAppNotifications.userId, userId), eq(inAppNotifications.type, "iers_shift_team"), eq(inAppNotifications.relatedId, roster.id), eq(inAppNotifications.title, title))).limit(1);
+      if (already) continue;
+      await db.insert(inAppNotifications).values({
+        userId,
+        type: "iers_shift_team",
+        domain: "clinical",
+        severity: "action_required",
+        requiresAction: true,
+        institutionId: roster.institutionId,
+        departmentId: roster.departmentId,
+        title,
+        body,
+        actionUrl: leaderSet.has(userId) && !departmentErco.includes(userId) && !institutionErco.includes(userId)
+          ? departmentAlertsPath(roster.institutionId)
+          : `/institution?institutionId=${roster.institutionId}&section=iers&iersTab=workforce&workforceTab=roster`,
+        relatedId: roster.id,
+        read: false,
+      });
+      alerts += 1;
+    }
+  }
+  return { alerts };
 }
