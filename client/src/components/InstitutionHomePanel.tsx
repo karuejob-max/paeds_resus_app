@@ -295,7 +295,7 @@ export default function InstitutionHomePanel({
         {showScheduleTile && <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium">
-              Next competency session
+              {institutionWide ? "Next competency session" : "Next hospital competency session"}
             </CardTitle>
           </CardHeader>
           <CardContent>

@@ -71,7 +71,7 @@ export default function UtlRotaSuggestions({ institutionId, poleId, departmentId
     <Card className="border-teal-300">
       <CardHeader className="border-b bg-teal-50/60">
         <CardTitle className="flex items-center gap-2 text-teal-950"><Wand2 className="h-5 w-5 text-teal-700" />Plan the week from your rota</CardTitle>
-        <CardDescription>We suggest a UTL for each day from the nurses your published rota schedules on that shift, fairly rotated so every licensed nurse gets a turn, whatever BLS or ACLS she holds. Change anyone you like, then approve once.</CardDescription>
+        <CardDescription>We suggest a UTL for each day from the nurses your published rota schedules on that shift, fairly rotated so every licensed nurse gets a turn, whatever BLS or ACLS they hold. Change anyone you like, then approve once.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 pt-4">
         <div className="grid gap-3 sm:grid-cols-2">
