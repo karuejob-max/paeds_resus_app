@@ -42,6 +42,7 @@ import { IersWorkforceTab, resolveIersTab, workforceAnchor } from "@/lib/institu
 import { deriveInstitutionWorkspaceAccess } from "@/lib/institution-workspace-access";
 import { buildAdministrationUrl, resolveAdministrationLocation } from "@shared/institution-administration-location";
 import InstitutionMemberWorkspace from "@/components/InstitutionMemberWorkspace";
+import { DepartmentAlertsCard } from "@/components/DepartmentAlertsCard";
 
 
 // Each workspace area loads its own code when first opened, so the first screen arrives sooner
@@ -312,8 +313,10 @@ export default function InstitutionWorkspace() {
     ? applyWorkspaceToAccess(baseAccess, selectedWorkspace.kind, selectedWorkspace.preview)
     : baseAccess;
   const { hasIersRole, hasCpdRole, canOperateIers } = deriveInstitutionWorkspaceAccess(isInstitutionAdmin, roleKeys);
+  // A Head or Deputy Head in their own workspace gets one working page: what needs them, their people, their team.
+  const headFocused = selectedWorkspace?.kind === "head" && !isInstitutionAdmin;
   const hasInstitutionWideIers = isInstitutionAdmin || roleKeys.some(key => ["iers_chair", "iers_coordinator", "iers_governance"].includes(key));
-  const visibleSection = (activeSection === "accountability" && !canViewAccountability) || (activeSection === "reports" && !canViewAccountability) || (activeSection === "connected" && !isInstitutionAdmin) || (activeSection === "team" && !canManageDepartmentRoles) || (activeSection === "iers" && !hasIersRole) || (activeSection === "learning" && !hasCpdRole && !hasIersRole) ? "overview" : activeSection;
+  const visibleSection = (activeSection === "accountability" && !canViewAccountability) || (activeSection === "reports" && !canViewAccountability) || (activeSection === "connected" && !isInstitutionAdmin) || (activeSection === "team" && (!canManageDepartmentRoles || headFocused)) || (activeSection === "iers" && !hasIersRole) || (activeSection === "learning" && !hasCpdRole && !hasIersRole) ? "overview" : activeSection;
   const setupStatus = trpc.dutyRota.setupStatus.useQuery(
     resolvedInstitutionId ? { institutionId: resolvedInstitutionId } : { institutionId: 0 },
     { enabled: Boolean(resolvedInstitutionId), retry: false, staleTime: 30_000 }
@@ -475,6 +478,7 @@ export default function InstitutionWorkspace() {
               canViewAccountability={canViewAccountability}
               canManageDepartmentRoles={canManageDepartmentRoles}
               isInstitutionAdmin={isInstitutionAdmin}
+              headFocused={headFocused}
               onNavigated={closeNavigationOnPhone}
               onToggleSection={section => setExpandedPortalSection(current => current === section ? null : section)}
               onSelectSection={setSection}
@@ -496,7 +500,12 @@ export default function InstitutionWorkspace() {
               </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
-            {memberWorkspace ? <InstitutionMemberWorkspace institutionId={institutionId} institutionName={institutionName} /> : <>
+            {memberWorkspace ? <InstitutionMemberWorkspace institutionId={institutionId} institutionName={institutionName} /> : headFocused ? <>
+              {/* Head / Deputy Head: needs you, then people, then team. Readiness, learning and reports sit under More in the menu. */}
+              <ProviderInstitutionRoleAssignmentsCard pendingOnly institutionId={institutionId ?? undefined} />
+              <DepartmentAlertsCard institutionId={institutionId} />
+              <DepartmentRolesPanel institutionId={institutionId} />
+            </> : <>
             <ProviderInstitutionRoleAssignmentsCard pendingOnly institutionId={institutionId ?? undefined} />
             {canManageDepartmentRoles ? (
               <Alert className="border-violet-200 bg-violet-50/60">
@@ -642,6 +651,7 @@ function InstitutionPortalNavigation({
   canViewAccountability,
   canManageDepartmentRoles,
   isInstitutionAdmin,
+  headFocused,
   onNavigated,
   onToggleSection,
   onSelectSection,
@@ -662,6 +672,8 @@ function InstitutionPortalNavigation({
   canViewAccountability: boolean;
   canManageDepartmentRoles: boolean;
   isInstitutionAdmin: boolean;
+  /** A Departmental Head or Deputy working in their own department: keep the daily work in front, everything else under More. */
+  headFocused: boolean;
   onNavigated: () => void;
   onToggleSection: (section: WorkspaceSection) => void;
   onSelectSection: (section: WorkspaceSection) => void;
@@ -673,10 +685,10 @@ function InstitutionPortalNavigation({
   const sections: PortalNavSection[] = [
     {
       value: "overview",
-      label: "Home",
-      description: "Workspace overview and product status",
+      label: headFocused ? "My department" : "Home",
+      description: headFocused ? "Needs you, your people and your team" : "Workspace overview and product status",
       icon: LayoutDashboard,
-      children: [
+      children: headFocused ? undefined : [
         { label: "IERS guide", href: "/iers/orientation", kind: "external" },
         { label: "Learning guide", href: "/learning/guide", kind: "external" },
       ],
@@ -744,22 +756,12 @@ function InstitutionPortalNavigation({
       : []),
   ];
 
-  return (
-    <aside
-      id="institution-workspace-navigation"
-      aria-label="Institution workspace navigation"
-      className="institution-workspace-chrome flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-background/95 p-2 shadow-sm lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] print:hidden"
-    >
-      <div className="shrink-0 px-3 pb-2 pt-1">
-        <p className="text-sm font-semibold">Workspace navigation</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">Open any institutional page from one place.</p>
-      </div>
-      <div
-        className="min-h-0 flex-1 space-y-1 pr-1 lg:overflow-y-auto lg:overscroll-y-contain lg:[scrollbar-gutter:stable]"
-        tabIndex={0}
-        aria-label="Scrollable workspace destinations"
-      >
-        {sections.map(section => {
+  const moreValues: WorkspaceSection[] = headFocused ? ["iers", "learning", "reports", "accountability"] : [];
+  const primarySections = sections.filter(section => !moreValues.includes(section.value) && !(headFocused && section.value === "team"));
+  const moreSections = sections.filter(section => moreValues.includes(section.value));
+  const [moreOpen, setMoreOpen] = useState(false);
+  const showMore = moreOpen || moreSections.some(section => section.value === activeSection);
+  const renderSection = (section: PortalNavSection) => {
           const SectionIcon = section.icon;
           const isExpanded = expandedSection === section.value;
           const isActive = activeSection === section.value;
@@ -824,7 +826,38 @@ function InstitutionPortalNavigation({
               ) : null}
             </div>
           );
-        })}
+  };
+
+  return (
+    <aside
+      id="institution-workspace-navigation"
+      aria-label="Institution workspace navigation"
+      className="institution-workspace-chrome flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-background/95 p-2 shadow-sm lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] print:hidden"
+    >
+      <div className="shrink-0 px-3 pb-2 pt-1">
+        <p className="text-sm font-semibold">Workspace navigation</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Open any institutional page from one place.</p>
+      </div>
+      <div
+        className="min-h-0 flex-1 space-y-1 pr-1 lg:overflow-y-auto lg:overscroll-y-contain lg:[scrollbar-gutter:stable]"
+        tabIndex={0}
+        aria-label="Scrollable workspace destinations"
+      >
+        {primarySections.map(renderSection)}
+        {moreSections.length ? (
+          <div className="pt-1">
+            <button
+              type="button"
+              aria-expanded={showMore}
+              onClick={() => setMoreOpen(current => !current)}
+              className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex-1">More: readiness, learning and reports</span>
+              {showMore ? <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />}
+            </button>
+            {showMore ? <div className="mt-1 space-y-1 border-l pl-2">{moreSections.map(renderSection)}</div> : null}
+          </div>
+        ) : null}
       </div>
     </aside>
   );
