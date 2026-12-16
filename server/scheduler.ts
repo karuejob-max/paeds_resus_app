@@ -238,6 +238,18 @@ function scheduleShiftReminders() {
       console.error("[Scheduler] evening shift reminders failed:", error);
     }
   }, { timezone: "Africa/Nairobi" });
+  // Same time: tell ERCos and department leaders about tomorrow's UTL duties nobody has answered yet.
+  cron.schedule("5 17 * * *", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { runUnansweredUtlSweep } = await import("./lib/department-alerts");
+      const r = await runUnansweredUtlSweep(db);
+      if (r.alerts > 0) console.log(`[Scheduler] unanswered UTL duty alerts=${r.alerts}`);
+    } catch (error) {
+      console.error("[Scheduler] unanswered UTL duty alerts failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
   cron.schedule("*/15 * * * *", async () => {
     try {
       const db = await getDb();
