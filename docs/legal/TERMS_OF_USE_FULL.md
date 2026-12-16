@@ -13,7 +13,7 @@
 
 These Terms of Use (“**Terms**”) govern access to and use of the Paeds Resus platform and all products listed below. They are drafted for Kenya law and must be reviewed by qualified counsel before publication. By creating an account, enrolling, checking acceptance boxes, or using the platform, you agree to these Terms and our Privacy Policy.
 
-**Contact:** legal@paeds-resus.com | support@paeds-resus.com | privacy@paeds-resus.com  
+**Contact:** legal@paedsresus.com | support@paedsresus.com | privacy@paedsresus.com  
 
 ---
 
@@ -51,7 +51,7 @@ If you do not agree, do not use the platform.
 
 3.2 You must provide accurate registration information. Certificate names should match the spelling you want on credentials.
 
-3.3 **Account security:** You are responsible for safeguarding credentials. Notify support@paeds-resus.com of suspected compromise immediately.
+3.3 **Account security:** You are responsible for safeguarding credentials. Notify support@paedsresus.com of suspected compromise immediately.
 
 3.4 **Role switching:** A single account may access provider, parent, and institutional contexts where permitted. You must use each context only for its intended purpose. Care Signal consent does not cover Safe-Truth submissions and vice versa.
 
@@ -147,25 +147,34 @@ If you do not agree, do not use the platform.
 - Webhook confirmation may take seconds; manual reconciliation paths exist for failed STK
 - Fellowship micro-course payments must use the **Fellowship checkout** path where indicated
 
-### 6.3 Refund policy (Kenya-appropriate draft)
+### 6.3 No refunds
+
+**Fees paid to Paeds Resus are non-refundable.** This includes part payments and instalments, whether or not you start, continue or complete a course, withdraw, or cannot attend. It does not apply where:
 
 | Scenario | Policy |
 |----------|--------|
-| **Duplicate charge** | Full refund or credit within 14 business days of verified duplicate |
-| **Course not started** | Refund less payment processing costs if requested within **7 calendar days** of payment and before course materials access beyond orientation |
-| **Course started** | No refund except where required by law or our error |
-| **Failed STK / technical error** | We will reconcile using webhook logs; no charge if payment did not complete |
-| **Manual Lipa na M-Pesa** | Credited upon verified receipt matching enrollment |
-| **Institutional bulk** | Per signed B2B invoice terms |
+| **Charged twice for the same thing** | The duplicate amount is refunded or credited, as you choose, within 14 business days of verification |
+| **Payment did not complete** | You are not charged; we reconcile against M-Pesa records |
+| **We cancel a course or cannot provide what you paid for** | We provide it at a later date or credit the amount; where we can do neither, we refund it |
+| **The law requires a refund** | Your non-waivable rights apply (§6.5) |
 
-Refund requests: support@paeds-resus.com with payment reference, phone number, and enrollment ID. We respond within **10 business days**. Refunds are issued via M-Pesa reversal or bank transfer where applicable.
+Institutional purchases follow the signed invoice or agreement. Payment queries: support@paedsresus.com, with the payment reference and phone number. We respond within **10 business days**.
+
+### 6.3A Code Ready
+
+- Code Ready costs **KES 7,000** for BLS and ACLS with Paeds Resus certificates. BLS alone costs **KES 3,000**.
+- You may pay in steps: **KES 1,000** (joins your cohort and opens BLS), **KES 2,000** (opens ACLS coursework), **KES 2,000** (opens ACLS team simulations) and **KES 2,000** (opens the hands-on day, the final exam and your ResusPass). You may pay more than the next step at any time, up to the balance. Each stage opens only when its amount has been paid and the stage before it is complete.
+- A hands-on day is booked for a team once at least **four** members have paid in full.
+- A **ResusPass** records the Paeds Resus courses you have completed. It is not an AHA card, a licence or an accreditation.
+- **AHA eCards are optional extras**, priced in US dollars and paid in shillings at the rate shown when you pay: BLS USD 27, ACLS USD 62, PALS USD 73 (only while offered). An AHA eCard is issued only after its AHA requirements are met with an AHA instructor.
+- Learners moved from NERP or IERP keep the price they joined on (KES 15,000 with the AHA ACLS card, or KES 7,000 without it). What they paid counts and nothing already opened closes. If they give up the card, anything paid above KES 7,000 is kept as credit, not cash.
 
 ### 6.4 Subsidised ACLS/BLS Cohort Program payments
 
 This section applies to the subsidised, phased, competency-based ACLS/BLS cohort programme (KES 15,000, Kenya pricing) and takes precedence over §6.3 for that programme where the two differ. The programme runs as **two distinct tracks with different payment rules** depending on your designation — read the subsection that applies to you. Where a rule isn't specific to one track, it applies to both.
 
 **Rules that apply to everyone in the programme, regardless of track:**
-- **All payments made under this programme — including partial and instalment payments — are non-refundable**, regardless of whether you complete the programme, withdraw, or are unable to progress for any reason. §6.3's "Course not started" refund window does not apply to this programme.
+- **All payments made under this programme — including partial and instalment payments — are non-refundable**, regardless of whether you complete the programme, withdraw, or are unable to progress for any reason.
 - **Phase 3** (physical skills integration: hands-on Megacode simulation, final AHA cognitive exam, and certification) requires your account balance to be paid in full before you may book it.
 - This non-refundable policy does not override your **non-waivable rights** under the Kenya Consumer Protection Act or other mandatory law (§6.5).
 
@@ -261,7 +270,7 @@ Upon termination, data handling follows the Privacy Policy and DATA_RETENTION_SC
 
 12.1 **Governing law:** Laws of the **Republic of Kenya**.
 
-12.2 **Negotiation:** Parties will attempt good-faith resolution by contacting legal@paeds-resus.com within **30 days** of a written dispute notice.
+12.2 **Negotiation:** Parties will attempt good-faith resolution by contacting legal@paedsresus.com within **30 days** of a written dispute notice.
 
 12.3 **Courts:** Subject to mandatory consumer rights, exclusive jurisdiction lies with the **courts of Nairobi, Kenya**.
 
@@ -297,9 +306,9 @@ We may update these Terms. Version `1.0.0` is tracked in `shared/legal-versions.
 
 | Matter | Email |
 |--------|-------|
-| Legal | legal@paeds-resus.com |
-| Support / refunds | support@paeds-resus.com |
-| Privacy | privacy@paeds-resus.com |
+| Legal | legal@paedsresus.com |
+| Support / refunds | support@paedsresus.com |
+| Privacy | privacy@paedsresus.com |
 
 ---
 
