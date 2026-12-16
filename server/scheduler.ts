@@ -130,6 +130,7 @@ export function initializeScheduler() {
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
   scheduleShiftReminders();
+  scheduleLegacyUtlRosterRepair();
 
   // Platform ops: email alerts for stale payments, critical errors, backlogs
   scheduleAdminOpsAlerts();
@@ -247,6 +248,21 @@ function scheduleShiftReminders() {
       if (r.sent > 0) console.log(`[Scheduler] before-start shift reminders sent=${r.sent}`);
     } catch (error) {
       console.error("[Scheduler] before-start shift reminders failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
+}
+
+/** Every 15 minutes: publish the shift team for any older UTL roster that has none (was done while reading My Shift). */
+function scheduleLegacyUtlRosterRepair() {
+  cron.schedule("7,22,37,52 * * * *", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { repairLegacyUtlRosterTeams } = await import("./services/iers-utl-sync.service");
+      const r = await repairLegacyUtlRosterTeams(db);
+      if (r.repaired > 0) console.log(`[Scheduler] legacy UTL roster teams published=${r.repaired} of ${r.checked}`);
+    } catch (error) {
+      console.error("[Scheduler] legacy UTL roster repair failed:", error);
     }
   }, { timezone: "Africa/Nairobi" });
 }
