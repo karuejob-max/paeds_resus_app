@@ -3,6 +3,7 @@ import { Eye } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { CodeReadyHandsOnAdmin } from "@/components/CodeReadyHandsOnAdmin";
 import CodeReadyMovePanel from "@/components/CodeReadyMovePanel";
 import {
   CODE_READY_LADDER,
@@ -149,6 +150,7 @@ export default function AdminCodeReady() {
         </Card>
       ) : null}
 
+      <CodeReadyHandsOnAdmin />
       <CodeReadyMovePanel />
     </div>
   );

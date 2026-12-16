@@ -103,7 +103,7 @@ export default function Login() {
               Create a free account to access courses, ResusGPS and your learning records.
             </p>
             <Button asChild variant="outline" className="mt-3 w-full">
-              <Link href="/register">Create an account</Link>
+              <Link href={nextPath === "/home" ? "/register" : `/register?next=${encodeURIComponent(nextPath)}`}>Create an account</Link>
             </Button>
           </div>
 
@@ -164,7 +164,7 @@ export default function Login() {
             </p>
             <p className="text-center text-sm text-muted-foreground">
               Already have an account? Sign in above. New here?{" "}
-              <Link href="/register" className="text-primary underline">
+              <Link href={nextPath === "/home" ? "/register" : `/register?next=${encodeURIComponent(nextPath)}`} className="text-primary underline">
                 Create an account
               </Link>
             </p>

@@ -30,6 +30,7 @@ import {
 } from "./lib/certificate-expiry";
 import {
   ensurePaedsResusCertificatesForUser,
+  ensureCoursePhaseCertificateForEnrollment,
   ensurePaedsResusProviderCertificateForEnrollment,
 } from "./lib/paeds-resus-certificate-issuance";
 
@@ -449,6 +450,22 @@ export async function issueCertificateForEnrollmentIfEligible(
       const ahaAccess = await getAhaAccessDecision(db, enrollment.userId, enrollment.programType);
       if (!ahaAccess.allowed && !existing) {
         return { issued: false, pendingStep: "payment", error: ahaAccess.message };
+      }
+      // Code Ready: BLS and ACLS go on the ResusPass only after the Life Support final exam.
+      if (!existing && ahaAccess.allowed && ahaAccess.pathway === "code_ready") {
+        const [rows] = (await db.execute(sql`SELECT 1 AS ok FROM final_exam_records WHERE user_id = ${enrollment.userId} AND program_type = ${enrollment.programType} AND status = 'verified' AND passed = 1 LIMIT 1`)) as unknown as [unknown[]];
+        if (!rows?.length) {
+          // The hands-on sign-off still earns its gate passes (stamps, not certificates).
+          if (enrollment.practicalSkillsSignedOff) {
+            for (const phase of ["phase2", "phase3"] as const) {
+              await ensureCoursePhaseCertificateForEnrollment(db, {
+                enrollmentId, userId: enrollment.userId, programType: enrollment.programType as "bls" | "acls", phase,
+                trainingDate: enrollment.trainingDate, issueDate: enrollment.practicalSignedOffAt ?? new Date(),
+              });
+            }
+          }
+          return { issued: false, pendingStep: "cognitive", error: `Pass the ${enrollment.programType.toUpperCase()} final exam to get your certificate.` };
+        }
       }
     }
 
