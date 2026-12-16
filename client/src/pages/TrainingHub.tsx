@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Footer from "@/components/Footer";
+import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { JsonLdScript } from "@/components/JsonLdScript";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { useScrollToTop } from "@/hooks/useScrollToTop";
@@ -47,6 +48,7 @@ export default function TrainingHub() {
         </header>
 
         <div className="max-w-4xl mx-auto px-4 pb-12 space-y-8">
+          <CodeReadyAddOns />
           <div className="grid sm:grid-cols-2 gap-4">
             {Object.values(TRAINING_LANDING_CONFIGS).map((course) => {
               const basePrice = getTrainingPrice(course.slug);

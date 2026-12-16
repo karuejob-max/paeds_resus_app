@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
 import { trpc } from "@/lib/trpc";
+import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { teamShareLink, teamShareMessage, whatsappShareUrl, type TeamMode } from "@shared/code-ready-teams";
 import { TEAM_ROOM_ROLES } from "@shared/acls-team-room";
 
@@ -46,6 +47,7 @@ export default function CodeReadyTeam() {
       <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
       {!data.legacy && data.nextStep ? <PayCard nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
+      <CodeReadyAddOns />
     </div>
   );
 }

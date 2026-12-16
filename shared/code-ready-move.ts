@@ -70,7 +70,7 @@ export function legacyOpenedStage(paidKes: number, feeKes: number): 0 | 3 | 4 {
   return paidKes >= feeKes ? 4 : 3;
 }
 
-export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: boolean; kesPerUsd?: number } = {}): MovePlan {
+export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: boolean } = {}): MovePlan {
   const payments = learner.payments.filter((p) => p.amountKes > 0).map((p) => ({ reference: p.reference, amountKes: Math.round(p.amountKes) }));
   const fromPayments = payments.reduce((sum, p) => sum + p.amountKes, 0);
   const recorded = Math.max(0, Math.round(learner.recordedPaidKes));
@@ -86,8 +86,8 @@ export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: b
   if (recorded > 0 && recorded < fromPayments) flags.push("record_below_payments_review");
   if (options.inBothProgrammes) flags.push("in_both_programmes_review");
   if (learner.closed && paidKes > 0) flags.push("withdrawn_with_money_review");
-  const keep = moveLegacyLearner({ paidKes, keepsAclsCard: true, alreadyOpenedStage: openedStage, kesPerUsd: options.kesPerUsd });
-  const drop = moveLegacyLearner({ paidKes, keepsAclsCard: false, alreadyOpenedStage: openedStage, kesPerUsd: options.kesPerUsd });
+  const keep = moveLegacyLearner({ paidKes, keepsAclsCard: true, alreadyOpenedStage: openedStage });
+  const drop = moveLegacyLearner({ paidKes, keepsAclsCard: false, alreadyOpenedStage: openedStage });
   return {
     userId: learner.userId,
     programme: learner.programme,

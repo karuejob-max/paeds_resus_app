@@ -2,7 +2,7 @@ import { z } from "zod";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
 import { codeReadyEnrollments, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, users } from "../../drizzle/schema";
@@ -25,6 +25,7 @@ import { applyMove, previewMove } from "../lib/code-ready-move";
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
+import { cardPrices, setCardRate } from "../lib/code-ready-rate";
 import { canChooseCard, CARD_CHOICE_MESSAGES } from "@shared/code-ready-move";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
@@ -96,6 +97,13 @@ export const codeReadyRouter = router({
     await db.insert(codeReadyEvents).values({ teamId: null, userId: ctx.user.id, kind: input.keep ? "card_kept" : "card_dropped" });
     return { keepsAclsCard: input.keep };
   }),
+
+  /** Public: each AHA card add-on in dollars with today's shillings. */
+  cardPrices: publicProcedure.query(async () => cardPrices(await getDb())),
+
+  adminSetCardRate: adminProcedure
+    .input(z.object({ kesPerUsd: z.number().min(50).max(500), palsAvailable: z.boolean() }))
+    .mutation(async ({ input }) => setCardRate(await requireDb(), { kesPerUsd: input.kesPerUsd, palsAvailable: input.palsAvailable })),
 
   /** Sends the M-Pesa prompt for the next step, or for everything left. The server sets the amount. */
   pay: learnerProcedure

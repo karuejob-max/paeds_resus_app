@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Eye } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import CodeReadyMovePanel from "@/components/CodeReadyMovePanel";
@@ -11,7 +12,6 @@ import {
   CODE_READY_CARD_LABEL,
   cardAddOnKes,
   cardMarginKes,
-  cardPricesNeedReview,
   codeReadyMarginKes,
   codeReadyPriceList,
   ilspBothCardsAddOnKes,
@@ -19,6 +19,7 @@ import {
   nextStep,
   type CodeReadyCard,
 } from "@shared/code-ready-pricing";
+import { trpc } from "@/lib/trpc";
 
 const kes = (n: number) => `KES ${n.toLocaleString()}`;
 
@@ -29,6 +30,7 @@ export default function AdminCodeReady() {
   const [keepCard, setKeepCard] = useState(true);
   const [palsSite, setPalsSite] = useState(false);
 
+  const saveRate = trpc.codeReady.adminSetCardRate.useMutation();
   const rate = Number(rateText);
   const rateOk = Number.isFinite(rate) && rate > 0;
   const paid = Math.max(0, Number(paidText) || 0);
@@ -37,9 +39,8 @@ export default function AdminCodeReady() {
     if (!rateOk) return null;
     return {
       list: codeReadyPriceList(rate, { palsIssuingSiteAvailable: palsSite }),
-      review: cardPricesNeedReview(rate),
       ilsp: ilspBothCardsAddOnKes(rate),
-      move: moveLegacyLearner({ paidKes: paid, keepsAclsCard: keepCard, kesPerUsd: rate }),
+      move: moveLegacyLearner({ paidKes: paid, keepsAclsCard: keepCard }),
     };
   }, [rate, rateOk, palsSite, paid, keepCard]);
 
@@ -62,7 +63,7 @@ export default function AdminCodeReady() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Dollar rate</CardTitle>
-          <CardDescription>The card add-ons were set at {CODE_READY_REFERENCE_KES_PER_USD} to the dollar and need a review when the rate moves more than 5% (above 136.50 or below 123.50).</CardDescription>
+          <CardDescription>The AHA eCard add-ons are priced in US dollars. The rate you save here sets the shillings shown to visitors and learners. NERP and IERP learners keep KES 15,000 whatever the rate.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-4 text-sm">
           <label className="flex items-center gap-2">KES per USD
@@ -72,7 +73,10 @@ export default function AdminCodeReady() {
             <input type="checkbox" checked={palsSite} onChange={(e) => setPalsSite(e.target.checked)} />
             I can issue AHA PALS through a site where I have secondary alignment
           </label>
-          {!rateOk ? <Badge variant="destructive">Enter a rate above zero</Badge> : view?.review ? <Badge variant="outline" className="border-amber-400 text-amber-800">Review the card add-ons</Badge> : <Badge variant="outline" className="border-emerald-300 text-emerald-700">Within 5%</Badge>}
+          <Button size="sm" disabled={!rateOk || saveRate.isPending} onClick={() => saveRate.mutate({ kesPerUsd: rate, palsAvailable: palsSite })}>Save rate</Button>
+          {!rateOk ? <Badge variant="destructive">Enter a rate above zero</Badge> : null}
+          {saveRate.isSuccess ? <Badge variant="outline">Saved</Badge> : null}
+          {saveRate.error ? <p className="text-destructive" role="alert">{saveRate.error.message}</p> : null}
         </CardContent>
       </Card>
 

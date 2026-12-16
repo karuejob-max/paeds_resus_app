@@ -4,9 +4,10 @@ import { CODE_READY_TOTAL_KES, moveLegacyLearner } from "@shared/code-ready-pric
 import { sendEmail } from "../email";
 import { ENV } from "../_core/env";
 import { CodeReadyError } from "./code-ready-teams";
+import { cardPrices } from "./code-ready-rate";
 
 /**
- * The welcome note to a learner moved from NERP or IERP, in the wording the owner approved on 16 Dec 2026.
+ * The welcome note to a learner moved from NERP or IERP, in the wording the owner approved on 16 Dec 2026, plus the eCard choice added that evening.
  * Sent only when an admin presses the button for that learner, once, and only while learners can actually open
  * the team page the note links to.
  */
@@ -15,7 +16,9 @@ type Db = any;
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
 
-export function buildWelcomeNote(input: { firstName: string; programme: "nerp" | "ierp"; paidKes: number; keepsAclsCard: boolean; cardBought: boolean; link: string }) {
+export function buildWelcomeNote(input: {
+  /** Today's card prices, from cardPrices(). */
+  addOns: { label: string; usd: number; kes: number }[]; firstName: string; programme: "nerp" | "ierp"; paidKes: number; keepsAclsCard: boolean; cardBought: boolean; link: string }) {
   const { balanceKes } = moveLegacyLearner({ paidKes: input.paidKes, keepsAclsCard: input.keepsAclsCard });
   const toGo = balanceKes > 0 ? `${kes(balanceKes)} to go.` : "Nothing more to pay.";
   const card = input.cardBought
@@ -26,12 +29,18 @@ export function buildWelcomeNote(input: { firstName: string; programme: "nerp" |
   const points = [`What you paid counts: ${kes(input.paidKes)} is on your account.`, "Nothing you had open has closed.", card];
   const opening = `Your ${input.programme.toUpperCase()} place is now part of Code Ready from Paeds Resus.`;
   const promise = "Code Ready is more than a certificate. It is you and your team staying ready to save lives: adults and children, together. We walk with your team through the hard moments of a code, help you learn from every one, and keep you ready for the next.";
+  const eCards = input.addOns.map((c) => `${c.label.replace(" card", " eCard")}: USD ${c.usd} (about ${kes(c.kes)} today)`);
+  const choice = "You choose. Stay with Paeds Resus certificates, or add any AHA eCard now or later. When 2 colleagues join you, you earn a Paeds Resus PALS certificate; when 5 join, PALS and NRP. A colleague counts once they have paid KES 3,000.";
+  const cardsIntro = "AHA eCard add-ons, priced in US dollars:";
   const subject = "You're in Code Ready, and nothing you paid is lost";
-  const text = [`Hello ${input.firstName},`, opening, points.map((p) => `- ${p}`).join("\n"), promise, `Start or join your team: ${input.link}`, "Job Karue, Paeds Resus"].join("\n\n");
+  const text = [`Hello ${input.firstName},`, opening, points.map((p) => `- ${p}`).join("\n"), choice, [cardsIntro, ...eCards.map((c) => `- ${c}`)].join("\n"), promise, `Start or join your team: ${input.link}`, "Job Karue, Paeds Resus"].join("\n\n");
   const html = [
     `<p>Hello ${escapeHtml(input.firstName)},</p>`,
     `<p>${escapeHtml(opening)}</p>`,
     `<ul>${points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>`,
+    `<p>${escapeHtml(choice)}</p>`,
+    `<p>${escapeHtml(cardsIntro)}</p>`,
+    `<ul>${eCards.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`,
     `<p>${escapeHtml(promise)}</p>`,
     `<p><a href="${escapeHtml(input.link)}">Start or join your team</a></p>`,
     "<p>Job Karue, Paeds Resus</p>",
@@ -55,6 +64,7 @@ export async function sendWelcomeNote(db: Db, userId: number, adminUserId: numbe
     return { e, u, eventId: Number((res as any)[0]?.insertId) };
   });
   const note = buildWelcomeNote({
+    addOns: (await cardPrices(db)).cards,
     firstName: String(claim.u.name ?? "").trim().split(/\s+/)[0] || "there",
     programme: claim.e.movedFrom === "ierp" ? "ierp" : "nerp",
     paidKes: claim.e.paidKes,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildWelcomeNote } from "./code-ready-welcome";
 
-const base = { firstName: "Amina", programme: "nerp" as const, paidKes: 2500, keepsAclsCard: true, cardBought: false, link: "https://www.paedsresus.com/code-ready/team" };
+const base = { addOns: [{ label: "AHA ACLS card", usd: 62, kes: 8060 }], firstName: "Amina", programme: "nerp" as const, paidKes: 2500, keepsAclsCard: true, cardBought: false, link: "https://www.paedsresus.com/code-ready/team" };
 
 describe("Code Ready welcome note", () => {
   it("says what was paid counts, what is left, and the card choice", () => {
@@ -12,6 +12,7 @@ describe("Code Ready welcome note", () => {
     expect(text).toContain("drop it and pay KES 7,000 in total");
     expect(text).toContain("adults and children");
     expect(text).toContain(base.link);
+    expect(text).toContain("AHA ACLS eCard: USD 62 (about KES 8,060 today)");
   });
   it("leaves out the card choice once the card is bought", () => {
     const { text } = buildWelcomeNote({ ...base, programme: "ierp", paidKes: 15_000, cardBought: true });
