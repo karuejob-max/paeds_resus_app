@@ -16,6 +16,7 @@ const ALLOWED_PUBLIC = new Set<string>([
   "auth.me",
   "challenge.verify",
   "codeReady.cardPrices",
+  "codeReady.pagesOpen",
   "auth.register",
   "auth.requestPasswordReset",
   "auth.resetPassword",
