@@ -24,7 +24,7 @@ import { trpc } from "@/lib/trpc";
 
 const kes = (n: number) => `KES ${n.toLocaleString()}`;
 
-/** Admin-only preview of the Code Ready price list and ladder. Nothing here is live: checkout and public pages are unchanged. */
+/** Admin-only Code Ready page. The dollar rate, hands-on days and learner moves here are real. */
 export default function AdminCodeReady() {
   const [rateText, setRateText] = useState(String(CODE_READY_REFERENCE_KES_PER_USD));
   const [paidText, setPaidText] = useState("2500");
@@ -53,9 +53,9 @@ export default function AdminCodeReady() {
       <header className="flex items-start gap-3 rounded-2xl border bg-background p-5 shadow-sm">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Eye className="h-6 w-6" /></div>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Code Ready: price list and ladder (preview)</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Code Ready: prices and learners</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Preview only. Nothing here is live: checkout, the public pages and existing NERP, IERP and ILSP learners are unchanged.
+            The dollar rate, hands-on days and learner moves on this page are real.
             Try a different dollar rate to see how the card add-ons would move.
           </p>
         </div>
