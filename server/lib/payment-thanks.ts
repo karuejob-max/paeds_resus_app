@@ -20,8 +20,8 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
   const receiptUrl = `${base}/api/receipt/${signReceiptToken(r.source, r.paymentId)}`;
   const isCodeReady = r.program === "code_ready";
   const learnUrl = r.program === "ierp" ? `${base}/programs/ierp` : isCodeReady ? `${base}/code-ready/team` : `${base}/learn`;
-  const nurseLink = `${base}/programs/nerp-acls?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-nerp`;
-  const internLink = `${base}/programs/ierp?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-ierp`;
+  const nurseLink = `${base}/code-ready?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-nerp`;
+  const internLink = `${base}/code-ready?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-ierp`;
   const when = r.paidAt.toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "long", timeStyle: "short" });
   const instalment = r.paidToDateKes != null && r.totalKes != null;
   const subject = isReceipt ? `Your receipt, ${first}: ${r.title}` : `Thank you, ${first}. We received your ${formatKes(r.amountKes)}`;

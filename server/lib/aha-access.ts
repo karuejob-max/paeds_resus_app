@@ -215,7 +215,9 @@ export async function isCompleteFourMember(db: AhaAccessDb, userId: number, now:
     const state = await getNerpCredentialStateForAccess(db, userId, now);
     if (canStartNerpWithCredential(state)) return true;
   }
-  return hasActiveIerpMember(db, userId);
+  if (await hasActiveIerpMember(db, userId)) return true;
+  // Code Ready learners earn the same colleague bonus once they have paid their first step.
+  return (await codeReadyOpened(db, userId)).paidKes > 0;
 }
 
 async function hasActiveIerpMember(db: AhaAccessDb, userId: number): Promise<boolean> {

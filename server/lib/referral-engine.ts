@@ -3,7 +3,7 @@ import { completeFourReferrals, ierpProgramEnrollments, inAppNotifications, nerp
 import { sendEmail } from "../email";
 import { getDb } from "../db";
 import { displayName, NRP_AT, PALS_AT, referralRank, shareMessage, whatsappUrl, withRef } from "../../shared/referral-share";
-import { countQualifiedReferrals, hasPaidFirstInstalment, referralCodeForUser } from "./complete-four-referrals";
+import { countQualifiedReferrals, hasPaidFirstInstalment, paidColleagues, referralCodeForUser } from "./complete-four-referrals";
 import { monthKey, nairobiMonthStart } from "./instalment-reminders";
 
 const THANKS_TYPE = "referrer_thanks";
@@ -14,22 +14,13 @@ function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-async function paidSet(db: any, ids: number[]): Promise<Set<number>> {
-  if (!ids.length) return new Set();
-  const [nerp, ierp] = await Promise.all([
-    db.select({ userId: nerpOfferEnrollments.userId }).from(nerpOfferEnrollments).where(and(inArray(nerpOfferEnrollments.userId, ids), gt(nerpOfferEnrollments.amountPaidKes, "0"))),
-    db.select({ userId: ierpProgramEnrollments.userId }).from(ierpProgramEnrollments).where(and(inArray(ierpProgramEnrollments.userId, ids), gt(ierpProgramEnrollments.totalPaidAmount, "0"))),
-  ]);
-  return new Set([...nerp, ...ierp].map((r: any) => Number(r.userId)));
-}
-
 export type LeaderRow = { userId: number; label: string; count: number; rank: string };
 
 /** Top referrers since `since`, counting only colleagues who really paid. Names are shortened to "First L.". */
 export async function getLeaderboard(db: any, since: Date, limit = 10): Promise<LeaderRow[]> {
   const rows = await db.select({ referrer: completeFourReferrals.referrerUserId, referred: completeFourReferrals.referredUserId }).from(completeFourReferrals).where(gte(completeFourReferrals.createdAt, since));
   if (!rows.length) return [];
-  const paid = await paidSet(db, [...new Set<number>(rows.map((r: any) => Number(r.referred)))]);
+  const paid = await paidColleagues(db, [...new Set<number>(rows.map((r: any) => Number(r.referred)))]);
   const counts = new Map<number, number>();
   for (const r of rows) {
     if (Number(r.referrer) === Number(r.referred) || !paid.has(Number(r.referred))) continue;
@@ -50,15 +41,13 @@ ${inner}
 }
 
 function shareBlock(base: string, code: string, campaign: string) {
-  const nurse = withRef(base, "/programs/nerp-acls", code, campaign);
-  const intern = withRef(base, "/programs/ierp", code, campaign);
-  const group = shareMessage("group", nurse);
+  const link = withRef(base, "/code-ready", code, campaign);
   return {
     html: `<div style="background:#eef6f6;border-radius:10px;padding:16px 18px">
 <div style="color:#0a5a63;font-size:12px;font-weight:700;letter-spacing:.06em">SHARE IN YOUR GROUP IN ONE TAP</div>
 <p style="margin:8px 0 12px;color:#33475b;font-size:14px;line-height:1.5">Ward group, class group or intern cohort: this opens WhatsApp with the message already written.</p>
-<a href="${esc(whatsappUrl(shareMessage("nurse", nurse)))}" style="display:inline-block;background:#25a244;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 16px;border-radius:8px;margin:0 8px 8px 0">Share with nurses</a><a href="${esc(whatsappUrl(shareMessage("intern", intern)))}" style="display:inline-block;background:#0a5a63;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 16px;border-radius:8px;margin:0 8px 8px 0">Share with interns</a><a href="${esc(whatsappUrl(group))}" style="display:inline-block;color:#0a5a63;text-decoration:none;font-weight:700;font-size:14px;padding:11px 6px">Rally my whole team</a></div>`,
-    text: `Share with nurses: ${whatsappUrl(shareMessage("nurse", nurse))}\nShare with interns: ${whatsappUrl(shareMessage("intern", intern))}\nRally my whole team: ${whatsappUrl(group)}`,
+<a href="${esc(whatsappUrl(shareMessage("group", link)))}" style="display:inline-block;background:#25a244;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 16px;border-radius:8px">Share with colleagues</a></div>`,
+    text: `Share with colleagues: ${whatsappUrl(shareMessage("group", link))}`,
   };
 }
 
@@ -67,7 +56,7 @@ export function buildReferrerThanksEmail(opts: { baseUrl: string; referrerName: 
   const rank = referralRank(opts.count);
   const unlocked = opts.count >= NRP_AT ? "You have unlocked PALS and NRP." : opts.count >= PALS_AT ? "You have unlocked PALS." : "";
   const subject = opts.count >= NRP_AT ? `${first}, you unlocked PALS and NRP` : opts.count >= PALS_AT ? `${first}, PALS is unlocked` : `${opts.friendFirstName} just joined through your link`;
-  const line = `${opts.friendFirstName} joined Paeds Resus through your link and paid their first instalment. Thank you for bringing a colleague. That is one more provider who will be ready on the day it matters.`;
+  const line = `${opts.friendFirstName} joined Paeds Resus through your link and paid. Thank you for bringing a colleague. That is one more provider who will be ready on the day it matters.`;
   const progress = `${opts.count} of ${NRP_AT} colleagues so far. Your rank: ${rank.title}.${rank.next ? ` ${rank.next}.` : ""}`;
   const share = shareBlock(opts.baseUrl, opts.code, "referrer-thanks");
   const html = shell(
@@ -89,7 +78,7 @@ export async function runReferrerThanks(): Promise<{ sent: number; failed: numbe
   const since = new Date(Date.now() - 45 * 86_400_000);
   const refs = await db.select().from(completeFourReferrals).where(gte(completeFourReferrals.createdAt, since)).limit(500);
   if (!refs.length) return out;
-  const paid = await paidSet(db, refs.map((r: any) => Number(r.referredUserId)));
+  const paid = await paidColleagues(db, refs.map((r: any) => Number(r.referredUserId)));
   const candidates = refs.filter((r: any) => paid.has(Number(r.referredUserId)) && Number(r.referrerUserId) !== Number(r.referredUserId));
   if (!candidates.length) return out;
   const markers = candidates.map((r: any) => `${THANKS_TYPE}:${r.referredUserId}`);
@@ -104,7 +93,7 @@ export async function runReferrerThanks(): Promise<{ sent: number; failed: numbe
       if (!referrer?.email?.trim()) { out.skipped++; continue; }
       const marker = `${THANKS_TYPE}:${friendId}`;
       // Claim first so the same colleague can never be announced twice.
-      await db.insert(inAppNotifications).values({ userId: referrerId, type: marker, title: "A colleague joined through your link", body: `${(friend?.name || "A colleague").trim().split(/\s+/)[0]} paid their first instalment.`, actionUrl: "/learn", read: false });
+      await db.insert(inAppNotifications).values({ userId: referrerId, type: marker, title: "A colleague joined through your link", body: `${(friend?.name || "A colleague").trim().split(/\s+/)[0]} paid.`, actionUrl: "/learn", read: false });
       const count = await countQualifiedReferrals(db, referrerId);
       const mail = buildReferrerThanksEmail({ baseUrl, referrerName: referrer.name ?? "", friendFirstName: (friend?.name || "A colleague").trim().split(/\s+/)[0] || "A colleague", count, code: referralCodeForUser(referrerId) });
       const res = await sendEmail({ to: referrer.email.trim(), subject: mail.subject, htmlBody: mail.html, textBody: mail.text });
@@ -141,7 +130,7 @@ export function buildRallyEmail(opts: { baseUrl: string; name: string; count: nu
     : `<p style="margin:0;color:#33475b;font-size:14px">Nobody has brought a colleague yet this month. The top spot is open.</p>`;
   const status = `${opts.count} of ${NRP_AT} colleagues. Your rank: ${rank.title}.${rank.next ? ` ${rank.next}.` : " You are at the top of the ladder."}`;
   const html = shell(
-    `<tr><td style="padding:26px 28px 8px"><h1 style="margin:0 0 10px;color:#0b3a40;font-size:22px">Hello ${esc(first)},</h1><p style="margin:0;color:#33475b;font-size:15px;line-height:1.6">One message in a ward group can change how ready a whole team is. This week, share once. Every colleague who enrols and pays their first instalment moves you up.</p></td></tr>
+    `<tr><td style="padding:26px 28px 8px"><h1 style="margin:0 0 10px;color:#0b3a40;font-size:22px">Hello ${esc(first)},</h1><p style="margin:0;color:#33475b;font-size:15px;line-height:1.6">One message in a ward group can change how ready a whole team is. This week, share once. Every colleague who joins Code Ready and pays KES 3,000 moves you up.</p></td></tr>
 <tr><td style="padding:12px 28px"><div style="border:1px solid #dfe7e9;border-radius:10px;padding:14px 18px;background:#fafcfe"><div style="color:#f47b20;font-size:12px;font-weight:700;letter-spacing:.06em">YOU</div><p style="margin:6px 0 0;color:#0b3a40;font-size:15px;font-weight:700">${esc(status)}</p></div></td></tr>
 <tr><td style="padding:4px 28px 12px"><div style="border:1px solid #dfe7e9;border-radius:10px;padding:14px 18px"><div style="color:#0a5a63;font-size:12px;font-weight:700;letter-spacing:.06em;margin-bottom:6px">TOP REFERRERS, ${esc(opts.month)}</div>${boardHtml}</div></td></tr>
 <tr><td style="padding:8px 28px 22px">${share.html}<p style="margin:16px 0 0;color:#5b6b7b;font-size:13px">Reply to this email any time and we will stop the weekly rally.</p><p style="margin:14px 0 0;color:#0b3a40;font-size:14px">With thanks,<br><strong>Job Karue</strong><br>CEO, Paeds Resus Limited</p></td></tr>`,
