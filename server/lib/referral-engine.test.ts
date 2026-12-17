@@ -11,11 +11,11 @@ describe("referral ranks and messages", () => {
     expect(referralRank(5).title).toBe("Lifeline");
     expect(referralRank(1).next).toContain("1 more to unlock PALS");
   });
-  it("shortens names and never claims IERP is one-time", () => {
+  it("shortens names and invites colleagues to Code Ready", () => {
     expect(displayName("Alyne Wanjiru Kavosa")).toBe("Alyne K.");
     expect(displayName("")).toBe("A colleague");
-    const url = withRef("https://www.paedsresus.com/", "/programs/ierp", "abc12", "x");
-    expect(url).toBe("https://www.paedsresus.com/programs/ierp?ref=abc12&utm_source=whatsapp&utm_medium=share&utm_campaign=x");
+    const url = withRef("https://www.paedsresus.com/", "/code-ready", "abc12", "x");
+    expect(url).toBe("https://www.paedsresus.com/code-ready?ref=abc12&utm_source=whatsapp&utm_medium=share&utm_campaign=x");
     expect(shareMessage("group", url)).toContain("Code Ready");
     expect(shareMessage("group", url)).not.toMatch(/one-time|NERP|IERP/i);
     expect(whatsappUrl("a b")).toBe("https://wa.me/?text=a%20b");
