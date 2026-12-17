@@ -10,6 +10,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
 import { trpc } from "@/lib/trpc";
 import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
+import { CodeReadySwitchCard } from "@/components/CodeReadySwitchCard";
 import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
 import { teamShareLink, teamShareMessage, whatsappShareUrl } from "@shared/code-ready-teams";
 import { CODE_READY_TOTAL_KES, nextStep } from "@shared/code-ready-pricing";
@@ -32,6 +33,7 @@ export default function CodeReadyTeam() {
   const utils = trpc.useUtils();
   const me = trpc.codeReady.me.useQuery(undefined, { retry: false });
   const preview = trpc.codeReady.preview.useQuery({ code: linkCode }, { enabled: linkCode.length === 8, retry: false });
+  const offer = trpc.codeReady.switchOffer.useQuery(undefined, { retry: false });
   const refresh = () => utils.codeReady.me.invalidate();
 
   if (me.isLoading) return <Centered><Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" /></Centered>;
@@ -42,6 +44,7 @@ export default function CodeReadyTeam() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
+      <CodeReadySwitchCard />
       {data.legacy ? <LegacyCard legacy={data.legacy} onChange={refresh} /> : null}
       {!data.legacy && data.features.includes("bls_coursework") ? (
         <div className="flex flex-wrap gap-2">
@@ -52,14 +55,19 @@ export default function CodeReadyTeam() {
       <CodeReadyStepsCard />
       {data.team ? <CodeReadyHandsOnCard /> : null}
       <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
-      {!data.legacy && data.nextStep ? <PayCard key={data.paidKes} nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
-      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
+      {data.legacy ? (
+        data.legacy.pay ? <PayCard key={`${data.paidKes}-${data.legacy.keepsAclsCard}`} nextStepText={data.legacy.pay.wording} paidKes={data.paidKes} range={data.legacy.pay} onPaid={refresh} /> : null
+      ) : data.nextStep && !offer.data ? <PayCard key={data.paidKes} nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
+      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : offer.data ? "Switch above to start or join a team." : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
       <CodeReadyAddOns />
     </div>
   );
 }
 
-function PayCard({ nextStepText, paidKes, onPaid }: { nextStepText: string; paidKes: number; onPaid: () => void }) {
+type PayRange = { minKes: number; suggestedKes: number; balanceKes: number };
+
+/** `range` is for a learner who switched from NERP or IERP: any amount towards their own total. */
+function PayCard({ nextStepText, paidKes, range, onPaid }: { nextStepText: string; paidKes: number; range?: PayRange; onPaid: () => void }) {
   const [phone, setPhone] = useState("");
   const [paymentId, setPaymentId] = useState<number | null>(null);
   const pay = trpc.codeReady.pay.useMutation({ onSuccess: (r) => setPaymentId(r.paymentId) });
@@ -67,11 +75,12 @@ function PayCard({ nextStepText, paidKes, onPaid }: { nextStepText: string; paid
     { paymentId: paymentId ?? 0 },
     { enabled: paymentId !== null, refetchInterval: (q) => (q.state.data && q.state.data.status !== "pending" ? false : 4000) },
   );
-  const balance = CODE_READY_TOTAL_KES - paidKes;
-  const stepKes = nextStep(paidKes)?.amountKes ?? balance;
+  const balance = range?.balanceKes ?? CODE_READY_TOTAL_KES - paidKes;
+  const stepKes = range?.suggestedKes ?? nextStep(paidKes)?.amountKes ?? balance;
+  const minKes = range?.minKes ?? stepKes;
   const [amount, setAmount] = useState(String(stepKes));
   const amountKes = Number(amount);
-  const amountOk = Number.isInteger(amountKes) && amountKes >= stepKes && amountKes <= balance;
+  const amountOk = Number.isInteger(amountKes) && amountKes >= minKes && amountKes <= balance;
   const state = paymentId === null ? null : status.data?.status ?? "pending";
   useEffect(() => {
     if (state === "completed") onPaid();
@@ -89,7 +98,7 @@ function PayCard({ nextStepText, paidKes, onPaid }: { nextStepText: string; paid
         <Input id="mpesa-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" />
         <Label htmlFor="mpesa-amount">Amount (KES)</Label>
         <Input id="mpesa-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
-        <p className="text-xs text-muted-foreground">{stepKes >= balance ? `${kes(balance)} is left to pay.` : paidKes > 0 ? `Pay ${kes(stepKes)} for this step, or more, up to ${kes(balance)}.` : `Pay ${kes(stepKes)} for this step, or more if you wish.`}</p>
+        <p className="text-xs text-muted-foreground">{range ? `Pay any amount from ${kes(minKes)} to ${kes(balance)}.` : stepKes >= balance ? `${kes(balance)} is left to pay.` : paidKes > 0 ? `Pay ${kes(stepKes)} for this step, or more, up to ${kes(balance)}.` : `Pay ${kes(stepKes)} for this step, or more if you wish.`}</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={send} disabled={phone.trim().length < 9 || !amountOk || busy}>{amountKes === stepKes ? "Pay this step" : amountOk ? `Pay ${kes(amountKes)}` : "Pay"}</Button>
           {stepKes < balance && amountKes !== balance ? <Button variant="ghost" onClick={() => setAmount(String(balance))}>Pay everything{paidKes > 0 ? ` (${kes(balance)})` : ""}</Button> : null}

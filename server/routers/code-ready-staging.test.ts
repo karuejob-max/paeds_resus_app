@@ -284,6 +284,48 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     expect((await u.codeReady.pay({ phoneNumber: "0712345678", amountKes: 6000 })).amountKes).toBe(6000);
   });
 
+  const nerpLearner = async (id: number, offerId: number, recorded: number, paid: number) => {
+    await db.execute(sql`INSERT INTO nerp_offer_enrollments (id, user_id, offer_key, status, total_amount_kes, monthly_installment_kes, installment_count, amount_paid_kes) VALUES (${offerId}, ${id}, 'nerp-acls-2026', 'active', 15000, 2500, 6, ${recorded})`);
+    await db.execute(sql`INSERT INTO payments (id, enrollmentId, userId, amount, status, nerpOfferEnrollmentId) VALUES (${offerId * 100}, 1, ${id}, ${paid}, 'completed', ${offerId})`);
+  };
+
+  it("lets an invited NERP learner switch themselves and then pay any amount towards their own total", async () => {
+    const id = uid(80);
+    await nerpLearner(id, 20, 5000, 3000);
+    const me = as(id).codeReady;
+    expect(await me.switchOffer()).toBeNull();
+    await expect(me.switch({ keepsAclsCard: true })).rejects.toThrow(/not open for your account/);
+    await expect(me.pay({ phoneNumber: "0712345678" })).rejects.toThrow(/until you switch/);
+    await as(ADMIN, "admin").codeReady.adminInviteSwitch({ userIds: [id] });
+    expect(await me.switchOffer()).toMatchObject({ status: "available", paidKes: 5000, keep: { balanceKes: 10000 }, drop: { balanceKes: 2000 } });
+    await me.switch({ keepsAclsCard: true });
+    await me.switch({ keepsAclsCard: true });
+    expect(await me.switchOffer()).toEqual({ status: "switched" });
+    expect((await me.me()).legacy).toMatchObject({ balanceKes: 10000, pay: { minKes: 1000 } });
+    await expect(me.pay({ phoneNumber: "0712345678", amountKes: 999 })).rejects.toThrow(/between KES 1,000 and KES 10,000/);
+    expect((await me.pay({ phoneNumber: "0712345678", amountKes: 1500 })).amountKes).toBe(1500);
+    // A prompt sent from the old page before the switch lands now. KES 2,000 of it was already counted by hand.
+    await db.execute(sql`INSERT INTO payments (id, enrollmentId, userId, amount, status, nerpOfferEnrollmentId) VALUES (2001, 1, ${id}, 1000, 'completed', 20)`);
+    await db.execute(sql`UPDATE nerp_offer_enrollments SET amount_paid_kes = 6000 WHERE id = 20`);
+    expect((await me.me()).paidKes).toBe(6000);
+    expect((await me.me()).paidKes).toBe(6000);
+    await expect(as(id).ierp.initiatePayment({ amountKsh: 2500, phase: "general", phoneNumber: "0712345678" })).rejects.toThrow(/switched to Code Ready/);
+  });
+
+  it("keeps the card for a learner who paid above KES 7,000, and sends a record that does not add up to a person", async () => {
+    const above = uid(81);
+    const odd = uid(82);
+    await nerpLearner(above, 21, 10000, 10000);
+    await nerpLearner(odd, 22, 1000, 2500);
+    await as(ADMIN, "admin").codeReady.adminInviteSwitch({ userIds: [above, odd] });
+    expect(await as(above).codeReady.switchOffer()).toMatchObject({ status: "available", drop: null });
+    await expect(as(above).codeReady.switch({ keepsAclsCard: false })).rejects.toThrow(/may already be bought/);
+    await as(above).codeReady.switch({ keepsAclsCard: true });
+    await expect(as(above).codeReady.setCardChoice({ keep: false })).rejects.toThrow(/may already be bought/);
+    expect(await as(odd).codeReady.switchOffer()).toEqual({ status: "check" });
+    await expect(as(odd).codeReady.switch({ keepsAclsCard: true })).rejects.toThrow(/not open/);
+  });
+
   it("takes the team's place from the facility list and checks the chosen amount", async () => {
     await db.execute(sql`INSERT INTO careFacilities (id, name, county, country) VALUES (9901, 'Test County Hospital', 'MURANGA', 'Kenya') ON DUPLICATE KEY UPDATE name = name`);
     const u = await paidUser(70);
@@ -306,7 +348,8 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     await reconcileCodeReadyMpesaPayment(db, { checkoutRequestId: row.c, resultCode: 1032, resultDesc: "Cancelled by user", amount: null, mpesaReceiptNumber: null });
     expect((await u.codeReady.paymentStatus({ paymentId: started.paymentId })).status).toBe("failed");
     expect((await u.codeReady.me()).paidKes).toBe(0);
-    await expect(as(uid(40)).codeReady.pay({ phoneNumber: "0712345678" })).rejects.toThrow(/NERP or IERP/);
+    // uid(42) is an intern who has not switched.
+    await expect(as(uid(42)).codeReady.pay({ phoneNumber: "0712345678" })).rejects.toThrow(/NERP or IERP/);
   });
 
   it("opens BLS then ACLS as the steps are paid, and can produce a receipt for an M-Pesa step", async () => {

@@ -1,3 +1,4 @@
+import { CodeReadySwitchCard, useHasSwitched } from "@/components/CodeReadySwitchCard";
 import { AclsElearningProofCard, AhaPreworkSteps, PreworkScoreNote } from "@/components/AclsElearningProofCard";
 import { preworkScorePasses } from "@shared/aha-prework";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1119,6 +1120,7 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
   const ierpDefaultAmount = Math.min(2500, ierpBalance);
   const ierpPayAmount = ierpAmountText ? Number(ierpAmountText) : ierpDefaultAmount;
   const ierpAmountValid = ierpPayAmount >= ierpMinAmount && ierpPayAmount <= ierpBalance && ierpPayAmount > 0;
+  const hasSwitched = useHasSwitched();
   const paymentMutation = trpc.ierp.initiatePayment.useMutation({
     onSuccess: async (result) => {
       toast.success(result.message);
@@ -1432,7 +1434,8 @@ export function IerpProgramCard({ enrollmentPage = false }: { enrollmentPage?: b
           )}
           {summary?.payment.cognitiveAccessLocked && <span className="font-semibold text-red-700">Cognitive coursework and Phase 2 access open with your first instalment (from KES 2,500).</span>}
         </div>
-        {ierpLedger && ierpLedger.balanceKsh > 0 && enrollment.paymentStatus !== "not_required" && (
+        <CodeReadySwitchCard />
+        {!hasSwitched && ierpLedger && ierpLedger.balanceKsh > 0 && enrollment.paymentStatus !== "not_required" && (
           <div id="ierp-payment" tabIndex={-1} className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3 space-y-2 outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
             <p className="text-xs font-semibold text-slate-950">{summary?.payment.deferredStartWindow && !summary.payment.cognitiveAccessLocked ? "Pay IERP early (optional)" : "Complete IERP payment"}</p>
             <p className="text-xs text-slate-600">{summary?.payment.deferredStartWindow && !summary.payment.cognitiveAccessLocked ? `Not required yet — you are covered until 1 December EAT. Pay now if you would rather clear the KES ${ierpLedger.balanceKsh.toLocaleString()} balance early.` : `Pay in instalments (Lipa Mdogo Mdogo): KES 2,500 a month over 6 months, or any amount from KES 2,500 up to your KES ${ierpLedger.balanceKsh.toLocaleString()} balance. Your first payment opens learning. The full balance is needed before Phase 3.`}</p>

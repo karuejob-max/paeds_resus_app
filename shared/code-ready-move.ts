@@ -1,4 +1,4 @@
-import { moveLegacyLearner } from "./code-ready-pricing";
+import { CODE_READY_LADDER, CODE_READY_TOTAL_KES, moveLegacyLearner } from "./code-ready-pricing";
 
 /**
  * Stage 3: moving a NERP or IERP learner into Code Ready. Pure rules.
@@ -101,13 +101,34 @@ export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: b
   };
 }
 
-export type CardChoiceBlock = "not_moved" | "card_already_bought";
+/**
+ * Paying after the switch: a moved learner keeps the old programmes' freedom to pay any amount towards their own
+ * total. The smallest payment is KES 1,000, or the balance when less is left.
+ */
+export type MovedPayment = { balanceKes: number; minKes: number; suggestedKes: number; wording: string };
+
+export function movedPayment(input: { paidKes: number; keepsAclsCard: boolean; openedStage: number }): MovedPayment | null {
+  const { balanceKes, paidKes } = moveLegacyLearner({ paidKes: input.paidKes, keepsAclsCard: input.keepsAclsCard });
+  if (balanceKes <= 0) return null;
+  const money = (n: number) => `KES ${n.toLocaleString("en-US")}`;
+  const minKes = Math.min(1_000, balanceKes);
+  const next = CODE_READY_LADDER.find((s) => s.cumulativeKes > paidKes && s.stage > input.openedStage);
+  const suggestedKes = next ? next.cumulativeKes - paidKes : Math.min(2_500, balanceKes);
+  const wording = next
+    ? `${money(suggestedKes)} more opens: ${next.title}.`
+    : `${money(balanceKes)} left to pay. Pay any amount from ${money(minKes)}.`;
+  return { balanceKes, minKes, suggestedKes, wording };
+}
+
+export type CardChoiceBlock = "not_moved" | "card_already_bought" | "check_card_first";
 export const CARD_CHOICE_MESSAGES: Record<CardChoiceBlock, string> = {
   not_moved: "The card choice is for learners who joined from NERP or IERP.",
   card_already_bought: "Your AHA card is already bought, so it stays with you.",
+  check_card_first: `You have paid more than KES ${CODE_READY_TOTAL_KES.toLocaleString("en-US")}, so your AHA card may already be bought. Contact us if you want to drop it.`,
 };
-export function canChooseCard(input: { movedFromLegacy: boolean; cardBought: boolean }): { ok: true } | { ok: false; block: CardChoiceBlock } {
+export function canChooseCard(input: { movedFromLegacy: boolean; cardBought: boolean; dropping?: boolean; paidKes?: number }): { ok: true } | { ok: false; block: CardChoiceBlock } {
   if (!input.movedFromLegacy) return { ok: false, block: "not_moved" };
   if (input.cardBought) return { ok: false, block: "card_already_bought" };
+  if (input.dropping && (input.paidKes ?? 0) > CODE_READY_TOTAL_KES) return { ok: false, block: "check_card_first" };
   return { ok: true };
 }

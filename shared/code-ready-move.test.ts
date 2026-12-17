@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canChooseCard, legacyOpenedStage, planMove, type LegacyLearner } from "./code-ready-move";
+import { canChooseCard, legacyOpenedStage, movedPayment, planMove, type LegacyLearner } from "./code-ready-move";
 
 const learner = (over: Partial<LegacyLearner> = {}): LegacyLearner => ({
   userId: 1,
@@ -50,5 +50,19 @@ describe("moving a NERP or IERP learner", () => {
     expect(canChooseCard({ movedFromLegacy: false, cardBought: false })).toEqual({ ok: false, block: "not_moved" });
     expect(canChooseCard({ movedFromLegacy: true, cardBought: true })).toEqual({ ok: false, block: "card_already_bought" });
     expect(canChooseCard({ movedFromLegacy: true, cardBought: false })).toEqual({ ok: true });
+  });
+});
+
+describe("paying after the switch", () => {
+  it("accepts any amount from KES 1,000 up to the learner's own total", () => {
+    expect(movedPayment({ paidKes: 2500, keepsAclsCard: true, openedStage: 3 })).toMatchObject({ balanceKes: 12500, minKes: 1000, suggestedKes: 4500 });
+    expect(movedPayment({ paidKes: 7500, keepsAclsCard: true, openedStage: 3 })).toMatchObject({ balanceKes: 7500, suggestedKes: 2500 });
+    expect(movedPayment({ paidKes: 6500, keepsAclsCard: false, openedStage: 3 })).toMatchObject({ balanceKes: 500, minKes: 500, suggestedKes: 500 });
+    expect(movedPayment({ paidKes: 7000, keepsAclsCard: false, openedStage: 4 })).toBeNull();
+  });
+
+  it("does not let the card be dropped once more than KES 7,000 is paid", () => {
+    expect(canChooseCard({ movedFromLegacy: true, cardBought: false, dropping: true, paidKes: 7500 })).toEqual({ ok: false, block: "check_card_first" });
+    expect(canChooseCard({ movedFromLegacy: true, cardBought: false, dropping: false, paidKes: 7500 })).toEqual({ ok: true });
   });
 });

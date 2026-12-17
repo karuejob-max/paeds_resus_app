@@ -22,6 +22,7 @@ import {
   teamPreview,
 } from "../lib/code-ready-teams";
 import { applyMove, previewMove } from "../lib/code-ready-move";
+import { carryNewMoney, invitedUserIds, inviteToSwitch, switchOffer, switchToCodeReady } from "../lib/code-ready-switch";
 import { resolveTeamPlace, wardsForFacility } from "../lib/code-ready-team-place";
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
@@ -31,7 +32,7 @@ import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
   myHandsOnDay, recordReview, requestHandsOnDay, reviewQueue, saveAssessment, scheduleHandsOnDay, setDayStatus, signOffLearner,
 } from "../lib/code-ready-handson";
-import { canChooseCard, CARD_CHOICE_MESSAGES } from "@shared/code-ready-move";
+import { canChooseCard, CARD_CHOICE_MESSAGES, movedPayment } from "@shared/code-ready-move";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
 import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_ROLES, teamRoomScenarios } from "@shared/acls-team-room";
@@ -71,12 +72,15 @@ export const codeReadyRouter = router({
   /** Where the learner stands: what they have paid, which step is next, and their team. */
   me: learnerProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
-    const [enrolment] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1);
+    const read = async () => (await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1))[0];
+    let enrolment = await read();
+    // A payment still in flight on the old page when they switched is picked up here.
+    if (enrolment?.movedAt && (await carryNewMoney(db, ctx.user.id))) enrolment = await read();
     const paidKes = enrolment?.paidKes ?? 0;
     const openedStage = enrolment?.openedStage ?? 0;
     // Their old deal is intact, so it is priced at the reference rate, never a later dollar rate.
     const legacy = enrolment?.movedAt
-      ? { from: enrolment.movedFrom, keepsAclsCard: enrolment.keepsAclsCard ?? true, cardBought: !!enrolment.aclsCardBoughtAt, ...moveLegacyLearner({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, alreadyOpenedStage: openedStage }) }
+      ? { from: enrolment.movedFrom, keepsAclsCard: enrolment.keepsAclsCard ?? true, cardBought: !!enrolment.aclsCardBoughtAt, pay: movedPayment({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, openedStage }), ...moveLegacyLearner({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, alreadyOpenedStage: openedStage }) }
       : null;
     const team = await myTeamView(db, ctx.user.id);
     const features = unlockedFeatures(paidKes, { alreadyOpenedStage: openedStage, cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
@@ -96,12 +100,18 @@ export const codeReadyRouter = router({
   setCardChoice: learnerProcedure.input(z.object({ keep: z.boolean() })).mutation(async ({ ctx, input }) => {
     const db = await requireDb();
     const [e] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1);
-    const can = canChooseCard({ movedFromLegacy: !!e?.movedAt, cardBought: !!e?.aclsCardBoughtAt });
+    const can = canChooseCard({ movedFromLegacy: !!e?.movedAt, cardBought: !!e?.aclsCardBoughtAt, dropping: !input.keep, paidKes: e?.paidKes ?? 0 });
     if (!can.ok) throw new TRPCError({ code: "CONFLICT", message: CARD_CHOICE_MESSAGES[can.block] });
     await db.update(codeReadyEnrollments).set({ keepsAclsCard: input.keep }).where(eq(codeReadyEnrollments.userId, ctx.user.id));
     await db.insert(codeReadyEvents).values({ teamId: null, userId: ctx.user.id, kind: input.keep ? "card_kept" : "card_dropped" });
     return { keepsAclsCard: input.keep };
   }),
+
+  /** For a NERP or IERP learner: whether they can switch, and what it would mean. Null for everyone else. */
+  switchOffer: learnerProcedure.query(async ({ ctx }) => switchOffer(await requireDb(), ctx.user)),
+
+  /** The learner moves themselves into Code Ready, keeping or dropping the AHA ACLS card. */
+  switch: learnerProcedure.input(z.object({ keepsAclsCard: z.boolean() })).mutation(async ({ ctx, input }) => guard(async () => switchToCodeReady(await requireDb(), ctx.user, input.keepsAclsCard))),
 
   /** Public: each AHA card add-on in dollars with today's shillings. */
   cardPrices: publicProcedure.query(async () => cardPrices(await getDb())),
@@ -222,10 +232,18 @@ export const codeReadyRouter = router({
       })),
 
   /** Admin: the dry run for moving NERP and IERP learners. Writes nothing. */
-  adminMovePreview: adminProcedure.query(async () => previewMove(await requireDb())),
+  adminMovePreview: adminProcedure.query(async () => {
+    const db = await requireDb();
+    const rows = await previewMove(db);
+    const invited = await invitedUserIds(db, rows.map((r) => r.userId));
+    return rows.map((r) => ({ ...r, invited: invited.has(r.userId) }));
+  }),
 
   /** Admin: move the named learners. There is deliberately no "move everyone". Safe to repeat. */
   adminMoveApply: adminProcedure.input(z.object({ userIds: z.array(z.number().int().positive()).min(1).max(100) })).mutation(async ({ ctx, input }) => guard(async () => applyMove(await requireDb(), input.userIds, ctx.user.id))),
+
+  /** Admin: let the named learners see the switch card. Sends nothing. */
+  adminInviteSwitch: adminProcedure.input(z.object({ userIds: z.array(z.number().int().positive()).min(1).max(100) })).mutation(async ({ ctx, input }) => inviteToSwitch(await requireDb(), input.userIds, ctx.user.id)),
 
   /** Admin: their AHA card is already bought, so it can no longer be dropped. */
   adminMarkCardBought: adminProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(async ({ input }) => {

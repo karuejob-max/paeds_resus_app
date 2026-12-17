@@ -20,7 +20,7 @@ vi.mock("@/lib/trpc", () => {
         me: { useQuery: vi.fn() },
         preview: { useQuery: vi.fn() },
         mySessions: { useQuery: vi.fn(() => ({ data: [] })) },
-        setCardChoice: mutation(), pay: mutation(), paymentStatus: { useQuery: vi.fn(() => ({ data: undefined })) }, createTeam: mutation(), wards: { useQuery: vi.fn(() => ({ data: [] })) }, join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
+        switchOffer: { useQuery: vi.fn(() => ({ data: null })) }, switch: mutation(), setCardChoice: mutation(), pay: mutation(), paymentStatus: { useQuery: vi.fn(() => ({ data: undefined })) }, createTeam: mutation(), wards: { useQuery: vi.fn(() => ({ data: [] })) }, join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
       },
     },
   };

@@ -1,6 +1,6 @@
 # Code Ready: moving from the current offers (for the owner's decision)
 
-Status: proposal, 16 December 2026. Nothing in it is built or public.
+Status: the three decisions below were accepted on 17 December 2026. The switch (order of work, step 2) is built and hidden until an admin invites a learner. The public page, signed-in home and flip day are not built.
 
 ## The rule
 One offer for individual providers: **Code Ready**. NERP and IERP stop being things you buy and become the history of people who joined early. No page should show a second price for the same training.
@@ -40,10 +40,17 @@ To build: the switch card, payment for switched learners, and making the access 
 2. Build the NERP/IERP switch. Try it with a few willing learners.
 3. On one chosen day: publish the pages, close new NERP/IERP sign-ups, publish the Terms, send the welcome note.
 
-## Decisions needed
+## Decisions (all accepted, 17 December 2026)
 1. Do NERP and IERP close to new sign-ups on that day? Recommended: yes.
 2. Do learners switch themselves, with admin as backup? Recommended: yes.
 3. What happens to IERP's one-year internship window for switched interns? Recommended: nothing they opened expires because of the switch.
+
+## How the switch works
+- An admin presses **Let them switch** on the Code Ready admin page. Nothing is emailed. Admin accounts see the card without an invitation; `CODE_READY_SWITCH_OPEN=true` would show it to every NERP and IERP learner.
+- A sponsored or discounted fee, a record below its payments, both programmes, or a withdrawal with money is not switched; the learner is asked to contact us.
+- After switching: they pay on the Code Ready page (from KES 1,000, or the balance if smaller, up to their own total), the old pages stop taking their money and their old instalment reminders stop. A payment already in flight on the old page is carried over when they next open Code Ready.
+- Above KES 7,000 paid, the card is kept (it may already be bought).
+- Switching cannot be undone from the site.
 
 ## The name
 Not legal advice. A web search on 16 December 2026 found no "Code Ready" trademark for training. It found a US registration for "CODE-READY" covering medical equipment, not training, and a small US business called Code Ready Training. It did **not** search the official registers, including Kenya's (KIPI). Before the public launch: search KIPI and file for class 41 (training), and consider classes 9 and 42 (software).

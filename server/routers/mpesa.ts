@@ -1,3 +1,4 @@
+import { hasSwitched, SWITCHED_MESSAGE } from "../lib/code-ready-switch";
 import { z } from "zod";
 import { publicProcedure, protectedProcedure, adminProcedure, router } from "../_core/trpc";
 import { getMpesaAccessToken, initiateStkPush, queryStk } from "../mpesa";
@@ -158,6 +159,7 @@ export const mpesaRouter = router({
             .limit(1);
           const offer = offerRows[0];
           if (!offer) return { success: false, error: "NERP offer not found or no longer active." };
+          if (await hasSwitched(db, ctx.user!.id)) return { success: false, error: SWITCHED_MESSAGE };
           const linked = await db
             .select({ id: nerpOfferCourses.id })
             .from(nerpOfferCourses)
