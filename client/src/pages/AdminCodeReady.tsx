@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { CodeReadyCardOrdersAdmin } from "@/components/CodeReadyCardOrdersAdmin";
 import { CodeReadyHandsOnAdmin } from "@/components/CodeReadyHandsOnAdmin";
 import CodeReadyMovePanel from "@/components/CodeReadyMovePanel";
 import {
@@ -154,6 +155,7 @@ export default function AdminCodeReady() {
         </Card>
       ) : null}
 
+      <CodeReadyCardOrdersAdmin />
       <CodeReadyHandsOnAdmin />
       <CodeReadyMovePanel />
     </div>

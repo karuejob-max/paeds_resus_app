@@ -87,7 +87,7 @@ export default function CodeReadyHome() {
           <CodeReadyStepsCard />
           {data.team && !(action.kind === "step" && action.step.key === "hands-on") ? <CodeReadyHandsOnCard /> : null}
           <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
-          <CodeReadyAddOns />
+          <CodeReadyAddOns canBuy={data.paidKes > 0} />
         </div>
       </details>
     </div>

@@ -28,6 +28,7 @@ import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-acces
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
+import { adminCardOrders, cardOrderStatus, markCardIssued, myCardOrders, startCardOrder } from "../lib/code-ready-cards";
 import { hasIerp, hasNerp, oldSignUpsClosed } from "../lib/code-ready-launch";
 import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
@@ -127,6 +128,22 @@ export const codeReadyRouter = router({
 
   /** Public: each AHA card add-on in dollars with today's shillings. */
   cardPrices: publicProcedure.query(async () => cardPrices(await getDb())),
+
+  orderCard: learnerProcedure
+    .input(z.object({ card: z.enum(["bls", "acls", "pals"]), phoneNumber: z.string().trim().min(9).max(16) }))
+    .mutation(async ({ ctx, input }) => guard(async () => startCardOrder(await requireDb(), ctx.user.id, input))),
+
+  cardOrderStatus: learnerProcedure
+    .input(z.object({ orderId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => guard(async () => cardOrderStatus(await requireDb(), ctx.user.id, input.orderId))),
+
+  myCards: learnerProcedure.query(async ({ ctx }) => myCardOrders(await requireDb(), ctx.user.id)),
+
+  adminCardOrders: adminProcedure.query(async () => adminCardOrders(await requireDb())),
+
+  adminMarkCardIssued: adminProcedure
+    .input(z.object({ orderId: z.number().int().positive() }))
+    .mutation(async ({ input }) => markCardIssued(await requireDb(), input.orderId)),
 
   adminSetCardRate: adminProcedure
     .input(z.object({ kesPerUsd: z.number().min(50).max(500), palsAvailable: z.boolean() }))
