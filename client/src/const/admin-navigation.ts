@@ -123,7 +123,7 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
       {
         label: "Code Ready preview",
         href: "/admin/code-ready",
-        description: "Preview the Code Ready price list, card add-ons and payment ladder. Nothing here is live.",
+        description: "Code Ready dollar rate, price list, hands-on days and moving NERP and IERP learners.",
         icon: KeyRound,
         risk: "operational",
         badge: "Preview",

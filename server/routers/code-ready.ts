@@ -113,6 +113,9 @@ export const codeReadyRouter = router({
   /** The learner moves themselves into Code Ready, keeping or dropping the AHA ACLS card. */
   switch: learnerProcedure.input(z.object({ keepsAclsCard: z.boolean() })).mutation(async ({ ctx, input }) => guard(async () => switchToCodeReady(await requireDb(), ctx.user, input.keepsAclsCard))),
 
+  /** The public page and the signed-in home stay admin-only until CODE_READY_PAGES_OPEN is set on launch day. */
+  pagesOpen: publicProcedure.query(({ ctx }) => ({ open: process.env.CODE_READY_PAGES_OPEN === "true" || ctx.user?.role === "admin" })),
+
   /** Public: each AHA card add-on in dollars with today's shillings. */
   cardPrices: publicProcedure.query(async () => cardPrices(await getDb())),
 

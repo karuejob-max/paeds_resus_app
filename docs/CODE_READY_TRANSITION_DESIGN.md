@@ -1,6 +1,6 @@
 # Code Ready: moving from the current offers (for the owner's decision)
 
-Status: the three decisions below were accepted on 17 December 2026. The switch (order of work, step 2) is built and hidden until an admin invites a learner. The public page, signed-in home and flip day are not built.
+Status: the three decisions below were accepted on 17 December 2026. The switch (order of work, step 2) is built and hidden until an admin invites a learner. The public page (/code-ready) and signed-in home (/code-ready/home) are built, unlinked and admin-only until CODE_READY_PAGES_OPEN=true. Flip day is not built.
 
 ## The rule
 One offer for individual providers: **Code Ready**. NERP and IERP stop being things you buy and become the history of people who joined early. No page should show a second price for the same training.
