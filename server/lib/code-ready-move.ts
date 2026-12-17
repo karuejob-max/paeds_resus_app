@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   codeReadyEnrollments,
   codeReadyEvents,
+  codeReadyPaymentEntries,
   ierpPayments,
   ierpProgramEnrollments,
   nerpOfferEnrollments,
@@ -18,10 +19,10 @@ import { creditPayment, ensureEnrollment } from "./code-ready-teams";
  */
 type Db = any;
 
-export async function gatherLegacyLearners(db: Db): Promise<LegacyLearner[]> {
+export async function gatherLegacyLearners(db: Db, userId?: number): Promise<LegacyLearner[]> {
   const out: LegacyLearner[] = [];
 
-  const offers = await db.select().from(nerpOfferEnrollments);
+  const offers = await db.select().from(nerpOfferEnrollments).where(userId ? eq(nerpOfferEnrollments.userId, userId) : undefined);
   for (const offer of offers) {
     const paid = await db
       .select({ id: payments.id, amount: payments.amount })
@@ -41,7 +42,7 @@ export async function gatherLegacyLearners(db: Db): Promise<LegacyLearner[]> {
     });
   }
 
-  const interns = await db.select().from(ierpProgramEnrollments);
+  const interns = await db.select().from(ierpProgramEnrollments).where(userId ? eq(ierpProgramEnrollments.userId, userId) : undefined);
   for (const intern of interns) {
     const paid = await db
       .select({ id: ierpPayments.id, amount: ierpPayments.amountKsh })
@@ -66,8 +67,8 @@ export async function gatherLegacyLearners(db: Db): Promise<LegacyLearner[]> {
 export type MoveRow = MovePlan & { name: string; alreadyMoved: boolean; newMoneyKes: number; welcomeSent: boolean };
 
 /** The dry run: who would move, what they keep and owe, and who needs a look first. Writes nothing. */
-export async function previewMove(db: Db): Promise<MoveRow[]> {
-  const learners = await gatherLegacyLearners(db);
+export async function previewMove(db: Db, userId?: number): Promise<MoveRow[]> {
+  const learners = await gatherLegacyLearners(db, userId);
   const count = new Map<number, number>();
   for (const l of learners) count.set(l.userId, (count.get(l.userId) ?? 0) + 1);
   const ids = [...count.keys()];
@@ -75,6 +76,7 @@ export async function previewMove(db: Db): Promise<MoveRow[]> {
   const names = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
   const moved = await db.select({ userId: codeReadyEnrollments.userId, movedAt: codeReadyEnrollments.movedAt, paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(inArray(codeReadyEnrollments.userId, ids));
   const welcomed = await db.select({ userId: codeReadyEvents.userId }).from(codeReadyEvents).where(and(inArray(codeReadyEvents.userId, ids), eq(codeReadyEvents.kind, "welcome_sent")));
+  const carried = await carriedTotals(db, ids);
   return learners.map((l) => {
     const plan = planMove(l, { inBothProgrammes: (count.get(l.userId) ?? 0) > 1 });
     const already = moved.find((m: any) => m.userId === l.userId);
@@ -83,9 +85,34 @@ export async function previewMove(db: Db): Promise<MoveRow[]> {
       name: String(names.find((n: any) => n.id === l.userId)?.name ?? ""),
       alreadyMoved: !!already?.movedAt,
       welcomeSent: welcomed.some((w: any) => w.userId === l.userId),
-      newMoneyKes: already?.movedAt ? Math.max(0, plan.paidKes - Number(already.paidKes)) : plan.paidKes,
+      newMoneyKes: already?.movedAt ? Math.max(0, plan.paidKes - (carried.get(l.userId) ?? 0)) : plan.paidKes,
     };
   });
+}
+
+/** What has already been copied over from NERP or IERP, per learner. Their own Code Ready payments do not count. */
+async function carriedTotals(db: Db, userIds: number[]): Promise<Map<number, number>> {
+  const rows = await db
+    .select({ userId: codeReadyPaymentEntries.userId, amountKes: codeReadyPaymentEntries.amountKes })
+    .from(codeReadyPaymentEntries)
+    .where(and(inArray(codeReadyPaymentEntries.userId, userIds), eq(codeReadyPaymentEntries.kind, "carried_over")));
+  const out = new Map<number, number>();
+  for (const r of rows) out.set(r.userId, (out.get(r.userId) ?? 0) + Number(r.amountKes));
+  return out;
+}
+
+/**
+ * Copies a learner's old payments into Code Ready. Never carries more in total than the old record shows, so money
+ * first recorded by hand and later matched by a payment row is not counted twice.
+ */
+export async function carryMoney(db: Db, plan: MovePlan, recordedByUserId: number) {
+  let carried = (await carriedTotals(db, [plan.userId])).get(plan.userId) ?? 0;
+  for (const entry of plan.entries) {
+    const amountKes = Math.min(entry.amountKes, plan.paidKes - carried);
+    if (amountKes <= 0) break;
+    const { credited } = await creditPayment(db, { userId: plan.userId, amountKes, kind: "carried_over", reference: entry.reference, note: `Carried from ${plan.programme.toUpperCase()}`, recordedByUserId });
+    if (credited) carried += amountKes;
+  }
 }
 
 export async function applyMove(db: Db, userIds: readonly number[], adminUserId: number) {
@@ -97,9 +124,7 @@ export async function applyMove(db: Db, userIds: readonly number[], adminUserId:
     if (mine.some((r) => r.blocked)) { results.push({ userId, moved: false, reason: mine.flatMap((r) => r.flags).join(", ") }); continue; }
     const plan = mine[0];
     await ensureEnrollment(db, userId, plan.programme);
-    for (const entry of plan.entries) {
-      await creditPayment(db, { userId, amountKes: entry.amountKes, kind: "carried_over", reference: entry.reference, note: `Carried from ${plan.programme.toUpperCase()}`, recordedByUserId: adminUserId });
-    }
+    await carryMoney(db, plan, adminUserId);
     await db
       .update(codeReadyEnrollments)
       .set({

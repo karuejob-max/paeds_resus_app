@@ -1,3 +1,4 @@
+import { switchedUserIds } from "./code-ready-switch";
 import { and, eq, gte, inArray, like } from "drizzle-orm";
 import { ierpPayments, ierpProgramEnrollments, inAppNotifications, nerpOfferEnrollments, payments, users } from "../../drizzle/schema";
 import { sendEmail } from "../email";
@@ -47,11 +48,12 @@ export async function listLearnersWithoutPaymentSince(db: any, since: Date, enro
   ]);
   const paidRecently = new Set<string>([...recentNerp.map((r: any) => `nerp:${r.userId}`), ...recentIerp.map((r: any) => `ierp:${r.userId}`)]);
   const byId = new Map<number, any>(allUsers.map((u: any) => [Number(u.id), u]));
+  const switched = await switchedUserIds(db, [...nerpIds, ...ierpIds]);
   for (const n of nerp) {
     const paid = Number(n.amountPaidKes ?? 0), total = Number(n.totalAmountKes ?? 0);
     if (paid <= 0 || paid >= total || n.entitlementId != null) continue; // never started, finished, or free
     if (new Date(n.createdAt).getTime() >= enrolledBefore.getTime()) continue;
-    if (paidRecently.has(`nerp:${n.userId}`)) continue;
+    if (paidRecently.has(`nerp:${n.userId}`) || switched.has(Number(n.userId))) continue;
     const u = byId.get(Number(n.userId));
     out.push({ userId: Number(n.userId), name: u?.name ?? "", email: u?.email ?? null, program: "nerp", balanceKes: total - paid, paidKes: paid, totalKes: total, nextKes: Math.min(Number(n.monthlyInstallmentKes ?? 2500), total - paid), lastPaidAt: null });
   }
@@ -59,7 +61,7 @@ export async function listLearnersWithoutPaymentSince(db: any, since: Date, enro
     const paid = Number(n.totalPaidAmount ?? 0), total = Number(n.effectiveFeeKes ?? 15000);
     if (n.paymentStatus === "not_required" || paid <= 0 || paid >= total) continue;
     if (new Date(n.enrolledAt ?? n.createdAt).getTime() >= enrolledBefore.getTime()) continue;
-    if (paidRecently.has(`ierp:${n.userId}`)) continue;
+    if (paidRecently.has(`ierp:${n.userId}`) || switched.has(Number(n.userId))) continue;
     const u = byId.get(Number(n.userId));
     out.push({ userId: Number(n.userId), name: u?.name ?? "", email: u?.email ?? null, program: "ierp", balanceKes: total - paid, paidKes: paid, totalKes: total, nextKes: Math.min(2500, total - paid), lastPaidAt: null });
   }

@@ -1,3 +1,4 @@
+import { CodeReadySwitchCard, useHasSwitched } from "@/components/CodeReadySwitchCard";
 import { Link } from "wouter";
 import {
   AlertCircle,
@@ -30,6 +31,8 @@ export default function NerpCheckout() {
   const checkout = trpc.nerp.getCheckoutContext.useQuery(undefined, {
     enabled: Boolean(user),
   });
+
+  const hasSwitched = useHasSwitched();
 
   if (authLoading || checkout.isLoading) {
     return (
@@ -82,6 +85,7 @@ export default function NerpCheckout() {
   return (
     <div className="min-h-screen bg-muted/20 px-4 py-8 md:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
+        <CodeReadySwitchCard />
         <Button asChild variant="ghost" className="-ml-3">
           <Link href="/programs/nerp-acls">
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -183,7 +187,7 @@ export default function NerpCheckout() {
           </div>
 
           <div className="order-1 space-y-4 lg:order-2">
-            {!isComplete ? (
+            {!isComplete && !hasSwitched ? (
               <MpesaPaymentForm
                 courseId="acls"
                 courseName={`NERP ACLS installment ${installmentNumber} of ${offer.installmentCount}`}

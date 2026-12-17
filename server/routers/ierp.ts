@@ -1,3 +1,4 @@
+import { hasSwitched, SWITCHED_MESSAGE } from "../lib/code-ready-switch";
 import { and, desc, eq, inArray, isNotNull, sum, like, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -500,6 +501,7 @@ export const ierpRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      if (await hasSwitched(db, ctx.user.id)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: SWITCHED_MESSAGE });
       const program = await getIerpEnrollment(db, ctx.user.id);
       if (!program) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Start IERP before making a programme payment." });
       const internProfile = await getIerpInternProfile(db, ctx.user.id);
