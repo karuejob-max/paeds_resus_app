@@ -7,17 +7,12 @@ export const PROVIDER_FAQ: PublicFaqItem[] = [
   {
     question: "What individual emergency-care products does Paeds Resus offer?",
     answer:
-      "Paeds Resus offers AHA BLS, AHA ACLS, NERP for nurses, IERP for medical interns, and the Paeds Resus Fellowship for deeper paediatric emergency learning.",
+      "Paeds Resus offers AHA BLS, AHA ACLS, Code Ready for ward teams, and the Paeds Resus Fellowship for deeper paediatric emergency learning.",
   },
   {
-    question: "Who is NERP for?",
+    question: "Who is Code Ready for?",
     answer:
-      "NERP is the Nurses Emergency Readiness Program for nurses and nurse leaders who want structured learning, practice, simulations, and evidence of emergency-readiness progression.",
-  },
-  {
-    question: "Who is IERP for?",
-    answer:
-      "IERP is the Interns Emergency Readiness Program for medical interns. It uses named roles, simulations, and evidence gates to build a practical emergency-readiness pathway.",
+      "Code Ready is for nurses, interns, clinical officers and doctors on the same ward or unit who want BLS and ACLS skills and a recognised certificate. You can start alone and invite colleagues, or join an open team.",
   },
   {
     question: "Where does Paeds Resus currently operate?",

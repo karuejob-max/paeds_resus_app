@@ -29,6 +29,7 @@ import { getPaedsResusCertificateStatusForUser } from "../lib/paeds-resus-certif
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { notifyIerpInternProfileDecision, notifyIerpPhase1Decision } from "../lib/cohort-program-notifications";
 import { findActiveGlobalEntitlement } from "../lib/global-entitlements";
+import { assertMayUseIerp } from "../lib/code-ready-launch";
 import { applyIerpEntitlementToPendingEnrollmentInTransaction } from "../lib/ierp-sponsored-access";
 import { canonicalAhaEnrollmentMap, getCanonicalAhaEnrollments } from "../lib/aha-learning-records";
 
@@ -86,6 +87,7 @@ export const ierpRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      await assertMayUseIerp(db, ctx.user.id);
       const effectiveCommencementDate = parseDateOnly(input.effectiveCommencementDate);
       if (!effectiveCommencementDate) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Effective commencement date must be a valid YYYY-MM-DD date." });
@@ -260,6 +262,7 @@ export const ierpRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      await assertMayUseIerp(db, ctx.user.id);
 
       const internProfile = await getIerpInternProfile(db, ctx.user.id);
       const profileAccessMessage = getIerpInternProfileAccessMessage(internProfile);

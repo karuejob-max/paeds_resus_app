@@ -53,10 +53,6 @@ const aclsPrice = readNumber("ACLS_PRICE").toLocaleString("en-KE");
 const aclsCohortPrice = readNumber("ACLS_COHORT_PRICE").toLocaleString("en-KE");
 const aclsCurrentSelfPayPrice = readNumber("ACLS_CURRENT_SELF_PAY_PRICE").toLocaleString("en-KE");
 const aclsBlackNovemberPrice = readNumber("ACLS_BLACK_NOVEMBER_PRICE").toLocaleString("en-KE");
-const ierpPrice = readNumber("IERP_FULL_PRICE").toLocaleString("en-KE");
-const ierpEnrollmentCutoff = readString("IERP_ENROLLMENT_CUTOFF");
-const nerpPrice = readNumber("NERP_TOTAL_PRICE").toLocaleString("en-KE");
-const nerpInstallment = readNumber("NERP_INSTALLMENT").toLocaleString("en-KE");
 const ilsBasePrice = readLifeSupportNumber(/PAEDS_RESUS_ILS_BASE_PRICE_KES\s*=\s*([0-9_]+)/, "ILSP base price");
 const ilsDiscountPercent = readLifeSupportNumber(/PAEDS_RESUS_ILS_AUTOMATIC_DISCOUNT_PERCENT\s*=\s*([0-9_]+)/, "ILSP cohort discount");
 const ilspPrice = Math.round(ilsBasePrice * (100 - ilsDiscountPercent) / 100).toLocaleString("en-KE");
@@ -83,8 +79,7 @@ const output = `# Paeds Resus
 
 - Self-Pay BLS: basic life support training for individual healthcare providers. Standard price: KES ${blsPrice}. Black November offer, extended to 31 December 2026: KES ${blsBlackNovemberPrice}.
 - Self-Pay ACLS: advanced cardiovascular life support training for individual healthcare providers. Standard price: KES ${aclsPrice}. Black November offer, extended to 31 December 2026: KES ${aclsBlackNovemberPrice}. PALS (Paediatric Advanced Life Support) standard price: KES 18,000.
-- NERP: Nurses Emergency Readiness Program. Individual nurse pathway: KES ${nerpPrice} total, with minimum KES ${nerpInstallment} monthly instalments; includes AHA ACLS certification and Paeds Resus BLS certification.
-- IERP: Interns Emergency Readiness Program. The standard individual pathway fee is KES ${ierpPrice}; it includes AHA ACLS certification and Paeds Resus BLS certification. The campaign enrolment cutoff is ${ierpEnrollmentCutoff}; it is an enrolment deadline, not a payment deadline or temporary discount. The standard fee remains KES ${ierpPrice} after the cutoff, with no post-cutoff price increase. The offer runs through the intern's internship year as stated on their offer letter: one year from when the internship started (the current cohort started on 1 July 2026). The fee can be paid in instalments from KES 2,500 (Lipa Mdogo Mdogo). A first instalment (from KES 2,500) opens Phase 1 online cognitive coursework and Phase 2 online team simulation booking for every intern. The full KES ${ierpPrice} is needed before Phase 3.
+- Code Ready: BLS and ACLS for ward teams. Starts at KES 1,000, KES 7,000 in total, paid as you go; Paeds Resus certificates on a ResusPass. AHA eCards are optional add-ons priced in US dollars. NERP and IERP are closed to new sign-ups.
 - Paeds Resus Fellowship: individual paediatric emergency micro-course pathway. Fellowship micro-courses are free and distinct from paid life-support courses.
 
 ### Institutional products
@@ -107,8 +102,7 @@ const output = `# Paeds Resus
 - Institutional product details: https://www.paedsresus.com/institutional
 - Training catalogue: https://www.paedsresus.com/training
 - AHA courses: https://www.paedsresus.com/aha-courses
-- NERP: https://www.paedsresus.com/programs/nerp-acls
-- IERP: https://www.paedsresus.com/programs/ierp
+- Code Ready: https://www.paedsresus.com/code-ready
 - Fellowship: https://www.paedsresus.com/fellowship
 - IERS orientation: https://www.paedsresus.com/iers/orientation
 - Family & Caregiver Safe-Truth: https://www.paedsresus.com/parent-safe-truth

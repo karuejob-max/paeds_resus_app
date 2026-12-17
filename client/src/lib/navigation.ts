@@ -140,18 +140,11 @@ function providerLearnItems(): NavItem[] {
   return [
     LEARN_HOME,
     {
-      id: "nerp",
-      label: "Nurse programme",
-      href: "/programs/nerp-acls",
+      id: "code-ready",
+      label: "Code Ready",
+      href: "/code-ready/home",
       icon: Stethoscope,
-      description: "Life-support pathway for nurses",
-    },
-    {
-      id: "ierp",
-      label: "Intern programme",
-      href: "/programs/ierp",
-      icon: GraduationCap,
-      description: "Life-support pathway for interns",
+      description: "BLS and ACLS with your ward team",
     },
     {
       id: "fellowship",

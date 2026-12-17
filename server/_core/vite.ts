@@ -84,6 +84,7 @@ const ANONYMOUS_SPA_ROUTES = new Set([
   "/for-providers",
   "/for-institutions",
   "/for-parents",
+  "/code-ready",
   "/programs/nerp-acls",
   "/programs/ierp",
   "/fellowship",
@@ -128,8 +129,7 @@ export function serveStatic(app: Express) {
     "/aha-courses",
     "/fellowship",
     "/for-parents",
-    "/programs/nerp-acls",
-    "/programs/ierp",
+    "/code-ready",
   ];
 
   for (const route of prerenderedRoutes) {

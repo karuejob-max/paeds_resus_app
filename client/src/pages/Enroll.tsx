@@ -150,7 +150,7 @@ export default function Enroll() {
               Choose your provider path
             </h1>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              AHA Direct covers BLS, ACLS, PALS, NRP, Heartsaver, and Instructor training. NERP, IERP, and ILSP remain separate supported cohort pathways. Fellowship micro-courses are started in Fellowship.
+              AHA Direct covers BLS, ACLS, PALS, NRP, Heartsaver, and Instructor training. Code Ready and ILSP are separate team pathways. Fellowship micro-courses are started in Fellowship.
             </p>
           </div>
 

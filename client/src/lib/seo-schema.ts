@@ -51,8 +51,7 @@ export const PUBLIC_SEO_ROUTES = [
   "/for-institutions",
   "/hospital-preparedness",
   "/for-parents",
-  "/programs/nerp-acls",
-  "/programs/ierp",
+  "/code-ready",
   "/fellowship",
 ] as const;
 
@@ -66,7 +65,7 @@ export function buildOrganizationJsonLd() {
     url: SITE_ORIGIN,
     logo: `${SITE_ORIGIN}/og-image.png`,
     description:
-      "Paeds Resus is an emergency-care organisation and platform based in Kenya, built on paediatric resuscitation science and serving providers and institutions across all patient populations. Individual products include AHA BLS, AHA ACLS, NERP, IERP, and the Paeds Resus Fellowship. Institutional products include ILSP, IERS, and ICPD. ResusGPS and Care Signal are products within IERS: ResusGPS supports bedside guidance and Care Signal supports institutional improvement. Paeds Resus also provides family and caregiver resources.",
+      "Paeds Resus is an emergency-care organisation and platform based in Kenya, built on paediatric resuscitation science and serving providers and institutions across all patient populations. Individual products include AHA BLS, AHA ACLS, Code Ready, and the Paeds Resus Fellowship. Institutional products include ILSP, IERS, and ICPD. ResusGPS and Care Signal are products within IERS: ResusGPS supports bedside guidance and Care Signal supports institutional improvement. Paeds Resus also provides family and caregiver resources.",
     areaServed: ["Kenya"],
     email: "paedsresus254@gmail.com",
     telephone: "+254706781260",

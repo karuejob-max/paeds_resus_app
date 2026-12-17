@@ -27,14 +27,9 @@ const INDIVIDUAL_PRODUCTS = [
     href: "/training/acls",
   },
   {
-    title: "NERP",
-    body: "Nurses Emergency Readiness Program for structured nurse-specific progression.",
-    href: "/programs/nerp-acls",
-  },
-  {
-    title: "IERP",
-    body: "Interns Emergency Readiness Program for profile-first emergency learning and simulation.",
-    href: "/programs/ierp",
+    title: "Code Ready",
+    body: "BLS and ACLS for ward teams, with team simulations, a hands-on day and the ResusPass.",
+    href: "/code-ready",
   },
   {
     title: "Paeds Resus Fellowship",
@@ -145,8 +140,8 @@ export default function About() {
                   <strong className="text-foreground">
                     Individual products
                   </strong>{" "}
-                  build provider capability through AHA BLS, AHA ACLS, NERP,
-                  IERP, and the Paeds Resus Fellowship.
+                  build provider capability through AHA BLS, AHA ACLS,
+                  Code Ready, and the Paeds Resus Fellowship.
                 </p>
                 <p>
                   <strong className="text-foreground">

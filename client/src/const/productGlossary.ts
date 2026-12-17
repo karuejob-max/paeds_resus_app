@@ -7,16 +7,10 @@ export type ProductGlossaryEntry = {
 
 export const PRODUCT_GLOSSARY: ProductGlossaryEntry[] = [
   {
-    acronym: "NERP",
-    name: "Nurses Emergency Readiness Program",
-    forWhom: "Nurses and nurse leaders",
-    job: "Builds individual emergency-readiness capability through structured learning, practice, and evidence.",
-  },
-  {
-    acronym: "IERP",
-    name: "Interns Emergency Readiness Program",
-    forWhom: "Medical interns",
-    job: "Builds a profile-first individual pathway for interns with practical progression and evidence gates.",
+    acronym: "Code Ready",
+    name: "Code Ready",
+    forWhom: "Nurses, interns, clinical officers and doctors in ward teams",
+    job: "Takes a team through BLS and ACLS, team simulations, a hands-on day and the ResusPass.",
   },
   {
     acronym: "ILSP",

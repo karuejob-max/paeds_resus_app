@@ -28,6 +28,7 @@ import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-acces
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
+import { hasIerp, hasNerp, oldSignUpsClosed } from "../lib/code-ready-launch";
 import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
   myHandsOnDay, recordReview, requestHandsOnDay, reviewQueue, saveAssessment, scheduleHandsOnDay, setDayStatus, signOffLearner,
@@ -113,8 +114,16 @@ export const codeReadyRouter = router({
   /** The learner moves themselves into Code Ready, keeping or dropping the AHA ACLS card. */
   switch: learnerProcedure.input(z.object({ keepsAclsCard: z.boolean() })).mutation(async ({ ctx, input }) => guard(async () => switchToCodeReady(await requireDb(), ctx.user, input.keepsAclsCard))),
 
-  /** The public page and the signed-in home stay admin-only until CODE_READY_PAGES_OPEN is set on launch day. */
-  pagesOpen: publicProcedure.query(({ ctx }) => ({ open: process.env.CODE_READY_PAGES_OPEN === "true" || ctx.user?.role === "admin" })),
+  /** The public page and the signed-in home. CODE_READY_PAGES_OPEN=false hides them again. */
+  pagesOpen: publicProcedure.query(({ ctx }) => ({ open: process.env.CODE_READY_PAGES_OPEN !== "false" || ctx.user?.role === "admin" })),
+
+  /** Which closed programmes this visitor is already in, so their old pages keep working for them. */
+  oldProgrammes: publicProcedure.query(async ({ ctx }) => {
+    if (!oldSignUpsClosed() || ctx.user?.role === "admin") return { open: true, nerp: true, ierp: true };
+    if (!ctx.user) return { open: false, nerp: false, ierp: false };
+    const db = await requireDb();
+    return { open: false, nerp: await hasNerp(db, ctx.user.id), ierp: await hasIerp(db, ctx.user.id) };
+  }),
 
   /** Public: each AHA card add-on in dollars with today's shillings. */
   cardPrices: publicProcedure.query(async () => cardPrices(await getDb())),

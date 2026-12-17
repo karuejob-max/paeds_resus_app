@@ -52,6 +52,7 @@ const AdminPricing = lazy(() => import("./pages/AdminPricing"));
 const AdminCodeReady = lazy(() => import("./pages/AdminCodeReady"));
 const CodeReadyLanding = lazy(() => import("./pages/CodeReadyLanding"));
 const CodeReadyHome = lazy(() => import("./pages/CodeReadyHome"));
+const ClosedUnlessEnrolled = lazy(() => import("./pages/ProgrammeMoved").then((m) => ({ default: m.ClosedUnlessEnrolled })));
 const CodeReadyTeam = lazy(() => import("./pages/CodeReadyTeam"));
 const CodeReadyInstructor = lazy(() => import("./pages/CodeReadyInstructor"));
 const AdminReports = lazy(() => import("./pages/AdminReports"));
@@ -593,8 +594,8 @@ function Router() {
             </RoleGate>
           )}</Route>
           <Route path="/training" component={TrainingHub} />
-          <Route path="/programs/nerp-acls" component={NerpOfferPage} />
-          <Route path="/programs/nerp-acls/start" component={NerpPathwayEntry} />
+          <Route path="/programs/nerp-acls">{() => <ClosedUnlessEnrolled programme="nerp"><NerpOfferPage /></ClosedUnlessEnrolled>}</Route>
+          <Route path="/programs/nerp-acls/start">{() => <ClosedUnlessEnrolled programme="nerp"><NerpPathwayEntry /></ClosedUnlessEnrolled>}</Route>
           {/* Backward-compatible aliases used by earlier journey cards and campaign links. */}
           <Route path="/programs/nerp-acls/entry">{() => <Redirect to="/programs/nerp-acls/start" />}</Route>
           <Route path="/programs/nerp-acls/enroll">{() => (
@@ -603,8 +604,8 @@ function Router() {
             </RoleGate>
           )}</Route>
           <Route path="/programs/nerp-acls/checkout">{() => <Redirect to="/programs/nerp-acls/enroll" />}</Route>
-          <Route path="/programs/ierp" component={IerpLanding} />
-          <Route path="/programs/ierp/enroll" component={IerpEnrollment} />
+          <Route path="/programs/ierp">{() => <ClosedUnlessEnrolled programme="ierp"><IerpLanding /></ClosedUnlessEnrolled>}</Route>
+          <Route path="/programs/ierp/enroll">{() => <ClosedUnlessEnrolled programme="ierp"><IerpEnrollment /></ClosedUnlessEnrolled>}</Route>
           {/* Legacy IERP deep links should explain the current destination, not 404. */}
           <Route path="/ierp">{() => <Redirect to="/programs/ierp" />}</Route>
           <Route path="/ierp/enroll">{() => <Redirect to="/programs/ierp/enroll" />}</Route>

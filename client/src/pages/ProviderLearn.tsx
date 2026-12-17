@@ -82,7 +82,6 @@ export default function ProviderLearn() {
     (verifiedExternalPhases.has("phase_2") && verifiedExternalPhases.has("phase_3"));
   const nerpJourney = nerpJourneyQuery.data;
   const learningSourceFailed = fellowshipQuery.isError || microEnrollmentsQuery.isError || ahaEnrollmentsQuery.isError || nerpEnrollmentQuery.isError || nerpJourneyQuery.isError || ierpEnrollmentQuery.isError || ierpSummaryQuery.isError;
-  const showNerpOffer = nerpEnrollmentQuery.isSuccess && !nerpPathwayComplete;
   const inProgressMicro = microEnrollments.find((enrollment) => enrollment.enrollmentStatus === "active" && Number(enrollment.progressPercentage ?? 0) < 100);
   const inProgressAha = ahaEnrollments.find((enrollment) => Number(enrollment.progressPercentage ?? 0) < 100 || !enrollment.practicalSkillsSignedOff);
   const coursesCompleted = fellowship?.coursesPillar?.completed ?? microEnrollments.filter((enrollment) => enrollment.enrollmentStatus === "completed").length;
@@ -177,15 +176,17 @@ export default function ProviderLearn() {
                 <ProgramJourneyCard title={nerpJourney.programName} subtitle="Programme progress is an orientation aid, not a clinical competence score." percentComplete={nerpJourney.percentComplete} phases={nerpJourney.phases} nextAction={nerpJourney.nextAction} compact />
                 <div className="mt-2"><LeaveProgramLink program="nerp" /></div>
               </div>
-            ) : showNerpOffer ? (
+            ) : null}
+            {!ierpEnrollmentQuery.data ? (
               <div className="rounded-lg border border-orange-200 bg-white p-3">
-                <p className="text-sm font-semibold text-slate-900">Nurse Emergency Readiness Program (NERP)</p>
-                <p className="mt-1 text-xs leading-5 text-slate-600">Lipa Mdogo Mdogo ACLS: KES 2,500 per month for six payments, with Paeds Resus BLS included.</p>
-                <Button type="button" variant="link" className="mt-1 h-auto px-0 text-xs text-orange-800" onClick={() => setLocation("/programs/nerp-acls")}>
-                  View NERP <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                <p className="text-sm font-semibold text-slate-900">Code Ready</p>
+                <p className="mt-1 text-xs leading-5 text-slate-600">BLS and ACLS with your ward team, starting with KES 1,000.</p>
+                <Button type="button" variant="link" className="mt-1 h-auto px-0 text-xs text-orange-800" onClick={() => setLocation("/code-ready/home")}>
+                  Open Code Ready <ArrowRight className="ml-1 h-3.5 w-3.5" />
                 </Button>
               </div>
             ) : null}
+            {ierpEnrollmentQuery.data ? (
             <div className="rounded-lg border-2 border-teal-300 bg-teal-50/50 p-3 shadow-sm">
               <p className="text-sm font-semibold text-slate-900">Intern Emergency Readiness Program (IERP)</p>
               <p className="mt-1 text-xs leading-5 text-slate-600">BLS refresh first, then ACLS. Your direct coursework action appears here after registration.</p>
@@ -203,6 +204,7 @@ export default function ProviderLearn() {
                 </Button>
               )}
             </div>
+            ) : null}
           </CardContent>
         </Card>
 

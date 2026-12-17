@@ -15,7 +15,7 @@ type User = { id: number; role?: string | null };
 const INVITED = "switch_invited";
 export const SWITCHED_MESSAGE = "You have switched to Code Ready. Pay on your Code Ready page: /code-ready/team";
 
-export const switchOpenToAll = () => process.env.CODE_READY_SWITCH_OPEN === "true";
+export const switchOpenToAll = () => process.env.CODE_READY_SWITCH_OPEN !== "false";
 
 export async function invitedUserIds(db: Db, userIds: number[]): Promise<Set<number>> {
   if (!userIds.length) return new Set();

@@ -101,13 +101,13 @@ export default function TrainingHub() {
 
           <Card className="border-teal-200 bg-teal-50/40">
             <CardHeader>
-              <CardTitle className="text-lg text-teal-950">IERP — Intern Emergency Readiness Program</CardTitle>
-              <CardDescription>Self-service, staged emergency readiness for interns. No registered facility or institutional coordinator is required to begin.</CardDescription>
+              <CardTitle className="text-lg text-teal-950">Code Ready for your ward</CardTitle>
+              <CardDescription>BLS and ACLS with your ward team, starting with KES 1,000. KES 7,000 in total, paid as you go.</CardDescription>
             </CardHeader>
             <CardContent>
-              <Link href="/programs/ierp">
+              <Link href="/code-ready">
                 <Button variant="outline" className="w-full gap-2 border-teal-300 text-teal-900 hover:bg-teal-100">
-                  Explore IERP
+                  See Code Ready
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
