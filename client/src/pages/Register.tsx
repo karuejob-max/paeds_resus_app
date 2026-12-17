@@ -11,10 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
+import { AcceptTermsCheckbox } from "@/components/AcceptTermsCheckbox";
 import { trpc } from "@/lib/trpc";
 import { Link } from "wouter";
-import { LegalExternalLink } from "@/components/LegalExternalLink";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { buildLoginUrl, readSafeNextPathFromSearch } from "@/lib/authRedirect";
@@ -40,9 +39,7 @@ export default function Register() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [acceptTerms, setAcceptTerms] = useState(false);
-  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
-  const [acceptResusGpsIntendedUse, setAcceptResusGpsIntendedUse] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const referralCode = useMemo(() => {
     const fromUrl = new URLSearchParams(search).get("ref");
     try {
@@ -84,8 +81,8 @@ export default function Register() {
       setError("Passwords do not match.");
       return;
     }
-    if (!acceptTerms || !acceptPrivacy || !acceptResusGpsIntendedUse) {
-      setError("You must accept the Terms of Use, Privacy Policy, and ResusGPS intended use.");
+    if (!accepted) {
+      setError("Tick the box to accept the Terms.");
       return;
     }
     if (phoneValue.trim()) {
@@ -242,61 +239,13 @@ export default function Register() {
               </div>
             </div>
 
-            <div className="space-y-3 rounded-md border border-border p-3">
-              <div className="flex items-start gap-3">
-                <Checkbox
-                  id="accept-terms"
-                  checked={acceptTerms}
-                  onCheckedChange={(v) => setAcceptTerms(v === true)}
-                />
-                <Label htmlFor="accept-terms" className="text-sm leading-snug cursor-pointer font-normal">
-                  I agree to the{" "}
-                  <LegalExternalLink href="/terms" className="text-primary underline">
-                    Terms of Use
-                  </LegalExternalLink>
-                </Label>
-              </div>
-              <div className="flex items-start gap-3">
-                <Checkbox
-                  id="accept-privacy"
-                  checked={acceptPrivacy}
-                  onCheckedChange={(v) => setAcceptPrivacy(v === true)}
-                />
-                <Label htmlFor="accept-privacy" className="text-sm leading-snug cursor-pointer font-normal">
-                  I agree to the{" "}
-                  <LegalExternalLink href="/privacy" className="text-primary underline">
-                    Privacy Policy
-                  </LegalExternalLink>
-                </Label>
-              </div>
-              <div className="flex items-start gap-3">
-                <Checkbox
-                  id="accept-resusgps-intended-use"
-                  checked={acceptResusGpsIntendedUse}
-                  onCheckedChange={(v) => setAcceptResusGpsIntendedUse(v === true)}
-                />
-                <Label
-                  htmlFor="accept-resusgps-intended-use"
-                  className="text-sm leading-snug cursor-pointer font-normal"
-                >
-                  I understand that ResusGPS provides bedside reference support (not a substitute for
-                  clinical judgment) and have read the{" "}
-                  <LegalExternalLink href="/legal/clinical-use" className="text-primary underline">
-                    ResusGPS intended use
-                  </LegalExternalLink>
-                  .
-                </Label>
-              </div>
-            </div>
+            <AcceptTermsCheckbox id="accept-terms" checked={accepted} onChange={setAccepted} />
 
             <Button
               type="submit"
               className="w-full"
               disabled={
-                registerMutation.isPending ||
-                !acceptTerms ||
-                !acceptPrivacy ||
-                !acceptResusGpsIntendedUse
+                registerMutation.isPending || !accepted
               }
             >
               {registerMutation.isPending ? "Creating account…" : "Create account"}
