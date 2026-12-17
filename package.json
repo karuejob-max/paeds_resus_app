@@ -177,6 +177,7 @@
     "db:apply-0230": "node scripts/apply-0230-resuspass.mjs",
     "db:apply-0231": "node scripts/apply-0231-code-ready-handson.mjs",
     "db:apply-0232": "node scripts/apply-0232-code-ready-team-facility.mjs",
+    "db:apply-0233": "node scripts/apply-0233-code-ready-card-orders.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
     "kmhfl:import": "node scripts/import-kmhfl-csv.mjs",

@@ -1,8 +1,9 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
+import { CodeReadyCardBuy } from "@/components/CodeReadyCardBuy";
 
 /** The AHA eCard add-ons: a fixed dollar price, with today's shillings next to it. Shown to visitors and learners. */
-export function CodeReadyAddOns() {
+export function CodeReadyAddOns({ canBuy = false }: { canBuy?: boolean } = {}) {
   const q = trpc.codeReady.cardPrices.useQuery(undefined, { retry: false });
   if (!q.data) return null;
   const { cards, kesPerUsd, setAt } = q.data;
@@ -26,8 +27,9 @@ export function CodeReadyAddOns() {
         <p className="text-xs text-muted-foreground">
           The price is set in US dollars and paid in shillings. Shown at KES {kesPerUsd} to the dollar
           {setAt ? `, set ${new Date(setAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
-          To add an eCard, contact Paeds Resus.
+          {canBuy ? "" : "Sign in to Code Ready to add one."}
         </p>
+        {canBuy ? <CodeReadyCardBuy cards={cards} /> : null}
       </CardContent>
     </Card>
   );

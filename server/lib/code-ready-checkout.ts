@@ -8,6 +8,7 @@ import {
 import { CODE_READY_TOTAL_KES, nextStep } from "@shared/code-ready-pricing";
 import { movedPayment } from "@shared/code-ready-move";
 import { initiateStkPush, queryStk, validatePhoneNumber } from "../mpesa";
+import { reconcileCardOrder } from "./code-ready-cards";
 import { CodeReadyError, creditPayment } from "./code-ready-teams";
 
 /**
@@ -90,7 +91,8 @@ export async function reconcileCodeReadyMpesaPayment(
     console.warn("[CodeReady] payment lookup skipped:", error instanceof Error ? error.message : error);
     return null;
   }
-  if (!payment || payment.checkoutRequestId !== input.checkoutRequestId) return null;
+  // Not a ladder step: it may be an eCard order, which shares this one hook from the M-Pesa callback.
+  if (!payment || payment.checkoutRequestId !== input.checkoutRequestId) return reconcileCardOrder(db, input);
   if (payment.status === "completed") return { status: "completed" as const, duplicate: true, paymentId: payment.id as number };
 
   if (input.resultCode !== 0) {

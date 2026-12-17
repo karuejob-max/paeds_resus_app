@@ -14,7 +14,7 @@ import { loadReceiptData, signReceiptToken, verifyReceiptToken } from "../lib/pa
 /**
  * Real-router Code Ready teams test against a DISPOSABLE local database (same fail-closed rule as the IERS staging
  * tests): CODE_READY_STAGING_ENABLE=1, and CODE_READY_STAGING_DATABASE_URL points at localhost with "staging" in the
- * database name. Migrations 0226 to 0232 must already be applied. Never run this against production.
+ * database name. Migrations 0226 to 0233 must already be applied. Never run this against production.
  *
  *   CODE_READY_STAGING_ENABLE=1 CODE_READY_STAGING_DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging \
  *   DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging pnpm run test:code-ready:staging
@@ -78,13 +78,13 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     db = (await getDb())!;
     await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, PRIMARY KEY (id))`);
     for (const ddl of ACLS_TEAM_DDL) await db.execute(sql.raw(ddl));
-    for (const t of ["resusPasses", "codeReadyMpesaPayments", "codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
+    for (const t of ["resusPasses", "codeReadyCardOrders", "codeReadyMpesaPayments", "codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
     await db.execute(sql.raw("DELETE FROM users"));
     for (const t of LEGACY) {
       await db.execute(sql.raw(`DROP TABLE IF EXISTS \`${getTableConfig(t).name}\``));
       await db.execute(sql.raw(bareTable(t)));
     }
-    for (let n = 0; n < 60; n++) await db.execute(sql`INSERT INTO users (id, name) VALUES (${uid(n)}, ${`Nurse${uid(n)} Test`})`);
+    for (let n = 0; n < 90; n++) await db.execute(sql`INSERT INTO users (id, name) VALUES (${uid(n)}, ${`Nurse${uid(n)} Test`})`);
     await db.execute(sql`INSERT INTO users (id, name) VALUES (${ADMIN}, 'Admin Test')`);
   });
   afterAll(async () => {
@@ -203,6 +203,21 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     await pay(uid(31), 4000, "sim-mate-top-up");
     await expect(mate.aclsTeam.join({ code: opened.roomCode, role: "scribe" })).resolves.toMatchObject({ code: opened.roomCode });
     expect((await mate.codeReady.openSessionRoom({ sessionId: session.id, role: "scribe" })).roomCode).toBe(opened.roomCode);
+  });
+
+  it("takes eCard money separately, once, and lets an admin mark it issued", async () => {
+    const buyer = await paidUser(88);
+    await expect(as(uid(89)).codeReady.orderCard({ card: "bls", phoneNumber: "0712345678" })).rejects.toThrow(/first Code Ready step/);
+    const { orderId, amountKes } = await buyer.codeReady.orderCard({ card: "bls", phoneNumber: "0712345678" });
+    expect(amountKes).toBe(27 * 130);
+    const [rows]: any = await db.execute(sql`SELECT checkoutRequestId FROM codeReadyCardOrders WHERE id = ${orderId}`);
+    const callback = { checkoutRequestId: rows[0].checkoutRequestId, resultCode: 0, resultDesc: "ok", amount: amountKes, mpesaReceiptNumber: "ECARD1" };
+    expect((await reconcileCodeReadyMpesaPayment(db, callback))?.status).toBe("completed");
+    expect((await reconcileCodeReadyMpesaPayment(db, callback))?.duplicate).toBe(true);
+    expect((await codeReadyOpened(db, uid(88))).paidKes).toBe(1000);
+    await expect(buyer.codeReady.orderCard({ card: "bls", phoneNumber: "0712345678" })).rejects.toThrow(/already paid/);
+    await as(ADMIN, "admin").codeReady.adminMarkCardIssued({ orderId });
+    expect(await buyer.codeReady.myCards()).toEqual([{ card: "bls", issued: true }]);
   });
 
   it("moves a NERP learner: preview writes nothing, apply carries each payment once, later payments on a rerun", async () => {

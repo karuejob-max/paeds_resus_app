@@ -11390,6 +11390,29 @@ export const codeReadyMpesaPayments = mysqlTable(
   })
 );
 
+/** AHA eCard add-on orders (migration 0233). Separate money from the Code Ready fee. */
+export const codeReadyCardOrders = mysqlTable(
+  "codeReadyCardOrders",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    card: mysqlEnum("card", ["bls", "acls", "pals"]).notNull(),
+    usd: int("usd").notNull(),
+    amountKes: int("amountKes").notNull(),
+    phoneNumber: varchar("phoneNumber", { length: 20 }),
+    checkoutRequestId: varchar("checkoutRequestId", { length: 120 }),
+    mpesaReceiptNumber: varchar("mpesaReceiptNumber", { length: 50 }),
+    status: mysqlEnum("status", ["pending", "completed", "failed"]).default("pending").notNull(),
+    failureReason: varchar("failureReason", { length: 500 }),
+    issuedAt: timestamp("issuedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    checkoutUnique: uniqueIndex("cr_card_orders_checkout_uq").on(table.checkoutRequestId),
+    userIndex: index("cr_card_orders_user_idx").on(table.userId, table.card, table.status),
+  })
+);
+
 /** ResusPass check codes (migration 0230). The courses shown come from `certificates`, never from this table. */
 export const resusPasses = mysqlTable(
   "resusPasses",
