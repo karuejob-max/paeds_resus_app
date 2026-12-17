@@ -1,6 +1,6 @@
 # Code Ready: moving from the current offers (for the owner's decision)
 
-Status: the three decisions below were accepted on 17 December 2026. The switch (order of work, step 2) is built and hidden until an admin invites a learner. The public page (/code-ready) and signed-in home (/code-ready/home) are built, unlinked and admin-only until CODE_READY_PAGES_OPEN=true. Flip day is not built.
+Status: the three decisions below were accepted on 17 December 2026. The switch (order of work, step 2) is built and hidden until an admin invites a learner. The public page (/code-ready) and signed-in home (/code-ready/home) are built, unlinked and admin-only until CODE_READY_PAGES_OPEN=true. Flip day is built in a draft pull request: merging it opens the pages, closes new NERP and IERP sign-ups and lets every NERP and IERP learner switch. `CODE_READY_PAGES_OPEN`, `CODE_READY_SWITCH_OPEN` set to false, or `CODE_READY_OLD_SIGNUPS_OPEN=true`, reverse each part without a code change.
 
 ## The rule
 One offer for individual providers: **Code Ready**. NERP and IERP stop being things you buy and become the history of people who joined early. No page should show a second price for the same training.
@@ -46,7 +46,7 @@ To build: the switch card, payment for switched learners, and making the access 
 3. What happens to IERP's one-year internship window for switched interns? Recommended: nothing they opened expires because of the switch.
 
 ## How the switch works
-- An admin presses **Let them switch** on the Code Ready admin page. Nothing is emailed. Admin accounts see the card without an invitation; `CODE_READY_SWITCH_OPEN=true` would show it to every NERP and IERP learner.
+- An admin presses **Let them switch** on the Code Ready admin page. Nothing is emailed. Admin accounts see the card without an invitation. Until flip day only invited learners see it; after it, every NERP and IERP learner does.
 - A sponsored or discounted fee, a record below its payments, both programmes, or a withdrawal with money is not switched; the learner is asked to contact us.
 - After switching: they pay on the Code Ready page (from KES 1,000, or the balance if smaller, up to their own total), the old pages stop taking their money and their old instalment reminders stop. A payment already in flight on the old page is carried over when they next open Code Ready.
 - Above KES 7,000 paid, the card is kept (it may already be bought).

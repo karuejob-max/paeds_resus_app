@@ -21,7 +21,7 @@ export default function HospitalPreparedness() {
   useScrollToTop();
   usePageMeta({
     title: "Hospital Preparedness in Kenya: People, Teams, Systems, Habits | Paeds Resus",
-    description: "What hospital preparedness means and how Kenyan hospitals build it: prepared people, teams, systems and habits. NERP and IERP for nurses and interns; ILSP, IERS and ICPD for institutions.",
+    description: "What hospital preparedness means and how Kenyan hospitals build it: prepared people, teams, systems and habits. Code Ready for ward teams; ILSP, IERS and ICPD for institutions.",
     path: "/hospital-preparedness",
   });
   const jsonLd = buildJsonLdGraph([
@@ -64,11 +64,10 @@ export default function HospitalPreparedness() {
           </section>
           <section aria-labelledby="how-h" className="space-y-4">
             <h2 id="how-h" className="text-2xl font-bold md:text-3xl">How Paeds Resus helps</h2>
-            <p className="max-w-3xl text-muted-foreground">Paeds Resus began in paediatric emergency care and is built for the whole hospital. We offer special pathways for the backbone of Kenya&apos;s health care, nurses (NERP) and interns (IERP), and system-building for institutions through ILSP, IERS with ResusGPS and Care Signal, and the ICPD Portal. ResusGPS supports bedside guidance and does not replace local protocols or senior clinical judgement.</p>
+            <p className="max-w-3xl text-muted-foreground">Paeds Resus began in paediatric emergency care and is built for the whole hospital. We offer Code Ready for ward teams, and system-building for institutions through ILSP, IERS with ResusGPS and Care Signal, and the ICPD Portal. ResusGPS supports bedside guidance and does not replace local protocols or senior clinical judgement.</p>
             <div className="flex flex-wrap gap-3">
               <Button asChild><Link href="/for-institutions">Book a 20-minute readiness conversation</Link></Button>
-              <Button asChild variant="outline"><Link href="/programs/nerp-acls">Nurses: NERP</Link></Button>
-              <Button asChild variant="outline"><Link href="/programs/ierp">Interns: IERP</Link></Button>
+              <Button asChild variant="outline"><Link href="/code-ready">Code Ready</Link></Button>
               <Button asChild variant="outline"><Link href="/resources">Read the guides</Link></Button>
             </div>
           </section>

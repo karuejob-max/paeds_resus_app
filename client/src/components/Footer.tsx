@@ -114,18 +114,10 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/programs/nerp-acls"
+                  href="/code-ready"
                   className="text-white/70 hover:text-brand-orange transition"
                 >
-                  Nurses (NERP)
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/programs/ierp"
-                  className="text-white/70 hover:text-brand-orange transition"
-                >
-                  Interns (IERP)
+                  Code Ready
                 </Link>
               </li>
               <li>

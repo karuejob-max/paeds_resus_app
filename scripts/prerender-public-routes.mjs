@@ -31,6 +31,7 @@ const routes = [
   "/aha-courses",
   "/fellowship",
   "/for-parents",
+  "/code-ready",
   "/programs/nerp-acls",
   "/programs/ierp",
 ];

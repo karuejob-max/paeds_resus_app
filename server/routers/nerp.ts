@@ -48,6 +48,7 @@ import { consumeGlobalEntitlement, findActiveGlobalEntitlement } from "../lib/gl
 import { calculateProgramJourney } from "../../shared/program-journey";
 import { getNerpNextAction } from "../../shared/provider-course-routes";
 import { getCanonicalAhaEnrollment } from "../lib/aha-learning-records";
+import { assertMayUseNerp } from "../lib/code-ready-launch";
 
 const PHASES = ["phase_2", "phase_3"] as const;
 const DECISIONS = ["verified", "rejected", "revoked"] as const;
@@ -478,6 +479,7 @@ export const nerpRouter = router({
   }),
   createOrResumeEnrollment: protectedProcedure.mutation(async ({ ctx }) => {
     const db = await requireDb();
+    await assertMayUseNerp(db, ctx.user.id);
     const credential = await getLatestNerpCredentialForUser(db, ctx.user.id);
     const credentialState = getNerpCredentialState(credential);
     if (!canStartNerpWithCredential(credentialState)) {
@@ -504,6 +506,7 @@ export const nerpRouter = router({
 
   getPathwayEntry: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
+    await assertMayUseNerp(db, ctx.user.id);
     const credential = await getLatestNerpCredentialForUser(db, ctx.user.id);
     const credentialState = getNerpCredentialState(credential);
     if (!canStartNerpWithCredential(credentialState)) {
@@ -542,6 +545,7 @@ export const nerpRouter = router({
 
   getCheckoutContext: protectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
+    await assertMayUseNerp(db, ctx.user.id);
     const credential = await getLatestNerpCredentialForUser(db, ctx.user.id);
     const credentialState = getNerpCredentialState(credential);
     if (!canStartNerpWithCredential(credentialState)) {

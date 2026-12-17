@@ -29,6 +29,8 @@ vi.mock("../mpesa", async (original) => {
   };
 });
 
+// These cases check the invitation path, so the switch is not open to everyone here.
+process.env.CODE_READY_SWITCH_OPEN = "false";
 const stagingUrl = process.env.CODE_READY_STAGING_DATABASE_URL || "";
 const isLocalStaging =
   process.env.CODE_READY_STAGING_ENABLE === "1" &&
