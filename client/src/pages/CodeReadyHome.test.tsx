@@ -55,7 +55,7 @@ describe("Code Ready pages", () => {
 
   it("lists the four steps on the public page", () => {
     render(<CodeReadyLanding />);
-    expect(screen.getByText(/Join your cohort and start BLS/)).toBeTruthy();
+    expect(screen.getByText(/Join your team and start BLS/)).toBeTruthy();
     expect(screen.getAllByText("Start with KES 1,000").length).toBeGreaterThan(0);
   });
 });

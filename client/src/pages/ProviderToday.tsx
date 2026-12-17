@@ -622,6 +622,11 @@ export default function ProviderToday() {
           </Alert>
         ) : null}
 
+        <button type="button" onClick={() => setLocation("/code-ready/home")} className="block w-full rounded-xl border border-teal-200 bg-white p-4 text-left shadow-sm transition hover:border-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+          <p className="text-sm font-semibold text-slate-900">Code Ready</p>
+          <p className="mt-1 text-xs text-slate-500">BLS and ACLS with your ward team. See your next step.</p>
+        </button>
+
         <section aria-labelledby="quick-actions-heading">
           <div className="mb-2 flex items-center justify-between">
             <h2 id="quick-actions-heading" className="text-sm font-semibold text-slate-900">Open a workspace</h2>

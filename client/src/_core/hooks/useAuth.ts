@@ -37,6 +37,7 @@ export function useAuth(options?: UseAuthOptions) {
 
   const logout = useCallback(async () => {
     const actorId = meQuery.data?.id ?? cachedMe?.id;
+    let stillSignedIn = false;
     try {
       await logoutMutation.mutateAsync();
     } catch (error: unknown) {
@@ -46,6 +47,7 @@ export function useAuth(options?: UseAuthOptions) {
       ) {
         return;
       }
+      stillSignedIn = true;
       throw error;
     } finally {
       const authMePath = JSON.stringify(getQueryKey(trpc.auth.me)[0]);
@@ -64,6 +66,8 @@ export function useAuth(options?: UseAuthOptions) {
         });
       }
       await utils.auth.me.invalidate();
+      // A full load of the public home page, so nothing from the signed-in session stays on screen.
+      if (!stillSignedIn) window.location.replace("/");
     }
   }, [cachedMe?.id, logoutMutation, meQuery.data?.id, queryClient, utils]);
 

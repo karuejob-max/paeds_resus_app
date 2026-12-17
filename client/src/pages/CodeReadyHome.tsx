@@ -6,6 +6,7 @@ import { CodeReadySwitchCard } from "@/components/CodeReadySwitchCard";
 import { CodeReadyPayCard } from "@/components/CodeReadyPayCard";
 import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
 import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
+import { CodeReadyHowItWorks } from "@/components/CodeReadyHowItWorks";
 import NotFound from "@/pages/NotFound";
 import { homeAction, homeProgress } from "@shared/code-ready-home";
 
@@ -76,10 +77,19 @@ export default function CodeReadyHome() {
           </CardContent>
         </Card>
       ) : null}
-      <CodeReadyStepsCard />
-      {data.team && !(action.kind === "step" && action.step.key === "hands-on") ? <CodeReadyHandsOnCard /> : null}
-      <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
-      <CodeReadyAddOns />
+      <details className="rounded-lg border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-medium">How Code Ready works</summary>
+        <div className="mt-3"><CodeReadyHowItWorks showTotal={false} /></div>
+      </details>
+      <details className="rounded-lg border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-medium">All my steps, ResusPass and AHA eCards</summary>
+        <div className="mt-3 space-y-4">
+          <CodeReadyStepsCard />
+          {data.team && !(action.kind === "step" && action.step.key === "hands-on") ? <CodeReadyHandsOnCard /> : null}
+          <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
+          <CodeReadyAddOns />
+        </div>
+      </details>
     </div>
   );
 }
