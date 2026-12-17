@@ -16,8 +16,8 @@ describe("referral ranks and messages", () => {
     expect(displayName("")).toBe("A colleague");
     const url = withRef("https://www.paedsresus.com/", "/programs/ierp", "abc12", "x");
     expect(url).toBe("https://www.paedsresus.com/programs/ierp?ref=abc12&utm_source=whatsapp&utm_medium=share&utm_campaign=x");
-    for (const k of ["nurse", "intern", "group"] as const) expect(shareMessage(k, url)).not.toMatch(/one-time/i);
-    expect(shareMessage("intern", url)).toContain("payable in instalments");
+    expect(shareMessage("group", url)).toContain("Code Ready");
+    expect(shareMessage("group", url)).not.toMatch(/one-time|NERP|IERP/i);
     expect(whatsappUrl("a b")).toBe("https://wa.me/?text=a%20b");
   });
 });

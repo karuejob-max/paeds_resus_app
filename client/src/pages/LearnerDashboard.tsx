@@ -1,3 +1,4 @@
+import { HideWhenSwitched } from "@/components/HideWhenSwitched";
 import { CodeReadySwitchCard, useHasSwitched } from "@/components/CodeReadySwitchCard";
 import { AclsElearningProofCard, AhaPreworkSteps, PreworkScoreNote } from "@/components/AclsElearningProofCard";
 import { preworkScorePasses } from "@shared/aha-prework";
@@ -402,6 +403,7 @@ export default function LearnerDashboard() {
             <ActiveAhaPathwayCard />
             <div className="md:col-span-3"><IersNotificationSetup /></div>
             {!nerpJourney ? <MyTrainingJourney /> : null}
+            <HideWhenSwitched>
             {nerpJourney ? (
               <div className="md:col-span-3">
                 <ProgramJourneyCard
@@ -414,7 +416,8 @@ export default function LearnerDashboard() {
                 />
               </div>
             ) : null}
-            <IerpProgramCard />
+            </HideWhenSwitched>
+            <HideWhenSwitched><IerpProgramCard /></HideWhenSwitched>
             {lifecycleResumeNudge && (
               <Card className="md:col-span-3 border-2 border-primary/30 bg-primary/5">
                 <CardHeader>

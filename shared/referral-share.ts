@@ -13,21 +13,15 @@ export function referralRank(count: number): ReferralRank {
   return { title: "Starter", blurb: "Your colleagues are waiting to hear from you.", next: `${PALS_AT} colleagues unlock PALS` };
 }
 
-export type ShareKind = "nurse" | "intern" | "group";
+export type ShareKind = "group";
 
 export function withRef(base: string, path: string, code: string, campaign: string, medium = "share"): string {
   return `${base.replace(/\/$/, "")}${path}?ref=${code}&utm_source=whatsapp&utm_medium=${medium}&utm_campaign=${campaign}`;
 }
 
-/** Plain, honest messages a learner can paste into a ward, class or cohort group. */
-export function shareMessage(kind: ShareKind, url: string): string {
-  if (kind === "nurse") {
-    return `Nurses: I am doing BLS and ACLS with Paeds Resus, from KES 2,500 by M-Pesa. Join me, pay at your own pace, and we both move closer to PALS and NRP. ${url}`;
-  }
-  if (kind === "intern") {
-    return `Interns: IERP with Paeds Resus is KES 15,000 payable in instalments, from KES 2,500 by M-Pesa. BLS first, then ACLS. Start before your next rotation. ${url}`;
-  }
-  return `Colleagues, who is in? Let us get our whole team certified in BLS and ACLS before the next emergency finds us unready. It starts from KES 2,500 by M-Pesa and you can pay in instalments. Reply "in" once you have joined, and let us see how many of us we can get. ${url}`;
+/** A plain, honest message a learner can paste into a ward, class or cohort group. */
+export function shareMessage(_kind: ShareKind, url: string): string {
+  return `Colleagues, who is in? Let us get our team trained in BLS and ACLS with Code Ready. It starts with KES 1,000 by M-Pesa, KES 7,000 in total, one step at a time. ${url}`;
 }
 
 export function whatsappUrl(text: string): string {
