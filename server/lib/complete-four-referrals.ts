@@ -1,5 +1,6 @@
-import { and, eq, gt, inArray } from "drizzle-orm";
-import { completeFourReferrals, ierpProgramEnrollments, nerpOfferEnrollments } from "../../drizzle/schema";
+import { and, eq, gt, gte, inArray } from "drizzle-orm";
+import { CODE_READY_COLLEAGUE_MIN_PAID_KES } from "@shared/code-ready-pricing";
+import { codeReadyEnrollments, completeFourReferrals, ierpProgramEnrollments, nerpOfferEnrollments } from "../../drizzle/schema";
 
 /** Referrals needed: 2 unlock PALS, 5 unlock PALS and NRP. */
 export const REFERRALS_FOR_PALS = 2;
@@ -27,20 +28,28 @@ export function referralsNeeded(programType: "pals" | "nrp") {
   return programType === "pals" ? REFERRALS_FOR_PALS : REFERRALS_FOR_NRP;
 }
 
-/** A referred learner counts once they have really paid on NERP or IERP (a confirmed instalment, not a free or sponsored seat). */
+/**
+ * Which of these people have really paid: on NERP or IERP (a confirmed instalment, not a free or sponsored seat),
+ * or at least `codeReadyMinKes` into Code Ready.
+ */
+export async function paidColleagues(db: any, ids: number[], codeReadyMinKes: number = CODE_READY_COLLEAGUE_MIN_PAID_KES): Promise<Set<number>> {
+  if (!ids.length) return new Set();
+  const [nerp, ierp] = await Promise.all([
+    db.select({ userId: nerpOfferEnrollments.userId }).from(nerpOfferEnrollments).where(and(inArray(nerpOfferEnrollments.userId, ids), gt(nerpOfferEnrollments.amountPaidKes, "0"))),
+    db.select({ userId: ierpProgramEnrollments.userId }).from(ierpProgramEnrollments).where(and(inArray(ierpProgramEnrollments.userId, ids), gt(ierpProgramEnrollments.totalPaidAmount, "0"))),
+  ]);
+  let codeReady: any[] = [];
+  try {
+    codeReady = await db.select({ userId: codeReadyEnrollments.userId }).from(codeReadyEnrollments).where(and(inArray(codeReadyEnrollments.userId, ids), gte(codeReadyEnrollments.paidKes, codeReadyMinKes)));
+  } catch (error) {
+    console.warn("[Referrals] Code Ready lookup skipped:", error instanceof Error ? error.message : error);
+  }
+  return new Set([...nerp, ...ierp, ...codeReady].map((r: any) => Number(r.userId)));
+}
+
+/** True once the learner has paid anything, so a colleague's link can no longer claim them. */
 export async function hasPaidFirstInstalment(db: any, userId: number): Promise<boolean> {
-  const nerp = await db
-    .select({ id: nerpOfferEnrollments.id })
-    .from(nerpOfferEnrollments)
-    .where(and(eq(nerpOfferEnrollments.userId, userId), gt(nerpOfferEnrollments.amountPaidKes, "0")))
-    .limit(1);
-  if (nerp.length) return true;
-  const ierp = await db
-    .select({ id: ierpProgramEnrollments.id })
-    .from(ierpProgramEnrollments)
-    .where(and(eq(ierpProgramEnrollments.userId, userId), gt(ierpProgramEnrollments.totalPaidAmount, "0")))
-    .limit(1);
-  return ierp.length > 0;
+  return (await paidColleagues(db, [userId], 1)).has(userId);
 }
 
 export async function countQualifiedReferrals(db: any, referrerUserId: number): Promise<number> {
@@ -49,12 +58,7 @@ export async function countQualifiedReferrals(db: any, referrerUserId: number): 
     .from(completeFourReferrals)
     .where(eq(completeFourReferrals.referrerUserId, referrerUserId));
   const ids = rows.map((r: any) => Number(r.referredUserId)).filter((id: number) => id !== referrerUserId);
-  if (!ids.length) return 0;
-  const [nerp, ierp] = await Promise.all([
-    db.select({ userId: nerpOfferEnrollments.userId }).from(nerpOfferEnrollments).where(and(inArray(nerpOfferEnrollments.userId, ids), gt(nerpOfferEnrollments.amountPaidKes, "0"))),
-    db.select({ userId: ierpProgramEnrollments.userId }).from(ierpProgramEnrollments).where(and(inArray(ierpProgramEnrollments.userId, ids), gt(ierpProgramEnrollments.totalPaidAmount, "0"))),
-  ]);
-  return new Set([...nerp, ...ierp].map((r: any) => Number(r.userId))).size;
+  return (await paidColleagues(db, ids)).size;
 }
 
 export type ClaimResult = "claimed" | "invalid" | "self" | "already_referred" | "already_paid";

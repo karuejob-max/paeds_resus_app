@@ -12,8 +12,8 @@ function esc(s: string) {
 export function buildHeadsUpEmail(name: string, code: string, referrals: number, baseUrl: string) {
   const base = baseUrl.replace(/\/$/, "");
   const first = name.trim().split(/\s+/)[0] || "there";
-  const nurse = `${base}/programs/nerp-acls?ref=${code}&utm_source=email&utm_medium=headsup&utm_campaign=bring-colleagues-nerp`;
-  const intern = `${base}/programs/ierp?ref=${code}&utm_source=email&utm_medium=headsup&utm_campaign=bring-colleagues-ierp`;
+  const nurse = `${base}/code-ready?ref=${code}&utm_source=email&utm_medium=headsup&utm_campaign=bring-colleagues-nerp`;
+  const intern = `${base}/code-ready?ref=${code}&utm_source=email&utm_medium=headsup&utm_campaign=bring-colleagues-ierp`;
   const subject = "Bring colleagues, unlock PALS and NRP";
   const text = `Hello ${first},\n\nA bonus for you. Because you are part of NERP or IERP, you can now unlock PALS and NRP (Paeds Resus certificates) by bringing colleagues:\n\n- ${REFERRALS_FOR_PALS} colleagues who enrol and pay their first instalment: PALS\n- ${REFERRALS_FOR_NRP} colleagues: PALS and NRP\n\nPALS opens after you complete ACLS, then NRP after PALS. You have ${referrals} of ${REFERRALS_FOR_NRP} so far.\n\nYour link for nurses: ${nurse}\nYour link for interns: ${intern}\nYou can also copy these any time from your Learn page.\n\nAlready invited colleagues before today? Reply to this email with their names and we will credit them.\n\nThank you for helping build the backbone of healthcare.\nJob Karue, CEO, Paeds Resus Limited`;
   const html = `<!doctype html><html><body style="margin:0;background:#f2f6f6;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px"><tr><td align="center"><table role="presentation" width="600" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden">

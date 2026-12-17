@@ -1,3 +1,4 @@
+import { HideWhenSwitched } from "@/components/HideWhenSwitched";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocation } from "wouter";
@@ -505,13 +506,16 @@ export default function ProviderToday() {
 
         <IersNotificationSetup enabled={hasActiveMembership && isOnline} />
 
+        <HideWhenSwitched>
         {nerpJourney ? (
           <div className="space-y-2">
             <ProgramJourneyCard title={nerpJourney.programName} subtitle="Programme progress is an orientation aid, not a clinical competence score." percentComplete={nerpJourney.percentComplete} phases={nerpJourney.phases} nextAction={nerpJourney.nextAction} compact />
             <LeaveProgramLink program="nerp" />
           </div>
         ) : null}
+        </HideWhenSwitched>
 
+        <HideWhenSwitched>
         {ierpSummaryQuery.isLoading || ierpSummaryQuery.isError || ierpSummaryQuery.data ? (
         <Card className="border-2 border-indigo-300 bg-indigo-50 shadow-sm">
           <CardHeader className="pb-3">
@@ -557,6 +561,7 @@ export default function ProviderToday() {
           </CardContent>
         </Card>
         ) : null}
+        </HideWhenSwitched>
 
         <Card className="border-2 border-violet-300 bg-violet-50 shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
