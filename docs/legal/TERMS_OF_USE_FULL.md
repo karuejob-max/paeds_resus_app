@@ -1,9 +1,9 @@
 # Terms of Use
 
 **Document:** TERMS_OF_USE_FULL.md  
-**Version:** 1.3.0  
+**Version:** 1.6.0  
 **Effective date:** 27 August 2026  
-**Last updated:** 5 December 2026  
+**Last updated:** 17 December 2026  
 **Status:** Counsel review draft — not legal advice  
 **Contracting entity:** Paeds Resus Limited, Nairobi, Kenya  
 
@@ -149,6 +149,8 @@ If you do not agree, do not use the platform.
 
 ### 6.3 No refunds
 
+These refund terms apply to payments made from 17 December 2026. Earlier payments keep the terms in force when they were made.
+
 **Fees paid to Paeds Resus are non-refundable.** This includes part payments and instalments, whether or not you start, continue or complete a course, withdraw, or cannot attend. It does not apply where:
 
 | Scenario | Policy |
@@ -167,7 +169,7 @@ Institutional purchases follow the signed invoice or agreement. Payment queries:
 - A hands-on day is booked for a team once at least **four** members have paid in full.
 - A **ResusPass** records the Paeds Resus courses you have completed. It is not an AHA card, a licence or an accreditation.
 - **AHA eCards are optional extras**, priced in US dollars and paid in shillings at the rate shown when you pay: BLS USD 27, ACLS USD 62, PALS USD 73 (only while offered). An AHA eCard is issued only after its AHA requirements are met with an AHA instructor.
-- Learners moved from NERP or IERP keep the price they joined on (KES 15,000 with the AHA ACLS card, or KES 7,000 without it). What they paid counts and nothing already opened closes. If they give up the card, anything paid above KES 7,000 is kept as credit, not cash.
+- **Learners moving from NERP or IERP** keep the price they joined on: KES 15,000 with the AHA ACLS card. What they paid counts and nothing already open closes. They may give up the card, and pay KES 7,000 in total, only if it has not been bought and they have paid no more than KES 7,000.
 
 ### 6.4 Subsidised ACLS/BLS Cohort Program payments
 
