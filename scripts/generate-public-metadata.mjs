@@ -21,7 +21,7 @@ const index = await readFile(indexPath, "utf8");
 const metadata = `<!-- PUBLIC_METADATA_START -->
     <title>${title}</title>
     <meta name="description" content="${description}" />
-    <meta name="keywords" content="paediatric emergency training Kenya, emergency care training Kenya, BLS certification Kenya, ACLS course Kenya, PALS training Kenya, NRP neonatal resuscitation Kenya, NERP, IERP, ILSP, IERS, ResusGPS, Care Signal, ICPD, institutional emergency readiness" />
+    <meta name="keywords" content="paediatric emergency training Kenya, emergency care training Kenya, BLS certification Kenya, ACLS course Kenya, PALS training Kenya, NRP neonatal resuscitation Kenya, Code Ready, ILSP, IERS, ResusGPS, Care Signal, ICPD, institutional emergency readiness" />
     <meta name="robots" content="index, follow" />
     <meta property="og:title" content="${title}" />
     <meta property="og:description" content="${description}" />

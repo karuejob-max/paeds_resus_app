@@ -129,8 +129,7 @@ export function serveStatic(app: Express) {
     "/aha-courses",
     "/fellowship",
     "/for-parents",
-    "/programs/nerp-acls",
-    "/programs/ierp",
+    "/code-ready",
   ];
 
   for (const route of prerenderedRoutes) {

@@ -11,7 +11,7 @@ import { homeAction, homeProgress } from "@shared/code-ready-home";
 
 /**
  * The signed-in Code Ready home: the next action first, then the progress line. Payment sits with the step
- * it opens. Not linked from the site yet, and admin-only until the pages are opened.
+ * it opens. CODE_READY_PAGES_OPEN=false on the server hides it from everyone but admins.
  */
 export default function CodeReadyHome() {
   const utils = trpc.useUtils();

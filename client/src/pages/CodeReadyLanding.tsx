@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import NotFound from "@/pages/NotFound";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { CODE_READY_LADDER, CODE_READY_PUBLIC_WORDING } from "@shared/code-ready-pricing";
 
 const START = "/code-ready/home";
@@ -17,12 +18,18 @@ const WHAT_YOU_GET = [
 
 /**
  * The public Code Ready page: what you get, the four steps, the eCard prices, who runs the hands-on day.
- * Not linked from the site yet, and admin-only until the pages are opened.
+ * Setting CODE_READY_PAGES_OPEN=false on the server hides it again.
  */
 export default function CodeReadyLanding() {
+  usePageMeta({
+    title: "Code Ready: BLS and ACLS for your ward team | Paeds Resus",
+    description: CODE_READY_PUBLIC_WORDING,
+    path: "/code-ready",
+  });
   const gate = trpc.codeReady.pagesOpen.useQuery(undefined, { retry: false });
   if (gate.isLoading) return <div className="flex min-h-[40vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" /></div>;
-  if (!gate.data?.open) return <NotFound />;
+  // Shown unless the server says the pages are hidden, so the prerendered copy (built with no server) has the page.
+  if (gate.data && !gate.data.open) return <NotFound />;
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <header className="space-y-3 py-4">

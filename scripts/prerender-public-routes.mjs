@@ -32,8 +32,6 @@ const routes = [
   "/fellowship",
   "/for-parents",
   "/code-ready",
-  "/programs/nerp-acls",
-  "/programs/ierp",
 ];
 const port = 4173;
 const server = spawn(
