@@ -66,7 +66,7 @@ const allTrue = (ids: readonly string[]) => Object.fromEntries(ids.map((i) => [i
 
   it("pays, opens both courses and starts a team", async () => {
     await as(ADMIN, "admin").codeReady.adminRecordPayment({ userId: LEARNER, amountKes: 7000, kind: "bank", reference: "full-1" });
-    await as(LEARNER).codeReady.createTeam({ name: "Ward 5B", mode: "ward" });
+    await as(LEARNER).codeReady.createTeam({ name: "Code Ready team", mode: "ward" });
     expect((await as(LEARNER).courses.ensureAhaEnrollment({ programType: "bls" })).success).toBe(true);
     await finishModules("bls");
     expect((await as(LEARNER).courses.ensureAhaEnrollment({ programType: "acls" })).success).toBe(true);

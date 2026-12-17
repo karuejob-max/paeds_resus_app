@@ -11,11 +11,15 @@ import type { AppRouter } from "../../../server/routers";
 import { trpc } from "@/lib/trpc";
 import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
-import { teamShareLink, teamShareMessage, whatsappShareUrl, type TeamMode } from "@shared/code-ready-teams";
+import { teamShareLink, teamShareMessage, whatsappShareUrl } from "@shared/code-ready-teams";
+import { CODE_READY_TOTAL_KES, nextStep } from "@shared/code-ready-pricing";
+import { teamNameOptions } from "@shared/code-ready-team-form";
+import { KENYA_COUNTIES } from "@shared/kenya-counties";
 import { TEAM_ROOM_ROLES } from "@shared/acls-team-room";
 
 type CodeReadyMe = inferRouterOutputs<AppRouter>["codeReady"]["me"];
 const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
+const selectClass = "h-10 w-full rounded-md border bg-background px-2 text-sm";
 
 /**
  * Code Ready team page (stage 2). Reached by the team link (/code-ready/join/CODE) or directly (/code-ready/team).
@@ -48,7 +52,7 @@ export default function CodeReadyTeam() {
       <CodeReadyStepsCard />
       {data.team ? <CodeReadyHandsOnCard /> : null}
       <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
-      {!data.legacy && data.nextStep ? <PayCard nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
+      {!data.legacy && data.nextStep ? <PayCard key={data.paidKes} nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
       <CodeReadyAddOns />
     </div>
@@ -63,11 +67,16 @@ function PayCard({ nextStepText, paidKes, onPaid }: { nextStepText: string; paid
     { paymentId: paymentId ?? 0 },
     { enabled: paymentId !== null, refetchInterval: (q) => (q.state.data && q.state.data.status !== "pending" ? false : 4000) },
   );
+  const balance = CODE_READY_TOTAL_KES - paidKes;
+  const stepKes = nextStep(paidKes)?.amountKes ?? balance;
+  const [amount, setAmount] = useState(String(stepKes));
+  const amountKes = Number(amount);
+  const amountOk = Number.isInteger(amountKes) && amountKes >= stepKes && amountKes <= balance;
   const state = paymentId === null ? null : status.data?.status ?? "pending";
   useEffect(() => {
     if (state === "completed") onPaid();
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
-  const send = (payAll: boolean) => { setPaymentId(null); pay.mutate({ phoneNumber: phone, payAll }); };
+  const send = () => { setPaymentId(null); pay.mutate({ phoneNumber: phone, amountKes }); };
   const busy = pay.isPending || state === "pending";
   return (
     <Card>
@@ -78,9 +87,12 @@ function PayCard({ nextStepText, paidKes, onPaid }: { nextStepText: string; paid
       <CardContent className="space-y-2">
         <Label htmlFor="mpesa-phone">M-Pesa number</Label>
         <Input id="mpesa-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" />
+        <Label htmlFor="mpesa-amount">Amount (KES)</Label>
+        <Input id="mpesa-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+        <p className="text-xs text-muted-foreground">{stepKes >= balance ? `${kes(balance)} is left to pay.` : paidKes > 0 ? `Pay ${kes(stepKes)} for this step, or more, up to ${kes(balance)}.` : `Pay ${kes(stepKes)} for this step, or more if you wish.`}</p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => send(false)} disabled={phone.trim().length < 9 || busy}>Pay this step</Button>
-          <Button variant="ghost" onClick={() => send(true)} disabled={phone.trim().length < 9 || busy}>Pay everything left</Button>
+          <Button onClick={send} disabled={phone.trim().length < 9 || !amountOk || busy}>{amountKes === stepKes ? "Pay this step" : amountOk ? `Pay ${kes(amountKes)}` : "Pay"}</Button>
+          {stepKes < balance && amountKes !== balance ? <Button variant="ghost" onClick={() => setAmount(String(balance))}>Pay everything{paidKes > 0 ? ` (${kes(balance)})` : ""}</Button> : null}
         </div>
         {state === "pending" ? <p className="text-sm">Check your phone and enter your M-Pesa PIN.</p> : null}
         {state === "completed" ? <p className="text-sm">Payment received.</p> : null}
@@ -149,14 +161,17 @@ function JoinCard(props: { code: string; preview?: { name: string; wardName: str
 }
 
 function NoTeam({ paidKes, nextStepText, onDone }: { paidKes: number; nextStepText: string; onDone: () => void }) {
-  const [name, setName] = useState("");
-  const [ward, setWard] = useState("");
-  const [facility, setFacility] = useState("");
   const [county, setCounty] = useState("");
+  const [search, setSearch] = useState("");
+  const [facility, setFacility] = useState<{ id: number; name: string } | null>(null);
+  const [ward, setWard] = useState("");
+  const [name, setName] = useState("");
   const create = trpc.codeReady.createTeam.useMutation({ onSuccess: onDone });
   const findOpen = trpc.codeReady.joinOpenTeam.useMutation({ onSuccess: onDone });
+  const found = trpc.facilities.search.useQuery({ query: search.trim(), county, limit: 12 }, { enabled: !!county && !facility && search.trim().length >= 2 });
+  const wards = trpc.codeReady.wards.useQuery({ facilityId: facility?.id }, { enabled: !!facility });
   const canStart = paidKes >= 1000;
-  const start = (mode: TeamMode) => create.mutate({ name: name || ward || "My team", wardName: ward || undefined, facilityName: facility || undefined, county: county || undefined, mode });
+  const ready = canStart && !!facility && !!ward && !!name;
   return (
     <Card>
       <CardHeader>
@@ -165,13 +180,48 @@ function NoTeam({ paidKes, nextStepText, onDone }: { paidKes: number; nextStepTe
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><Label htmlFor="team-name">Team name</Label><Input id="team-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ward 5B night team" /></div>
-          <div><Label htmlFor="team-ward">Ward or unit</Label><Input id="team-ward" value={ward} onChange={(e) => setWard(e.target.value)} /></div>
-          <div><Label htmlFor="team-facility">Facility</Label><Input id="team-facility" value={facility} onChange={(e) => setFacility(e.target.value)} /></div>
-          <div><Label htmlFor="team-county">County</Label><Input id="team-county" value={county} onChange={(e) => setCounty(e.target.value)} /></div>
+          <div><Label htmlFor="team-country">Country</Label>
+            <select id="team-country" className={selectClass} defaultValue="Kenya"><option>Kenya</option></select></div>
+          <div><Label htmlFor="team-county">County</Label>
+            <select id="team-county" className={selectClass} value={county} onChange={(e) => { setCounty(e.target.value); setFacility(null); setSearch(""); setWard(""); setName(""); }}>
+              <option value="">Choose your county</option>
+              {KENYA_COUNTIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select></div>
         </div>
+        {county ? (
+          <div>
+            <Label htmlFor="team-facility">Facility</Label>
+            {facility ? (
+              <div className="flex items-center justify-between gap-2 rounded border p-2 text-sm"><span>{facility.name}</span>
+                <Button size="sm" variant="ghost" onClick={() => { setFacility(null); setWard(""); setName(""); }}>Change</Button></div>
+            ) : (
+              <>
+                <Input id="team-facility" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Type part of the name or the MFL code, then pick it" />
+                <ul className="max-h-48 overflow-y-auto">
+                  {(found.data?.results ?? []).map((f) => (
+                    <li key={f.id}><button type="button" className="w-full border-b px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => setFacility({ id: f.id, name: f.name })}>{f.name}{f.mflCode ? <span className="text-xs text-muted-foreground"> (MFL {f.mflCode})</span> : null}</button></li>
+                  ))}
+                </ul>
+                {search.trim().length >= 2 && found.data && !found.data.results.length ? <p className="text-xs text-muted-foreground">Not found in {county}. Check the spelling or try the MFL code. If it is missing, contact support.</p> : null}
+              </>
+            )}
+          </div>
+        ) : null}
+        {facility ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><Label htmlFor="team-ward">Ward or unit</Label>
+              <select id="team-ward" className={selectClass} value={ward} onChange={(e) => { setWard(e.target.value); setName(e.target.value ? teamNameOptions(e.target.value)[0] : ""); }}>
+                <option value="">Choose your ward</option>
+                {(wards.data ?? []).map((w) => <option key={w} value={w}>{w}</option>)}
+              </select></div>
+            <div><Label htmlFor="team-name">Team name</Label>
+              <select id="team-name" className={selectClass} value={name} onChange={(e) => setName(e.target.value)} disabled={!ward}>
+                {(ward ? teamNameOptions(ward) : []).map((n) => <option key={n} value={n}>{n}</option>)}
+              </select></div>
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => start("ward")} disabled={!canStart || create.isPending}>Start my ward's team</Button>
+          <Button onClick={() => create.mutate({ name, wardName: ward, facilityId: facility!.id, county, mode: "ward" })} disabled={!ready || create.isPending}>Start my ward's team</Button>
           <Button variant="outline" onClick={() => findOpen.mutate({ county: county || undefined })} disabled={findOpen.isPending}>I have no colleagues. Find me a team</Button>
         </div>
         {!canStart ? <p className="text-xs text-muted-foreground">Starting or joining a team opens with your first {kes(1000)}.</p> : null}

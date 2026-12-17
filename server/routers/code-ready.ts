@@ -22,6 +22,7 @@ import {
   teamPreview,
 } from "../lib/code-ready-teams";
 import { applyMove, previewMove } from "../lib/code-ready-move";
+import { resolveTeamPlace, wardsForFacility } from "../lib/code-ready-team-place";
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
@@ -109,10 +110,10 @@ export const codeReadyRouter = router({
     .input(z.object({ kesPerUsd: z.number().min(50).max(500), palsAvailable: z.boolean() }))
     .mutation(async ({ input }) => setCardRate(await requireDb(), { kesPerUsd: input.kesPerUsd, palsAvailable: input.palsAvailable })),
 
-  /** Sends the M-Pesa prompt for the next step, or for everything left. The server sets the amount. */
+  /** Sends the M-Pesa prompt: the next step by default, or a larger amount up to the balance. */
   pay: learnerProcedure
-    .input(z.object({ phoneNumber: z.string().trim().min(9).max(16), payAll: z.boolean().default(false) }))
-    .mutation(async ({ ctx, input }) => guard(async () => startCodeReadyPayment(await requireDb(), ctx.user.id, { phoneNumber: input.phoneNumber, payAll: input.payAll ?? false }))),
+    .input(z.object({ phoneNumber: z.string().trim().min(9).max(16), amountKes: z.number().int().positive().max(100_000).optional() }))
+    .mutation(async ({ ctx, input }) => guard(async () => startCodeReadyPayment(await requireDb(), ctx.user.id, { phoneNumber: input.phoneNumber, amountKes: input.amountKes }))),
 
   paymentStatus: learnerProcedure
     .input(z.object({ paymentId: z.number().int().positive() }))
@@ -122,8 +123,15 @@ export const codeReadyRouter = router({
   preview: learnerProcedure.input(z.object({ code })).query(async ({ input }) => guard(async () => teamPreview(await requireDb(), input.code))),
 
   createTeam: learnerProcedure
-    .input(z.object({ name: z.string().trim().min(2).max(120), facilityName: z.string().trim().max(255).optional(), wardName: z.string().trim().max(160).optional(), county: z.string().trim().max(80).optional(), mode }))
-    .mutation(async ({ ctx, input }) => guard(async () => createTeam(await requireDb(), ctx.user.id, { ...input, mode: input.mode as TeamMode }))),
+    .input(z.object({ name: z.string().trim().min(2).max(120), facilityId: z.number().int().positive().optional(), wardName: z.string().trim().max(160).optional(), county: z.string().trim().max(80).optional(), mode }))
+    .mutation(async ({ ctx, input }) => guard(async () => {
+      const db = await requireDb();
+      return createTeam(db, ctx.user.id, { ...(await resolveTeamPlace(db, input)), mode: input.mode as TeamMode });
+    })),
+
+  wards: learnerProcedure
+    .input(z.object({ facilityId: z.number().int().positive().optional() }))
+    .query(async ({ input }) => guard(async () => wardsForFacility(await requireDb(), input.facilityId))),
 
   /** Join by link. If the first payment is not in yet, the team is remembered and joined when the payment lands. */
   join: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => joinOrRemember(await requireDb(), ctx.user.id, input.code))),

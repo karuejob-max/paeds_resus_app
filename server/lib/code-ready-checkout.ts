@@ -10,8 +10,8 @@ import { initiateStkPush, queryStk, validatePhoneNumber } from "../mpesa";
 import { CodeReadyError, creditPayment } from "./code-ready-teams";
 
 /**
- * Paying a Code Ready step by M-Pesa. The server decides the amount: the next step, or everything left up to
- * KES 7,000. Money is only credited for a request this server created, for the amount it asked for, and only once
+ * Paying a Code Ready step by M-Pesa. The next step by default, or any larger amount the learner chooses,
+ * up to the balance of KES 7,000. Money is only credited for a request this server created, for the amount it asked for, and only once
  * (the ledger reference is the checkout id, so a repeated callback or status check adds nothing).
  *
  * NERP and IERP learners are not charged here: their fee and card are still tracked on their own pages.
@@ -31,14 +31,18 @@ async function isLegacyLearner(db: Db, userId: number): Promise<boolean> {
   return !!ierp;
 }
 
-export async function startCodeReadyPayment(db: Db, userId: number, input: { phoneNumber: string; payAll: boolean }) {
+export async function startCodeReadyPayment(db: Db, userId: number, input: { phoneNumber: string; amountKes?: number }) {
   if (!validatePhoneNumber(input.phoneNumber)) throw new CodeReadyError("bad_request", "Enter a Safaricom number, for example 0712 345 678.");
   if (await isLegacyLearner(db, userId)) throw new CodeReadyError("bad_request", LEGACY_MESSAGE);
   const [e] = await db.select({ paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   const paid = e?.paidKes ?? 0;
   const step = nextStep(paid);
   if (!step) throw new CodeReadyError("bad_request", "You have paid in full.");
-  const amountKes = input.payAll ? CODE_READY_TOTAL_KES - paid : step.amountKes;
+  const balance = CODE_READY_TOTAL_KES - paid;
+  const amountKes = input.amountKes ?? step.amountKes;
+  if (amountKes < step.amountKes || amountKes > balance) {
+    throw new CodeReadyError("bad_request", `Enter between KES ${step.amountKes.toLocaleString("en-US")} and KES ${balance.toLocaleString("en-US")}.`);
+  }
 
   // One request at a time: a second tap while the phone prompt is open must not ask for the money twice.
   const [open] = await db.select({ id: codeReadyMpesaPayments.id }).from(codeReadyMpesaPayments)
