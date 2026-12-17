@@ -1,6 +1,6 @@
 # Micro-course depth audit
 
-**Generated:** 2026-12-17 · **Scope:** 29 fellowship pillar micro-courses
+**Generated:** 2026-12-16 · **Scope:** 29 fellowship pillar micro-courses
 
 ## Depth standard (Foundational + Advanced)
 
