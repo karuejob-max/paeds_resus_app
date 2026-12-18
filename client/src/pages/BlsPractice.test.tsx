@@ -5,7 +5,7 @@ import { BLS_ACTION_LABELS, BLS_WORLD_VERSION } from "@shared/bls-simulation-wor
 
 const mutate = vi.fn();
 let progressData: unknown;
-let mutationOptions: { onSuccess?: () => void | Promise<void> } = {};
+let mutationOptions: { onSuccess?: (data?: unknown) => void | Promise<void> } = {};
 
 vi.mock("wouter", async () => {
   const { createElement } = await import("react");
@@ -134,5 +134,51 @@ describe("BLS simulations page", () => {
     await act(async () => { await mutationOptions.onSuccess?.(); });
     fireEvent.click(screen.getByRole("button", { name: "Next situation" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/child/i);
+  });
+
+  const FULL_RUN = ["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"];
+  const allDone = ["adult-witnessed-collapse", "child-two-rescuer-arrest", "infant-lone-rescuer-arrest", "adult-choking", "infant-choking", "pregnant-woman-arrest", "opioid-overdose"].map(attempt);
+
+  it("sends a Code Ready learner on to ACLS, not to hands-on booking, once every group is cleared", () => {
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", allDone), codeReady: { nextStep: "Next: KES 2,000 opens ACLS with your team." } };
+    render(<BlsPractice />);
+    expect(screen.queryByText("Book hands-on session")).toBeNull();
+    expect(screen.getByRole("link", { name: "Continue my Code Ready steps" }).getAttribute("href")).toBe("/code-ready/home");
+    expect(screen.getByText("Next: KES 2,000 opens ACLS with your team.")).toBeTruthy();
+    expect(screen.getByText(/hands-on day comes at the end of Code Ready/)).toBeTruthy();
+  });
+
+  it("keeps hands-on booking for AHA-direct learners", () => {
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", allDone), codeReady: null };
+    render(<BlsPractice />);
+    expect(screen.getByRole("link", { name: "Book hands-on session" }).getAttribute("href")).toBe("/aha-book-session");
+    expect(screen.queryByRole("link", { name: "Continue my Code Ready steps" })).toBeNull();
+  });
+
+  it("after a saved pass, offers to share a beat-my-score link, and only then", async () => {
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
+    render(<BlsPractice />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
+    playUntil(FULL_RUN);
+    expect(screen.queryByTestId("run-my-code")).toBeNull();
+    await act(async () => { await mutationOptions.onSuccess?.({ challengePath: "/bls-challenge/b1.x?ref=abc" }); });
+    expect(screen.getByTestId("run-my-code").textContent).toContain("Beat my score");
+    expect(screen.getByRole("button", { name: "Challenge on WhatsApp" })).toBeTruthy();
+  });
+
+  it("opens a situation straight from a link (?situation=)", () => {
+    window.history.pushState({}, "", "/bls-practice?situation=adult-choking");
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
+    render(<BlsPractice />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/chok/i);
+    window.history.pushState({}, "", "/");
+  });
+
+  it("ignores an unknown ?situation= and shows the list", () => {
+    window.history.pushState({}, "", "/bls-practice?situation=nope");
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
+    render(<BlsPractice />);
+    expect(screen.getByRole("heading", { name: "BLS simulations" })).toBeTruthy();
+    window.history.pushState({}, "", "/");
   });
 });
