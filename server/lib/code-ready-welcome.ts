@@ -30,7 +30,7 @@ export function buildWelcomeNote(input: {
   const opening = `Your ${input.programme.toUpperCase()} place is now part of Code Ready from Paeds Resus.`;
   const promise = "Code Ready is more than a certificate. It is you and your team staying ready to save lives: adults and children, together. We walk with your team through the hard moments of a code, help you learn from every one, and keep you ready for the next.";
   const eCards = input.addOns.map((c) => `${c.label.replace(" card", " eCard")}: USD ${c.usd} (about ${kes(c.kes)} today)`);
-  const choice = "You choose. Stay with Paeds Resus certificates, or add any AHA eCard now or later. When 2 colleagues join you, you earn a Paeds Resus PALS certificate; when 5 join, PALS and NRP. A colleague counts once they have paid KES 3,000.";
+  const choice = "You choose. Stay with Paeds Resus certificates, or add any AHA eCard now or later. When 2 colleagues join you, you get free access to Paeds Resus PALS coursework and simulations; when 5 join, NRP as well. A colleague counts once they have paid KES 3,000.";
   const cardsIntro = "AHA eCard add-ons, priced in US dollars:";
   const subject = "You're in Code Ready, and nothing you paid is lost";
   const text = [`Hello ${input.firstName},`, opening, points.map((p) => `- ${p}`).join("\n"), choice, [cardsIntro, ...eCards.map((c) => `- ${c}`)].join("\n"), promise, `Start or join your team: ${input.link}`, "Job Karue, Paeds Resus"].join("\n\n");

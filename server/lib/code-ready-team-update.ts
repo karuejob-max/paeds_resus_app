@@ -26,7 +26,7 @@ export function buildTeamUpdateNote(input: { firstName: string; programme: "nerp
   const points = [
     "Share your link. Everyone who joins Code Ready through it joins your team automatically, whichever ward or hospital they work in.",
     "If a colleague already joined through a link you shared, they are in your team now. You can see them on your team page.",
-    `When 2 colleagues have each paid ${kes(REFERRAL_QUALIFYING_KES)}, you earn a Paeds Resus PALS certificate. When 5 have, you earn PALS and NRP.`,
+    `When 2 colleagues have each paid ${kes(REFERRAL_QUALIFYING_KES)}, you get free access to Paeds Resus PALS coursework and simulations. When 5 have, you get NRP as well.`,
     ...(input.creditPerColleagueKes > 0
       ? [`You also get ${kes(input.creditPerColleagueKes)} off your own balance for each of those colleagues, up to ${kes(REFERRAL_CREDIT_CAP_KES)}. It is credit, not cash.`]
       : []),
