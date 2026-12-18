@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  BLS_ACTION_GROUPS, BLS_ACTION_LABELS, BLS_SCENARIOS, reduceBlsSimulation, replayBlsRun, scoreBlsSimulation, waitInBlsSimulation,
+  BLS_ACTION_LABELS, BLS_SCENARIOS, reduceBlsSimulation, replayBlsRun, scoreBlsSimulation, waitInBlsSimulation,
   type BlsAction, type BlsScenarioId, type BlsState,
 } from "@shared/bls-simulation-world";
+import { blsDecision } from "@shared/bls-decision";
 
 const TONE: Record<string, string> = {
   story: "border-slate-200 bg-slate-50 text-slate-900",
@@ -48,11 +49,12 @@ export function BlsRoom({ scenarioId, initialActions, onProgress, onFinished, on
   const mainCount = def.stages.filter((s) => !(def.branchStages ?? []).includes(s.id)).length;
   const stepNo = Math.min(state.visited.length, mainCount);
   const score = useMemo(() => scoreBlsSimulation(state), [state]);
-  const [openGroup, setOpenGroup] = useState<string | null>(BLS_ACTION_GROUPS[0].title);
+  // A new shuffle every attempt, so a retry is not the same screen. The engine and the score never see this: only which buttons are shown.
+  const [seed, setSeed] = useState(() => Math.random().toString(36).slice(2));
+  const decision = useMemo(() => blsDecision(def, state, seed), [def, state, seed]);
   const latestRef = useRef<HTMLDivElement | null>(null);
 
   const act = (a: BlsAction | "wait") => {
-    setOpenGroup(null);
     setTimeout(() => latestRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 150);
     setActions((p) => [...p, a]);
     setState((s) => (a === "wait" ? waitInBlsSimulation(s) : reduceBlsSimulation(s, a)));
@@ -66,7 +68,7 @@ export function BlsRoom({ scenarioId, initialActions, onProgress, onFinished, on
     onFinished?.({ actions, score });
   }, [state.finished]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reset = () => { finishedRef.current = false; onReset?.(); setState(replayBlsRun(scenarioId, [])); setActions([]); setOpenGroup(BLS_ACTION_GROUPS[0].title); };
+  const reset = () => { finishedRef.current = false; onReset?.(); setState(replayBlsRun(scenarioId, [])); setActions([]); setSeed(Math.random().toString(36).slice(2)); };
   const run: BlsRun = { actions, score };
 
   return (
@@ -83,7 +85,7 @@ export function BlsRoom({ scenarioId, initialActions, onProgress, onFinished, on
         <div className="sticky top-0 z-10 space-y-2 rounded-md border bg-white/95 p-3 text-sm shadow-sm backdrop-blur">
           <div>
             <span className="font-semibold">Step {stepNo} of {mainCount}: {stage.title}.</span>{" "}
-            <span className="text-slate-600">Choose what you would do now.</span>
+            <span className="text-slate-600">Decide what you would do now.</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Progress through the situation" aria-valuemin={0} aria-valuemax={mainCount} aria-valuenow={stepNo}>
             <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${Math.round((stepNo / mainCount) * 100)}%` }} />
@@ -98,20 +100,17 @@ export function BlsRoom({ scenarioId, initialActions, onProgress, onFinished, on
       </div>
       {!state.finished ? (
         <div className="space-y-3">
-          {BLS_ACTION_GROUPS.map((g) => (
-            <Card key={g.title}>
-              <CardHeader className="min-h-11 cursor-pointer justify-center pb-2" role="button" tabIndex={0} aria-expanded={openGroup === g.title}
-                onClick={() => setOpenGroup((o) => (o === g.title ? null : g.title))}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenGroup((o) => (o === g.title ? null : g.title)); } }}>
-                <CardTitle className="text-base">{openGroup === g.title ? "▾" : "▸"} {g.title}</CardTitle>
-              </CardHeader>
-              {openGroup === g.title && <CardContent className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
-                {g.actions.map((a) => (
-                  <Button key={a} variant="outline" className="h-auto min-h-11 min-w-0 max-w-full justify-start whitespace-normal break-words py-2 text-left" onClick={() => act(a)}>{BLS_ACTION_LABELS[a]}</Button>
-                ))}
-              </CardContent>}
-            </Card>
-          ))}
+          <Card data-testid="bls-decision">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">What do you do next?</CardTitle>
+              <p className="text-xs text-slate-600">Pick the one thing you would do right now. Some of these are wrong for this patient.</p>
+            </CardHeader>
+            <CardContent className="flex min-w-0 flex-col gap-2">
+              {decision.options.map((a) => (
+                <Button key={a} variant="outline" className="h-auto min-h-11 min-w-0 max-w-full justify-start whitespace-normal break-words py-2 text-left" onClick={() => act(a)}>{BLS_ACTION_LABELS[a]}</Button>
+              ))}
+            </CardContent>
+          </Card>
           {/* Always within thumb reach, so waiting never means scrolling past every action. */}
           <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-white/95 p-2 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0">
             <Button variant="secondary" className="min-h-11 w-full sm:w-auto" onClick={() => act("wait")}>Wait and watch the patient</Button>

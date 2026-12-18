@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { playBlsActions } from "@/test/bls-play";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BLS_ACTION_LABELS } from "@shared/bls-simulation-world";
 
@@ -15,16 +16,7 @@ import BlsChallenge from "./BlsChallenge";
 
 afterEach(() => { cleanup(); mutate.mockReset(); tell.mockReset(); });
 
-const GROUP: Record<string, string> = {
-  scene_safety: "Scene, response and help", check_responsive: "Scene, response and help", call_emergency: "Scene, response and help", send_for_aed: "Scene, response and help", check_breathing_pulse: "Scene, response and help",
-  comp_adult: "Compressions", ratio_30_2: "Compressions", resume_cpr: "Compressions", attach_aed: "AED", aed_analyse: "AED", deliver_shock: "AED", hand_over_ems: "Medicine and handover",
-};
-const play = (actions: readonly string[]) => {
-  for (const a of actions as readonly (keyof typeof BLS_ACTION_LABELS)[]) {
-    if (!screen.queryByRole("button", { name: BLS_ACTION_LABELS[a] })) fireEvent.click(screen.getByText((_, el) => el?.getAttribute("data-slot") === "card-title" && el.textContent?.trim().slice(2) === GROUP[a]));
-    fireEvent.click(screen.getByRole("button", { name: BLS_ACTION_LABELS[a] }));
-  }
-};
+const play = (actions: readonly string[]) => playBlsActions(actions);
 const FULL = ["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"];
 
 describe("BLS beat-my-score page (no account)", () => {
