@@ -16,7 +16,7 @@ export async function noteSharer(db: any, sharerId: number, note: SharerNote, no
     const [row] = await db.select({ n: count() }).from(inAppNotifications)
       .where(and(eq(inAppNotifications.userId, sharerId), inArray(inAppNotifications.type, [...CHALLENGE_ATTEMPT_TYPES]), gt(inAppNotifications.createdAt, since)));
     if (Number(row?.n ?? 0) >= CHALLENGE_NOTES_MAX_PER_HOUR) return "rate_limited";
-    await db.insert(inAppNotifications).values({ userId: sharerId, type: note.type, domain: "training", title: note.title, body: note.body, actionUrl: note.actionUrl, read: false });
+    await db.insert(inAppNotifications).values({ userId: sharerId, type: note.type, domain: "learning", title: note.title, body: note.body, actionUrl: note.actionUrl, read: false });
     return "sent";
   } catch (error) {
     console.warn("[challenge] sharer note skipped:", error instanceof Error ? error.message : error);
