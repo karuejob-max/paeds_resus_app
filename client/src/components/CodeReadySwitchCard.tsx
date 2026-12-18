@@ -70,7 +70,7 @@ export function CodeReadySwitchCard() {
         </fieldset>
         <p>
           {chosen.balanceKes > 0 ? `${kes(chosen.balanceKes)} left to pay, in any amounts.` : "Nothing more to pay."}
-          {chosen.creditKes > 0 ? ` ${kes(chosen.creditKes)} stays as credit; fees are not refunded.` : ""}
+          {chosen.creditKes > 0 ? ` ${kes(chosen.creditKes)} stays as credit on your account.` : ""}
         </p>
         <Button
           disabled={move.isPending}

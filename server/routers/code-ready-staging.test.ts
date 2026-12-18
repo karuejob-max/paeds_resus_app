@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/mysql-core";
-import { careFacilities, certificates, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
+import { careFacilities, certificates, completeFourReferrals, providerProfiles, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
 import { appRouter } from "../routers";
 import { getDb } from "../db";
 import type { TrpcContext } from "../_core/context";
@@ -14,11 +14,17 @@ import { loadReceiptData, signReceiptToken, verifyReceiptToken } from "../lib/pa
 /**
  * Real-router Code Ready teams test against a DISPOSABLE local database (same fail-closed rule as the IERS staging
  * tests): CODE_READY_STAGING_ENABLE=1, and CODE_READY_STAGING_DATABASE_URL points at localhost with "staging" in the
- * database name. Migrations 0226 to 0233 must already be applied. Never run this against production.
+ * database name. Migrations 0226 to 0234 must already be applied. Never run this against production.
  *
  *   CODE_READY_STAGING_ENABLE=1 CODE_READY_STAGING_DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging \
  *   DATABASE_URL=mysql://root@127.0.0.1:33990/coderstaging pnpm run test:code-ready:staging
  */
+// No email leaves a test either: it "fails" (no credentials) unless a case switches pretend delivery on.
+const mail = vi.hoisted(() => ({ works: false }));
+vi.mock("../email", async (original) => ({
+  ...(await original<typeof import("../email")>()),
+  sendEmail: vi.fn(async () => (mail.works ? { success: true as const } : { success: false as const, error: "no mail credentials in tests" })),
+}));
 // No prompt is ever sent to a phone from a test.
 vi.mock("../mpesa", async (original) => {
   let n = 0;
@@ -56,7 +62,7 @@ const ctxFor = (id: number, role: "user" | "admin" = "user"): TrpcContext => ({
 });
 const as = (id: number, role: "user" | "admin" = "user") => appRouter.createCaller(ctxFor(id, role));
 
-const LEGACY = [careFacilities, nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments, certificates];
+const LEGACY = [careFacilities, nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments, certificates, providerProfiles];
 /** Bare copies of the old ledgers: every column nullable, which is all a read-only carry-over needs. */
 const bareTable = (t: (typeof LEGACY)[number]) => {
   const c = getTableConfig(t);
@@ -76,7 +82,10 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
   beforeAll(async () => {
     process.env.CODE_READY_TEAMS_ENABLED = "true";
     db = (await getDb())!;
-    await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, PRIMARY KEY (id))`);
+    await db.execute(sql`DROP TABLE IF EXISTS users`);
+    await db.execute(sql`CREATE TABLE users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, role VARCHAR(20) NOT NULL DEFAULT 'user', createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id))`);
+    await db.execute(sql.raw("CREATE TABLE IF NOT EXISTS completeFourReferrals (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, referrerUserId INT NOT NULL, referredUserId INT NOT NULL UNIQUE, createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"));
+    await db.execute(sql.raw("DELETE FROM completeFourReferrals"));
     for (const ddl of ACLS_TEAM_DDL) await db.execute(sql.raw(ddl));
     for (const t of ["resusPasses", "codeReadyCardOrders", "codeReadyMpesaPayments", "codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
     await db.execute(sql.raw("DELETE FROM users"));
@@ -409,6 +418,141 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     expect(isGatePass({ programType: "bls_cognitive", issueDate: new Date("2025-01-01") })).toBe(false);
     expect(isGatePass({ programType: "paeds_resus_bls_provider", issueDate: new Date(Date.now() + 86_400_000) })).toBe(false);
     expect((await gatePassFilter(db, uid(40)))({ programType: "bls_cognitive", issueDate: new Date(Date.now() + 86_400_000) })).toBe(false);
+  });
+
+  it("gives the sharer a team named after them the moment a colleague arrives, and fills it whichever way round they act", async () => {
+    const R = uid(83), F1 = uid(84), F2 = uid(85);
+    await pay(R, 1000, "col-r");
+    const me = (id: number) => as(id).codeReady.me();
+    const code = (await me(R)).refCode;
+    expect((await me(R)).team).toBeNull();
+    // The friend arrives before the sharer has a team: the sharer's team now exists and the friend holds a seat.
+    expect(await as(F1).completeFour.claimReferral({ code })).toEqual({ result: "claimed" });
+    expect((await me(R)).team!.team.name).toBe("Nurse5083's team");
+    expect((await me(F1)).colleagues.invitedBy).toEqual({ firstName: "Nurse5083", hasTeam: true });
+    expect((await me(F1)).team).toBeNull();
+    const credited = await pay(F1, 1000, "col-f1");
+    expect(credited.joinedTeamId).not.toBeNull();
+    expect((await me(R)).team!.members.map((m) => m.userId).sort()).toEqual([R, F1].sort());
+    // A second friend arrives after the team exists: held at once, joined on payment.
+    await as(F2).completeFour.claimReferral({ code });
+    await pay(F2, 1000, "col-f2");
+    expect((await me(R)).team!.members).toHaveLength(3);
+    // Their own choice wins: a second claim changes nothing.
+    expect(await as(F2).completeFour.claimReferral({ code })).toEqual({ result: "already_referred" });
+    // The founder renames the team; a member cannot.
+    await as(R).codeReady.renameTeam({ name: "ICU Nairobi West" });
+    expect((await me(R)).team!.team.name).toBe("ICU Nairobi West");
+    await expect(as(F1).codeReady.renameTeam({ name: "Mine now" })).rejects.toThrow(/founder/);
+    await expect(as(R).codeReady.renameTeam({ name: "x" })).rejects.toThrow(/2 to 40/);
+    // The landing page can say who invited you, by first name only.
+    expect(await as(F1).codeReady.inviter({ ref: code })).toEqual({ firstName: "Nurse5083" });
+    expect(await as(F1).codeReady.inviter({ ref: "zzzzzz" })).toBeNull();
+  });
+
+  it("starts a new team when the sharer's is full, and later colleagues join that one", async () => {
+    const R = uid(62);
+    await pay(R, 1000, "ov-r");
+    const code = (await as(R).codeReady.me()).refCode;
+    for (let n = 71; n <= 79; n++) await as(uid(n)).completeFour.claimReferral({ code });
+    // R and 7 held seats fill R's team; the 8th colleague starts a team of their own and the 9th joins it.
+    const own = (await as(uid(78)).codeReady.me()).team;
+    expect(own?.team.name).toBe("Nurse5078's team");
+    await pay(uid(79), 1000, "ov-79");
+    expect((await as(uid(79)).codeReady.me()).team?.team.id).toBe(own!.team.id);
+    await pay(uid(71), 1000, "ov-71");
+    expect((await as(R).codeReady.me()).team!.members.map((m) => m.userId).sort()).toEqual([R, uid(71)].sort());
+  });
+
+  it("credits the sharer KES 500 for each colleague who pays KES 3,000 of their own money, once, within the cap and the switch", async () => {
+    const R = uid(63);
+    await pay(R, 1000, "cr-r");
+    const code = (await as(R).codeReady.me()).refCode;
+    for (const n of [64, 65, 66, 67]) await as(uid(n)).completeFour.claimReferral({ code });
+    await pay(uid(64), 2999, "cr-64a");
+    expect((await as(R).codeReady.me()).rewards).toMatchObject({ earnedKes: 0, colleaguesJoined: 4 });
+    await pay(uid(64), 1, "cr-64b");
+    let mine = await as(R).codeReady.me();
+    expect(mine.rewards).toMatchObject({ earnedKes: 500, colleaguesCredited: 1, perColleagueKes: 500 });
+    expect(mine.paidKes).toBe(1500);
+    await pay(uid(64), 1000, "cr-64c");
+    expect((await as(R).codeReady.me()).rewards.earnedKes).toBe(500);
+    await pay(uid(65), 3000, "cr-65");
+    expect((await as(R).codeReady.me()).rewards.earnedKes).toBe(1000);
+    // Switched off, nothing is credited; the owner can then apply what was earned meanwhile.
+    process.env.CODE_READY_REFERRAL_CREDIT_KES = "0";
+    await pay(uid(66), 3000, "cr-66");
+    await pay(uid(67), 3000, "cr-67");
+    expect((await as(R).codeReady.me()).rewards.earnedKes).toBe(1000);
+    delete process.env.CODE_READY_REFERRAL_CREDIT_KES;
+    const done = await as(ADMIN, "admin").codeReady.adminBackfillCredits();
+    expect(done).toMatchObject({ granted: 2, totalKes: 1000 });
+    mine = await as(R).codeReady.me();
+    expect(mine.rewards.earnedKes).toBe(2000);
+    expect(mine.paidKes).toBe(3000);
+    expect((await as(ADMIN, "admin").codeReady.adminBackfillCredits()).granted).toBe(0);
+    await expect(as(uid(0)).codeReady.adminBackfillCredits()).rejects.toThrow();
+  });
+
+  it("gives someone who invited colleagues on NERP their team, with those colleagues in it, when they are moved", async () => {
+    const founder = uid(68), friend = uid(69);
+    await nerpLearner(founder, 40, 5000, 3000);
+    // An invitation recorded before teams existed: no placement has ever run for it.
+    await db.execute(sql`INSERT INTO completeFourReferrals (referrerUserId, referredUserId) VALUES (${founder}, ${friend})`);
+    const admin = as(ADMIN, "admin").codeReady;
+    const listed = (await admin.adminReferrals()).find((r) => r.userId === founder)!;
+    expect(listed.colleagues).toEqual([{ userId: friend, name: `Nurse${friend} Test`, paidKes: 0, where: "No team yet" }]);
+    await admin.adminMoveApply({ userIds: [founder] });
+    const mine = await as(founder).codeReady.me();
+    expect(mine.team!.team.name).toBe("Nurse5068's team");
+    expect(mine.colleagues.held).toEqual([{ firstName: "Nurse5069" }]);
+    expect((await admin.adminReferrals()).find((r) => r.userId === founder)!.colleagues[0].where).toBe("Holding a seat in Nurse5068's team");
+    await pay(friend, 1000, "fnd-69");
+    expect((await as(founder).codeReady.me()).team!.members.map((m) => m.userId).sort()).toEqual([founder, friend].sort());
+    // Repeating the backfill changes nothing, and only admins may run it.
+    expect(await admin.adminBuildFounderTeams()).toMatchObject({ colleaguesPlaced: 0 });
+    await expect(as(uid(0)).codeReady.adminBuildFounderTeams()).rejects.toThrow();
+    await expect(as(uid(0)).codeReady.adminReferrals()).rejects.toThrow();
+  });
+
+  it("moves everyone who can be moved, lists the rest, and is safe to repeat", async () => {
+    await nerpLearner(uid(86), 30, 5000, 3000);
+    await nerpLearner(uid(87), 31, 1000, 2500);
+    const admin = as(ADMIN, "admin").codeReady;
+    const first = await admin.adminMoveAll();
+    expect(first.moved).toBeGreaterThanOrEqual(1);
+    expect(first.needsLook.map((n) => n.userId)).toContain(uid(87));
+    expect((await as(uid(86)).codeReady.me()).legacy).toMatchObject({ from: "nerp" });
+    expect((await as(uid(87)).codeReady.me()).legacy).toBeNull();
+    const again = await admin.adminMoveAll();
+    expect(again.moved).toBe(0);
+  });
+
+  it("emails the team update once to each moved learner and reports who could not be emailed", async () => {
+    await db.execute(sql`UPDATE users SET email = 'n86@example.test' WHERE id = ${uid(86)}`);
+    const admin = as(ADMIN, "admin").codeReady;
+    expect((await admin.adminTeamUpdatePending()).pending).toBeGreaterThanOrEqual(1);
+    // A failed send releases the claim so it can be tried again.
+    await expect(admin.adminSendTeamUpdate({ userId: uid(86) })).rejects.toThrow(/did not send/);
+    mail.works = true;
+    try {
+      await admin.adminSendTeamUpdate({ userId: uid(86) });
+      await expect(admin.adminSendTeamUpdate({ userId: uid(86) })).rejects.toThrow(/already had/);
+      const rest = await admin.adminSendTeamUpdates();
+      expect(rest.failed.every((f) => /no email/.test(f.reason))).toBe(true);
+    } finally {
+      mail.works = false;
+    }
+    await expect(as(uid(0)).codeReady.adminSendTeamUpdates()).rejects.toThrow();
+  });
+
+  it("builds the funnel for an admin only", async () => {
+    await expect(as(uid(0)).codeReady.adminFunnel({ days: 30 })).rejects.toThrow();
+    const f = await as(ADMIN, "admin").codeReady.adminFunnel({ days: 30 });
+    expect(f.money.map((s) => s.key)).toEqual(["accounts", "started", "paid_1000", "paid_3000", "paid_5000", "paid_7000"]);
+    expect(f.bySource.throughALink.people).toBeGreaterThanOrEqual(2);
+    expect(f.movedLearners).toBeGreaterThanOrEqual(1);
+    expect(f.team.find((s) => s.key === "in_team")!.count).toBeGreaterThanOrEqual(1);
   });
 
   it("does not let a non-admin record payments", async () => {

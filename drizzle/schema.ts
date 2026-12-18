@@ -11272,7 +11272,7 @@ export const codeReadyPaymentEntries = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     userId: int("userId").notNull(),
     amountKes: int("amountKes").notNull(),
-    kind: mysqlEnum("kind", ["mpesa", "bank", "cash", "carried_over", "admin_credit"]).notNull(),
+    kind: mysqlEnum("kind", ["mpesa", "bank", "cash", "carried_over", "admin_credit", "referral_credit"]).notNull(),
     reference: varchar("reference", { length: 120 }).notNull(),
     note: varchar("note", { length: 255 }),
     recordedByUserId: int("recordedByUserId"),

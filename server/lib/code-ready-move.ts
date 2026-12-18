@@ -10,7 +10,7 @@ import {
   users,
 } from "../../drizzle/schema";
 import { planMove, LEGACY_STANDARD_FEE_KES, type LegacyLearner, type MovePlan } from "@shared/code-ready-move";
-import { creditPayment, ensureEnrollment } from "./code-ready-teams";
+import { buildFounderTeamIfInvited, creditPayment, ensureEnrollment } from "./code-ready-teams";
 
 /**
  * Stage 3: the database side of moving NERP and IERP learners into Code Ready. Reads the old ledgers and writes
@@ -115,6 +115,30 @@ export async function carryMoney(db: Db, plan: MovePlan, recordedByUserId: numbe
   }
 }
 
+/**
+ * Moves every NERP and IERP learner who can be moved safely: not already moved and with nothing flagged. Anyone
+ * flagged is listed for a person to look at. Writes only Code Ready tables and sends nothing. Safe to repeat.
+ */
+export async function applyMoveAll(db: Db, adminUserId: number) {
+  const rows = await previewMove(db);
+  const byUser = new Map<number, MoveRow[]>();
+  for (const r of rows) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
+  const todo: number[] = [];
+  const needsLook: { userId: number; name: string; reasons: string[] }[] = [];
+  let alreadyMoved = 0;
+  for (const [userId, mine] of byUser) {
+    if (mine.some((r) => r.blocked)) needsLook.push({ userId, name: mine[0].name, reasons: mine.flatMap((r) => r.flags) });
+    else if (mine.every((r) => r.alreadyMoved)) alreadyMoved += 1;
+    else todo.push(userId);
+  }
+  let moved = 0;
+  for (let i = 0; i < todo.length; i += 100) {
+    const results = await applyMove(db, todo.slice(i, i + 100), adminUserId);
+    moved += results.filter((r) => r.moved).length;
+  }
+  return { moved, alreadyMoved, needsLook };
+}
+
 export async function applyMove(db: Db, userIds: readonly number[], adminUserId: number) {
   const rows = await previewMove(db);
   const results: { userId: number; moved: boolean; reason?: string }[] = [];
@@ -135,6 +159,8 @@ export async function applyMove(db: Db, userIds: readonly number[], adminUserId:
       })
       .where(eq(codeReadyEnrollments.userId, userId));
     await db.insert(codeReadyEvents).values({ teamId: null, userId, kind: "moved_from_legacy", detail: `${plan.programme} paid ${plan.paidKes}` });
+    // Someone who already invited colleagues finds their team, with those colleagues in it, when they arrive.
+    await buildFounderTeamIfInvited(db, userId);
     results.push({ userId, moved: true });
   }
   return results;

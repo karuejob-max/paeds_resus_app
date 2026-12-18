@@ -768,7 +768,11 @@ function scheduleIerpDeadlineReminders() {
           .innerJoin(ierpInternProfiles, eq(ierpInternProfiles.userId, ierpProgramEnrollments.userId))
           .innerJoin(users, eq(users.id, ierpProgramEnrollments.userId));
         const now = new Date();
+        // Learners who moved to Code Ready pay there, so the old deadline no longer applies to them.
+        const { switchedUserIds } = await import("./lib/code-ready-switch");
+        const switched = await switchedUserIds(db, rows.map((r: any) => r.program.userId));
         for (const row of rows) {
+          if (switched.has(row.program.userId)) continue;
           const access = getIerpPaymentAccess({ ...row.program, effectiveCommencementDate: row.profile.effectiveCommencementDate }, now);
           if (!access.deferredStartWindow || !access.paymentDeadline || access.isPaidInFull || access.balance <= 0) continue;
           const daysRemaining = Math.ceil((access.paymentDeadline.getTime() - now.getTime()) / 86400000);

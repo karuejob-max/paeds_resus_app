@@ -16,6 +16,7 @@ vi.mock("@/lib/trpc", () => ({
     useUtils: () => ({ codeReady: { me: { invalidate: vi.fn() }, mySteps: { invalidate: vi.fn() } } }),
     codeReady: {
       pagesOpen: { useQuery: vi.fn() },
+      inviter: { useQuery: vi.fn(() => ({ data: undefined })) },
       me: { useQuery: vi.fn() },
       mySteps: { useQuery: vi.fn(() => ({ data: [], isLoading: false })) },
       switchOffer: { useQuery: vi.fn() },

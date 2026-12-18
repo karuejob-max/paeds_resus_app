@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { CodeReadyCardOrdersAdmin } from "@/components/CodeReadyCardOrdersAdmin";
 import { CodeReadyHandsOnAdmin } from "@/components/CodeReadyHandsOnAdmin";
 import CodeReadyMovePanel from "@/components/CodeReadyMovePanel";
+import CodeReadyFunnel from "@/components/CodeReadyFunnel";
 import {
   CODE_READY_LADDER,
   CODE_READY_PUBLIC_WORDING,
@@ -156,6 +157,7 @@ export default function AdminCodeReady() {
       ) : null}
 
       <CodeReadyCardOrdersAdmin />
+      <CodeReadyFunnel />
       <CodeReadyHandsOnAdmin />
       <CodeReadyMovePanel />
     </div>

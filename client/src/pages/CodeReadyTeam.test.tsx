@@ -20,14 +20,14 @@ vi.mock("@/lib/trpc", () => {
         me: { useQuery: vi.fn() },
         preview: { useQuery: vi.fn() },
         mySessions: { useQuery: vi.fn(() => ({ data: [] })) },
-        switchOffer: { useQuery: vi.fn(() => ({ data: null })) }, switch: mutation(), setCardChoice: mutation(), pay: mutation(), paymentStatus: { useQuery: vi.fn(() => ({ data: undefined })) }, createTeam: mutation(), wards: { useQuery: vi.fn(() => ({ data: [] })) }, join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
+        switchOffer: { useQuery: vi.fn(() => ({ data: null })) }, switch: mutation(), setCardChoice: mutation(), pay: mutation(), paymentStatus: { useQuery: vi.fn(() => ({ data: undefined })) }, createTeam: mutation(), wards: { useQuery: vi.fn(() => ({ data: [] })) }, join: mutation(), move: mutation(), leave: mutation(), joinOpenTeam: mutation(), startMyTeam: mutation(), renameTeam: mutation(), scheduleSession: mutation(), openSessionRoom: mutation(),
       },
     },
   };
 });
 
 const meWith = (over: Record<string, unknown>) =>
-  vi.mocked(trpc.codeReady.me.useQuery).mockReturnValue({ isLoading: false, error: null, data: { paidKes: 0, stage: 0, features: [], nextStep: "Next: KES 1,000 starts your team.", team: null, teamLine: null, handsOn: null, ...over } } as never);
+  vi.mocked(trpc.codeReady.me.useQuery).mockReturnValue({ isLoading: false, error: null, data: { paidKes: 0, stage: 0, features: [], nextStep: "Next: KES 1,000 starts your team.", team: null, teamLine: null, handsOn: null, refCode: "1ab", firstName: "Wanjiru", rewards: { perColleagueKes: 500, capKes: 3500, qualifyingKes: 3000, colleaguesJoined: 0, colleaguesCredited: 0, earnedKes: 0 }, colleagues: { invitedBy: null, waiting: [] }, ...over } } as never);
 
 describe("CodeReadyTeam", () => {
   beforeEach(() => { routeCode = undefined; });
@@ -59,7 +59,7 @@ describe("CodeReadyTeam", () => {
     expect(screen.getByText("Bring a colleague into your cohort")).toBeTruthy();
     const whatsapp = screen.getByText("WhatsApp").closest("a")!;
     expect(whatsapp.getAttribute("href")).toContain("https://wa.me/?text=");
-    expect((screen.getByLabelText("Bring a colleague into your cohort") as HTMLInputElement).value).toContain("/code-ready/join/ABCDEFGH");
+    expect((screen.getByLabelText("Bring a colleague into your cohort") as HTMLInputElement).value).toContain("/code-ready?ref=1ab");
     expect(screen.getByText("Next: KES 2,000 opens ACLS with your team.")).toBeTruthy();
   });
 

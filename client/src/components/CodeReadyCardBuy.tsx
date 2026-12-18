@@ -35,7 +35,7 @@ export function CodeReadyCardBuy({ cards }: { cards: { card: "bls" | "acls" | "p
       {state === "completed" ? <p className="text-sm">Payment received.</p> : null}
       {state === "failed" ? <p className="text-sm text-destructive">That payment did not go through. Try again, or contact support if M-Pesa took the money.</p> : null}
       {order.error ? <p className="text-sm text-destructive" role="alert">{order.error.message}</p> : null}
-      <p className="text-xs text-muted-foreground">An eCard is issued after its AHA requirements are met with an AHA instructor. Fees are not refundable.</p>
+      <p className="text-xs text-muted-foreground">An eCard is issued after its AHA requirements are met with an AHA instructor.</p>
     </div>
   );
 }
