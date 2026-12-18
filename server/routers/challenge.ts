@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { router, publicProcedure } from "../_core/trpc";
-import { parseChallengeToken } from "../lib/challenge-token";
+import { parseBlsChallengeToken, parseChallengeToken } from "../lib/challenge-token";
+import { BLS_SCENARIOS } from "../../shared/bls-simulation-world";
 import { ADULT_ACLS_SCENARIOS } from "../../shared/adult-acls-simulation-world";
 
 /** Public: a colleague opening a "Run my code" link needs no account. Returns only the signed score and time. */
@@ -10,5 +11,11 @@ export const challengeRouter = router({
     if (!claim) return null;
     const scenario = ADULT_ACLS_SCENARIOS.find((s) => s.id === claim.scenarioId);
     return { scenarioId: claim.scenarioId, title: scenario?.title ?? "Adult ACLS case", score: claim.score, seconds: claim.seconds };
+  }),
+  /** Public: a colleague opening a BLS "Beat my score" link needs no account. Returns only the signed situation and score. */
+  verifyBls: publicProcedure.input(z.object({ token: z.string().max(200) })).query(({ input }) => {
+    const claim = parseBlsChallengeToken(input.token);
+    if (!claim) return null;
+    return { scenarioId: claim.scenarioId, title: BLS_SCENARIOS.find((s) => s.id === claim.scenarioId)?.title ?? "BLS situation", score: claim.score };
   }),
 });

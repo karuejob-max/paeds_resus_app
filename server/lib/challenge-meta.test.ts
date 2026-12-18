@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createChallengeToken } from "./challenge-token";
-import { challengePreview, withChallengeMeta } from "./challenge-meta";
+import { createBlsChallengeToken, createChallengeToken } from "./challenge-token";
+import { blsChallengePreview, challengePreview, withChallengeMeta } from "./challenge-meta";
 
 const shell = `<head><title>Site</title><meta name="description" content="old" /><meta name="robots" content="index, follow" /><meta property="og:title" content="old" /><meta property="og:description" content="old" /><meta property="og:url" content="https://www.paedsresus.com/" /><meta property="og:image" content="https://www.paedsresus.com/og-image.png" /><meta name="twitter:title" content="old" /><meta name="twitter:description" content="old" /></head>`;
 
@@ -21,5 +21,18 @@ describe("challenge link preview", () => {
     expect(out).toContain("og-image.png");
     expect(out).toContain("noindex");
     expect(out).not.toContain('content="old"');
+  });
+});
+
+describe("BLS challenge link preview", () => {
+  const token = createBlsChallengeToken({ scenarioId: "adult-choking", score: 88 });
+  it("shows the signed score and not the situation", () => {
+    const p = blsChallengePreview(token)!;
+    expect(p.title).toBe("Can you beat 88%? BLS challenge");
+    expect(`${p.title} ${p.description}`.toLowerCase()).not.toMatch(/chok/);
+  });
+  it("gives nothing for a forged or ACLS token", () => {
+    expect(blsChallengePreview(token.replace(".88.", ".100."))).toBeNull();
+    expect(blsChallengePreview(createChallengeToken({ scenarioId: "vf-pulseless-vt", score: 97, seconds: 130 }))).toBeNull();
   });
 });
