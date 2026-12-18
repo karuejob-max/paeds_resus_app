@@ -1,3 +1,4 @@
+import { HS_EXAM_BANK_VERSION, HS_QUESTIONS, NRP_EXAM_BANK_VERSION, NRP_QUESTIONS, PALS_EXAM_BANK_VERSION, PALS_QUESTIONS } from "./life-support-exam-bank-extra";
 /**
  * Paeds Resus Life Support final exam question bank (BLS and ACLS), for learners who do not need the AHA card
  * (for example the Institutional Life Support Programme). Server only: the answer key never reaches the browser.
@@ -5,7 +6,10 @@
  * Written to the AHA Guidelines for CPR and ECC (2020, with the 2025 update), avoiding points the 2025 update
  * changed or left open. The exam only opens to learners after an admin marks the bank clinically reviewed.
  */
-export type ExamQuestion = { id: string; course: "bls" | "acls"; stem: string; options: [string, string, string, string]; answer: 0 | 1 | 2 | 3; explanation: string };
+export type ExamCourse = "bls" | "acls" | "pals" | "nrp" | "hs";
+export const EXAM_COURSES: readonly ExamCourse[] = ["bls", "acls", "pals", "nrp", "hs"];
+export const EXAM_COURSE_LABEL: Record<ExamCourse, string> = { bls: "BLS", acls: "ACLS", pals: "PALS", nrp: "NRP", hs: "Heartsaver" };
+export type ExamQuestion = { id: string; course: ExamCourse; stem: string; options: [string, string, string, string]; answer: 0 | 1 | 2 | 3; explanation: string };
 
 export const LIFE_SUPPORT_EXAM_BANK_VERSION = "ls-exam-v1-2026-12-12";
 export const EXAM_QUESTIONS_PER_ATTEMPT = 20;
@@ -13,7 +17,7 @@ export const EXAM_PASS_PERCENT = 84;
 export const EXAM_MINUTES = 40;
 export const EXAM_ATTEMPTS_PER_DAY = 2;
 
-export const LIFE_SUPPORT_EXAM_BANK: ExamQuestion[] = [
+const CORE_BANK: ExamQuestion[] = [
   // ── BLS ──────────────────────────────────────────────────────────────────
   { id: "bls-01", course: "bls", stem: "What compression rate is recommended for adult CPR?", options: ["60 to 80 per minute", "80 to 100 per minute", "100 to 120 per minute", "120 to 140 per minute"], answer: 2, explanation: "Compress at 100 to 120 per minute for all ages." },
   { id: "bls-02", course: "bls", stem: "What compression depth is recommended for an adult?", options: ["At least 3 cm", "At least 5 cm but not more than 6 cm", "At least 7 cm", "One quarter of the chest depth"], answer: 1, explanation: "Adults: at least 5 cm, avoiding more than 6 cm." },
@@ -69,13 +73,24 @@ export const LIFE_SUPPORT_EXAM_BANK: ExamQuestion[] = [
   { id: "acls-25", course: "acls", stem: "In a resuscitation team, who should assign roles and summarise the plan?", options: ["Whoever arrives first", "The team leader", "The recorder", "The pharmacist"], answer: 1, explanation: "The team leader assigns roles, directs care and summarises; members use closed-loop communication." },
 ];
 
+export const LIFE_SUPPORT_EXAM_BANK: ExamQuestion[] = [...CORE_BANK, ...PALS_QUESTIONS, ...NRP_QUESTIONS, ...HS_QUESTIONS];
+
+/** Each bank has its own version, so reviewing one never opens another. BLS and ACLS keep the version already reviewed. */
+export const EXAM_BANK_VERSION: Record<ExamCourse, string> = {
+  bls: LIFE_SUPPORT_EXAM_BANK_VERSION,
+  acls: LIFE_SUPPORT_EXAM_BANK_VERSION,
+  pals: PALS_EXAM_BANK_VERSION,
+  nrp: NRP_EXAM_BANK_VERSION,
+  hs: HS_EXAM_BANK_VERSION,
+};
+
 /** Questions as the learner sees them: no answers or explanations. */
 export function publicQuestion(q: ExamQuestion) {
   return { id: q.id, stem: q.stem, options: q.options };
 }
 
 /** A fair draw: shuffle the course's questions and take the first N. */
-export function drawQuestions(course: "bls" | "acls", n = EXAM_QUESTIONS_PER_ATTEMPT, rand: () => number = Math.random): ExamQuestion[] {
+export function drawQuestions(course: ExamCourse, n = EXAM_QUESTIONS_PER_ATTEMPT, rand: () => number = Math.random): ExamQuestion[] {
   const pool = LIFE_SUPPORT_EXAM_BANK.filter(q => q.course === course);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
