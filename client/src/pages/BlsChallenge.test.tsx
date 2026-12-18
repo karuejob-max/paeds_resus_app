@@ -4,15 +4,16 @@ import { BLS_ACTION_LABELS } from "@shared/bls-simulation-world";
 
 let claim: unknown;
 const mutate = vi.fn();
+const tell = vi.fn();
 vi.mock("wouter", async () => {
   const { createElement } = await import("react");
   return { Link: ({ href, children }: { href: string; children?: unknown }) => createElement("a", { href }, children as never) };
 });
-vi.mock("@/lib/trpc", () => ({ trpc: { challenge: { verifyBls: { useQuery: () => ({ data: claim, isLoading: false }) } }, blsPractice: { submitRun: { useMutation: () => ({ mutate }) } } } }));
+vi.mock("@/lib/trpc", () => ({ trpc: { challenge: { verifyBls: { useQuery: () => ({ data: claim, isLoading: false }) }, recordBlsAttempt: { useMutation: () => ({ mutate: tell }) } }, blsPractice: { submitRun: { useMutation: () => ({ mutate }) } } } }));
 
 import BlsChallenge from "./BlsChallenge";
 
-afterEach(() => { cleanup(); mutate.mockReset(); });
+afterEach(() => { cleanup(); mutate.mockReset(); tell.mockReset(); });
 
 const GROUP: Record<string, string> = {
   scene_safety: "Scene, response and help", check_responsive: "Scene, response and help", call_emergency: "Scene, response and help", send_for_aed: "Scene, response and help", check_breathing_pulse: "Scene, response and help",
@@ -74,5 +75,27 @@ describe("BLS beat-my-score page (no account)", () => {
     claim = { scenarioId: "adult-witnessed-collapse", title: "x", score: 60, sharerOnCodeReady: false };
     render(<BlsChallenge token="t" />);
     expect(screen.queryByTestId("bls-challenge-team")).toBeNull();
+  });
+
+  it("tells the sharer, once the visitor finishes, only when the link carries an invite code", () => {
+    window.history.pushState({}, "", "/bls-challenge/t?ref=abc123");
+    claim = { scenarioId: "adult-witnessed-collapse", title: "x", score: 60 };
+    render(<BlsChallenge token="t" />);
+    expect(screen.getByTestId("bls-challenge-told").textContent).toContain("Your name is not shared");
+    fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
+    expect(tell).not.toHaveBeenCalled();
+    play(FULL);
+    expect(tell).toHaveBeenCalledTimes(1);
+    expect(tell.mock.calls[0][0]).toMatchObject({ token: "t", ref: "abc123", actions: FULL });
+    window.history.pushState({}, "", "/");
+  });
+
+  it("says nothing about telling anyone, and tells no one, without an invite code", () => {
+    claim = { scenarioId: "adult-witnessed-collapse", title: "x", score: 60 };
+    render(<BlsChallenge token="t" />);
+    expect(screen.queryByTestId("bls-challenge-told")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
+    play(FULL);
+    expect(tell).not.toHaveBeenCalled();
   });
 });

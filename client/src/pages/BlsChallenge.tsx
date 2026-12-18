@@ -19,6 +19,8 @@ export default function BlsChallenge({ token }: { token: string }) {
   const [playing, setPlaying] = useState(false);
   const [runKey, setRunKey] = useState(0);
   const [done, setDone] = useState<BlsRun | null>(null);
+  // Best effort: the visitor's result never depends on this. The server replays the actions, so the score the sharer sees is earned.
+  const tell = trpc.challenge.recordBlsAttempt.useMutation();
 
   if (q.isLoading) return <div className="p-6 text-sm text-slate-600">Opening the challenge…</div>;
   if (!claim) {
@@ -37,6 +39,7 @@ export default function BlsChallenge({ token }: { token: string }) {
         <p className="text-xs font-semibold uppercase tracking-widest text-indigo-700">Beat my score</p>
         <h1 className="text-2xl font-semibold">A colleague scored {claim.score}% on this BLS emergency.</h1>
         <p className="text-slate-700">Same patient, same scoring. About two minutes. No signup needed. You are the trained rescuer, and you decide what happens next.</p>
+        {ref && <p className="text-xs text-slate-600" data-testid="bls-challenge-told">When you finish, your colleague is told that someone tried their challenge and how it went. Your name is not shared.</p>}
         {claim.sharerOnCodeReady && <p className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-950" data-testid="bls-challenge-team">Your colleague is getting their team Code Ready, and sent you this to see how you would do. Play it, then join them.</p>}
         <Button size="lg" className="min-h-12" onClick={() => { setDone(null); setRunKey((k) => k + 1); setPlaying(true); }}>Start the challenge</Button>
         <p className="text-xs text-slate-500">Synthetic training simulation. Not a real patient, and it does not prove competence or issue a credential.</p>
@@ -51,7 +54,7 @@ export default function BlsChallenge({ token }: { token: string }) {
       hideTopExit
       exitLabel="Back to the challenge"
       onExit={() => setPlaying(false)}
-      onFinished={(r) => setDone(r)}
+      onFinished={(r) => { setDone(r); if (ref) tell.mutate({ token, ref, actions: r.actions }); }}
       onReset={() => setDone(null)}
       renderResult={(r) => (
         <div className="space-y-3" data-testid="bls-challenge-result">
