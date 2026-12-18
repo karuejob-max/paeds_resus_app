@@ -57,4 +57,22 @@ describe("BLS beat-my-score page (no account)", () => {
     expect(screen.queryByTestId("bls-challenge-result")).toBeNull();
     expect(screen.getByText(/Step 1 of/)).toBeTruthy();
   });
+
+  it("talks about the team, and keeps the invite code through sign-up, when the sharer is on Code Ready", () => {
+    window.history.pushState({}, "", "/bls-challenge/t?ref=abc123");
+    claim = { scenarioId: "adult-witnessed-collapse", title: "x", score: 60, sharerOnCodeReady: true };
+    render(<BlsChallenge token="t" />);
+    expect(screen.getByTestId("bls-challenge-team").textContent).toContain("getting their team Code Ready");
+    fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
+    play(FULL);
+    expect(screen.getByRole("link", { name: "Create a free account and join your colleague" }).getAttribute("href")).toBe("/register?ref=abc123");
+    expect(screen.getByRole("link", { name: "See how Code Ready works" }).getAttribute("href")).toBe("/code-ready");
+    window.history.pushState({}, "", "/");
+  });
+
+  it("keeps the plain wording when the sharer is not on Code Ready", () => {
+    claim = { scenarioId: "adult-witnessed-collapse", title: "x", score: 60, sharerOnCodeReady: false };
+    render(<BlsChallenge token="t" />);
+    expect(screen.queryByTestId("bls-challenge-team")).toBeNull();
+  });
 });
