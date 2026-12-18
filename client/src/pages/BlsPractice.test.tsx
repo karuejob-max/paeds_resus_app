@@ -181,4 +181,20 @@ describe("BLS simulations page", () => {
     expect(screen.getByRole("heading", { name: "BLS simulations" })).toBeTruthy();
     window.history.pushState({}, "", "/");
   });
+
+  it("pitches the share link as team-building for a Code Ready learner, but not for AHA-direct", async () => {
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: { nextStep: null } };
+    render(<BlsPractice />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
+    playUntil(FULL_RUN);
+    await act(async () => { await mutationOptions.onSuccess?.({ challengePath: "/bls-challenge/b1.x?ref=abc" }); });
+    expect(screen.getByTestId("run-my-code").textContent).toContain("building your team");
+    cleanup();
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
+    render(<BlsPractice />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
+    playUntil(FULL_RUN);
+    await act(async () => { await mutationOptions.onSuccess?.({ challengePath: "/bls-challenge/b1.x?ref=abc" }); });
+    expect(screen.getByTestId("run-my-code").textContent).not.toContain("building your team");
+  });
 });
