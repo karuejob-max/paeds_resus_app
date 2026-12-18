@@ -9,11 +9,11 @@ import { Loader2, Timer } from "lucide-react";
 type Attempt = { attemptId: number; expiresAt: string; questions: Array<{ id: string; stem: string; options: string[] }> };
 type Result = { correct: number; total: number; percent: number; passed: boolean; passPercent: number; missed: Array<{ stem: string; explanation: string }> };
 
-/** Paeds Resus Life Support final exam (BLS, ACLS) for learners who do not need the AHA card, such as ILSP providers. */
+/** Paeds Resus Life Support final exam for learners who do not need the AHA card, such as ILSP providers. */
 export default function LifeSupportExam() {
   const params = useParams<{ course: string }>();
-  const course = params.course === "acls" ? "acls" : "bls";
-  const title = course.toUpperCase();
+  const course = (["bls", "acls", "pals", "nrp", "hs"] as const).find((c) => c === params.course || (c === "hs" && params.course === "heartsaver")) ?? "bls";
+  const title = course === "hs" ? "Heartsaver" : course.toUpperCase();
   const status = trpc.lifeSupportProgress.examStatus.useQuery({ course }, { retry: false });
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
