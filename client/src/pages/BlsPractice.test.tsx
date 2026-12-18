@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { playBlsActions } from "@/test/bls-play";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calculatePhase2AutomationStatus } from "@shared/phase2-automation";
 import { BLS_ACTION_LABELS, BLS_WORLD_VERSION } from "@shared/bls-simulation-world";
@@ -53,30 +54,14 @@ describe("BLS simulations page", () => {
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []) };
     render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    const groupOf: Record<string, string> = {
-      scene_safety: "Scene, response and help", check_responsive: "Scene, response and help", call_emergency: "Scene, response and help", send_for_aed: "Scene, response and help", check_breathing_pulse: "Scene, response and help",
-      comp_adult: "Compressions", ratio_30_2: "Compressions", resume_cpr: "Compressions", attach_aed: "AED", aed_analyse: "AED", deliver_shock: "AED", hand_over_ems: "Medicine and handover",
-    };
-    for (const action of ["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"] as const) {
-      if (!screen.queryByRole("button", { name: BLS_ACTION_LABELS[action] })) fireEvent.click(screen.getByText((_, el) => el?.getAttribute("data-slot") === "card-title" && el.textContent?.trim().slice(2) === groupOf[action]));
-      fireEvent.click(screen.getByRole("button", { name: BLS_ACTION_LABELS[action] }));
-    }
+    playBlsActions(["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"]);
     expect(screen.getByText(/^Passed: \d+%/)).toBeTruthy();
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mutate.mock.calls[0][0]).toMatchObject({ enrollmentId: 7, scenarioId: "adult-witnessed-collapse" });
     expect(screen.queryByRole("button", { name: "Save this attempt" })).toBeNull();
   });
 
-  const playUntil = (actions: readonly string[]) => {
-    const groupOf: Record<string, string> = {
-      scene_safety: "Scene, response and help", check_responsive: "Scene, response and help", call_emergency: "Scene, response and help", send_for_aed: "Scene, response and help", check_breathing_pulse: "Scene, response and help",
-      comp_adult: "Compressions", ratio_30_2: "Compressions", resume_cpr: "Compressions", attach_aed: "AED", aed_analyse: "AED", deliver_shock: "AED", hand_over_ems: "Medicine and handover",
-    };
-    for (const action of actions as readonly (keyof typeof BLS_ACTION_LABELS)[]) {
-      if (!screen.queryByRole("button", { name: BLS_ACTION_LABELS[action] })) fireEvent.click(screen.getByText((_, el) => el?.getAttribute("data-slot") === "card-title" && el.textContent?.trim().slice(2) === groupOf[action]));
-      fireEvent.click(screen.getByRole("button", { name: BLS_ACTION_LABELS[action] }));
-    }
-  };
+  const playUntil = (actions: readonly string[]) => playBlsActions(actions);
 
   it("offers the next situation that still counts, in one tap, like the ACLS hub", () => {
     progressData = { enrollmentId: 7, best: { "adult-witnessed-collapse": { attempts: 1, bestScore: 100, cleared: true } }, phase2: calculatePhase2AutomationStatus("bls", [attempt("adult-witnessed-collapse")]) };
