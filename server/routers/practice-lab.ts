@@ -25,6 +25,7 @@ import {
 } from "../../shared/practice-lab-types";
 import { advanceSimulationWorld, createSimulationWorld, isSimulationWorldCommandAllowed, isSimulationWorldScenarioCompatible, reduceSimulationWorld, replaySimulationWorldAttempt, SIMULATION_WORLD_ROLES, SIMULATION_WORLD_SCENARIOS, type SimulationWorldEvent, type SimulationWorldRole, type SimulationWorldScenarioId, type SimulationWorldState, type SimulationWorldCommand } from "../../shared/simulation-world";
 import { challengePath } from "../lib/challenge-token";
+import { aclsSimulationAccess, assertAclsSimulationsOpen } from "../lib/code-ready-sim-gate";
 import { ADULT_ACLS_FREE_THINKING_SECONDS, ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, ADULT_ACLS_SCENARIOS, ADULT_ACLS_SCENARIO_VERSION, ADULT_ACLS_WORLD_VERSION, advanceAdultAclsSimulation, createAdultAclsSimulation, getAdultAclsScoreBreakdown, reduceAdultAclsSimulation, type AdultAclsCommand, type AdultAclsMode, type AdultAclsScenarioId, type AdultAclsState } from "../../shared/adult-acls-simulation-world";
 import { NRP_MAX_ACTION_ADVANCE_SECONDS, NRP_SCENARIOS, NRP_SCENARIO_VERSION, NRP_WORLD_VERSION, advanceNrpSimulation, calculateNrpTrainingEvidence, createNrpSimulation, reduceNrpSimulation, type NrpCommand, type NrpScenarioId, type NrpState } from "../../shared/nrp-simulation-world";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
@@ -110,6 +111,13 @@ export const practiceLabRouter = router({
     };
   }),
 
+  /** Whether Code Ready is holding the ACLS simulations back until the learner's third step is paid. */
+  aclsSimulationAccess: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) return { locked: false as const };
+    return aclsSimulationAccess(db, ctx.user);
+  }),
+
   startSimulationWorldSession: protectedProcedure
     .input(z.object({
       enrollmentId: z.number(),
@@ -174,6 +182,7 @@ export const practiceLabRouter = router({
         .from(enrollments).where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user.id))).limit(1);
       if (!enrollment || enrollment.programType !== "acls") throw new TRPCError({ code: "FORBIDDEN", message: "An Adult ACLS enrollment is required for this simulation" });
       await assertPhase1Complete(db, ctx.user, enrollment.id);
+      await assertAclsSimulationsOpen(db, ctx.user);
       await db.update(simulationWorldSessions).set({ status: "abandoned", authorityState: "invalidated" }).where(and(
         eq(simulationWorldSessions.userId, ctx.user.id),
         eq(simulationWorldSessions.enrollmentId, input.enrollmentId),
@@ -357,6 +366,7 @@ export const practiceLabRouter = router({
         .from(enrollments).where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user.id))).limit(1);
       if (!enrollment || enrollment.programType !== "acls") throw new TRPCError({ code: "FORBIDDEN", message: "An Adult ACLS enrollment is required for the megacode" });
       await assertPhase1Complete(db, ctx.user, enrollment.id);
+      await assertAclsSimulationsOpen(db, ctx.user);
       return issueMegacodeTicket(ctx.user.id, enrollment.id);
     }),
 

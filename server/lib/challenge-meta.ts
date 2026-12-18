@@ -1,4 +1,4 @@
-import { parseChallengeToken } from "./challenge-token";
+import { parseBlsChallengeToken, parseChallengeToken } from "./challenge-token";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const time = (seconds: number) => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
@@ -10,6 +10,16 @@ export function challengePreview(token: string): { title: string; description: s
   return {
     title: `Can you beat ${claim.score}%? Run my code`,
     description: `A colleague ran this code in ${time(claim.seconds)} and scored ${claim.score}%. Same patient, no signup, about two minutes. Paeds Resus: practical life-support training for Kenyan hospitals.`,
+  };
+}
+
+/** The same for a BLS "Beat my score" link. The situation name is not shown: the setup is part of what a colleague is asked to work out. */
+export function blsChallengePreview(token: string): { title: string; description: string } | null {
+  const claim = parseBlsChallengeToken(token);
+  if (!claim) return null;
+  return {
+    title: `Can you beat ${claim.score}%? BLS challenge`,
+    description: `A colleague scored ${claim.score}% on this life-saving situation. Same patient, no signup, about two minutes. Paeds Resus: practical life-support training for Kenyan hospitals.`,
   };
 }
 

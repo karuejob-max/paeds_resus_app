@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
-import { challengePreview, withChallengeMeta } from "../lib/challenge-meta";
+import { blsChallengePreview, challengePreview, withChallengeMeta } from "../lib/challenge-meta";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -163,6 +163,16 @@ export function serveStatic(app: Express) {
     } catch { next(); }
   });
 
+  app.get("/bls-challenge/:token", (req, res, next) => {
+    try {
+      const preview = blsChallengePreview(String(req.params.token));
+      if (!preview) { next(); return; }
+      const base = (process.env.APP_BASE_URL?.trim() || "https://www.paedsresus.com").replace(/\/$/, "");
+      const html = withChallengeMeta(fs.readFileSync(appShell, "utf8"), preview, `${base}/bls-challenge/${encodeURIComponent(String(req.params.token))}`);
+      res.status(200).set("Content-Type", "text/html; charset=utf-8").set("Cache-Control", "public, max-age=300").send(html);
+    } catch { next(); }
+  });
+
   // Vite fingerprints its JS/CSS/font output in /assets, so those files can be cached
   // for a year. Without this they were served with max-age=0 and revalidated
   // (or re-downloaded) on every visit. HTML and the service worker stay fresh.
@@ -184,7 +194,7 @@ export function serveStatic(app: Express) {
     const pathname = requestPath(req);
     // Shared links people open without signing in (session registration, certificate checks, invites)
     // are real pages, so they keep a 200; only unknown anonymous paths get the 404.
-    const sharedLink = /^\/(cpd|cne|course|micro-course|join-cpr|verify-progress|resources|verify|invite|join|accept|certificate|certificates|challenge)\//.test(pathname);
+    const sharedLink = /^\/(cpd|cne|course|micro-course|join-cpr|verify-progress|resources|verify|invite|join|accept|certificate|certificates|challenge|bls-challenge)\//.test(pathname);
     if (!hasSession && !sharedLink && !ANONYMOUS_SPA_ROUTES.has(pathname)) {
       res.status(404).sendFile(appShell);
       return;
