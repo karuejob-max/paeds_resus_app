@@ -408,8 +408,45 @@ export async function pullInColleagues(db: Db, referrerId: number): Promise<{ pl
   }
 }
 
+/**
+ * For someone who already invited colleagues (for example on NERP or IERP, before teams existed): makes their team
+ * and brings those colleagues into it. Does nothing for someone nobody has invited. True when a team was made or filled.
+ */
+export async function buildFounderTeamIfInvited(db: Db, userId: number): Promise<boolean> {
+  try {
+    const [row] = await db.select({ n: sql<number>`COUNT(*)` }).from(completeFourReferrals).where(eq(completeFourReferrals.referrerUserId, userId));
+    if (!Number(row?.n ?? 0)) return false;
+    await ensureTeamFor(db, userId);
+    const { placed } = await pullInColleagues(db, userId);
+    return placed > 0;
+  } catch (error) {
+    console.warn("[CodeReady] founder team skipped:", error instanceof Error ? error.message : error);
+    return false;
+  }
+}
+
+/** The same, for every moved learner who has invited colleagues and has no team yet. Safe to repeat. */
+export async function buildFounderTeams(db: Db): Promise<{ founders: number; colleaguesPlaced: number }> {
+  const rows = await db
+    .selectDistinct({ id: completeFourReferrals.referrerUserId })
+    .from(completeFourReferrals)
+    .innerJoin(codeReadyEnrollments, eq(codeReadyEnrollments.userId, completeFourReferrals.referrerUserId))
+    .where(sql`${codeReadyEnrollments.movedAt} IS NOT NULL`)
+    .limit(5000);
+  let founders = 0;
+  let colleaguesPlaced = 0;
+  for (const { id } of rows as { id: number }[]) {
+    const had = await getActiveMembership(db, id);
+    await ensureTeamFor(db, id);
+    const { placed } = await pullInColleagues(db, id);
+    if (!had) founders += 1;
+    colleaguesPlaced += placed;
+  }
+  return { founders, colleaguesPlaced };
+}
+
 /** What the learner should see about colleagues: who invited them, and who is waiting for them. First names only. */
-export async function colleagueView(db: Db, userId: number, hasTeam: boolean) {
+export async function colleagueView(db: Db, userId: number, hasTeam: boolean, teamId?: number | null) {
   const firstName = (n: unknown, fallback: string) => String(n ?? fallback).trim().split(/\s+/)[0] || fallback;
   let invitedBy: { firstName: string; hasTeam: boolean } | null = null;
   const [ref] = await db.select({ referrerUserId: completeFourReferrals.referrerUserId }).from(completeFourReferrals).where(eq(completeFourReferrals.referredUserId, userId)).limit(1);
@@ -432,7 +469,18 @@ export async function colleagueView(db: Db, userId: number, hasTeam: boolean) {
       waiting.push({ firstName: firstName(r.name, "Colleague"), paidKes: Number(r.paidKes ?? 0) });
     }
   }
-  return { invitedBy, waiting };
+  // People holding a seat in this team until their first KES 1,000 lands: the founder should see them too.
+  const held: { firstName: string }[] = [];
+  if (hasTeam && teamId) {
+    const rows = await db
+      .select({ name: users.name })
+      .from(codeReadyEnrollments)
+      .innerJoin(users, eq(users.id, codeReadyEnrollments.userId))
+      .where(eq(codeReadyEnrollments.pendingTeamId, teamId))
+      .limit(20);
+    for (const r of rows as any[]) held.push({ firstName: firstName(r.name, "Colleague") });
+  }
+  return { invitedBy, waiting, held };
 }
 
 /** What a stranger holding the link may see: no names beyond the organiser's first name, no member list. */

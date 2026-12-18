@@ -5,6 +5,7 @@ import { listHeadsUpRecipients, sendHeadsUp } from "../lib/complete-four-headsup
 import { listReceiptBackfill, runReceiptBackfill } from "../lib/payment-thanks";
 import { listDueForKind } from "../lib/instalment-reminders";
 import { claimReferral, referralCodeForUser } from "../lib/complete-four-referrals";
+import { placeWithReferrer } from "../lib/code-ready-teams";
 import { adminProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 
@@ -81,6 +82,9 @@ export const adminMarketingRouter = router({
       const [referrer] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.referrerEmail.trim())).limit(1);
       const [referred] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.referredEmail.trim())).limit(1);
       if (!referrer || !referred) return { result: "not_found" as const };
-      return { result: await claimReferral(db, Number(referred.id), referralCodeForUser(Number(referrer.id)), { allowAlreadyPaid: true }) };
+      const result = await claimReferral(db, Number(referred.id), referralCodeForUser(Number(referrer.id)), { allowAlreadyPaid: true });
+      // Linked by hand: the two now train in the same team.
+      if (result === "claimed") await placeWithReferrer(db, Number(referred.id)).catch(() => undefined);
+      return { result };
     }),
 });

@@ -22,6 +22,7 @@ export default function CodeReadyMovePanel() {
   const pendingUpdates = trpc.codeReady.adminTeamUpdatePending.useQuery(undefined, { retry: false });
   const sendUpdates = trpc.codeReady.adminSendTeamUpdates.useMutation({ onSuccess: () => pendingUpdates.refetch() });
   const backfill = trpc.codeReady.adminBackfillCredits.useMutation();
+  const buildTeams = trpc.codeReady.adminBuildFounderTeams.useMutation();
   const skipped = move.data?.filter((r) => !r.moved) ?? [];
   const movable = (preview.data ?? []).filter((r) => !r.blocked && !r.alreadyMoved).length;
   return (
@@ -53,11 +54,13 @@ export default function CodeReadyMovePanel() {
             >
               {pendingUpdates.data?.pending ? `Email the team update to ${pendingUpdates.data.pending} moved learners` : "No moved learner is waiting for the team update"}
             </Button>
+            <Button variant="outline" disabled={buildTeams.isPending} onClick={() => { if (window.confirm("Make the team, with their colleagues in it, for every moved learner who already invited someone?")) buildTeams.mutate(); }}>Build teams for people who already invited colleagues</Button>
             <Button variant="outline" disabled={backfill.isPending} onClick={() => { if (window.confirm("Apply colleague credit for everyone who already qualifies?")) backfill.mutate(); }}>Apply colleague credit earned so far</Button>
           </div>
           {sendUpdates.data ? <p role="status">Sent {sendUpdates.data.sent}. {sendUpdates.data.failed.length ? `${sendUpdates.data.failed.length} did not send: ${sendUpdates.data.failed.map((f) => `user ${f.userId} (${f.reason})`).join("; ")}` : "None failed."}</p> : null}
+          {buildTeams.data ? <p role="status">Made {buildTeams.data.founders} teams and placed {buildTeams.data.colleaguesPlaced} colleagues.</p> : null}
           {backfill.data ? <p role="status">Checked {backfill.data.checked} colleagues. Credited {backfill.data.granted} totalling {kes(backfill.data.totalKes)}.</p> : null}
-          {[sendUpdates.error, backfill.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
+          {[sendUpdates.error, backfill.error, buildTeams.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
         </div>
         {preview.isLoading ? <p>Reading the NERP and IERP records…</p> : null}
         {preview.error ? <p className="text-destructive" role="alert">{preview.error.message}</p> : null}

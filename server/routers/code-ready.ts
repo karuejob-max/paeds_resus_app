@@ -31,12 +31,13 @@ import { resolveTeamPlace, wardsForFacility } from "../lib/code-ready-team-place
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { pendingTeamUpdates, sendTeamUpdateNote, sendTeamUpdatesToAll } from "../lib/code-ready-team-update";
+import { buildFounderTeams } from "../lib/code-ready-teams";
 import { backfillColleagueCredits, firstNameOf, rewardSummary } from "../lib/code-ready-reward";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
 import { adminCardOrders, cardOrderStatus, markCardIssued, myCardOrders, startCardOrder } from "../lib/code-ready-cards";
 import { referralCodeForUser, userIdFromReferralCode } from "../lib/complete-four-referrals";
-import { readFunnel } from "../lib/code-ready-funnel";
+import { readFunnel, readReferrals } from "../lib/code-ready-funnel";
 import { hasIerp, hasNerp, oldSignUpsClosed } from "../lib/code-ready-launch";
 import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
@@ -101,7 +102,7 @@ export const codeReadyRouter = router({
       features,
       nextStep: nextStep(paidKes)?.wording ?? null,
       team,
-      colleagues: await colleagueView(db, ctx.user.id, !!team),
+      colleagues: await colleagueView(db, ctx.user.id, !!team, team?.team.id),
       refCode: referralCodeForUser(ctx.user.id),
       firstName: await firstNameOf(db, ctx.user.id),
       rewards: await rewardSummary(db, ctx.user.id),
@@ -313,6 +314,12 @@ export const codeReadyRouter = router({
   adminTeamUpdatePending: adminProcedure.query(async () => ({ pending: (await pendingTeamUpdates(await requireDb())).length })),
   adminSendTeamUpdate: adminProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(async ({ ctx, input }) => guard(async () => sendTeamUpdateNote(await requireDb(), input.userId, ctx.user.id))),
   adminSendTeamUpdates: adminProcedure.mutation(async ({ ctx }) => guard(async () => sendTeamUpdatesToAll(await requireDb(), ctx.user.id))),
+
+  /** Admin: who invited whom, and where each invited colleague stands. Names are shown to admins only. */
+  adminReferrals: adminProcedure.query(async () => readReferrals(await requireDb())),
+
+  /** Admin: makes the team, with their colleagues in it, for every moved learner who already invited someone. Safe to repeat. */
+  adminBuildFounderTeams: adminProcedure.mutation(async () => buildFounderTeams(await requireDb())),
 
   /** Admin: applies the colleague credit for everyone who already qualifies. Safe to repeat. */
   adminBackfillCredits: adminProcedure.mutation(async () => backfillColleagueCredits(await requireDb())),

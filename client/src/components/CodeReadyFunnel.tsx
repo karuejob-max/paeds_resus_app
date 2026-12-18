@@ -25,6 +25,26 @@ function Lane({ title, steps }: { title: string; steps: FunnelStep[] }) {
   );
 }
 
+/** Admin: who invited whom, and where each invited colleague stands. */
+function Referrals() {
+  const q = trpc.codeReady.adminReferrals.useQuery(undefined, { retry: false });
+  return (
+    <details className="rounded border p-2">
+      <summary className="cursor-pointer font-medium">Who invited whom{q.data ? ` (${q.data.length} people have invited colleagues)` : ""}</summary>
+      {q.isLoading ? <p>Reading…</p> : null}
+      {q.error ? <p className="text-destructive" role="alert">{q.error.message}</p> : null}
+      <ul className="mt-2 space-y-2 text-xs">
+        {(q.data ?? []).map((r) => (
+          <li key={r.userId}>
+            <strong>{r.name}</strong>{r.moved ? " (moved to Code Ready)" : ""}{r.team ? ` · ${r.team}` : " · no team yet"}
+            <ul className="ml-4 list-disc">{r.colleagues.map((c) => <li key={c.userId}>{c.name} · {kes(c.paidKes)} · {c.where}</li>)}</ul>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /** Admin: the Code Ready funnel. Counts come from the payment ledger and team tables, so they are exact. */
 export default function CodeReadyFunnel() {
   const [days, setDays] = useState<number>(30);
@@ -63,6 +83,7 @@ export default function CodeReadyFunnel() {
                 </tbody>
               </table>
             </div>
+            <Referrals />
             <div className="space-y-3">
               <p className="font-medium">Who is stuck</p>
               {f.stuck.map((g) => (

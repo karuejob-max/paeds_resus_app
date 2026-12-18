@@ -494,6 +494,27 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     await expect(as(uid(0)).codeReady.adminBackfillCredits()).rejects.toThrow();
   });
 
+  it("gives someone who invited colleagues on NERP their team, with those colleagues in it, when they are moved", async () => {
+    const founder = uid(68), friend = uid(69);
+    await nerpLearner(founder, 40, 5000, 3000);
+    // An invitation recorded before teams existed: no placement has ever run for it.
+    await db.execute(sql`INSERT INTO completeFourReferrals (referrerUserId, referredUserId) VALUES (${founder}, ${friend})`);
+    const admin = as(ADMIN, "admin").codeReady;
+    const listed = (await admin.adminReferrals()).find((r) => r.userId === founder)!;
+    expect(listed.colleagues).toEqual([{ userId: friend, name: `Nurse${friend} Test`, paidKes: 0, where: "No team yet" }]);
+    await admin.adminMoveApply({ userIds: [founder] });
+    const mine = await as(founder).codeReady.me();
+    expect(mine.team!.team.name).toBe("Nurse5068's team");
+    expect(mine.colleagues.held).toEqual([{ firstName: "Nurse5069" }]);
+    expect((await admin.adminReferrals()).find((r) => r.userId === founder)!.colleagues[0].where).toBe("Holding a seat in Nurse5068's team");
+    await pay(friend, 1000, "fnd-69");
+    expect((await as(founder).codeReady.me()).team!.members.map((m) => m.userId).sort()).toEqual([founder, friend].sort());
+    // Repeating the backfill changes nothing, and only admins may run it.
+    expect(await admin.adminBuildFounderTeams()).toMatchObject({ colleaguesPlaced: 0 });
+    await expect(as(uid(0)).codeReady.adminBuildFounderTeams()).rejects.toThrow();
+    await expect(as(uid(0)).codeReady.adminReferrals()).rejects.toThrow();
+  });
+
   it("moves everyone who can be moved, lists the rest, and is safe to repeat", async () => {
     await nerpLearner(uid(86), 30, 5000, 3000);
     await nerpLearner(uid(87), 31, 1000, 2500);

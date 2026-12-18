@@ -10,7 +10,7 @@ import {
   users,
 } from "../../drizzle/schema";
 import { planMove, LEGACY_STANDARD_FEE_KES, type LegacyLearner, type MovePlan } from "@shared/code-ready-move";
-import { creditPayment, ensureEnrollment } from "./code-ready-teams";
+import { buildFounderTeamIfInvited, creditPayment, ensureEnrollment } from "./code-ready-teams";
 
 /**
  * Stage 3: the database side of moving NERP and IERP learners into Code Ready. Reads the old ledgers and writes
@@ -159,6 +159,8 @@ export async function applyMove(db: Db, userIds: readonly number[], adminUserId:
       })
       .where(eq(codeReadyEnrollments.userId, userId));
     await db.insert(codeReadyEvents).values({ teamId: null, userId, kind: "moved_from_legacy", detail: `${plan.programme} paid ${plan.paidKes}` });
+    // Someone who already invited colleagues finds their team, with those colleagues in it, when they arrive.
+    await buildFounderTeamIfInvited(db, userId);
     results.push({ userId, moved: true });
   }
   return results;

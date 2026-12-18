@@ -223,6 +223,7 @@ function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void 
               </li>
             ))}
           </ul>
+          {data.colleagues?.held?.length ? <p className="text-sm">Waiting for their first payment: {data.colleagues.held.map((h) => h.firstName).join(", ")}. They join as soon as it lands.</p> : null}
           {isOrganiser ? (
             <div className="flex gap-2">
               <Input aria-label="New team name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Rename your team (optional)" maxLength={40} />

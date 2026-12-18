@@ -1,4 +1,4 @@
-import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import {
   codeReadyEnrollments,
   codeReadyHandsOnDays,
@@ -100,4 +100,32 @@ export async function readFunnel(db: Db, windowDays: number) {
     signedOffUserIds: new Set<number>(signed.map((s: any) => s.userId)),
     mpesa: { total: mpesaRows.length, completed, failed, pending, topFailures: [...failures.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([reason, n]) => ({ reason, n })) },
   });
+}
+
+/** Who invited whom: each person who invited anyone, their colleagues, and where each of them stands. Admin only. */
+export async function readReferrals(db: Db) {
+  const rows = await db.select({ referrer: completeFourReferrals.referrerUserId, referred: completeFourReferrals.referredUserId }).from(completeFourReferrals).orderBy(completeFourReferrals.createdAt).limit(20_000);
+  const ids = [...new Set<number>(rows.flatMap((r: any) => [r.referrer, r.referred]))];
+  if (!ids.length) return [];
+  const names = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
+  const enrol = await db.select({ userId: codeReadyEnrollments.userId, paidKes: codeReadyEnrollments.paidKes, movedAt: codeReadyEnrollments.movedAt, pendingTeamId: codeReadyEnrollments.pendingTeamId }).from(codeReadyEnrollments).where(inArray(codeReadyEnrollments.userId, ids));
+  const seats = await db.select({ userId: codeReadyTeamMembers.userId, teamId: codeReadyTeamMembers.teamId }).from(codeReadyTeamMembers).where(and(inArray(codeReadyTeamMembers.userId, ids), eq(codeReadyTeamMembers.status, "active")));
+  const teams = await db.select({ id: codeReadyTeams.id, name: codeReadyTeams.name }).from(codeReadyTeams).limit(20_000);
+  const name = new Map<number, string>(names.map((n: any) => [n.id, String(n.name ?? "").trim() || `User ${n.id}`]));
+  const e = new Map<number, any>(enrol.map((x: any) => [x.userId, x]));
+  const seat = new Map<number, number>(seats.map((x: any) => [x.userId, x.teamId]));
+  const teamName = new Map<number, string>(teams.map((t: any) => [t.id, t.name]));
+  const byReferrer = new Map<number, number[]>();
+  for (const r of rows as any[]) byReferrer.set(r.referrer, [...(byReferrer.get(r.referrer) ?? []), r.referred]);
+  const where = (id: number) => (seat.has(id) ? `In ${teamName.get(seat.get(id)!) ?? "a team"}` : e.get(id)?.pendingTeamId ? `Holding a seat in ${teamName.get(e.get(id).pendingTeamId) ?? "a team"}` : "No team yet");
+  return [...byReferrer.entries()]
+    .map(([id, list]) => ({
+      userId: id,
+      name: name.get(id) ?? `User ${id}`,
+      moved: !!e.get(id)?.movedAt,
+      team: seat.has(id) ? teamName.get(seat.get(id)!) ?? null : null,
+      colleagues: list.map((c) => ({ userId: c, name: name.get(c) ?? `User ${c}`, paidKes: Number(e.get(c)?.paidKes ?? 0), where: where(c) })),
+    }))
+    .sort((a, b) => b.colleagues.length - a.colleagues.length)
+    .slice(0, 100);
 }
