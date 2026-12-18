@@ -1,12 +1,11 @@
-import { and, count, eq, gt } from "drizzle-orm";
-import { inAppNotifications } from "../../drizzle/schema";
 import { BLS_ACTION_LABELS, BLS_SCENARIOS, replayBlsRun, scoreBlsSimulation, type BlsAction } from "../../shared/bls-simulation-world";
 import { parseBlsChallengeToken } from "./challenge-token";
 import { decodeReferralCode } from "./referral-code";
+import { CHALLENGE_NOTES_MAX_PER_HOUR, noteSharer } from "./challenge-sharer-note";
 
 export const BLS_ATTEMPT_NOTIFICATION = "bls_challenge_attempt";
-/** At most this many "a colleague tried it" notes per person per hour, so a shared link can never flood anyone's inbox. */
-export const BLS_ATTEMPT_MAX_PER_HOUR = 5;
+/** Kept for the tests; the cap itself is shared by every programme in challenge-sharer-note. */
+export const BLS_ATTEMPT_MAX_PER_HOUR = CHALLENGE_NOTES_MAX_PER_HOUR;
 
 export type BlsAttemptResult = { recorded: boolean; reason?: "invalid_link" | "no_sharer" | "own_link" | "not_finished" | "rate_limited" | "failed"; beatSharer?: boolean };
 
@@ -31,27 +30,16 @@ export async function recordBlsChallengeAttempt(
   if (!state.finished) return { recorded: false, reason: "not_finished" };
   const mine = scoreBlsSimulation(state).score;
   const beatSharer = mine > claim.score;
-  if (!db) return { recorded: false, reason: "failed" };
-  try {
-    const since = new Date(now.getTime() - 60 * 60 * 1000);
-    const [row] = await db.select({ n: count() }).from(inAppNotifications)
-      .where(and(eq(inAppNotifications.userId, sharerId), eq(inAppNotifications.type, BLS_ATTEMPT_NOTIFICATION), gt(inAppNotifications.createdAt, since)));
-    if (Number(row?.n ?? 0) >= BLS_ATTEMPT_MAX_PER_HOUR) return { recorded: false, reason: "rate_limited" };
-    const title = BLS_SCENARIOS.find((s) => s.id === claim.scenarioId)?.title ?? "your BLS situation";
-    await db.insert(inAppNotifications).values({
-      userId: sharerId,
-      type: BLS_ATTEMPT_NOTIFICATION,
-      domain: "training",
-      title: beatSharer ? "A colleague beat your BLS score" : "A colleague tried your BLS challenge",
-      body: beatSharer
-        ? `They scored ${mine}% on "${title}" and you scored ${claim.score}%. Play it again and take it back.`
-        : `They scored ${mine}% on "${title}" and you scored ${claim.score}%. Your link is working: share it with one more colleague.`,
-      actionUrl: `/bls-practice?situation=${claim.scenarioId}`,
-      read: false,
-    });
-    return { recorded: true, beatSharer };
-  } catch (error) {
-    console.warn("[BLS challenge] attempt note skipped:", error instanceof Error ? error.message : error);
-    return { recorded: false, reason: "failed" };
-  }
+  const title = BLS_SCENARIOS.find((s) => s.id === claim.scenarioId)?.title ?? "your BLS situation";
+  const sent = await noteSharer(db, sharerId, {
+    type: BLS_ATTEMPT_NOTIFICATION,
+    title: beatSharer ? "A colleague beat your BLS score" : "A colleague tried your BLS challenge",
+    body: beatSharer
+      ? `They scored ${mine}% on "${title}" and you scored ${claim.score}%. Play it again and take it back.`
+      : `They scored ${mine}% on "${title}" and you scored ${claim.score}%. Your link is working: share it with one more colleague.`,
+    actionUrl: `/bls-practice?situation=${claim.scenarioId}`,
+  }, now);
+  if (sent === "rate_limited") return { recorded: false, reason: "rate_limited" };
+  if (sent === "failed") return { recorded: false, reason: "failed" };
+  return { recorded: true, beatSharer };
 }

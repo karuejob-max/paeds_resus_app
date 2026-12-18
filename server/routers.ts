@@ -180,6 +180,7 @@ import { nerpCampaignsRouter } from "./routers/nerp-campaigns";
 import { promotionalCampaignsRouter } from "./routers/promotional-campaigns";
 import { practiceLabRouter } from "./routers/practice-lab";
 import { challengeRouter } from "./routers/challenge";
+import { wardBoardRouter } from "./routers/ward-board";
 import { blsPracticeRouter } from "./routers/bls-practice";
 import { palsPracticeRouter } from "./routers/pals-practice";
 import { nrpPracticeRouter } from "./routers/nrp-practice";
@@ -674,6 +675,7 @@ export const appRouter = router({
   adminFeedback: adminFeedbackRouter,
   practiceLab: practiceLabRouter,
   challenge: challengeRouter,
+  wardBoard: wardBoardRouter,
   blsPractice: blsPracticeRouter,
   palsPractice: palsPracticeRouter,
   nrpPractice: nrpPracticeRouter,

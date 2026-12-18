@@ -38,6 +38,7 @@ const MyCpdCertificates = lazy(() => import("./pages/MyCpdCertificates"));
 const Register = lazy(() => import("./pages/Register"));
 const Challenge = lazy(() => import("./pages/Challenge"));
 const BlsChallenge = lazy(() => import("./pages/BlsChallenge"));
+const WardBoard = lazy(() => import("./pages/WardBoard"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
@@ -875,6 +876,11 @@ function Router() {
           <Route path="/code-ready/instructor">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <CodeReadyInstructor />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/board">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <WardBoard />
             </RoleGate>
           )}</Route>
           <Route path="/code-ready/team">{() => (

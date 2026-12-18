@@ -126,6 +126,7 @@ export default function BlsPractice() {
         <h1 className="text-2xl font-semibold">BLS simulations</h1>
         <p className="mt-1 text-sm text-slate-600">Clear all {groups.length} groups to unlock your hands-on session. A situation counts when you score 70% or more with no harmful action. Retry as often as you like.</p>
       </div>
+      {progress.data?.codeReady && <Link href="/code-ready/board" className="inline-flex min-h-11 items-center text-sm font-medium text-indigo-700 underline" data-testid="bls-ward-board-link">See how your team is doing: ward board</Link>}
       {progress.data && !progress.data.enrollmentId && <p className="text-sm text-amber-800">Enrol in BLS to save your attempts. You can still practise.</p>}
       {resume && (
         <Card className="border-amber-300 bg-amber-50" data-testid="bls-resume">

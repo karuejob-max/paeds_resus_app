@@ -19,8 +19,10 @@ export function challengeCard(input: { scenarioId: string; score: number; second
   };
 }
 
-export function challengeMessage(score: number, url: string): string {
-  return `I ran this code and scored ${score}%. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
+export function challengeMessage(score: number, url: string, team = false): string {
+  return team
+    ? `I ran this code and scored ${score}% while getting our team Code Ready. Same patient, no signup, about two minutes. Beat my score, then join me. ${url}`
+    : `I ran this code and scored ${score}%. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
 }
 
 /** The BLS riddle: the situation as it is first told to the learner (never the answer), and the score they really earned. */

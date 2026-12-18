@@ -73,7 +73,7 @@ export default function CodeReadyHome() {
             <CardDescription>{data.teamLine}</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button asChild variant="outline"><a href="/code-ready/team">Team, sessions and invite link</a></Button>
+            <div className="flex flex-wrap gap-2"><Button asChild variant="outline"><a href="/code-ready/team">Team, sessions and invite link</a></Button><Button asChild variant="outline"><a href="/code-ready/board">Ward board</a></Button></div>
           </CardContent>
         </Card>
       ) : null}
