@@ -35,8 +35,10 @@ export function blsChallengeCard(input: { scenarioId: string; score: number }): 
   };
 }
 
-export function blsChallengeMessage(score: number, url: string): string {
-  return `I scored ${score}% on a BLS emergency. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
+export function blsChallengeMessage(score: number, url: string, team = false): string {
+  return team
+    ? `I scored ${score}% on a BLS emergency while getting our team Code Ready. Same patient, no signup, about two minutes. Beat my score, then join me. ${url}`
+    : `I scored ${score}% on a BLS emergency. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
 }
 
 /** What a visitor is told after a BLS challenge: always true to the two numbers. */

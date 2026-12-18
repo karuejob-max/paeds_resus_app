@@ -60,7 +60,7 @@ function SavedRoom({ scenarioId, enrollmentId, initialActions, next, allCleared,
             {ready && (next
               ? <p className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">Next: <span className="font-medium">{next.reason.replace("Counts toward Phase 2: ", "")}</span>, {titleOf(next.scenarioId)}.</p>
               : allCleared && <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">All groups cleared. Your BLS simulations are complete.{codeReady?.nextStep ? ` ${codeReady.nextStep}` : ""}</p>)}
-            {saved && sharePath && r.score.passed && <ChallengeShare kind="bls" path={sharePath} scenarioId={scenarioId} score={r.score.score} />}
+            {saved && sharePath && r.score.passed && <ChallengeShare kind="bls" team={Boolean(codeReady)} path={sharePath} scenarioId={scenarioId} score={r.score.score} />}
             {ready && (next
               ? <Button className="min-h-11" onClick={() => onNext(next.scenarioId)}>Next situation</Button>
               : allCleared && <FinishedAction codeReady={codeReady} />)}

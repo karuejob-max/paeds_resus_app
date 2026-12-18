@@ -11,7 +11,10 @@ import type { BlsScenarioId } from "@shared/bls-simulation-world";
  * engine and scoring as the platform; nothing is sent or saved, and the page says so.
  */
 export default function BlsChallenge({ token }: { token: string }) {
-  const q = trpc.challenge.verifyBls.useQuery({ token }, { retry: false });
+  // The invite code in the link stays with the visitor through sign-up, so the colleague who shared it is credited.
+  const search = typeof window === "undefined" ? "" : window.location.search;
+  const ref = new URLSearchParams(search).get("ref") ?? undefined;
+  const q = trpc.challenge.verifyBls.useQuery({ token, ref }, { retry: false });
   const claim = q.data;
   const [playing, setPlaying] = useState(false);
   const [runKey, setRunKey] = useState(0);
@@ -34,6 +37,7 @@ export default function BlsChallenge({ token }: { token: string }) {
         <p className="text-xs font-semibold uppercase tracking-widest text-indigo-700">Beat my score</p>
         <h1 className="text-2xl font-semibold">A colleague scored {claim.score}% on this BLS emergency.</h1>
         <p className="text-slate-700">Same patient, same scoring. About two minutes. No signup needed. You are the trained rescuer, and you decide what happens next.</p>
+        {claim.sharerOnCodeReady && <p className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-950" data-testid="bls-challenge-team">Your colleague is getting their team Code Ready, and sent you this to see how you would do. Play it, then join them.</p>}
         <Button size="lg" className="min-h-12" onClick={() => { setDone(null); setRunKey((k) => k + 1); setPlaying(true); }}>Start the challenge</Button>
         <p className="text-xs text-slate-500">Synthetic training simulation. Not a real patient, and it does not prove competence or issue a credential.</p>
       </div>
@@ -53,7 +57,10 @@ export default function BlsChallenge({ token }: { token: string }) {
         <div className="space-y-3" data-testid="bls-challenge-result">
           <p className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm font-semibold text-indigo-950">{compareBlsChallenge((done ?? r).score.score, claim.score)}</p>
           <p className="rounded-md border bg-slate-50 p-2 text-xs text-slate-600">This was a practice run in your browser. It was not saved, and it is not a certificate. Create a free account to keep your results, and clear all the BLS situations to unlock your hands-on session.</p>
-          <Button asChild className="min-h-11"><Link href="/register">Create a free account to save your results</Link></Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild className="min-h-11"><Link href={`/register${search}`}>{claim.sharerOnCodeReady ? "Create a free account and join your colleague" : "Create a free account to save your results"}</Link></Button>
+            {claim.sharerOnCodeReady && <Button asChild variant="outline" className="min-h-11"><Link href="/code-ready">See how Code Ready works</Link></Button>}
+          </div>
         </div>
       )}
     />
