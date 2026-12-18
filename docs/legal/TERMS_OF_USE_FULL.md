@@ -169,6 +169,7 @@ Institutional purchases follow the signed invoice or agreement. Payment queries:
 - A hands-on day is booked for a team once at least **four** members have paid in full.
 - A **ResusPass** records the Paeds Resus courses you have completed. It is not an AHA card, a licence or an accreditation.
 - **AHA eCards are optional extras**, priced in US dollars and paid in shillings at the rate shown when you pay: BLS USD 27, ACLS USD 62, PALS USD 73 (only while offered). An AHA eCard is issued only after its AHA requirements are met with an AHA instructor.
+- **Teams and colleague credit:** your link brings colleagues into your team. When a colleague you invited has paid at least **KES 3,000** of their own money, your balance is reduced by **KES 500**, up to **KES 3,500** in total. Credit only reduces what you owe: it is not cash, cannot be withdrawn or transferred, and is not refundable. We may change or stop colleague credit for new invitations at any time.
 - **Learners moving from NERP or IERP** keep the price they joined on: KES 15,000 with the AHA ACLS card. What they paid counts and nothing already open closes. They may give up the card, and pay KES 7,000 in total, only if it has not been bought and they have paid no more than KES 7,000.
 
 ### 6.4 Subsidised ACLS/BLS Cohort Program payments

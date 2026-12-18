@@ -16,19 +16,28 @@ import {
   joinOrRemember,
   leaveTeam,
   listOpenTeams,
+  colleagueView,
+  ensureTeamFor,
   memberIds,
   myTeamView,
+  pullInColleagues,
+  renameTeam,
   takeSeat,
   teamPreview,
 } from "../lib/code-ready-teams";
-import { applyMove, previewMove } from "../lib/code-ready-move";
+import { applyMove, applyMoveAll, previewMove } from "../lib/code-ready-move";
 import { carryNewMoney, invitedUserIds, inviteToSwitch, switchOffer, switchToCodeReady } from "../lib/code-ready-switch";
 import { resolveTeamPlace, wardsForFacility } from "../lib/code-ready-team-place";
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
+import { pendingTeamUpdates, sendTeamUpdateNote, sendTeamUpdatesToAll } from "../lib/code-ready-team-update";
+import { buildFounderTeams } from "../lib/code-ready-teams";
+import { backfillColleagueCredits, firstNameOf, rewardSummary } from "../lib/code-ready-reward";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
 import { adminCardOrders, cardOrderStatus, markCardIssued, myCardOrders, startCardOrder } from "../lib/code-ready-cards";
+import { referralCodeForUser, userIdFromReferralCode } from "../lib/complete-four-referrals";
+import { readFunnel, readReferrals } from "../lib/code-ready-funnel";
 import { hasIerp, hasNerp, oldSignUpsClosed } from "../lib/code-ready-launch";
 import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
@@ -93,6 +102,10 @@ export const codeReadyRouter = router({
       features,
       nextStep: nextStep(paidKes)?.wording ?? null,
       team,
+      colleagues: await colleagueView(db, ctx.user.id, !!team, team?.team.id),
+      refCode: referralCodeForUser(ctx.user.id),
+      firstName: await firstNameOf(db, ctx.user.id),
+      rewards: await rewardSummary(db, ctx.user.id),
       teamLine: team ? teamFillLine(team.members.length) : null,
       handsOn: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)) : null,
     };
@@ -172,8 +185,31 @@ export const codeReadyRouter = router({
     .input(z.object({ facilityId: z.number().int().positive().optional() }))
     .query(async ({ input }) => guard(async () => wardsForFacility(await requireDb(), input.facilityId))),
 
+  /** Makes the learner's own team ("Rachel's team") real now and brings in anyone who already followed their link. */
+  startMyTeam: learnerProcedure.mutation(async ({ ctx }) => guard(async () => {
+    const db = await requireDb();
+    const made = await ensureTeamFor(db, ctx.user.id);
+    await pullInColleagues(db, ctx.user.id);
+    return { teamId: made.teamId, code: made.code };
+  })),
+
+  renameTeam: learnerProcedure.input(z.object({ name: z.string().max(80) })).mutation(async ({ ctx, input }) => guard(async () => renameTeam(await requireDb(), ctx.user.id, input.name))),
+
+  /** Public: who a shared link came from, by first name only, so the landing page can say so. */
+  inviter: publicProcedure.input(z.object({ ref: z.string().regex(/^[0-9a-zA-Z]{3,12}$/) })).query(async ({ input }) => {
+    const id = userIdFromReferralCode(input.ref);
+    if (!id) return null;
+    const first = await firstNameOf(await requireDb(), id);
+    return { firstName: first };
+  }),
+
   /** Join by link. If the first payment is not in yet, the team is remembered and joined when the payment lands. */
-  join: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => joinOrRemember(await requireDb(), ctx.user.id, input.code))),
+  join: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => {
+    const db = await requireDb();
+    const joined = await joinOrRemember(db, ctx.user.id, input.code);
+    if (joined.joined) await pullInColleagues(db, ctx.user.id);
+    return joined;
+  })),
 
   move: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => takeSeat(await requireDb(), ctx.user.id, input.code, true))),
 
@@ -271,6 +307,23 @@ export const codeReadyRouter = router({
   /** Admin: move the named learners. There is deliberately no "move everyone". Safe to repeat. */
   adminMoveApply: adminProcedure.input(z.object({ userIds: z.array(z.number().int().positive()).min(1).max(100) })).mutation(async ({ ctx, input }) => guard(async () => applyMove(await requireDb(), input.userIds, ctx.user.id))),
 
+  /** Admin: move everyone who can be moved safely; flagged learners are listed for a person. Safe to repeat. */
+  adminMoveAll: adminProcedure.mutation(async ({ ctx }) => guard(async () => applyMoveAll(await requireDb(), ctx.user.id))),
+
+  /** Admin: how many moved learners have not had the team update, and sending it (one, or everyone left). */
+  adminTeamUpdatePending: adminProcedure.query(async () => ({ pending: (await pendingTeamUpdates(await requireDb())).length })),
+  adminSendTeamUpdate: adminProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(async ({ ctx, input }) => guard(async () => sendTeamUpdateNote(await requireDb(), input.userId, ctx.user.id))),
+  adminSendTeamUpdates: adminProcedure.mutation(async ({ ctx }) => guard(async () => sendTeamUpdatesToAll(await requireDb(), ctx.user.id))),
+
+  /** Admin: who invited whom, and where each invited colleague stands. Names are shown to admins only. */
+  adminReferrals: adminProcedure.query(async () => readReferrals(await requireDb())),
+
+  /** Admin: makes the team, with their colleagues in it, for every moved learner who already invited someone. Safe to repeat. */
+  adminBuildFounderTeams: adminProcedure.mutation(async () => buildFounderTeams(await requireDb())),
+
+  /** Admin: applies the colleague credit for everyone who already qualifies. Safe to repeat. */
+  adminBackfillCredits: adminProcedure.mutation(async () => backfillColleagueCredits(await requireDb())),
+
   /** Admin: let the named learners see the switch card. Sends nothing. */
   adminInviteSwitch: adminProcedure.input(z.object({ userIds: z.array(z.number().int().positive()).min(1).max(100) })).mutation(async ({ ctx, input }) => inviteToSwitch(await requireDb(), input.userIds, ctx.user.id)),
 
@@ -289,6 +342,9 @@ export const codeReadyRouter = router({
   adminRecordPayment: adminProcedure
     .input(z.object({ userId: z.number().int().positive(), amountKes: z.number().int().positive().max(100_000), kind: z.enum(["bank", "cash", "carried_over", "admin_credit"]), reference: z.string().trim().min(3).max(120), note: z.string().trim().max(255).optional() }))
     .mutation(async ({ ctx, input }) => guard(async () => creditPayment(await requireDb(), { ...input, recordedByUserId: ctx.user.id }))),
+
+  /** Admin: the funnel from new account to signed-off, with the people stuck at each step. Read-only. */
+  adminFunnel: adminProcedure.input(z.object({ days: z.number().int().min(1).max(365).default(30) }).optional()).query(async ({ input }) => readFunnel(await requireDb(), input?.days ?? 30)),
 
   /** Admin: where every team stands, for the operational brief. No learner contact details. */
   adminOverview: adminProcedure.query(async () => {

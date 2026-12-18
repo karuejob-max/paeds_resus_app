@@ -5,6 +5,7 @@ import { isCompleteFourMember } from "../lib/aha-access";
 import { getCompleteFourSteps } from "../lib/complete-four";
 import { getLeaderboard } from "../lib/referral-engine";
 import { nairobiMonthStart } from "../lib/instalment-reminders";
+import { placeWithReferrer } from "../lib/code-ready-teams";
 import { claimReferral, referralCodeForUser, REFERRALS_FOR_NRP, REFERRALS_FOR_PALS } from "../lib/complete-four-referrals";
 
 export const completeFourRouter = router({
@@ -35,6 +36,11 @@ export const completeFourRouter = router({
   claimReferral: protectedProcedure.input(z.object({ code: z.string().max(20) })).mutation(async ({ ctx, input }) => {
     const db = await getDb();
     if (!db) return { result: "invalid" as const };
-    return { result: await claimReferral(db, ctx.user.id, input.code) };
+    const result = await claimReferral(db, ctx.user.id, input.code);
+    // Whoever shared the link and whoever followed it train together: take a seat in the sharer's team if there is one.
+    if (result === "claimed") {
+      try { await placeWithReferrer(db, ctx.user.id); } catch (error) { console.warn("[CodeReady] colleague placement skipped:", error instanceof Error ? error.message : error); }
+    }
+    return { result };
   }),
 });

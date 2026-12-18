@@ -136,14 +136,32 @@ export function pickOpenTeam<T extends { id: number; county: string | null; mode
 export function makeTeamCode(randomIndex: (max: number) => number): string {
   return Array.from({ length: TEAM_CODE_LENGTH }, () => TEAM_CODE_ALPHABET[randomIndex(TEAM_CODE_ALPHABET.length)]).join("");
 }
+/** Everyone starts with a team named after them: "Rachel's team". The founder may rename it. */
+export function autoTeamName(fullName: string | null | undefined): string {
+  const first = String(fullName ?? "").trim().split(/\s+/)[0].slice(0, 30);
+  return first ? `${first}'s team` : "My team";
+}
+/** A name the founder typed: trimmed, one line, 2 to 40 characters, or null when it is not usable. */
+export function cleanTeamName(raw: string): string | null {
+  const name = raw.replace(/\s+/g, " ").trim();
+  return name.length >= 2 && name.length <= 40 ? name : null;
+}
 export const normaliseTeamCode = (raw: string) => raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const isTeamCode = (raw: string) => new RegExp(`^[${TEAM_CODE_ALPHABET}]{${TEAM_CODE_LENGTH}}$`).test(raw);
 
-export function teamShareLink(origin: string, code: string): string {
-  return `${origin.replace(/\/+$/, "")}/code-ready/join/${code}`;
+export function teamShareLink(origin: string, code: string, sharerCode?: string): string {
+  // The sharer's code rides along so the colleague bonus counts a team-link joiner and the sharer is placed with them.
+  return `${origin.replace(/\/+$/, "")}/code-ready/join/${code}${sharerCode ? `?ref=${encodeURIComponent(sharerCode)}` : ""}`;
 }
 /** WhatsApp message with the link ready to send. Says the next step and its price, never the total first. */
 export function teamShareMessage(input: { teamName: string; organiserFirstName: string; link: string }): string {
   return `${input.organiserFirstName} is getting ${input.teamName} Code Ready with Paeds Resus. Join our team, starting with KES ${CODE_READY_FIRST_PAYMENT_KES.toLocaleString("en-KE")}: ${input.link}`;
+}
+/** One link per person: it leads to the sharer's own team, so it carries only their code. */
+export function founderLink(origin: string, sharerCode: string): string {
+  return `${origin.replace(/\/+$/, "")}/code-ready?ref=${encodeURIComponent(sharerCode)}`;
+}
+export function founderShareMessage(input: { firstName: string; link: string }): string {
+  return `${input.firstName} is getting colleagues Code Ready (BLS and ACLS) with Paeds Resus. Join ${input.firstName}'s team, starting with KES ${CODE_READY_FIRST_PAYMENT_KES.toLocaleString("en-KE")}: ${input.link}`;
 }
 export const whatsappShareUrl = (message: string) => `https://wa.me/?text=${encodeURIComponent(message)}`;

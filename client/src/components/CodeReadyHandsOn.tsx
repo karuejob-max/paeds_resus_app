@@ -1,3 +1,4 @@
+import { KENYA_COUNTIES } from "@shared/kenya-counties";
 import { useState } from "react";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export function CodeReadyHandsOnCard() {
   const q = trpc.codeReady.myHandsOnDay.useQuery(undefined, { retry: false });
   const [preferredDate, setDate] = useState("");
   const [venue, setVenue] = useState("");
+  const [county, setCounty] = useState("");
   const [note, setNote] = useState("");
   const ask = trpc.codeReady.requestHandsOnDay.useMutation({ onSuccess: () => utils.codeReady.myHandsOnDay.invalidate() });
   const data = q.data;
@@ -45,7 +47,7 @@ export function CodeReadyHandsOnCard() {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Hands-on day</CardTitle>
-        <CardDescription>One day where you work, with one instructor. Finish your online steps first.</CardDescription>
+        <CardDescription>One day where your team can gather, with one instructor. Finish your online steps first.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         {day?.status === "scheduled" ? (
@@ -59,9 +61,14 @@ export function CodeReadyHandsOnCard() {
         ) : !data.isOrganiser ? (
           <p>Your team organiser can now ask for the day.</p>
         ) : (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); ask.mutate({ preferredDate, venue, note: note || undefined }); }}>
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); ask.mutate({ preferredDate, venue: `${venue.trim()} (${county})`, note: note || undefined }); }}>
             <div><Label htmlFor="day-date">Preferred date</Label><Input id="day-date" type="date" required value={preferredDate} onChange={(e) => setDate(e.target.value)} /></div>
-            <div><Label htmlFor="day-venue">Where</Label><Input id="day-venue" required minLength={3} value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Facility and room" /></div>
+            <div><Label htmlFor="day-venue">Where</Label><Input id="day-venue" required minLength={3} value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Hospital or hall, and room" /></div>
+            <div><Label htmlFor="day-county">County</Label>
+              <select id="day-county" required className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={county} onChange={(e) => setCounty(e.target.value)}>
+                <option value="">Choose the county</option>
+                {KENYA_COUNTIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select></div>
             <div><Label htmlFor="day-note">Anything else (manikin, times)</Label><Input id="day-note" value={note} onChange={(e) => setNote(e.target.value)} /></div>
             <Button type="submit" disabled={ask.isPending}>Ask for this day</Button>
             {ask.error ? <p className="text-destructive" role="alert">{ask.error.message}</p> : null}

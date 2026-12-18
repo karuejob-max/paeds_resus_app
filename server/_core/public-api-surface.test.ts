@@ -19,6 +19,7 @@ const ALLOWED_PUBLIC = new Set<string>([
   "codeReady.cardPrices",
   "codeReady.pagesOpen",
   "codeReady.oldProgrammes",
+  "codeReady.inviter",
   "auth.register",
   "auth.requestPasswordReset",
   "auth.resetPassword",
