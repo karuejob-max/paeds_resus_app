@@ -35,7 +35,7 @@ export function CodeReadyPayCard({ nextStepText, paidKes, range, onPaid }: { nex
     <Card>
       <CardHeader>
         <CardTitle className="text-base">{nextStepText}</CardTitle>
-        <CardDescription>{paidKes > 0 ? `You have paid ${kes(paidKes)}.` : "Pay by M-Pesa. Fees are not refundable."}</CardDescription>
+        <CardDescription>{paidKes > 0 ? `You have paid ${kes(paidKes)}.` : "Pay by M-Pesa."}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         <Label htmlFor="mpesa-phone">M-Pesa number</Label>

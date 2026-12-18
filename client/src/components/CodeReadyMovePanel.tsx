@@ -18,7 +18,9 @@ export default function CodeReadyMovePanel() {
   const invite = trpc.codeReady.adminInviteSwitch.useMutation({ onSuccess: done });
   const bought = trpc.codeReady.adminMarkCardBought.useMutation({ onSuccess: done });
   const welcome = trpc.codeReady.adminSendWelcome.useMutation({ onSuccess: done });
+  const moveAll = trpc.codeReady.adminMoveAll.useMutation({ onSuccess: done });
   const skipped = move.data?.filter((r) => !r.moved) ?? [];
+  const movable = (preview.data ?? []).filter((r) => !r.blocked && !r.alreadyMoved).length;
   return (
     <Card>
       <CardHeader>
@@ -26,6 +28,17 @@ export default function CodeReadyMovePanel() {
         <CardDescription>A dry run until you press Move. A learner gets the welcome note only if you press Send welcome note. Let them switch shows the learner a card to move themselves and emails nothing. Press Move again to pick up payments made since.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
+        <div className="space-y-1 rounded border border-primary/30 bg-primary/5 p-3">
+          <Button
+            disabled={moveAll.isPending || movable === 0}
+            onClick={() => { if (window.confirm(`Move ${movable} NERP and IERP learners into Code Ready? Their payments are copied over, NERP and IERP stay as they are, and nothing is emailed. Anyone flagged is left for you to look at.`)) moveAll.mutate(); }}
+          >
+            {movable === 0 ? "Everyone who can be moved has moved" : `Move everyone who can be moved (${movable})`}
+          </Button>
+          {moveAll.data ? (
+            <p role="status">Moved {moveAll.data.moved}. Already moved {moveAll.data.alreadyMoved}. {moveAll.data.needsLook.length ? `${moveAll.data.needsLook.length} need a look first: ${moveAll.data.needsLook.map((n) => n.name || `User ${n.userId}`).join(", ")}.` : "None need a look."}</p>
+          ) : null}
+        </div>
         {preview.isLoading ? <p>Reading the NERP and IERP records…</p> : null}
         {preview.error ? <p className="text-destructive" role="alert">{preview.error.message}</p> : null}
         {preview.data && !preview.data.length ? <p>No NERP or IERP learners found.</p> : null}
@@ -55,7 +68,7 @@ export default function CodeReadyMovePanel() {
           </div>
         ))}
         {skipped.map((s) => <p key={s.userId} className="text-destructive" role="alert">User {s.userId} was not moved: {s.reason}</p>)}
-        {[move.error, invite.error, bought.error, welcome.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
+        {[move.error, moveAll.error, invite.error, bought.error, welcome.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
       </CardContent>
     </Card>
   );

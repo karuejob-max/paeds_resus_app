@@ -16,12 +16,14 @@ import {
   joinOrRemember,
   leaveTeam,
   listOpenTeams,
+  colleagueView,
   memberIds,
   myTeamView,
+  pullInColleagues,
   takeSeat,
   teamPreview,
 } from "../lib/code-ready-teams";
-import { applyMove, previewMove } from "../lib/code-ready-move";
+import { applyMove, applyMoveAll, previewMove } from "../lib/code-ready-move";
 import { carryNewMoney, invitedUserIds, inviteToSwitch, switchOffer, switchToCodeReady } from "../lib/code-ready-switch";
 import { resolveTeamPlace, wardsForFacility } from "../lib/code-ready-team-place";
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
@@ -29,6 +31,8 @@ import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
 import { adminCardOrders, cardOrderStatus, markCardIssued, myCardOrders, startCardOrder } from "../lib/code-ready-cards";
+import { referralCodeForUser } from "../lib/complete-four-referrals";
+import { readFunnel } from "../lib/code-ready-funnel";
 import { hasIerp, hasNerp, oldSignUpsClosed } from "../lib/code-ready-launch";
 import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
@@ -93,6 +97,8 @@ export const codeReadyRouter = router({
       features,
       nextStep: nextStep(paidKes)?.wording ?? null,
       team,
+      colleagues: await colleagueView(db, ctx.user.id, !!team),
+      refCode: referralCodeForUser(ctx.user.id),
       teamLine: team ? teamFillLine(team.members.length) : null,
       handsOn: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)) : null,
     };
@@ -173,7 +179,12 @@ export const codeReadyRouter = router({
     .query(async ({ input }) => guard(async () => wardsForFacility(await requireDb(), input.facilityId))),
 
   /** Join by link. If the first payment is not in yet, the team is remembered and joined when the payment lands. */
-  join: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => joinOrRemember(await requireDb(), ctx.user.id, input.code))),
+  join: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => {
+    const db = await requireDb();
+    const joined = await joinOrRemember(db, ctx.user.id, input.code);
+    if (joined.joined) await pullInColleagues(db, ctx.user.id);
+    return joined;
+  })),
 
   move: learnerProcedure.input(z.object({ code })).mutation(async ({ ctx, input }) => guard(async () => takeSeat(await requireDb(), ctx.user.id, input.code, true))),
 
@@ -271,6 +282,9 @@ export const codeReadyRouter = router({
   /** Admin: move the named learners. There is deliberately no "move everyone". Safe to repeat. */
   adminMoveApply: adminProcedure.input(z.object({ userIds: z.array(z.number().int().positive()).min(1).max(100) })).mutation(async ({ ctx, input }) => guard(async () => applyMove(await requireDb(), input.userIds, ctx.user.id))),
 
+  /** Admin: move everyone who can be moved safely; flagged learners are listed for a person. Safe to repeat. */
+  adminMoveAll: adminProcedure.mutation(async ({ ctx }) => guard(async () => applyMoveAll(await requireDb(), ctx.user.id))),
+
   /** Admin: let the named learners see the switch card. Sends nothing. */
   adminInviteSwitch: adminProcedure.input(z.object({ userIds: z.array(z.number().int().positive()).min(1).max(100) })).mutation(async ({ ctx, input }) => inviteToSwitch(await requireDb(), input.userIds, ctx.user.id)),
 
@@ -289,6 +303,9 @@ export const codeReadyRouter = router({
   adminRecordPayment: adminProcedure
     .input(z.object({ userId: z.number().int().positive(), amountKes: z.number().int().positive().max(100_000), kind: z.enum(["bank", "cash", "carried_over", "admin_credit"]), reference: z.string().trim().min(3).max(120), note: z.string().trim().max(255).optional() }))
     .mutation(async ({ ctx, input }) => guard(async () => creditPayment(await requireDb(), { ...input, recordedByUserId: ctx.user.id }))),
+
+  /** Admin: the funnel from new account to signed-off, with the people stuck at each step. Read-only. */
+  adminFunnel: adminProcedure.input(z.object({ days: z.number().int().min(1).max(365).default(30) }).optional()).query(async ({ input }) => readFunnel(await requireDb(), input?.days ?? 30)),
 
   /** Admin: where every team stands, for the operational brief. No learner contact details. */
   adminOverview: adminProcedure.query(async () => {

@@ -15,7 +15,7 @@ export function CodeReadyHowItWorks({ showTotal = true }: { showTotal?: boolean 
         ))}
       </ol>
       <p className="text-sm text-muted-foreground">
-        {showTotal ? `KES ${CODE_READY_TOTAL_KES.toLocaleString("en-KE")} in total. ` : ""}Pay by M-Pesa, one step at a time. Fees are not refundable.
+        {showTotal ? `KES ${CODE_READY_TOTAL_KES.toLocaleString("en-KE")} in total. ` : ""}Pay by M-Pesa, one step at a time.
       </p>
     </div>
   );

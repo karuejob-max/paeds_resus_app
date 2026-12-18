@@ -43,6 +43,7 @@ export default function CodeReadyTeam() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
+      {!data.team && !linkCode ? <ColleaguesCard colleagues={data.colleagues} /> : null}
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
       <CodeReadySwitchCard />
       {data.legacy ? <LegacyCard legacy={data.legacy} onChange={refresh} /> : null}
@@ -85,6 +86,34 @@ function LegacyCard({ legacy, onChange }: { legacy: NonNullable<CodeReadyMe["leg
         )}
         {choose.error ? <p className="text-destructive" role="alert">{choose.error.message}</p> : null}
       </CardContent>
+    </Card>
+  );
+}
+
+/** Whoever shared a link and whoever followed it train in one team. Tells each side what is happening. */
+function ColleaguesCard({ colleagues }: { colleagues?: CodeReadyMe["colleagues"] }) {
+  const invitedBy = colleagues?.invitedBy;
+  const waiting = colleagues?.waiting ?? [];
+  if (!invitedBy && !waiting.length) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{waiting.length ? "Your colleagues are waiting for your team" : `You came through ${invitedBy!.firstName}'s link`}</CardTitle>
+        <CardDescription>
+          {waiting.length
+            ? "Start your team below and they take a seat in it. Each pays their own way."
+            : invitedBy!.hasTeam
+              ? `You take a seat in ${invitedBy!.firstName}'s team as soon as you pay your first KES 1,000.`
+              : `${invitedBy!.firstName} has not started the team yet. You join it the moment they do, or you can join an open team below.`}
+        </CardDescription>
+      </CardHeader>
+      {waiting.length ? (
+        <CardContent className="text-sm">
+          <ul className="divide-y rounded border">
+            {waiting.map((w, i) => <li key={i} className="flex items-center justify-between p-2"><span>{w.firstName}</span><Badge variant="outline">{kes(w.paidKes)} paid</Badge></li>)}
+          </ul>
+        </CardContent>
+      ) : null}
     </Card>
   );
 }
@@ -194,7 +223,7 @@ function NoTeam({ paidKes, nextStepText, onDone }: { paidKes: number; nextStepTe
 
 function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void }) {
   const team = data.team!;
-  const link = teamShareLink(typeof window === "undefined" ? "https://www.paedsresus.com" : window.location.origin, team.team.code);
+  const link = teamShareLink(typeof window === "undefined" ? "https://www.paedsresus.com" : window.location.origin, team.team.code, data.refCode);
   const members = team.members;
   const message = teamShareMessage({ teamName: team.team.name, organiserFirstName: members.find((m) => m.isOrganiser)?.firstName ?? "A colleague", link });
   const leave = trpc.codeReady.leave.useMutation({ onSuccess: onChange });

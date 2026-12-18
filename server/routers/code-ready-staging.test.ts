@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/mysql-core";
-import { careFacilities, certificates, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
+import { careFacilities, certificates, completeFourReferrals, providerProfiles, ierpPayments, ierpProgramEnrollments, nerpOfferEnrollments, payments } from "../../drizzle/schema";
 import { appRouter } from "../routers";
 import { getDb } from "../db";
 import type { TrpcContext } from "../_core/context";
@@ -56,7 +56,7 @@ const ctxFor = (id: number, role: "user" | "admin" = "user"): TrpcContext => ({
 });
 const as = (id: number, role: "user" | "admin" = "user") => appRouter.createCaller(ctxFor(id, role));
 
-const LEGACY = [careFacilities, nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments, certificates];
+const LEGACY = [careFacilities, nerpOfferEnrollments, payments, ierpProgramEnrollments, ierpPayments, certificates, providerProfiles];
 /** Bare copies of the old ledgers: every column nullable, which is all a read-only carry-over needs. */
 const bareTable = (t: (typeof LEGACY)[number]) => {
   const c = getTableConfig(t);
@@ -76,7 +76,10 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
   beforeAll(async () => {
     process.env.CODE_READY_TEAMS_ENABLED = "true";
     db = (await getDb())!;
-    await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, PRIMARY KEY (id))`);
+    await db.execute(sql`DROP TABLE IF EXISTS users`);
+    await db.execute(sql`CREATE TABLE users (id INT NOT NULL AUTO_INCREMENT, name VARCHAR(255) NULL, email VARCHAR(320) NULL, role VARCHAR(20) NOT NULL DEFAULT 'user', createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id))`);
+    await db.execute(sql.raw("CREATE TABLE IF NOT EXISTS completeFourReferrals (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, referrerUserId INT NOT NULL, referredUserId INT NOT NULL UNIQUE, createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"));
+    await db.execute(sql.raw("DELETE FROM completeFourReferrals"));
     for (const ddl of ACLS_TEAM_DDL) await db.execute(sql.raw(ddl));
     for (const t of ["resusPasses", "codeReadyCardOrders", "codeReadyMpesaPayments", "codeReadyEvents", "codeReadyTeamSessions", "codeReadyTeamMembers", "codeReadyTeams", "codeReadyPaymentEntries", "codeReadyEnrollments", "acls_team_answers", "acls_team_members", "acls_team_rooms"]) await db.execute(sql.raw(`DELETE FROM ${t}`));
     await db.execute(sql.raw("DELETE FROM users"));
@@ -409,6 +412,52 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     expect(isGatePass({ programType: "bls_cognitive", issueDate: new Date("2025-01-01") })).toBe(false);
     expect(isGatePass({ programType: "paeds_resus_bls_provider", issueDate: new Date(Date.now() + 86_400_000) })).toBe(false);
     expect((await gatePassFilter(db, uid(40)))({ programType: "bls_cognitive", issueDate: new Date(Date.now() + 86_400_000) })).toBe(false);
+  });
+
+  it("puts a colleague who followed a shared link in the sharer's team, whichever of them acts first", async () => {
+    const R = uid(83), F1 = uid(84), F2 = uid(85);
+    await pay(R, 1000, "col-r");
+    const code = (await as(R).codeReady.me()).refCode;
+    // The friend arrives before the sharer has a team.
+    expect(await as(F1).completeFour.claimReferral({ code })).toEqual({ result: "claimed" });
+    expect((await as(F1).codeReady.me()).colleagues.invitedBy).toEqual({ firstName: "Nurse5083", hasTeam: false });
+    expect((await as(R).codeReady.me()).colleagues.waiting).toEqual([{ firstName: "Nurse5084", paidKes: 0 }]);
+    // The sharer starts the team: the waiting colleague has a held seat and takes it on their first payment.
+    await as(R).codeReady.createTeam({ name: "ICU team", wardName: "ICU", mode: "ward" });
+    expect((await as(F1).codeReady.me()).team).toBeNull();
+    const credited = await pay(F1, 1000, "col-f1");
+    expect(credited.joinedTeamId).not.toBeNull();
+    const view = (await as(R).codeReady.me()).team!;
+    expect(view.members.map((m) => m.userId).sort()).toEqual([R, F1].sort());
+    expect((await as(R).codeReady.me()).refCode).toBe(code);
+    // A second friend arrives after the team exists: held at once, joined on payment.
+    await as(F2).completeFour.claimReferral({ code });
+    await pay(F2, 1000, "col-f2");
+    expect((await as(R).codeReady.me()).team!.members).toHaveLength(3);
+    // Their own choice wins: someone already in a team is never moved by a link.
+    expect(await as(F2).completeFour.claimReferral({ code })).toEqual({ result: "already_referred" });
+  });
+
+  it("moves everyone who can be moved, lists the rest, and is safe to repeat", async () => {
+    await nerpLearner(uid(86), 30, 5000, 3000);
+    await nerpLearner(uid(87), 31, 1000, 2500);
+    const admin = as(ADMIN, "admin").codeReady;
+    const first = await admin.adminMoveAll();
+    expect(first.moved).toBeGreaterThanOrEqual(1);
+    expect(first.needsLook.map((n) => n.userId)).toContain(uid(87));
+    expect((await as(uid(86)).codeReady.me()).legacy).toMatchObject({ from: "nerp" });
+    expect((await as(uid(87)).codeReady.me()).legacy).toBeNull();
+    const again = await admin.adminMoveAll();
+    expect(again.moved).toBe(0);
+  });
+
+  it("builds the funnel for an admin only", async () => {
+    await expect(as(uid(0)).codeReady.adminFunnel({ days: 30 })).rejects.toThrow();
+    const f = await as(ADMIN, "admin").codeReady.adminFunnel({ days: 30 });
+    expect(f.money.map((s) => s.key)).toEqual(["accounts", "started", "paid_1000", "paid_3000", "paid_5000", "paid_7000"]);
+    expect(f.bySource.throughALink.people).toBeGreaterThanOrEqual(2);
+    expect(f.movedLearners).toBeGreaterThanOrEqual(1);
+    expect(f.team.find((s) => s.key === "in_team")!.count).toBeGreaterThanOrEqual(1);
   });
 
   it("does not let a non-admin record payments", async () => {

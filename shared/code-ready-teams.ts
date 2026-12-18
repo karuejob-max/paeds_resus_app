@@ -139,8 +139,9 @@ export function makeTeamCode(randomIndex: (max: number) => number): string {
 export const normaliseTeamCode = (raw: string) => raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const isTeamCode = (raw: string) => new RegExp(`^[${TEAM_CODE_ALPHABET}]{${TEAM_CODE_LENGTH}}$`).test(raw);
 
-export function teamShareLink(origin: string, code: string): string {
-  return `${origin.replace(/\/+$/, "")}/code-ready/join/${code}`;
+export function teamShareLink(origin: string, code: string, sharerCode?: string): string {
+  // The sharer's code rides along so the colleague bonus counts a team-link joiner and the sharer is placed with them.
+  return `${origin.replace(/\/+$/, "")}/code-ready/join/${code}${sharerCode ? `?ref=${encodeURIComponent(sharerCode)}` : ""}`;
 }
 /** WhatsApp message with the link ready to send. Says the next step and its price, never the total first. */
 export function teamShareMessage(input: { teamName: string; organiserFirstName: string; link: string }): string {

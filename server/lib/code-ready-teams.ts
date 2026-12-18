@@ -6,6 +6,8 @@ import {
   codeReadyPaymentEntries,
   codeReadyTeamMembers,
   codeReadyTeams,
+  completeFourReferrals,
+  providerProfiles,
   users,
 } from "../../drizzle/schema";
 import { CODE_READY_FIRST_PAYMENT_KES } from "@shared/code-ready-pricing";
@@ -119,6 +121,16 @@ export async function createTeam(
   userId: number,
   input: { name: string; facilityName?: string | null; facilityId?: number | null; wardName?: string | null; county?: string | null; mode: TeamMode },
 ) {
+  const created = await createTeamRow(db, userId, input);
+  await pullInColleagues(db, userId);
+  return created;
+}
+
+async function createTeamRow(
+  db: Db,
+  userId: number,
+  input: { name: string; facilityName?: string | null; facilityId?: number | null; wardName?: string | null; county?: string | null; mode: TeamMode },
+): Promise<{ teamId: number; code: string }> {
   return db.transaction(async (tx: Db) => {
     const paidKes = await getPaidKes(tx, userId);
     const membership = await getActiveMembership(tx, userId);
@@ -247,12 +259,110 @@ export async function creditPayment(
   if (result.pendingTeamCode) {
     try {
       joinedTeamId = (await takeSeat(db, input.userId, result.pendingTeamCode, false)).teamId;
+      await pullInColleagues(db, input.userId);
     } catch (e) {
       if (!(e instanceof CodeReadyError)) throw e;
       await logEvent(db, { userId: input.userId, kind: "pending_join_failed", detail: e.block });
     }
   }
+  // A colleague who came through someone's link and has no team yet takes a seat in that person's team.
+  if (result.credited && !joinedTeamId && result.paidKes >= CODE_READY_FIRST_PAYMENT_KES) {
+    const placed = await placeWithReferrer(db, input.userId);
+    if (placed.teamId) joinedTeamId = placed.teamId;
+  }
   return { credited: result.credited, paidKes: result.paidKes, joinedTeamId };
+}
+
+// ── Colleagues: whoever shared a link and whoever followed it train in the same team ─────────────────────────
+
+export type ColleaguePlacement = "no_referrer" | "already_in_team" | "already_waiting" | "waiting_for_referrer" | "different_facility" | "unavailable" | "held" | "placed";
+
+async function facilityOf(db: Db, userId: number): Promise<number | null> {
+  try {
+    const [row] = await db.select({ facilityId: providerProfiles.facilityId }).from(providerProfiles).where(eq(providerProfiles.userId, userId)).limit(1);
+    return row?.facilityId ?? null;
+  } catch {
+    return null; // an unknown facility never blocks a colleague
+  }
+}
+
+/**
+ * Puts one colleague in the team of the person whose link brought them. Does nothing when they already have a team
+ * or a held seat (their own choice wins), when the sharer has no team yet (they wait), or when both are known to
+ * work at different facilities. Never throws for a rules reason: the reason is returned and logged.
+ */
+export async function placeWithReferrer(db: Db, colleagueId: number): Promise<{ result: ColleaguePlacement; teamId: number | null }> {
+  const none = (result: ColleaguePlacement) => ({ result, teamId: null as number | null });
+  try {
+    const [ref] = await db.select({ referrerUserId: completeFourReferrals.referrerUserId }).from(completeFourReferrals).where(eq(completeFourReferrals.referredUserId, colleagueId)).limit(1);
+    if (!ref || ref.referrerUserId === colleagueId) return none("no_referrer");
+    if (await getActiveMembership(db, colleagueId)) return none("already_in_team");
+    const [enrol] = await db.select({ pendingTeamId: codeReadyEnrollments.pendingTeamId }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, colleagueId)).limit(1);
+    if (enrol?.pendingTeamId) return none("already_waiting");
+    const theirs = await getActiveMembership(db, ref.referrerUserId);
+    if (!theirs) return none("waiting_for_referrer");
+    const [team] = await db.select().from(codeReadyTeams).where(eq(codeReadyTeams.id, theirs.teamId)).limit(1);
+    if (!team || team.status === "closed" || team.handsOnLockedAt) return none("unavailable");
+    const mine = await facilityOf(db, colleagueId);
+    if (team.facilityId && mine && team.facilityId !== mine) {
+      await logEvent(db, { teamId: team.id, userId: colleagueId, kind: "colleague_not_placed", detail: "different_facility" });
+      return none("different_facility");
+    }
+    const joined = await joinOrRemember(db, colleagueId, team.code);
+    await logEvent(db, { teamId: team.id, userId: colleagueId, kind: "colleague_placed", detail: `with user ${ref.referrerUserId}${joined.joined ? "" : " (held until first payment)"}` });
+    return { result: joined.joined ? "placed" : "held", teamId: team.id };
+  } catch (e) {
+    if (!(e instanceof CodeReadyError)) throw e;
+    await logEvent(db, { userId: colleagueId, kind: "colleague_not_placed", detail: e.block });
+    return none("unavailable");
+  }
+}
+
+/** When someone starts or takes a team, the colleagues who came through their link and have no team join it, oldest first, until it is full. */
+export async function pullInColleagues(db: Db, referrerId: number): Promise<{ placed: number }> {
+  try {
+    const theirs = await getActiveMembership(db, referrerId);
+    if (!theirs) return { placed: 0 };
+    const rows = await db.select({ id: completeFourReferrals.referredUserId }).from(completeFourReferrals).where(eq(completeFourReferrals.referrerUserId, referrerId)).orderBy(asc(completeFourReferrals.createdAt)).limit(40);
+    let placed = 0;
+    for (const { id } of rows as { id: number }[]) {
+      if (id === referrerId) continue;
+      const r = await placeWithReferrer(db, id);
+      if (r.result === "placed" || r.result === "held") placed += 1;
+      if (r.result === "unavailable") break; // full, closed or locked: later colleagues cannot get a seat either
+    }
+    return { placed };
+  } catch (error) {
+    console.warn("[CodeReady] colleague placement skipped:", error instanceof Error ? error.message : error);
+    return { placed: 0 };
+  }
+}
+
+/** What the learner should see about colleagues: who invited them, and who is waiting for them. First names only. */
+export async function colleagueView(db: Db, userId: number, hasTeam: boolean) {
+  const firstName = (n: unknown, fallback: string) => String(n ?? fallback).trim().split(/\s+/)[0] || fallback;
+  let invitedBy: { firstName: string; hasTeam: boolean } | null = null;
+  const [ref] = await db.select({ referrerUserId: completeFourReferrals.referrerUserId }).from(completeFourReferrals).where(eq(completeFourReferrals.referredUserId, userId)).limit(1);
+  if (ref && !hasTeam) {
+    const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, ref.referrerUserId)).limit(1);
+    invitedBy = { firstName: firstName(u?.name, "A colleague"), hasTeam: !!(await getActiveMembership(db, ref.referrerUserId)) };
+  }
+  const waiting: { firstName: string; paidKes: number }[] = [];
+  if (!hasTeam) {
+    const rows = await db
+      .select({ id: completeFourReferrals.referredUserId, name: users.name, paidKes: codeReadyEnrollments.paidKes })
+      .from(completeFourReferrals)
+      .innerJoin(users, eq(users.id, completeFourReferrals.referredUserId))
+      .leftJoin(codeReadyEnrollments, eq(codeReadyEnrollments.userId, completeFourReferrals.referredUserId))
+      .where(eq(completeFourReferrals.referrerUserId, userId))
+      .orderBy(asc(completeFourReferrals.createdAt))
+      .limit(40);
+    for (const r of rows as any[]) {
+      if (r.id === userId || (await getActiveMembership(db, r.id))) continue;
+      waiting.push({ firstName: firstName(r.name, "Colleague"), paidKes: Number(r.paidKes ?? 0) });
+    }
+  }
+  return { invitedBy, waiting };
 }
 
 /** What a stranger holding the link may see: no names beyond the organiser's first name, no member list. */
