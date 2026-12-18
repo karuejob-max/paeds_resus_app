@@ -5,7 +5,7 @@ import { router, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
 import { ahaPracticeLabAttempts, enrollments } from "../../drizzle/schema";
-import { calculatePhase2AutomationStatus } from "../../shared/phase2-automation";
+import { calculatePhase2AutomationStatus, isQualifyingPhase2Attempt } from "../../shared/phase2-automation";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
 import { BLS_ACTION_LABELS, BLS_SCENARIOS, BLS_WORLD_VERSION, replayBlsRun, scoreBlsSimulation, type BlsAction, type BlsScenarioId } from "../../shared/bls-simulation-world";
 
@@ -23,7 +23,7 @@ export const blsPracticeRouter = router({
   myProgress: protectedProcedure.query(async ({ ctx }) => {
     assertTrainingWorkspaceOrAdmin(ctx.user);
     const db = await getDb();
-    const empty = { enrollmentId: null as number | null, best: {} as Record<string, { attempts: number; bestScore: number }>, phase2: null as null | ReturnType<typeof calculatePhase2AutomationStatus> };
+    const empty = { enrollmentId: null as number | null, best: {} as Record<string, { attempts: number; bestScore: number; cleared: boolean }>, phase2: null as null | ReturnType<typeof calculatePhase2AutomationStatus> };
     if (!db) return empty;
     const [enrollment] = await db.select({ id: enrollments.id }).from(enrollments)
       .where(and(eq(enrollments.userId, ctx.user.id), eq(enrollments.programType, "bls"))).orderBy(desc(enrollments.id)).limit(1);
@@ -32,11 +32,14 @@ export const blsPracticeRouter = router({
       trackId: ahaPracticeLabAttempts.trackId, scenarioId: ahaPracticeLabAttempts.scenarioId, score: ahaPracticeLabAttempts.score, passed: ahaPracticeLabAttempts.passed,
       evidenceStatus: ahaPracticeLabAttempts.evidenceStatus, criticalFailure: ahaPracticeLabAttempts.criticalFailure, scenarioVersion: ahaPracticeLabAttempts.scenarioVersion,
     }).from(ahaPracticeLabAttempts).where(and(eq(ahaPracticeLabAttempts.userId, ctx.user.id), eq(ahaPracticeLabAttempts.enrollmentId, enrollment.id)));
-    const best: Record<string, { attempts: number; bestScore: number }> = {};
+    const best: Record<string, { attempts: number; bestScore: number; cleared: boolean }> = {};
+    // "Cleared" uses the same rule as the Phase 2 gate, so a 90% run with a harmful action does not show as cleared.
+    const clearRule = { id: "cleared", label: "cleared", trackIds: [TRACK_ID], minimumScore: 70, requiredAttempts: 1 };
     for (const r of rows) {
       if (r.trackId !== TRACK_ID) continue;
-      const cur = best[r.scenarioId] ?? { attempts: 0, bestScore: 0 };
-      best[r.scenarioId] = { attempts: cur.attempts + 1, bestScore: Math.max(cur.bestScore, r.score) };
+      const attempt = { ...r, score: Number(r.score ?? 0), passed: Boolean(r.passed), criticalFailure: Boolean(r.criticalFailure) };
+      const cur = best[r.scenarioId] ?? { attempts: 0, bestScore: 0, cleared: false };
+      best[r.scenarioId] = { attempts: cur.attempts + 1, bestScore: Math.max(cur.bestScore, attempt.score), cleared: cur.cleared || isQualifyingPhase2Attempt(clearRule, attempt) };
     }
     const phase2 = calculatePhase2AutomationStatus("bls", rows.map((r) => ({ ...r, score: Number(r.score ?? 0), passed: Boolean(r.passed), criticalFailure: Boolean(r.criticalFailure) })));
     return { enrollmentId: enrollment.id, best, phase2 };
