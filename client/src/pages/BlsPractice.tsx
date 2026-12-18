@@ -1,14 +1,14 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
+import { CheckCircle2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { InviteColleagues } from "@/components/InviteColleagues";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   BLS_ACTION_GROUPS, BLS_ACTION_LABELS, BLS_SCENARIOS, createBlsSimulation, reduceBlsSimulation, scoreBlsSimulation, waitInBlsSimulation,
   type BlsAction, type BlsScenarioId, type BlsState,
 } from "@shared/bls-simulation-world";
+import { getPhase2Requirements } from "@shared/phase2-automation";
 
 const TONE: Record<string, string> = {
   story: "border-slate-200 bg-slate-50 text-slate-900",
@@ -41,20 +41,30 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
     setActions((p) => [...p, a]);
     setState((s) => (a === "wait" ? waitInBlsSimulation(s) : reduceBlsSimulation(s, a)));
   };
-  const reset = () => { setState(createBlsSimulation(scenarioId)); setActions([]); setSaved(false); };
+
+  // Save every finished run automatically: a forgotten "Save" button meant a pass that never counted.
+  const savedRunRef = useRef(false);
+  const save = () => { if (enrollmentId) submit.mutate({ enrollmentId, scenarioId, actions }); };
+  useEffect(() => {
+    if (!state.finished || !enrollmentId || savedRunRef.current) return;
+    savedRunRef.current = true;
+    save();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.finished, enrollmentId]);
+
+  const reset = () => { savedRunRef.current = false; submit.reset(); setState(createBlsSimulation(scenarioId)); setActions([]); setSaved(false); };
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
-      <Button variant="ghost" size="sm" onClick={onExit}>Back to situations</Button>
+      <Button variant="ghost" size="sm" onClick={onExit}>Back to BLS simulations</Button>
       <div>
         <h1 className="text-xl font-semibold">{def.title}</h1>
         <p className="text-sm text-slate-600">{def.subtitle}</p>
-        <Badge variant="outline" className="mt-2">BLS Phase 2. Pass at 70% or more with no harmful action for it to count.</Badge>
       </div>
       {!state.finished && (
         <div className="rounded-md border bg-white p-3 text-sm">
           <span className="font-semibold">Step {stepNo} of {mainCount}: {stage.title}.</span>{" "}
-          <span className="text-slate-600">Choose what you would do now. You will not be told which button to press.</span>
+          <span className="text-slate-600">Choose what you would do now.</span>
         </div>
       )}
       <div className="space-y-2" aria-live="polite">
@@ -67,7 +77,7 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
         <div className="space-y-3">
           {BLS_ACTION_GROUPS.map((g) => (
             <Card key={g.title}>
-              <CardHeader className="cursor-pointer pb-2" onClick={() => setOpenGroup((o) => (o === g.title ? null : g.title))}><CardTitle className="text-base">{openGroup === g.title ? "▾" : "▸"} {g.title}</CardTitle><CardDescription>{g.hint}</CardDescription></CardHeader>
+              <CardHeader className="cursor-pointer pb-2" onClick={() => setOpenGroup((o) => (o === g.title ? null : g.title))}><CardTitle className="text-base">{openGroup === g.title ? "▾" : "▸"} {g.title}</CardTitle></CardHeader>
               {openGroup === g.title && <CardContent className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
                 {g.actions.map((a) => (
                   <Button key={a} variant="outline" size="sm" className="h-auto min-w-0 max-w-full justify-start whitespace-normal break-words text-left" onClick={() => act(a)}>{BLS_ACTION_LABELS[a]}</Button>
@@ -79,27 +89,25 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
         </div>
       ) : (
         <Card>
-          <CardHeader><CardTitle>Debrief: {score.score}%{score.passed ? " (passed)" : ""}</CardTitle>
-            <CardDescription>{score.checkpointsDone} of {score.checkpointsTotal} required steps done.</CardDescription></CardHeader>
+          <CardHeader className="pb-2">
+            <CardTitle>{score.passed ? `Passed: ${score.score}%` : `Not passed yet: ${score.score}%`}</CardTitle>
+            <p className="text-sm text-slate-600">{score.checkpointsDone} of {score.checkpointsTotal} required steps done. You need 70% or more with no harmful action.</p>
+          </CardHeader>
           <CardContent className="space-y-3">
             <ul className="list-disc space-y-1 pl-5 text-sm">
               {score.reasons.length ? score.reasons.map((r) => <li key={r}>{r}</li>) : <li>Every step was done in order with no slips.</li>}
             </ul>
             <p className="text-xs text-slate-500">{def.guidelines[0]}</p>
+            <p className="text-sm" aria-live="polite">
+              {!enrollmentId ? <span className="text-amber-800">Not saved: enrol in BLS for this to count.</span>
+                : saved ? <span className="text-emerald-700">Saved to your BLS progress.</span>
+                : submit.error ? <span className="text-red-700">Could not save: {submit.error.message} <button type="button" className="underline" onClick={save}>Try saving again</button></span>
+                : <span className="text-slate-500">Saving…</span>}
+            </p>
             <div className="flex flex-wrap gap-2">
-              {enrollmentId && !saved && (
-                <Button disabled={submit.isPending} onClick={() => submit.mutate({ enrollmentId, scenarioId, actions })}>Save this attempt</Button>
-              )}
-              {saved && <Badge>Saved</Badge>}
-              {submit.error && <span className="text-sm text-red-700">{submit.error.message}</span>}
-              <Button variant="outline" onClick={reset}>Try again</Button>
+              <Button onClick={onExit}>Back to BLS simulations</Button>
+              <Button variant="outline" onClick={reset}>Try this one again</Button>
             </div>
-            {score.passed && (
-              <InviteColleagues
-                title="Share this result"
-                achievement={{ eyebrow: "BLS simulation cleared", headline: `I cleared "${def.title}" at ${score.score}%`, lines: ["Step-by-step BLS practice with an exact debrief.", `${score.checkpointsDone} of ${score.checkpointsTotal} required steps, no harmful actions.`], footer: "paedsresus.com" }}
-              />
-            )}
           </CardContent>
         </Card>
       )}
@@ -107,42 +115,66 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
   );
 }
 
+const BLS_REQUIREMENTS = getPhase2Requirements("bls");
+
 export default function BlsPractice() {
   const [active, setActive] = useState<BlsScenarioId | null>(null);
   const progress = trpc.blsPractice.myProgress.useQuery(undefined, { retry: false });
   if (active) return <Room scenarioId={active} enrollmentId={progress.data?.enrollmentId ?? null} onExit={() => setActive(null)} />;
+
+  const phase2 = progress.data?.phase2;
+  const groups = BLS_REQUIREMENTS.map((req) => {
+    const status = phase2?.requirements.find((r) => r.id === req.id);
+    return { ...req, attempts: status?.attempts ?? 0, complete: status?.complete ?? false };
+  });
+  const done = groups.filter((g) => g.complete).length;
+
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
-      <Link href="/simulation-hub" className="text-sm text-indigo-700">Back to Simulation Hub</Link>
-      <h1 className="text-2xl font-semibold">BLS practice situations</h1>
-      <p className="text-sm text-slate-600">BLS Phase 2 simulations: adults, children and infants, choking, pregnancy, overdose and drowning. Clear every group below to unlock hands-on booking. You can retry as often as you like.</p>
+      <Link href="/aha-courses" className="text-sm text-indigo-700">Back to Life Support Hub</Link>
+      <div>
+        <h1 className="text-2xl font-semibold">BLS simulations</h1>
+        <p className="mt-1 text-sm text-slate-600">Clear all {groups.length} groups to unlock your hands-on session. A situation counts when you score 70% or more with no harmful action. Retry as often as you like.</p>
+      </div>
       {progress.data && !progress.data.enrollmentId && <p className="text-sm text-amber-800">Enrol in BLS to save your attempts. You can still practise.</p>}
-      {progress.data?.phase2 && (
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Phase 2 progress: {progress.data.phase2.completedRequirements} of {progress.data.phase2.totalRequirements} groups cleared</CardTitle></CardHeader>
-          <CardContent className="space-y-1 text-sm">
-            {progress.data.phase2.requirements.map((r) => (
-              <div key={r.id} className="flex justify-between gap-3"><span>{r.label}</span><span className={r.complete ? "text-emerald-700" : "text-slate-500"}>{r.complete ? "Cleared" : `${r.attempts} of ${r.requiredAttempts}`}</span></div>
-            ))}
-            {progress.data.phase2.phase2Ready && <p className="pt-1 font-medium text-emerald-700">Phase 2 complete. You can book your hands-on session.</p>}
+      {phase2?.phase2Ready ? (
+        <Card className="border-emerald-300 bg-emerald-50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="font-medium text-emerald-900">All groups cleared. BLS simulations are complete.</p>
+            <Button asChild><Link href="/aha-book-session">Book hands-on session</Link></Button>
           </CardContent>
         </Card>
-      )}
+      ) : phase2 ? (
+        <p className="text-sm font-medium">{done} of {groups.length} groups cleared</p>
+      ) : null}
       <div className="grid gap-3">
-        {BLS_SCENARIOS.map((s) => {
-          const b = progress.data?.best[s.id];
-          return (
-            <Card key={s.id}>
-              <CardHeader className="pb-2"><CardTitle className="text-base">{s.title}</CardTitle><CardDescription>{s.subtitle}</CardDescription></CardHeader>
-              <CardContent className="flex items-center justify-between">
-                <span className="text-sm text-slate-600">{b ? `Best ${b.bestScore}% over ${b.attempts} attempt${b.attempts === 1 ? "" : "s"}` : "Not tried yet"}</span>
-                <Button size="sm" onClick={() => setActive(s.id)}>{b ? "Practise again" : "Start"}</Button>
-              </CardContent>
-            </Card>
-          );
-        })}
+        {groups.map((g) => (
+          <Card key={g.id} className={g.complete ? "border-emerald-200" : undefined}>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-start justify-between gap-3 text-base">
+                <span>{g.label}</span>
+                {g.complete
+                  ? <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" />Cleared</span>
+                  : <span className="shrink-0 text-sm font-normal text-slate-500">{g.attempts} of {g.requiredAttempts} passed</span>}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y">
+              {BLS_SCENARIOS.filter((s) => g.scenarioIds?.includes(s.id)).map((s) => {
+                const b = progress.data?.best[s.id];
+                return (
+                  <div key={s.id} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{s.title}</p>
+                      <p className="text-xs text-slate-500">{b ? `Best ${b.bestScore}%` : "Not tried yet"}</p>
+                    </div>
+                    <Button size="sm" variant={b ? "outline" : "default"} onClick={() => setActive(s.id)}>{b ? "Again" : "Start"}</Button>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        ))}
       </div>
-      <InviteColleagues />
     </div>
   );
 }
