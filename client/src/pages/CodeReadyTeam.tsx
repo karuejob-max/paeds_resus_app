@@ -13,14 +13,11 @@ import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { CodeReadySwitchCard } from "@/components/CodeReadySwitchCard";
 import { CodeReadyPayCard } from "@/components/CodeReadyPayCard";
 import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
-import { teamShareLink, teamShareMessage, whatsappShareUrl } from "@shared/code-ready-teams";
-import { teamNameOptions } from "@shared/code-ready-team-form";
-import { KENYA_COUNTIES } from "@shared/kenya-counties";
+import { founderLink, founderShareMessage, whatsappShareUrl } from "@shared/code-ready-teams";
 import { TEAM_ROOM_ROLES } from "@shared/acls-team-room";
 
 type CodeReadyMe = inferRouterOutputs<AppRouter>["codeReady"]["me"];
 const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
-const selectClass = "h-10 w-full rounded-md border bg-background px-2 text-sm";
 
 /**
  * Code Ready team page (stage 2). Reached by the team link (/code-ready/join/CODE) or directly (/code-ready/team).
@@ -44,6 +41,7 @@ export default function CodeReadyTeam() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
       {!data.team && !linkCode ? <ColleaguesCard colleagues={data.colleagues} /> : null}
+      <RewardsCard rewards={data.rewards} />
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
       <CodeReadySwitchCard />
       {data.legacy ? <LegacyCard legacy={data.legacy} onChange={refresh} /> : null}
@@ -59,7 +57,7 @@ export default function CodeReadyTeam() {
       {data.legacy ? (
         data.legacy.pay ? <CodeReadyPayCard key={`${data.paidKes}-${data.legacy.keepsAclsCard}`} nextStepText={data.legacy.pay.wording} paidKes={data.paidKes} range={data.legacy.pay} onPaid={refresh} /> : null
       ) : data.nextStep && !offer.data ? <CodeReadyPayCard key={data.paidKes} nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
-      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam paidKes={data.paidKes} nextStepText={data.legacy ? "" : offer.data ? "Switch above to start or join a team." : "Pay your first step above to start or join a team."} onDone={refresh} /> : null}
+      {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam data={data} onDone={refresh} /> : null}
       <CodeReadyAddOns />
     </div>
   );
@@ -149,73 +147,49 @@ function JoinCard(props: { code: string; preview?: { name: string; wardName: str
   );
 }
 
-function NoTeam({ paidKes, nextStepText, onDone }: { paidKes: number; nextStepText: string; onDone: () => void }) {
-  const [county, setCounty] = useState("");
-  const [search, setSearch] = useState("");
-  const [facility, setFacility] = useState<{ id: number; name: string } | null>(null);
-  const [ward, setWard] = useState("");
-  const [name, setName] = useState("");
-  const create = trpc.codeReady.createTeam.useMutation({ onSuccess: onDone });
+function NoTeam({ data, onDone }: { data: CodeReadyMe; onDone: () => void }) {
+  const origin = typeof window === "undefined" ? "https://www.paedsresus.com" : window.location.origin;
+  const link = founderLink(origin, data.refCode);
+  const message = founderShareMessage({ firstName: data.firstName, link });
+  const start = trpc.codeReady.startMyTeam.useMutation({ onSuccess: onDone });
   const findOpen = trpc.codeReady.joinOpenTeam.useMutation({ onSuccess: onDone });
-  const found = trpc.facilities.search.useQuery({ query: search.trim(), county, limit: 12 }, { enabled: !!county && !facility && search.trim().length >= 2 });
-  const wards = trpc.codeReady.wards.useQuery({ facilityId: facility?.id }, { enabled: !!facility });
-  const canStart = paidKes >= 1000;
-  const ready = canStart && !!facility && !!ward && !!name;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Get your ward Code Ready</CardTitle>
-        <CardDescription>{canStart ? "Start a team and send the link to your colleagues." : nextStepText}</CardDescription>
+        <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" aria-hidden />{data.firstName}'s team</CardTitle>
+        <CardDescription>Your team is waiting for you. Everyone who joins Code Ready through your link is in it, whichever ward or hospital they work in.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div><Label htmlFor="team-country">Country</Label>
-            <select id="team-country" className={selectClass} defaultValue="Kenya"><option>Kenya</option></select></div>
-          <div><Label htmlFor="team-county">County</Label>
-            <select id="team-county" className={selectClass} value={county} onChange={(e) => { setCounty(e.target.value); setFacility(null); setSearch(""); setWard(""); setName(""); }}>
-              <option value="">Choose your county</option>
-              {KENYA_COUNTIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select></div>
+        <div className="space-y-1">
+          <Label htmlFor="founder-link">Your link</Label>
+          <div className="flex gap-2"><Input id="founder-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+            <Button asChild variant="outline"><a href={whatsappShareUrl(message)} target="_blank" rel="noreferrer"><MessageCircle className="mr-1 h-4 w-4" aria-hidden />WhatsApp</a></Button></div>
         </div>
-        {county ? (
-          <div>
-            <Label htmlFor="team-facility">Facility</Label>
-            {facility ? (
-              <div className="flex items-center justify-between gap-2 rounded border p-2 text-sm"><span>{facility.name}</span>
-                <Button size="sm" variant="ghost" onClick={() => { setFacility(null); setWard(""); setName(""); }}>Change</Button></div>
-            ) : (
-              <>
-                <Input id="team-facility" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Type part of the name or the MFL code, then pick it" />
-                <ul className="max-h-48 overflow-y-auto">
-                  {(found.data?.results ?? []).map((f) => (
-                    <li key={f.id}><button type="button" className="w-full border-b px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => setFacility({ id: f.id, name: f.name })}>{f.name}{f.mflCode ? <span className="text-xs text-muted-foreground"> (MFL {f.mflCode})</span> : null}</button></li>
-                  ))}
-                </ul>
-                {search.trim().length >= 2 && found.data && !found.data.results.length ? <p className="text-xs text-muted-foreground">Not found in {county}. Check the spelling or try the MFL code. If it is missing, contact support.</p> : null}
-              </>
-            )}
-          </div>
-        ) : null}
-        {facility ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label htmlFor="team-ward">Ward or unit</Label>
-              <select id="team-ward" className={selectClass} value={ward} onChange={(e) => { setWard(e.target.value); setName(e.target.value ? teamNameOptions(e.target.value)[0] : ""); }}>
-                <option value="">Choose your ward</option>
-                {(wards.data ?? []).map((w) => <option key={w} value={w}>{w}</option>)}
-              </select></div>
-            <div><Label htmlFor="team-name">Team name</Label>
-              <select id="team-name" className={selectClass} value={name} onChange={(e) => setName(e.target.value)} disabled={!ward}>
-                {(ward ? teamNameOptions(ward) : []).map((n) => <option key={n} value={n}>{n}</option>)}
-              </select></div>
-          </div>
-        ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => create.mutate({ name, wardName: ward, facilityId: facility!.id, county, mode: "ward" })} disabled={!ready || create.isPending}>Start my ward's team</Button>
-          <Button variant="outline" onClick={() => findOpen.mutate({ county: county || undefined })} disabled={findOpen.isPending}>I have no colleagues. Find me a team</Button>
+          <Button onClick={() => start.mutate()} disabled={start.isPending}>Start my team now</Button>
+          <Button variant="outline" onClick={() => findOpen.mutate({})} disabled={findOpen.isPending}>I have no colleagues. Find me a team</Button>
         </div>
-        {!canStart ? <p className="text-xs text-muted-foreground">Starting or joining a team opens with your first {kes(1000)}.</p> : null}
-        {[create.error, findOpen.error].filter(Boolean).map((e, i) => <p key={i} className="text-sm text-destructive" role="alert">{e!.message}</p>)}
+        {[start.error, findOpen.error].filter(Boolean).map((e, i) => <p key={i} className="text-sm text-destructive" role="alert">{e!.message}</p>)}
         {findOpen.data && !findOpen.data.joined ? <p className="text-sm">An open team is waiting for you. Pay KES 1,000 and you join it straight away.</p> : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** What the founder earns: colleagues who paid, credit, and the free courses. */
+function RewardsCard({ rewards }: { rewards?: CodeReadyMe["rewards"] }) {
+  if (!rewards) return null;
+  const { perColleagueKes, capKes, qualifyingKes, colleaguesJoined, colleaguesCredited, earnedKes } = rewards;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Your team rewards</CardTitle>
+        <CardDescription>
+          {perColleagueKes > 0 ? `Each colleague who pays ${kes(qualifyingKes)} takes ${kes(perColleagueKes)} off your balance, up to ${kes(capKes)}. ` : ""}2 colleagues earn you a Paeds Resus PALS certificate; 5 earn PALS and NRP.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="text-sm">
+        <p>{colleaguesJoined} joined through your link. {colleaguesCredited} {colleaguesCredited === 1 ? "has" : "have"} paid {kes(qualifyingKes)}.{perColleagueKes > 0 ? ` You have earned ${kes(earnedKes)} credit.` : ""}</p>
       </CardContent>
     </Card>
   );
@@ -223,9 +197,11 @@ function NoTeam({ paidKes, nextStepText, onDone }: { paidKes: number; nextStepTe
 
 function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void }) {
   const team = data.team!;
-  const link = teamShareLink(typeof window === "undefined" ? "https://www.paedsresus.com" : window.location.origin, team.team.code, data.refCode);
+  const link = founderLink(typeof window === "undefined" ? "https://www.paedsresus.com" : window.location.origin, data.refCode);
   const members = team.members;
-  const message = teamShareMessage({ teamName: team.team.name, organiserFirstName: members.find((m) => m.isOrganiser)?.firstName ?? "A colleague", link });
+  const message = founderShareMessage({ firstName: data.firstName, link });
+  const rename = trpc.codeReady.renameTeam.useMutation({ onSuccess: onChange });
+  const [newName, setNewName] = useState("");
   const leave = trpc.codeReady.leave.useMutation({ onSuccess: onChange });
   const move = trpc.codeReady.move.useMutation({ onSuccess: onChange });
   const [moveCode, setMoveCode] = useState("");
@@ -235,7 +211,7 @@ function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" aria-hidden />{team.team.name}</CardTitle>
-          <CardDescription>{[team.team.wardName, team.team.facilityName, team.team.county].filter(Boolean).join(", ")}</CardDescription>
+          <CardDescription>{[team.team.wardName, team.team.facilityName, team.team.county].filter(Boolean).join(", ")}{isOrganiser ? " You founded this team." : ""}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm">{data.teamLine}</p>
@@ -247,6 +223,13 @@ function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void 
               </li>
             ))}
           </ul>
+          {isOrganiser ? (
+            <div className="flex gap-2">
+              <Input aria-label="New team name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Rename your team (optional)" maxLength={40} />
+              <Button variant="outline" onClick={() => rename.mutate({ name: newName }, { onSuccess: () => setNewName("") })} disabled={newName.trim().length < 2 || rename.isPending}>Rename</Button>
+            </div>
+          ) : null}
+          {rename.error ? <p className="text-sm text-destructive" role="alert">{rename.error.message}</p> : null}
           <div className="space-y-1">
             <Label htmlFor="team-link">Bring a colleague into your cohort</Label>
             <div className="flex gap-2"><Input id="team-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />

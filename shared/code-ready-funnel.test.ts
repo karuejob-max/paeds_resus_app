@@ -4,7 +4,7 @@ import { buildFunnel, type FunnelLearner } from "./code-ready-funnel";
 const NOW = Date.UTC(2026, 11, 18, 12);
 const DAY = 86_400_000;
 const L = (userId: number, over: Partial<FunnelLearner> = {}): FunnelLearner => ({
-  userId, name: `Learner ${userId}`, createdAtMs: NOW - DAY, cohort: "new", source: "direct", referred: false, paidKes: 0, startedPayment: false,
+  userId, name: `Learner ${userId}`, createdAtMs: NOW - DAY, cohort: "new", source: "direct", referred: false, paidKes: 0, cashKes: over.paidKes ?? 0, startedPayment: false,
   lastPaymentAtMs: null, firstPaidAtMs: null, teamId: null, everInTeam: false, ...over,
 });
 const mpesa = { total: 0, completed: 0, failed: 0, pending: 0, topFailures: [] };
@@ -53,6 +53,13 @@ describe("buildFunnel", () => {
     expect(f.bySource.ierp.full).toBe(1);
     expect(f.bySource.throughALink.people).toBe(1);
     expect(f.movedLearners).toBe(2);
+  });
+
+  it("reports collected money without colleague credit", () => {
+    const learners = [L(1, { paidKes: 7000, cashKes: 6500 }), L(2, { paidKes: 3000 })];
+    const f = buildFunnel({ nowMs: NOW, sinceMs: 0, learners, teams: [], signedOffUserIds: new Set(), mpesa });
+    expect(f.collectedKes).toBe(9500);
+    expect(f.creditedKes).toBe(500);
   });
 
   it("counts first payments per day for the last 14 days", () => {

@@ -47,7 +47,7 @@ export default function CodeReadyFunnel() {
               <Lane title="Team (of those who paid the first step)" steps={f.team} />
             </div>
             <div className="grid gap-3 sm:grid-cols-4">
-              <div className="rounded border p-2"><p className="text-xs text-muted-foreground">Collected, all time</p><p className="font-semibold">{kes(f.collectedKes)}</p></div>
+              <div className="rounded border p-2"><p className="text-xs text-muted-foreground">Collected, all time</p><p className="font-semibold">{kes(f.collectedKes)}</p>{f.creditedKes > 0 ? <p className="text-xs text-muted-foreground">plus {kes(f.creditedKes)} colleague credit</p> : null}</div>
               <div className="rounded border p-2"><p className="text-xs text-muted-foreground">Moved from NERP and IERP</p><p className="font-semibold">{f.movedLearners}</p></div>
               <div className="rounded border p-2"><p className="text-xs text-muted-foreground">M-Pesa prompts</p><p className="font-semibold">{f.mpesa.completed} paid, {f.mpesa.failed} failed, {f.mpesa.pending} waiting</p></div>
               <div className="rounded border p-2"><p className="text-xs text-muted-foreground">First payments, last 14 days</p><p className="font-mono">{f.trend.map((t) => t.firstPayments).join(" ")}</p></div>

@@ -15,6 +15,8 @@ import {
   teamFill,
   teamFillLine,
   teamShareLink,
+  autoTeamName,
+  cleanTeamName,
   teamShareMessage,
   whatsappShareUrl,
   type TeamSnapshot,
@@ -116,6 +118,14 @@ describe("team codes and share link", () => {
     expect([...code].every((c) => TEAM_CODE_ALPHABET.includes(c))).toBe(true);
     expect(isTeamCode(code)).toBe(true);
     expect(isTeamCode("ABCDEFG0")).toBe(false);
+  });
+  it("names every team after its founder and cleans a typed name", () => {
+    expect(autoTeamName("Rachel Wanjiru")).toBe("Rachel's team");
+    expect(autoTeamName("  ")).toBe("My team");
+    expect(autoTeamName(null)).toBe("My team");
+    expect(cleanTeamName("  ICU   Nairobi West ")).toBe("ICU Nairobi West");
+    expect(cleanTeamName("x")).toBeNull();
+    expect(cleanTeamName("x".repeat(41))).toBeNull();
   });
   it("cleans up a pasted code", () => {
     expect(normaliseTeamCode(" abcd-efgh \n")).toBe("ABCDEFGH");

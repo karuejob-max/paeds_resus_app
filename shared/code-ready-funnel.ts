@@ -16,6 +16,8 @@ export type FunnelLearner = {
   source: "direct" | "nerp" | "ierp" | "admin" | "none";
   referred: boolean;
   paidKes: number;
+  /** What they really paid: the ledger without colleague credit. */
+  cashKes: number;
   startedPayment: boolean;
   lastPaymentAtMs: number | null;
   firstPaidAtMs: number | null;
@@ -64,7 +66,7 @@ export function buildFunnel(input: { nowMs: number; sinceMs: number; learners: F
     { key: "signed_off", label: "Signed off", count: signedOff.length },
   ]);
 
-  const group = (rows: FunnelLearner[]) => ({ people: rows.length, paid1000: paidAtLeast(rows, CODE_READY_FIRST_PAYMENT_KES).length, full: paidAtLeast(rows, CODE_READY_TOTAL_KES).length, collectedKes: rows.reduce((s, l) => s + l.paidKes, 0) });
+  const group = (rows: FunnelLearner[]) => ({ people: rows.length, paid1000: paidAtLeast(rows, CODE_READY_FIRST_PAYMENT_KES).length, full: paidAtLeast(rows, CODE_READY_TOTAL_KES).length, collectedKes: rows.reduce((s, l) => s + l.cashKes, 0) });
   const bySource = {
     direct: group(learners.filter((l) => l.source === "direct" && l.cohort !== "moved")),
     nerp: group(learners.filter((l) => l.source === "nerp")),
@@ -117,7 +119,8 @@ export function buildFunnel(input: { nowMs: number; sinceMs: number; learners: F
     mpesa: input.mpesa,
     trend,
     movedLearners: learners.filter((l) => l.cohort === "moved").length,
-    collectedKes: learners.reduce((s, l) => s + l.paidKes, 0),
+    collectedKes: learners.reduce((s, l) => s + l.cashKes, 0),
+    creditedKes: learners.reduce((s, l) => s + Math.max(0, l.paidKes - l.cashKes), 0),
   };
 }
 export type FunnelReport = ReturnType<typeof buildFunnel>;

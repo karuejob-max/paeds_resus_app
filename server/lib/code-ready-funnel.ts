@@ -29,7 +29,7 @@ export async function readFunnel(db: Db, windowDays: number) {
     .where(ne(users.role, "admin"))
     .limit(50_000);
   const mpesaRows = await db.select({ userId: codeReadyMpesaPayments.userId, status: codeReadyMpesaPayments.status, reason: codeReadyMpesaPayments.failureReason, createdAt: codeReadyMpesaPayments.createdAt }).from(codeReadyMpesaPayments).limit(100_000);
-  const entries = await db.select({ userId: codeReadyPaymentEntries.userId, amountKes: codeReadyPaymentEntries.amountKes, createdAt: codeReadyPaymentEntries.createdAt }).from(codeReadyPaymentEntries).orderBy(codeReadyPaymentEntries.createdAt).limit(200_000);
+  const entries = await db.select({ userId: codeReadyPaymentEntries.userId, kind: codeReadyPaymentEntries.kind, amountKes: codeReadyPaymentEntries.amountKes, createdAt: codeReadyPaymentEntries.createdAt }).from(codeReadyPaymentEntries).orderBy(codeReadyPaymentEntries.createdAt).limit(200_000);
   const members = await db.select({ userId: codeReadyTeamMembers.userId, teamId: codeReadyTeamMembers.teamId, status: codeReadyTeamMembers.status }).from(codeReadyTeamMembers).limit(100_000);
   const teamRows = await db.select({ id: codeReadyTeams.id, name: codeReadyTeams.name }).from(codeReadyTeams).limit(20_000);
   const days = await db.select({ teamId: codeReadyHandsOnDays.teamId, status: codeReadyHandsOnDays.status }).from(codeReadyHandsOnDays).limit(20_000);
@@ -48,10 +48,11 @@ export async function readFunnel(db: Db, windowDays: number) {
   }
   const requested = new Set<number>(days.filter((d: any) => d.status !== "cancelled").map((d: any) => d.teamId));
 
-  const money = new Map<number, { running: number; first: number | null; last: number | null }>();
+  const money = new Map<number, { running: number; credit: number; first: number | null; last: number | null }>();
   for (const e of entries as any[]) {
-    const cur = money.get(e.userId) ?? { running: 0, first: null, last: null };
+    const cur = money.get(e.userId) ?? { running: 0, credit: 0, first: null, last: null };
     cur.running += Number(e.amountKes);
+    if (e.kind === "referral_credit") cur.credit += Number(e.amountKes);
     const at = new Date(e.createdAt).getTime();
     if (cur.first === null && cur.running >= CODE_READY_FIRST_PAYMENT_KES) cur.first = at;
     cur.last = at;
@@ -70,6 +71,7 @@ export async function readFunnel(db: Db, windowDays: number) {
       source,
       referred: referredIds.has(id),
       paidKes,
+      cashKes: Math.max(0, paidKes - (m?.credit ?? 0)),
       startedPayment: mpesaByUser.has(id),
       lastPaymentAtMs: m?.last ?? null,
       firstPaidAtMs: m?.first ?? null,

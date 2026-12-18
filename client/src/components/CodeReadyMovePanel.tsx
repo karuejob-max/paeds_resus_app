@@ -19,6 +19,9 @@ export default function CodeReadyMovePanel() {
   const bought = trpc.codeReady.adminMarkCardBought.useMutation({ onSuccess: done });
   const welcome = trpc.codeReady.adminSendWelcome.useMutation({ onSuccess: done });
   const moveAll = trpc.codeReady.adminMoveAll.useMutation({ onSuccess: done });
+  const pendingUpdates = trpc.codeReady.adminTeamUpdatePending.useQuery(undefined, { retry: false });
+  const sendUpdates = trpc.codeReady.adminSendTeamUpdates.useMutation({ onSuccess: () => pendingUpdates.refetch() });
+  const backfill = trpc.codeReady.adminBackfillCredits.useMutation();
   const skipped = move.data?.filter((r) => !r.moved) ?? [];
   const movable = (preview.data ?? []).filter((r) => !r.blocked && !r.alreadyMoved).length;
   return (
@@ -38,6 +41,23 @@ export default function CodeReadyMovePanel() {
           {moveAll.data ? (
             <p role="status">Moved {moveAll.data.moved}. Already moved {moveAll.data.alreadyMoved}. {moveAll.data.needsLook.length ? `${moveAll.data.needsLook.length} need a look first: ${moveAll.data.needsLook.map((n) => n.name || `User ${n.userId}`).join(", ")}.` : "None need a look."}</p>
           ) : null}
+        </div>
+        <div className="space-y-1 rounded border p-3">
+          <p className="font-medium">Team update email</p>
+          <p className="text-muted-foreground">Explains to moved learners that they already have a team named after them and how their link and credit work. Sent once per learner.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={sendUpdates.isPending || !pendingUpdates.data?.pending}
+              onClick={() => { if (window.confirm(`Email the team update to ${pendingUpdates.data?.pending} moved learners? It cannot be unsent.`)) sendUpdates.mutate(); }}
+            >
+              {pendingUpdates.data?.pending ? `Email the team update to ${pendingUpdates.data.pending} moved learners` : "No moved learner is waiting for the team update"}
+            </Button>
+            <Button variant="outline" disabled={backfill.isPending} onClick={() => { if (window.confirm("Apply colleague credit for everyone who already qualifies?")) backfill.mutate(); }}>Apply colleague credit earned so far</Button>
+          </div>
+          {sendUpdates.data ? <p role="status">Sent {sendUpdates.data.sent}. {sendUpdates.data.failed.length ? `${sendUpdates.data.failed.length} did not send: ${sendUpdates.data.failed.map((f) => `user ${f.userId} (${f.reason})`).join("; ")}` : "None failed."}</p> : null}
+          {backfill.data ? <p role="status">Checked {backfill.data.checked} colleagues. Credited {backfill.data.granted} totalling {kes(backfill.data.totalKes)}.</p> : null}
+          {[sendUpdates.error, backfill.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
         </div>
         {preview.isLoading ? <p>Reading the NERP and IERP records…</p> : null}
         {preview.error ? <p className="text-destructive" role="alert">{preview.error.message}</p> : null}

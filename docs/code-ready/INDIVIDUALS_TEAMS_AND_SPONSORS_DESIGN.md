@@ -54,3 +54,13 @@ No database change.
 2. Whether a friend's placement should ask them first (recommended: no, held and reversible, as built).
 3. Whether to email moved learners (nothing is emailed by this change).
 4. Sponsor questions in part 4.
+
+## 6. Update, 18 Dec 2026 (later): one link, one team per person
+
+Owner idea, refined and built in the same change:
+- **Everyone has a team named after them.** It is made real only when needed (a colleague arrives, or the founder starts it), so there are no empty teams in the admin. Founder can rename it.
+- **No facility, ward or county at sign-up.** A team is the people who invited each other. Place matters only on the hands-on day, so county and venue are asked then.
+- **Chains and overflow.** A colleague joins the inviter's team; when it is full (8, counting held seats) the next colleague joins a team founded by one of the inviter's earlier colleagues, or starts their own.
+- **Founder credit.** KES 500 off the founder's own balance for each colleague who has paid KES 3,000 of their own money, up to KES 3,500, never above what they owe. Credit is not cash and is not refundable. It sits in the ledger as `referral_credit`, so every shilling is still on a named learner's record. The free PALS (2 colleagues) and NRP (5) stay.
+- **Switch.** `CODE_READY_REFERRAL_CREDIT_KES` sets the amount; 0 turns it off.
+- **Not built yet:** sponsors (part 4), instructors claiming hands-on days themselves, automatic nudges to founders, a WhatsApp link preview (needs server-rendered page tags).

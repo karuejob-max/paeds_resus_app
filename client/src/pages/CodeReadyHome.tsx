@@ -46,7 +46,7 @@ export default function CodeReadyHome() {
 
       <section aria-label="Your next step" className="space-y-4">
         {switching ? <CodeReadySwitchCard /> : action.kind === "pay" ? payCard : action.kind === "team" ? (
-          <Next title="Start or join your team" detail="Code Ready is done with the people you work with." href="/code-ready/team" cta="Choose your team" />
+          <Next title="Share your link" detail="Everyone who joins through your link is in your team. Send it to your colleagues." href="/code-ready/team" cta="Open your team" />
         ) : action.kind === "step" ? (
           action.step.key === "hands-on" ? <CodeReadyHandsOnCard /> : <Next title={action.step.label} detail="Your next step." href={action.step.href} cta="Continue" />
         ) : (
