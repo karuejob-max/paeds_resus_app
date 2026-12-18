@@ -5,9 +5,10 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  BLS_ACTION_GROUPS, BLS_ACTION_LABELS, BLS_SCENARIOS, createBlsSimulation, reduceBlsSimulation, scoreBlsSimulation, waitInBlsSimulation,
+  BLS_ACTION_GROUPS, BLS_ACTION_LABELS, BLS_SCENARIOS, reduceBlsSimulation, replayBlsRun, scoreBlsSimulation, waitInBlsSimulation,
   type BlsAction, type BlsScenarioId, type BlsState,
 } from "@shared/bls-simulation-world";
+import { blsResumeKey, isBlsSituationCleared, nextBlsSituation, parseBlsResume, serializeBlsResume, type BlsResume, type NextBlsSituation } from "@shared/bls-practice-navigation";
 import { getPhase2Requirements } from "@shared/phase2-automation";
 
 const TONE: Record<string, string> = {
@@ -21,13 +22,30 @@ const TONE: Record<string, string> = {
   done: "border-emerald-300 bg-emerald-100 text-emerald-900",
 };
 
-function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId; enrollmentId: number | null; onExit: () => void }) {
+const titleOf = (id: string) => BLS_SCENARIOS.find((s) => s.id === id)?.title ?? id;
+
+type RoomProps = {
+  scenarioId: BlsScenarioId;
+  enrollmentId: number | null;
+  /** Actions already taken, when the learner is resuming an unfinished situation. */
+  initialActions?: (BlsAction | "wait")[];
+  /** The next situation that still counts towards Phase 2, or null when every group is cleared. */
+  next: NextBlsSituation | null;
+  allCleared: boolean;
+  /** Called with the actions so far while the run is unfinished, and null once it is finished or empty, so the parent can keep the learner's place. */
+  onProgress: (actions: (BlsAction | "wait")[] | null) => void;
+  onNext: (scenarioId: BlsScenarioId) => void;
+  onExit: () => void;
+};
+
+function Room({ scenarioId, enrollmentId, initialActions, next, allCleared, onProgress, onNext, onExit }: RoomProps) {
   const def = BLS_SCENARIOS.find((s) => s.id === scenarioId)!;
-  const [state, setState] = useState<BlsState>(() => createBlsSimulation(scenarioId));
-  const [actions, setActions] = useState<(BlsAction | "wait")[]>([]);
+  const [state, setState] = useState<BlsState>(() => replayBlsRun(scenarioId, initialActions ?? []));
+  const [actions, setActions] = useState<(BlsAction | "wait")[]>(() => initialActions ?? []);
   const [saved, setSaved] = useState(false);
   const utils = trpc.useUtils();
-  const submit = trpc.blsPractice.submitRun.useMutation({ onSuccess: () => { setSaved(true); void utils.blsPractice.myProgress.invalidate(); } });
+  // Wait for the refreshed progress before saying "saved", so the "next situation" offered below already knows this run counted.
+  const submit = trpc.blsPractice.submitRun.useMutation({ onSuccess: async () => { await utils.blsPractice.myProgress.invalidate(); setSaved(true); } });
   const stage = def.stages.find((s) => s.id === state.stageId)!;
   const mainCount = def.stages.filter((s) => !(def.branchStages ?? []).includes(s.id)).length;
   const stepNo = Math.min(state.visited.length, mainCount);
@@ -44,6 +62,7 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
 
   // Save every finished run automatically: a forgotten "Save" button meant a pass that never counted.
   const savedRunRef = useRef(false);
+  useEffect(() => { onProgress(state.finished || actions.length === 0 ? null : actions); }, [actions, state.finished]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = () => { if (enrollmentId) submit.mutate({ enrollmentId, scenarioId, actions }); };
   useEffect(() => {
     if (!state.finished || !enrollmentId || savedRunRef.current) return;
@@ -52,11 +71,14 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.finished, enrollmentId]);
 
-  const reset = () => { savedRunRef.current = false; submit.reset(); setState(createBlsSimulation(scenarioId)); setActions([]); setSaved(false); };
+  const reset = () => { savedRunRef.current = false; submit.reset(); setState(replayBlsRun(scenarioId, [])); setActions([]); setSaved(false); };
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
-      <Button variant="ghost" size="sm" onClick={onExit}>Back to BLS simulations</Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" onClick={onExit}>Back to BLS simulations</Button>
+        {!state.finished && actions.length > 0 && <span className="text-xs text-slate-500">Your place is saved. You can leave and continue later.</span>}
+      </div>
       <div>
         <h1 className="text-xl font-semibold">{def.title}</h1>
         <p className="text-sm text-slate-600">{def.subtitle}</p>
@@ -104,8 +126,14 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
                 : submit.error ? <span className="text-red-700">Could not save: {submit.error.message} <button type="button" className="underline" onClick={save}>Try saving again</button></span>
                 : <span className="text-slate-500">Saving…</span>}
             </p>
+            {(saved || !enrollmentId) && (next
+              ? <p className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">Next: <span className="font-medium">{next.reason.replace("Counts toward Phase 2: ", "")}</span>, {titleOf(next.scenarioId)}.</p>
+              : allCleared && <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">All groups cleared. Your BLS simulations are complete.</p>)}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={onExit}>Back to BLS simulations</Button>
+              {(saved || !enrollmentId) && (next
+                ? <Button onClick={() => onNext(next.scenarioId)}>Next situation</Button>
+                : allCleared && <Button asChild><Link href="/aha-book-session">Book hands-on session</Link></Button>)}
+              <Button variant="outline" onClick={onExit}>Back to BLS simulations</Button>
               <Button variant="outline" onClick={reset}>Try this one again</Button>
             </div>
           </CardContent>
@@ -117,17 +145,46 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId;
 
 const BLS_REQUIREMENTS = getPhase2Requirements("bls");
 
-export default function BlsPractice() {
-  const [active, setActive] = useState<BlsScenarioId | null>(null);
-  const progress = trpc.blsPractice.myProgress.useQuery(undefined, { retry: false });
-  if (active) return <Room scenarioId={active} enrollmentId={progress.data?.enrollmentId ?? null} onExit={() => setActive(null)} />;
+type Active = { scenarioId: BlsScenarioId; actions: (BlsAction | "wait")[]; runKey: number };
 
+function readResume(enrollmentId: number | null): BlsResume | null {
+  try { return parseBlsResume(window.localStorage.getItem(blsResumeKey(enrollmentId))); } catch { return null; }
+}
+function writeResume(enrollmentId: number | null, value: BlsResume | null) {
+  try {
+    if (value) window.localStorage.setItem(blsResumeKey(enrollmentId), serializeBlsResume(value.scenarioId, value.actions));
+    else window.localStorage.removeItem(blsResumeKey(enrollmentId));
+  } catch { /* storage unavailable: the learner simply cannot resume */ }
+}
+
+export default function BlsPractice() {
+  const [active, setActive] = useState<Active | null>(null);
+  const [resumeVersion, setResumeVersion] = useState(0);
+  const progress = trpc.blsPractice.myProgress.useQuery(undefined, { retry: false });
+  const enrollmentId = progress.data?.enrollmentId ?? null;
   const phase2 = progress.data?.phase2;
+  const best = progress.data?.best ?? {};
+
   const groups = BLS_REQUIREMENTS.map((req) => {
     const status = phase2?.requirements.find((r) => r.id === req.id);
     return { ...req, attempts: status?.attempts ?? 0, complete: status?.complete ?? false };
   });
   const done = groups.filter((g) => g.complete).length;
+  const allCleared = Boolean(phase2?.phase2Ready);
+  // Learners without progress data yet still get a sensible next step: the first situation in curriculum order.
+  const nextFor = (after?: string | null) => nextBlsSituation(groups, best, after);
+
+  const resume = useMemo(() => (typeof window === "undefined" ? null : readResume(enrollmentId)), [enrollmentId, resumeVersion, active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (active) {
+    return <Room key={`${active.scenarioId}-${active.runKey}`} scenarioId={active.scenarioId} enrollmentId={enrollmentId} initialActions={active.actions} next={nextFor(active.scenarioId)} allCleared={allCleared}
+      onProgress={(a) => writeResume(enrollmentId, a ? { scenarioId: active.scenarioId, actions: a } : null)}
+      onNext={(id) => setActive({ scenarioId: id, actions: [], runKey: active.runKey + 1 })}
+      onExit={() => { setActive(null); setResumeVersion((v) => v + 1); }} />;
+  }
+
+  const start = (scenarioId: BlsScenarioId, actions: (BlsAction | "wait")[] = []) => setActive({ scenarioId, actions, runKey: Date.now() });
+  const next = allCleared ? null : nextFor(resume?.scenarioId);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
@@ -137,16 +194,45 @@ export default function BlsPractice() {
         <p className="mt-1 text-sm text-slate-600">Clear all {groups.length} groups to unlock your hands-on session. A situation counts when you score 70% or more with no harmful action. Retry as often as you like.</p>
       </div>
       {progress.data && !progress.data.enrollmentId && <p className="text-sm text-amber-800">Enrol in BLS to save your attempts. You can still practise.</p>}
-      {phase2?.phase2Ready ? (
+      {resume && (
+        <Card className="border-amber-300 bg-amber-50" data-testid="bls-resume">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Continue where you left off</p>
+              <p className="font-medium text-amber-950">{titleOf(resume.scenarioId)}</p>
+              <p className="text-xs text-amber-900">{resume.actions.length} {resume.actions.length === 1 ? "action" : "actions"} taken so far.</p>
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={() => start(resume.scenarioId, resume.actions)}>Continue</Button>
+              <Button variant="ghost" onClick={() => { writeResume(enrollmentId, null); setResumeVersion((v) => v + 1); }}>Discard</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+      {allCleared ? (
         <Card className="border-emerald-300 bg-emerald-50">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
             <p className="font-medium text-emerald-900">All groups cleared. BLS simulations are complete.</p>
             <Button asChild><Link href="/aha-book-session">Book hands-on session</Link></Button>
           </CardContent>
         </Card>
-      ) : phase2 ? (
-        <p className="text-sm font-medium">{done} of {groups.length} groups cleared</p>
-      ) : null}
+      ) : (
+        <>
+          {phase2 && <p className="text-sm font-medium">{done} of {groups.length} groups cleared</p>}
+          {next && (
+            <Card className="border-indigo-200 bg-indigo-50" data-testid="bls-next">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">{resume ? "Then" : "Next for Phase 2"}</p>
+                  <p className="font-medium text-indigo-950">{titleOf(next.scenarioId)}</p>
+                  <p className="text-xs text-indigo-900">{next.reason}</p>
+                </div>
+                <Button variant={resume ? "outline" : "default"} onClick={() => start(next.scenarioId)}>Start now</Button>
+              </CardContent>
+            </Card>
+          )}
+        </>
+      )}
       <div className="grid gap-3">
         {groups.map((g) => (
           <Card key={g.id} className={g.complete ? "border-emerald-200" : undefined}>
@@ -160,14 +246,17 @@ export default function BlsPractice() {
             </CardHeader>
             <CardContent className="divide-y">
               {BLS_SCENARIOS.filter((s) => g.scenarioIds?.includes(s.id)).map((s) => {
-                const b = progress.data?.best[s.id];
+                const b = best[s.id];
+                const cleared = isBlsSituationCleared(best, s.id);
                 return (
                   <div key={s.id} className="flex items-center justify-between gap-3 py-2">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{s.title}</p>
-                      <p className="text-xs text-slate-500">{b ? `Best ${b.bestScore}%` : "Not tried yet"}</p>
+                      <p className={`text-xs ${cleared ? "text-emerald-700" : "text-slate-500"}`}>
+                        {!b ? "Not tried yet" : cleared ? `Cleared, best ${b.bestScore}%` : `Best ${b.bestScore}%, not cleared yet`}
+                      </p>
                     </div>
-                    <Button size="sm" variant={b ? "outline" : "default"} onClick={() => setActive(s.id)}>{b ? "Again" : "Start"}</Button>
+                    <Button size="sm" variant={b ? "outline" : "default"} onClick={() => start(s.id)}>{b ? "Again" : "Start"}</Button>
                   </div>
                 );
               })}
