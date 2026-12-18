@@ -10,6 +10,7 @@ import { blsChallengePath } from "../lib/challenge-token";
 import { codeReadyOpened, codeReadyLockedMessage } from "../lib/code-ready-access";
 import { getAhaAccessDecision } from "../lib/aha-access";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
+import { notifyTeammatesOfFirstClear } from "../lib/teammate-cleared";
 import { BLS_ACTION_LABELS, BLS_SCENARIOS, BLS_WORLD_VERSION, replayBlsRun, scoreBlsSimulation, type BlsAction, type BlsScenarioId } from "../../shared/bls-simulation-world";
 
 const TRACK_ID = "bls_world";
@@ -74,6 +75,8 @@ export const blsPracticeRouter = router({
         scenarioVersion: BLS_WORLD_VERSION, criticalFailure: state.harm.length > 0, durationSeconds: null,
       });
       const { status } = await reconcilePhase2Completion(db, { userId: ctx.user.id, enrollmentId: input.enrollmentId, programType: "bls", source: "blsPractice" });
+      // Tells teammates who have not cleared it yet. Best effort: never changes this learner's result.
+      await notifyTeammatesOfFirstClear(db, { userId: ctx.user.id, trackId: TRACK_ID, scenarioId: input.scenarioId, score: result.score, criticalFailure: state.harm.length > 0 });
       // Only a saved, passed run can be shared: the link can show nothing the learner did not earn.
       const challengePath = result.passed ? blsChallengePath({ scenarioId: input.scenarioId, score: result.score }, ctx.user.id) : null;
       return { ...result, challengePath, harm: state.harm, phase2: { ready: status.phase2Ready, done: status.completedRequirements, total: status.totalRequirements } };

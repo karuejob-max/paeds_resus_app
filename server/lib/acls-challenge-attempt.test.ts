@@ -17,7 +17,7 @@ describe("recordAclsChallengeAttempt", () => {
   it("tells the sharer a colleague played their case, takes no score from the visitor, and names nobody", async () => {
     const db = fakeDb();
     expect(await recordAclsChallengeAttempt(db, { token, ref })).toEqual({ recorded: true });
-    expect(db.inserted[0]).toMatchObject({ userId: 42, type: "acls_challenge_attempt", title: "A colleague tried your ACLS challenge", actionUrl: "/simulation-hub", read: false });
+    expect(db.inserted[0]).toMatchObject({ userId: 42, type: "acls_challenge_attempt", domain: "learning", title: "A colleague tried your ACLS challenge", actionUrl: "/simulation-hub", read: false });
     expect(db.inserted[0].body).toContain("you scored 82%");
   });
   it("records nothing for a forged link, no sharer, or the sharer's own play", async () => {
