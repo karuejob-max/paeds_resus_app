@@ -18,7 +18,10 @@ const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
 
 export function buildTeamUpdateNote(input: { firstName: string; programme: "nerp" | "ierp"; paidKes: number; linkMine: string; teamPage: string; creditPerColleagueKes: number }) {
   const subject = "Your Code Ready team starts with your link";
-  const opening = `Your ${input.programme.toUpperCase()} place is now part of Code Ready from Paeds Resus. What you paid counts: ${kes(input.paidKes)} is on your account, and nothing you had open has closed.`;
+  const opening =
+    input.paidKes > 0
+      ? `Your ${input.programme.toUpperCase()} place is now part of Code Ready from Paeds Resus. What you paid counts: ${kes(input.paidKes)} is on your account, and nothing you had open has closed.`
+      : `Your ${input.programme.toUpperCase()} place is now part of Code Ready from Paeds Resus, and nothing you had open has closed.`;
   const teams = `We have also made teams simpler. You no longer set up a ward or a hospital. You already have a team, named after you: ${input.firstName}'s team.`;
   const points = [
     "Share your link. Everyone who joins Code Ready through it joins your team automatically, whichever ward or hospital they work in.",
