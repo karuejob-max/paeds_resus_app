@@ -43,7 +43,19 @@ export default function WardBoard() {
       <div className="h-full bg-emerald-600" style={{ width: `${board.team.percent}%` }} />
     </div>
 
-    {board.next && <Card className="border-primary" data-testid="ward-next">
+    {data.challenge && <Card className="border-indigo-300 bg-indigo-50" data-testid="ward-challenge">
+      <CardHeader>
+        <p className="text-xs font-semibold uppercase tracking-widest text-indigo-700">This week's ward challenge</p>
+        <CardTitle className="text-lg">{data.challenge.mode === "beat_best" ? `Beat ${data.challenge.bestToBeat?.firstName}'s ${data.challenge.bestToBeat?.score}% on ${data.challenge.title}` : data.challenge.title}</CardTitle>
+        <CardDescription className="text-indigo-950">{data.challenge.reason}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <p className="text-sm" data-testid="ward-challenge-progress">{data.challenge.everyoneCleared ? "Everyone on the team has done it this week. Well done." : `${data.challenge.clearedThisWeek.length} of ${data.challenge.memberCount} on the team ${data.challenge.mode === "beat_best" ? "have beaten it" : "have cleared it"} this week${data.challenge.clearedThisWeek.length ? `: ${data.challenge.clearedThisWeek.join(", ")}` : ""}. It resets on Monday.`}</p>
+        {!data.challenge.everyoneCleared && <Button asChild className="min-h-11"><Link href={data.challenge.playPath}>Play it now</Link></Button>}
+      </CardContent>
+    </Card>}
+
+    {board.next && !data.challenge && <Card className="border-primary" data-testid="ward-next">
       <CardHeader><CardTitle className="text-lg">Next for the team: {board.next.title}</CardTitle><CardDescription>{board.next.reason}</CardDescription></CardHeader>
       <CardContent><Button asChild className="min-h-11"><Link href={board.next.playPath}>Play it now</Link></Button></CardContent>
     </Card>}

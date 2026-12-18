@@ -130,6 +130,7 @@ export function initializeScheduler() {
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
   scheduleShiftReminders();
+  scheduleWardChallenge();
   scheduleLegacyUtlRosterRepair();
 
   // Platform ops: email alerts for stale payments, critical errors, backlogs
@@ -224,6 +225,21 @@ function scheduleStaleMpesaReconciliation() {
       console.error("[Scheduler] stale M-Pesa reconcile failed:", error);
     }
   });
+}
+
+/** Monday 08:20 Nairobi: this week's ward challenge goes to every Code Ready team of two or more. Once per person per week. */
+function scheduleWardChallenge() {
+  cron.schedule("20 8 * * 1", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { runWeeklyWardChallenge } = await import("./lib/ward-challenge-sweep");
+      const r = await runWeeklyWardChallenge(db);
+      if (r.sent > 0) console.log(`[Scheduler] ward challenge teams=${r.teams} notes=${r.sent}`);
+    } catch (error) {
+      console.error("[Scheduler] ward challenge failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
 }
 
 /** 17:00 Nairobi: tomorrow's shift for everyone on the rota. Every 15 minutes: the short-notice reminder for emergency-team members. */

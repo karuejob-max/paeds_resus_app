@@ -5,6 +5,7 @@ import { boardTracks } from "../../shared/ward-board-tracks";
 import { teamFillLine, seatsLeft } from "../../shared/code-ready-teams";
 import { myTeamView } from "./code-ready-teams";
 import { encodeReferralCode } from "./referral-code";
+import { weeklyChallengeView } from "../../shared/ward-challenge";
 
 /**
  * The ward board for the team the signed-in learner is in, or null when they are in none. Read-only. Teammates are
@@ -36,6 +37,8 @@ export async function wardBoardFor(db: any, userId: number, now: Date = new Date
     team: { name: view.team.name, code: view.team.code, memberCount: view.members.length, seatsLeft: seatsLeft(view.members.length), fillLine: teamFillLine(view.members.length) },
     headline: boardHeadline(board, view.team.name),
     board,
+    /** This week's ward challenge and how the team is getting on with it. */
+    challenge: weeklyChallengeView({ tracks: boardTracks, members: view.members.map((m) => ({ userId: m.userId, firstName: m.firstName, isYou: m.isYou })), attempts, nowMs: now.getTime() }),
     /** The learner's own invite code: any link or message that carries it brings a colleague into this team. */
     inviteCode: encodeReferralCode(userId),
   };
