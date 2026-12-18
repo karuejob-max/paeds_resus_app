@@ -1,4 +1,5 @@
 import { ahaPracticeLabAttempts, simulationWorldEvidence } from "../../drizzle/schema";
+import { notifyTeammatesOfFirstClear } from "./teammate-cleared";
 import { reconcilePhase2Completion } from "./phase2-completion";
 import type { AdultAclsScoreBreakdown, AdultAclsState } from "../../shared/adult-acls-simulation-world";
 
@@ -90,6 +91,8 @@ export async function persistAdultAclsCompletion({
       programType: "acls",
       source: "completeAdultAclsSession",
     });
+    // Tells teammates who have not cleared this case yet. Best effort: never changes this learner's result.
+    await notifyTeammatesOfFirstClear(db, { userId, trackId: "adult_acls_world", scenarioId: session.scenarioId, score, criticalFailure: state.criticalFailures.length > 0 });
     return { countsTowardPhase2: true, evidenceStatus: "review_required", evidence };
   }
 
