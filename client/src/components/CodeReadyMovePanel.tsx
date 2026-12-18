@@ -25,6 +25,8 @@ export default function CodeReadyMovePanel() {
   const buildTeams = trpc.codeReady.adminBuildFounderTeams.useMutation();
   const finished = trpc.codeReady.adminGrandfatherPreview.useQuery(undefined, { retry: false });
   const grandfather = trpc.codeReady.adminGrandfatherApply.useMutation({ onSuccess: () => finished.refetch() });
+  const notePending = trpc.codeReady.adminGrandfatherNotePending.useQuery(undefined, { retry: false });
+  const sendNotes = trpc.codeReady.adminSendGrandfatherNotes.useMutation({ onSuccess: () => notePending.refetch() });
   const toCredit = (finished.data ?? []).filter((r) => r.creditKes > 0 && !r.alreadyMoved);
   const skipped = move.data?.filter((r) => !r.moved) ?? [];
   const movable = (preview.data ?? []).filter((r) => !r.blocked && !r.alreadyMoved).length;
@@ -75,6 +77,15 @@ export default function CodeReadyMovePanel() {
           >
             {toCredit.length ? `Count ${toCredit.length} finished learners as paid` : "No finished learner is waiting"}
           </Button>
+          <Button
+            variant="outline"
+            disabled={sendNotes.isPending || !notePending.data?.pending}
+            onClick={() => { if (window.confirm(`Email the welcome note to ${notePending.data?.pending} learners who were counted as paid? It cannot be unsent.`)) sendNotes.mutate(); }}
+          >
+            {notePending.data?.pending ? `Email the welcome note to ${notePending.data.pending} finished learners` : "No finished learner is waiting for the welcome note"}
+          </Button>
+          {sendNotes.data ? <p role="status">Sent {sendNotes.data.sent}. {sendNotes.data.failed.length ? `${sendNotes.data.failed.length} did not send: ${sendNotes.data.failed.map((f) => `user ${f.userId} (${f.reason})`).join("; ")}` : "None failed."}</p> : null}
+          {sendNotes.error ? <p className="text-destructive" role="alert">{sendNotes.error.message}</p> : null}
           {grandfather.data ? <p role="status">Credited {grandfather.data.credited} learners, KES {grandfather.data.totalKes.toLocaleString("en-KE")} in total.</p> : null}
           {grandfather.error ? <p className="text-destructive" role="alert">{grandfather.error.message}</p> : null}
           <details>

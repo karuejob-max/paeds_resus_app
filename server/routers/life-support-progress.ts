@@ -11,9 +11,9 @@ import { loadPhaseCounts } from "../lib/life-support-phase-counts";
 import { hasPaidIlsProgramEnrollment } from "../lib/ilsp-provider-path";
 import { isPhase2CompleteForCourse } from "../lib/external-training-completion";
 import {
-  drawQuestions, EXAM_ATTEMPTS_PER_DAY, EXAM_MINUTES, EXAM_PASS_PERCENT, LIFE_SUPPORT_EXAM_BANK, LIFE_SUPPORT_EXAM_BANK_VERSION, markAttempt,
+  drawQuestions, EXAM_ATTEMPTS_PER_DAY, EXAM_MINUTES, EXAM_PASS_PERCENT, LIFE_SUPPORT_EXAM_BANK, LIFE_SUPPORT_EXAM_BANK_VERSION, EXAM_BANK_VERSION, type ExamCourse, markAttempt,
 } from "../lib/life-support-exam-bank";
-import { EXAM_LIVE_KEY, isExamLive } from "../lib/life-support-exam-live";
+import { examLiveByCourse, examLiveKey, isExamLive } from "../lib/life-support-exam-live";
 import { codeReadyOpened } from "../lib/code-ready-access";
 import { issueCertificateForEnrollmentIfEligible } from "../certificates";
 
@@ -23,7 +23,7 @@ async function requireDb() {
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
   return db;
 }
-const examCourse = z.enum(["bls", "acls"]);
+const examCourse = z.enum(["bls", "acls", "pals", "nrp", "hs"]);
 
 /** Option order is shuffled per attempt so the answer key cannot be learnt by position. */
 function shuffledOrder(): number[] {
@@ -32,10 +32,10 @@ function shuffledOrder(): number[] {
   return o;
 }
 
-async function examEligibility(db: any, userId: number, course: "bls" | "acls") {
-  const live = await isExamLive(db);
+async function examEligibility(db: any, userId: number, course: ExamCourse) {
+  const live = await isExamLive(db, course);
   const ilsp = await hasPaidIlsProgramEnrollment(db, userId);
-  const phase2 = await isPhase2CompleteForCourse(db, userId, course);
+  const phase2 = await isPhase2CompleteForCourse(db, userId, course === "hs" ? "heartsaver" : course);
   const onCodeReady = !ilsp && (await codeReadyOpened(db, userId)).features.includes("final_exam");
   const [passed] = rowsOf(await db.execute(sql`SELECT score FROM final_exam_records WHERE user_id = ${userId} AND program_type = ${course} AND status = 'verified' LIMIT 1`));
   const [today] = rowsOf(await db.execute(sql`SELECT COUNT(*) AS n FROM life_support_exam_attempts WHERE user_id = ${userId} AND course = ${course} AND started_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)`));
@@ -87,7 +87,7 @@ export const lifeSupportProgressRouter = router({
     const status = await examEligibility(db, ctx.user.id, input.course);
     if (!status.eligible) throw new TRPCError({ code: "FORBIDDEN", message: status.reason ?? "Not available" });
     const questions = drawQuestions(input.course).map(q => ({ q, order: shuffledOrder() }));
-    const plan = JSON.stringify({ version: LIFE_SUPPORT_EXAM_BANK_VERSION, items: questions.map(x => ({ id: x.q.id, order: x.order })) });
+    const plan = JSON.stringify({ version: EXAM_BANK_VERSION[input.course], items: questions.map(x => ({ id: x.q.id, order: x.order })) });
     const expires = new Date(Date.now() + EXAM_MINUTES * 60 * 1000);
     const res: any = await db.execute(sql`INSERT INTO life_support_exam_attempts (user_id, course, question_ids, expires_at) VALUES (${ctx.user.id}, ${input.course}, ${plan}, ${expires})`);
     const attemptId = Number((Array.isArray(res) ? res[0] : res)?.insertId);
@@ -141,7 +141,7 @@ export const lifeSupportProgressRouter = router({
       phaseCounts: await loadPhaseCounts(db),
       requests: await summariseOpenRequests(db),
       stageEmails: { autoSince: (await getAutoSince(db))?.toISOString() ?? null, learnersEmailed: Number(sent?.learners ?? 0), stagesCongratulated: Number(sent?.stages ?? 0) },
-      exam: { live: await isExamLive(db), version: LIFE_SUPPORT_EXAM_BANK_VERSION, attempts: Number(exam?.attempts ?? 0), passed: Number(exam?.passed ?? 0) },
+      exam: { live: await isExamLive(db), liveByCourse: await examLiveByCourse(db), version: LIFE_SUPPORT_EXAM_BANK_VERSION, attempts: Number(exam?.attempts ?? 0), passed: Number(exam?.passed ?? 0) },
     };
   }),
 
@@ -197,13 +197,18 @@ export const lifeSupportProgressRouter = router({
 
   examBank: adminProcedure.query(() => ({ version: LIFE_SUPPORT_EXAM_BANK_VERSION, questions: LIFE_SUPPORT_EXAM_BANK })),
 
-  setExamLive: adminProcedure.input(z.object({ live: z.boolean() })).mutation(async ({ input }) => {
+  /** Opens or closes one course's exam. Without a course it means BLS and ACLS, as before. */
+  setExamLive: adminProcedure.input(z.object({ live: z.boolean(), course: examCourse.optional() })).mutation(async ({ input }) => {
     const db = await requireDb();
-    if (input.live) {
-      await db.insert(platformSettings).values({ settingKey: EXAM_LIVE_KEY, settingValue: LIFE_SUPPORT_EXAM_BANK_VERSION })
-        .onDuplicateKeyUpdate({ set: { settingValue: LIFE_SUPPORT_EXAM_BANK_VERSION } });
-    } else {
-      await db.delete(platformSettings).where(eq(platformSettings.settingKey, EXAM_LIVE_KEY));
+    const courses: ExamCourse[] = input.course ? [input.course] : ["bls", "acls"];
+    for (const course of courses) {
+      const key = examLiveKey(course);
+      if (input.live) {
+        await db.insert(platformSettings).values({ settingKey: key, settingValue: EXAM_BANK_VERSION[course] })
+          .onDuplicateKeyUpdate({ set: { settingValue: EXAM_BANK_VERSION[course] } });
+      } else {
+        await db.delete(platformSettings).where(eq(platformSettings.settingKey, key));
+      }
     }
     return { live: input.live };
   }),

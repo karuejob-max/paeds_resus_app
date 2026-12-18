@@ -106,22 +106,29 @@ export default function AdminLifeSupportProgress() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Life Support final exam (BLS, ACLS)</CardTitle>
+          <CardTitle className="text-base">Life Support final exams</CardTitle>
           <CardDescription>
-            For Life Support programme learners who do not need the AHA card. 20 questions drawn from the bank, 40 minutes, pass mark 84%, opens after Phase 2.
-            It is <strong>{o.exam.live ? "open to learners" : "closed until the questions are clinically reviewed"}</strong>. {o.exam.attempts} attempt(s), {o.exam.passed} passed.
+            For Life Support learners who do not need the AHA card. 20 questions drawn from each bank, 40 minutes, pass mark 84%, opens after Phase 2.
+            Each course has its own switch and stays closed until its questions are clinically reviewed. {o.exam.attempts} attempt(s), {o.exam.passed} passed.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setShowBank(v => !v)}>{showBank ? "Hide questions" : "Review the questions"}</Button>
-            <Button
-              variant={o.exam.live ? "outline" : "default"}
-              disabled={live.isPending}
-              onClick={() => { if (o.exam.live || window.confirm("Open the exam to learners? Confirm you have reviewed every question and answer.")) live.mutate({ live: !o.exam.live }); }}
-            >
-              {o.exam.live ? "Close the exam" : "I have reviewed the questions: open the exam"}
-            </Button>
+            {(["bls", "acls", "pals", "nrp", "hs"] as const).map((c) => {
+              const name = c === "hs" ? "Heartsaver" : c.toUpperCase();
+              const isLive = o.exam.liveByCourse?.[c] ?? o.exam.live;
+              return (
+                <Button
+                  key={c}
+                  variant={isLive ? "outline" : "default"}
+                  disabled={live.isPending}
+                  onClick={() => { if (isLive || window.confirm(`Open the ${name} exam to learners? Confirm you have reviewed every ${name} question and answer.`)) live.mutate({ live: !isLive, course: c }); }}
+                >
+                  {isLive ? `Close the ${name} exam` : `${name}: I have reviewed the questions, open the exam`}
+                </Button>
+              );
+            })}
           </div>
           {showBank && bank.data ? (
             <ol className="list-decimal pl-5 space-y-3">

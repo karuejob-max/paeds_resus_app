@@ -1824,12 +1824,15 @@ export const coursesRouter = router({
         if (document.documentType === "video_prework" && !input.documents.some(d => d.documentType === "precourse_assessment")) updates.precourseAssessmentCertificateUrl = stored.key;
       }
       // Code Ready (owner decision, 16 Dec 2026): a passing proof is accepted at once and spot checked afterwards.
-      const autoAccept = input.programType === "acls" && (await codeReadyOpened(db, ctx.user.id)).features.includes("acls_coursework")
-        && (await getAhaAccessDecision(db, ctx.user.id, "acls")).pathway === "code_ready";
+      // Owner decision, 19 Dec 2026: the prework is free, so a passing proof with both files is accepted at once for every
+      // learner and spot checked afterwards. Learners with an open cohort Phase 1 gate still go to their coordinator.
+      const [cohortGate] = await db.select({ id: institutionalStaffMembers.id }).from(institutionalStaffMembers)
+        .where(and(eq(institutionalStaffMembers.userId, ctx.user.id), eq(institutionalStaffMembers.phaseStatus, "phase_1"), isNull(institutionalStaffMembers.phase1ProofApprovedAt))).limit(1);
+      const autoAccept = !cohortGate;
       if (autoAccept) updates.elearningProofVerifiedAt = new Date();
       await db.update(enrollments).set(updates).where(eq(enrollments.id, proof.row.id));
-      void notifyOwner({ title: autoAccept ? "AHA prework accepted: spot check" : "AHA prework awaiting review", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). ${autoAccept ? "Accepted automatically (Code Ready); check it" : "Review it"} under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
-      return { success: true as const, message: autoAccept ? "Accepted. Your ACLS simulations are open." : "Your score and certificate were submitted privately. Phase 2 opens once a reviewer verifies them." };
+      void notifyOwner({ title: autoAccept ? "AHA prework accepted: spot check" : "AHA prework awaiting review", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). ${autoAccept ? "Accepted automatically; spot check it" : "Review it"} under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
+      return { success: true as const, message: autoAccept ? `Accepted. Your ${input.programType.toUpperCase()} simulations are open.` : "Your score and certificate were submitted privately. Phase 2 opens once a reviewer verifies them." };
     }),
 
   // ─────────────────────────────────────────────────────────────────────────
