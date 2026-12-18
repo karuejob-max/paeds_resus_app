@@ -23,6 +23,9 @@ export default function CodeReadyMovePanel() {
   const sendUpdates = trpc.codeReady.adminSendTeamUpdates.useMutation({ onSuccess: () => pendingUpdates.refetch() });
   const backfill = trpc.codeReady.adminBackfillCredits.useMutation();
   const buildTeams = trpc.codeReady.adminBuildFounderTeams.useMutation();
+  const finished = trpc.codeReady.adminGrandfatherPreview.useQuery(undefined, { retry: false });
+  const grandfather = trpc.codeReady.adminGrandfatherApply.useMutation({ onSuccess: () => finished.refetch() });
+  const toCredit = (finished.data ?? []).filter((r) => r.creditKes > 0 && !r.alreadyMoved);
   const skipped = move.data?.filter((r) => !r.moved) ?? [];
   const movable = (preview.data ?? []).filter((r) => !r.blocked && !r.alreadyMoved).length;
   return (
@@ -61,6 +64,27 @@ export default function CodeReadyMovePanel() {
           {buildTeams.data ? <p role="status">Made {buildTeams.data.founders} teams and placed {buildTeams.data.colleaguesPlaced} colleagues.</p> : null}
           {backfill.data ? <p role="status">Checked {backfill.data.checked} colleagues. Credited {backfill.data.granted} totalling {kes(backfill.data.totalKes)}.</p> : null}
           {[sendUpdates.error, backfill.error, buildTeams.error].filter(Boolean).map((e, i) => <p key={i} className="text-destructive" role="alert">{e!.message}</p>)}
+        </div>
+        <div className="space-y-1 rounded border p-3">
+          <p className="font-medium">Learners who finished with us before Code Ready</p>
+          <p className="text-muted-foreground">A current final certificate counts as paid: BLS is the first step (KES 1,000), ACLS is the whole KES 7,000. Nothing is guessed from payments. NERP and IERP learners are moved above, not here.</p>
+          <Button
+            variant="outline"
+            disabled={grandfather.isPending || !toCredit.length}
+            onClick={() => { if (window.confirm(`Count ${toCredit.length} learners as having paid for what they finished? Nothing is emailed.`)) grandfather.mutate(); }}
+          >
+            {toCredit.length ? `Count ${toCredit.length} finished learners as paid` : "No finished learner is waiting"}
+          </Button>
+          {grandfather.data ? <p role="status">Credited {grandfather.data.credited} learners, KES {grandfather.data.totalKes.toLocaleString("en-KE")} in total.</p> : null}
+          {grandfather.error ? <p className="text-destructive" role="alert">{grandfather.error.message}</p> : null}
+          <details>
+            <summary className="cursor-pointer">Who ({(finished.data ?? []).length})</summary>
+            <ul className="mt-1 space-y-1 text-xs">
+              {(finished.data ?? []).map((r) => (
+                <li key={r.userId}>{r.name}: {[r.done.bls ? "BLS" : "", r.done.acls ? "ACLS" : ""].filter(Boolean).join(" + ")} · on ledger KES {r.paidKes.toLocaleString("en-KE")} · {r.alreadyMoved ? "moved from NERP/IERP" : r.creditKes ? `add KES ${r.creditKes.toLocaleString("en-KE")}` : "nothing to add"}</li>
+              ))}
+            </ul>
+          </details>
         </div>
         {preview.isLoading ? <p>Reading the NERP and IERP records…</p> : null}
         {preview.error ? <p className="text-destructive" role="alert">{preview.error.message}</p> : null}

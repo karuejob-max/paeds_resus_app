@@ -332,19 +332,22 @@ export async function adminHandsOnOverview(db: Db) {
 
 /** Numbers a learner needs for "what next": payments and the team's day. */
 export async function learnerSteps(db: Db, userId: number) {
-  const [enrol] = await db.select({ paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
+  const [enrol] = await db.select({ paidKes: codeReadyEnrollments.paidKes, movedAt: codeReadyEnrollments.movedAt, keepsAclsCard: codeReadyEnrollments.keepsAclsCard }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   if (!enrol) return [];
   const rows = await db.execute(sql`SELECT programType, cognitiveModulesComplete AS cognitive, practicalSkillsSignedOff AS signed, elearningProofVerifiedAt AS proof
     FROM enrollments WHERE userId = ${userId} AND programType IN ('bls','acls') ORDER BY id`);
   const exams = await db.execute(sql`SELECT program_type AS programType FROM final_exam_records WHERE user_id = ${userId} AND status = 'verified' AND passed = 1`);
   const course = (p: string) => ((rows as any)[0] as any[]).filter((r) => r.programType === p).pop();
   const passed = new Set(((exams as any)[0] as any[]).map((r) => r.programType));
+  // The AHA prework only matters to someone getting the AHA ACLS card: included for moved learners who keep it, or bought as an eCard.
+  const orders = await db.execute(sql`SELECT 1 FROM codeReadyCardOrders WHERE userId = ${userId} AND card = 'acls' AND status = 'completed' LIMIT 1`);
+  const wantsAclsCard = (!!enrol.movedAt && enrol.keepsAclsCard !== false) || ((orders as any)[0] as any[]).length > 0 || !!course("acls")?.proof;
   const out: { key: string; label: string; done: boolean; href: string }[] = [];
   for (const p of ["bls", "acls"] as const) {
     const c = course(p);
     const P = p.toUpperCase();
     out.push({ key: `${p}-course`, label: `${P} coursework`, done: !!c?.cognitive, href: `/micro-course/${p}?programType=${p}` });
-    if (p === "acls") out.push({ key: "prework", label: "AHA prework: upload your score and certificate", done: !!c?.proof, href: "/aha-courses" });
+    if (p === "acls" && wantsAclsCard) out.push({ key: "prework", label: "AHA ACLS card: upload your prework score and certificate", done: !!c?.proof, href: "/aha-courses" });
     out.push({ key: `${p}-sims`, label: `${P} online simulations`, done: await simulationsDone(db, userId, p, null), href: `/simulation-hub?pathway=${p}&view=missions` });
   }
   out.push({ key: "hands-on", label: "Hands-on day", done: !!course("bls")?.signed && !!course("acls")?.signed, href: "/code-ready/team" });

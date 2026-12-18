@@ -32,6 +32,7 @@ import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-acces
 import { sendWelcomeNote } from "../lib/code-ready-welcome";
 import { pendingTeamUpdates, sendTeamUpdateNote, sendTeamUpdatesToAll } from "../lib/code-ready-team-update";
 import { buildFounderTeams } from "../lib/code-ready-teams";
+import { applyGrandfather, previewGrandfather } from "../lib/code-ready-grandfather";
 import { backfillColleagueCredits, firstNameOf, rewardSummary } from "../lib/code-ready-reward";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
@@ -320,6 +321,10 @@ export const codeReadyRouter = router({
 
   /** Admin: makes the team, with their colleagues in it, for every moved learner who already invited someone. Safe to repeat. */
   adminBuildFounderTeams: adminProcedure.mutation(async () => buildFounderTeams(await requireDb())),
+
+  /** Admin: learners who already finished BLS or ACLS with us, and what Code Ready would count them as having paid. */
+  adminGrandfatherPreview: adminProcedure.query(async () => previewGrandfather(await requireDb())),
+  adminGrandfatherApply: adminProcedure.mutation(async ({ ctx }) => applyGrandfather(await requireDb(), ctx.user.id)),
 
   /** Admin: applies the colleague credit for everyone who already qualifies. Safe to repeat. */
   adminBackfillCredits: adminProcedure.mutation(async () => backfillColleagueCredits(await requireDb())),

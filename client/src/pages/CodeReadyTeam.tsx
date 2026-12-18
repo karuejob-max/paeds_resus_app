@@ -58,7 +58,7 @@ export default function CodeReadyTeam() {
         data.legacy.pay ? <CodeReadyPayCard key={`${data.paidKes}-${data.legacy.keepsAclsCard}`} nextStepText={data.legacy.pay.wording} paidKes={data.paidKes} range={data.legacy.pay} onPaid={refresh} /> : null
       ) : data.nextStep && !offer.data ? <CodeReadyPayCard key={data.paidKes} nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam data={data} onDone={refresh} /> : null}
-      <CodeReadyAddOns />
+      <CodeReadyAddOns canBuy={data.paidKes > 0} />
     </div>
   );
 }
@@ -185,7 +185,7 @@ function RewardsCard({ rewards }: { rewards?: CodeReadyMe["rewards"] }) {
       <CardHeader>
         <CardTitle className="text-base">Your team rewards</CardTitle>
         <CardDescription>
-          {perColleagueKes > 0 ? `Each colleague who pays ${kes(qualifyingKes)} takes ${kes(perColleagueKes)} off your balance, up to ${kes(capKes)}. ` : ""}2 colleagues earn you a Paeds Resus PALS certificate; 5 earn PALS and NRP.
+          {perColleagueKes > 0 ? `Each colleague who pays ${kes(qualifyingKes)} takes ${kes(perColleagueKes)} off your balance, up to ${kes(capKes)}. ` : ""}2 colleagues give you free access to Paeds Resus PALS coursework and simulations; 5 add NRP.
         </CardDescription>
       </CardHeader>
       <CardContent className="text-sm">

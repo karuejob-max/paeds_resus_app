@@ -515,6 +515,25 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     await expect(as(uid(0)).codeReady.adminReferrals()).rejects.toThrow();
   });
 
+  it("counts a current BLS or ACLS final certificate as paid, once, and leaves moved learners alone", async () => {
+    const [b, a2, old] = [uid(45), uid(46), uid(47)];
+    await db.execute(sql`INSERT INTO certificates (enrollmentId, userId, recipientName, certificateNumber, programType, issueDate, expiryDate) VALUES
+      (9001, ${b}, 'B', 'GF-B', 'paeds_resus_bls_phase3', NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR)),
+      (9002, ${a2}, 'A', 'GF-A1', 'bls', NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR)),
+      (9003, ${a2}, 'A', 'GF-A2', 'acls', NOW(), DATE_ADD(NOW(), INTERVAL 1 YEAR)),
+      (9004, ${old}, 'O', 'GF-O', 'bls', NOW(), DATE_SUB(NOW(), INTERVAL 1 DAY))`);
+    const admin = as(ADMIN, "admin").codeReady;
+    const listed = await admin.adminGrandfatherPreview();
+    expect(listed.find((r) => r.userId === b)).toMatchObject({ creditKes: 1000 });
+    expect(listed.find((r) => r.userId === a2)).toMatchObject({ creditKes: 7000 });
+    expect(listed.find((r) => r.userId === old)).toBeUndefined(); // expired
+    expect(await admin.adminGrandfatherApply()).toMatchObject({ credited: expect.any(Number) });
+    expect((await as(b).codeReady.me()).paidKes).toBe(1000);
+    expect((await as(a2).codeReady.me()).paidKes).toBe(7000);
+    expect((await admin.adminGrandfatherApply()).credited).toBe(0);
+    await expect(as(uid(0)).codeReady.adminGrandfatherApply()).rejects.toThrow();
+  });
+
   it("moves everyone who can be moved, lists the rest, and is safe to repeat", async () => {
     await nerpLearner(uid(86), 30, 5000, 3000);
     await nerpLearner(uid(87), 31, 1000, 2500);
