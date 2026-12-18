@@ -9,7 +9,7 @@ let mutationOptions: { onSuccess?: (data?: unknown) => void | Promise<void> } = 
 
 vi.mock("wouter", async () => {
   const { createElement } = await import("react");
-  return { Link: ({ href, children, className }: { href: string; children?: unknown; className?: string }) => createElement("a", { href, className }, children as never) };
+  return { Link: ({ href, children, className, ...rest }: { href: string; children?: unknown; className?: string; "data-testid"?: string }) => createElement("a", { href, className, "data-testid": rest["data-testid"] }, children as never) };
 });
 
 vi.mock("@/lib/trpc", () => ({
@@ -196,5 +196,15 @@ describe("BLS simulations page", () => {
     playUntil(FULL_RUN);
     await act(async () => { await mutationOptions.onSuccess?.({ challengePath: "/bls-challenge/b1.x?ref=abc" }); });
     expect(screen.getByTestId("run-my-code").textContent).not.toContain("building your team");
+  });
+
+  it("links a Code Ready learner to the ward board, and nobody else", () => {
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: { nextStep: null } };
+    render(<BlsPractice />);
+    expect(screen.getByTestId("bls-ward-board-link").getAttribute("href")).toBe("/code-ready/board");
+    cleanup();
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
+    render(<BlsPractice />);
+    expect(screen.queryByTestId("bls-ward-board-link")).toBeNull();
   });
 });

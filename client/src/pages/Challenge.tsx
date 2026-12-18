@@ -23,7 +23,12 @@ export function compareToChallenge(mine: number, theirs: number): string {
 
 /** "Run my code": a colleague's link. The case runs entirely in this browser with the same scoring as the platform; nothing is saved and no account is needed. */
 export default function Challenge({ token }: { token: string }) {
-  const q = trpc.challenge.verify.useQuery({ token }, { retry: false });
+  // The invite code in the link stays with the visitor through sign-up, so the colleague who shared it is credited and, if the visitor has no team yet, they join the sharer's.
+  const search = typeof window === "undefined" ? "" : window.location.search;
+  const ref = new URLSearchParams(search).get("ref") ?? undefined;
+  const q = trpc.challenge.verify.useQuery({ token, ref }, { retry: false });
+  // Best effort: the visitor's result never depends on this. No score is sent: an ACLS run is real-time and is not replayed on the server.
+  const tell = trpc.challenge.recordAclsAttempt.useMutation();
   const claim = q.data;
   const [state, setState] = useState<AdultAclsState | null>(null);
   const [result, setResult] = useState<{ state: AdultAclsState; breakdown: AdultAclsScoreBreakdown } | null>(null);
@@ -50,6 +55,7 @@ export default function Challenge({ token }: { token: string }) {
     const next = await act({ type: "end_rehearsal" });
     if (!next || (next.patient.phase !== "ended" && next.patient.phase !== "failed")) return;
     setResult({ state: next, breakdown: getAdultAclsScoreBreakdown(next) });
+    if (ref) tell.mutate({ token, ref });
     setState(null);
   };
 
@@ -64,7 +70,7 @@ export default function Challenge({ token }: { token: string }) {
         <ul className="space-y-1">{d.checks.map((c) => <li key={c.id} className="flex gap-2"><span aria-hidden>{c.met ? "✅" : "❌"}</span><span><strong>{c.label}.</strong> <span className="text-slate-600">{c.detail}</span></span></li>)}</ul>
         {d.nextTime.length > 0 && <div><p className="font-semibold">Next time</p><ul className="list-disc pl-5">{d.nextTime.map((t) => <li key={t}>{t}</li>)}</ul></div>}
         <p className="rounded-md border bg-slate-50 p-2 text-xs text-slate-600">This was a practice run in your browser. It was not saved, and it is not a certificate. Create a free account to keep your results and train on the full set of cases.</p>
-        <div className="flex flex-wrap gap-2"><Button asChild><Link href="/register">Create a free account to save your results</Link></Button><Button variant="outline" onClick={begin}>Run it again</Button></div>
+        <div className="flex flex-wrap gap-2"><Button asChild><Link href={`/register${search}`}>{claim.sharerOnCodeReady ? "Create a free account and join your colleague" : "Create a free account to save your results"}</Link></Button>{claim.sharerOnCodeReady && <Button asChild variant="outline"><Link href="/code-ready">See how Code Ready works</Link></Button>}<Button variant="outline" onClick={begin}>Run it again</Button></div>
       </CardContent></Card>
     </div>;
   }
@@ -72,6 +78,8 @@ export default function Challenge({ token }: { token: string }) {
     <p className="text-xs font-semibold uppercase tracking-widest text-indigo-700">Run my code</p>
     <h1 className="text-2xl font-semibold">A colleague scored {claim.score}% on this case in {formatRunTime(claim.seconds)}.</h1>
     <p className="text-slate-700">Same patient, same rhythm, same scoring. About two minutes. No signup needed. You lead the team and decide what happens next.</p>
+    {claim.sharerOnCodeReady && <p className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-950" data-testid="challenge-team">Your colleague is getting their team Code Ready, and sent you this to see how you would do. Play it, then join them. If you are not in a team yet you will join theirs; if you already are, nothing about your team changes.</p>}
+    {ref && <p className="text-xs text-slate-600" data-testid="challenge-told">When you finish, your colleague is told that someone ran their case. Your name and your score are not shared.</p>}
     <Button size="lg" onClick={begin}>Start the challenge</Button>
     <p className="text-xs text-slate-500">Synthetic training simulation. Not a real patient, and it does not prove competence or issue a credential.</p>
   </div>;

@@ -11,7 +11,7 @@ export function ChallengeShare({ path, scenarioId, score, seconds = 0, kind = "a
   const bls = kind === "bls";
   const [busy, setBusy] = useState(false);
   const url = `${window.location.origin}${path}`;
-  const message = bls ? blsChallengeMessage(score, url, team) : challengeMessage(score, url);
+  const message = bls ? blsChallengeMessage(score, url, team) : challengeMessage(score, url, team);
   const whatsapp = () => window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); toast.success("Challenge link copied"); } catch { toast.error("Could not copy. Select the link and copy it."); }
