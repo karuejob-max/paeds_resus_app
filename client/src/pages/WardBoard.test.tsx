@@ -20,6 +20,7 @@ const make = (seatsLeft: number) => ({
   headline: "Amina's team has cleared 1 of 3 situations.",
   board: buildWardBoard({ tracks: boardTracks, members, nowMs: Date.now(), attempts: [attempt(1, first, 90), attempt(2, first, 40)] }),
   inviteCode: "xyz123",
+  challenge: null as any,
 });
 
 describe("WardBoard", () => {
@@ -50,5 +51,19 @@ describe("WardBoard", () => {
   });
   it("words the invite plainly", () => {
     expect(inviteMessage("Amina's team", "https://x/code-ready?ref=abc")).toContain("https://x/code-ready?ref=abc");
+  });
+
+  it("shows this week's challenge and how many have cleared it", () => {
+    data = { ...make(6), challenge: { trackId: "bls_world", scenarioId: first, title: "Choking", playPath: "/play/x", mode: "first_clear", reason: "Nobody on the team has played it yet.", bestToBeat: null, weekKey: "2026-12-14", clearedThisWeek: ["Brian"], memberCount: 2, everyoneCleared: false } };
+    render(<WardBoard />);
+    expect(screen.getByTestId("ward-challenge").textContent).toContain("This week's ward challenge");
+    expect(screen.getByTestId("ward-challenge-progress").textContent).toContain("1 of 2 on the team have cleared it this week: Brian");
+  });
+  it("congratulates the team when everyone has done it, and has no play button then", () => {
+    data = { ...make(6), challenge: { trackId: "bls_world", scenarioId: first, title: "Choking", playPath: "/play/x", mode: "beat_best", reason: "r", bestToBeat: { score: 72, firstName: "Brian" }, weekKey: "2026-12-14", clearedThisWeek: ["Amina", "Brian"], memberCount: 2, everyoneCleared: true } };
+    render(<WardBoard />);
+    expect(screen.getByTestId("ward-challenge").textContent).toContain("Beat Brian's 72% on Choking");
+    expect(screen.getByTestId("ward-challenge-progress").textContent).toContain("Everyone on the team has done it this week");
+    expect(screen.getByTestId("ward-challenge").querySelector("a")).toBeNull();
   });
 });
