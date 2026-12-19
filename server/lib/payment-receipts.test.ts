@@ -29,3 +29,20 @@ describe("payment receipts and thank-you", () => {
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
   });
 });
+
+describe("Code Ready receipt", () => {
+  const receipt: ReceiptData = {
+    source: "codeready", paymentId: 7, userId: 1, receiptNumber: "PR-202612-C000007", paidAt: new Date("2026-12-16T09:00:00Z"),
+    amountKes: 1000, mpesaReceipt: "ABC123", phone: "254712345678", program: "code_ready", title: "Code Ready",
+    detail: "Payment towards BLS and ACLS", paidToDateKes: 1000, totalKes: 7000, balanceKes: 6000, learnerName: "Test Nurse", email: "t@example.com",
+  };
+
+  it("points at the team page and the next step, without the NERP or IERP invitation", () => {
+    const mail = buildThankYouEmail(receipt, { baseUrl: "https://example.test", code: "X", referrals: 0 });
+    expect(mail.text).toContain("https://example.test/code-ready/team");
+    expect(mail.html).toContain("Bring a colleague into your cohort");
+    expect(mail.html).toContain("KES 2,000 opens ACLS");
+    expect(mail.text).not.toContain("nerp-acls");
+    expect(mail.html).not.toContain("nerp-acls");
+  });
+});

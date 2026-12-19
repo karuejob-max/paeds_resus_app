@@ -193,6 +193,11 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
                   </div>
                   <Badge variant="outline" className={activation.status === "failed_escalation" ? "border-amber-300 text-amber-800" : "border-teal-200 text-teal-800"}>{label(activation.status)}</Badge>
                 </div>
+                {"pagedCount" in activation && activation.pagedCount > 0 && (
+                  <p className="text-xs text-slate-700" data-testid={`activation-paged-${activation.id}`}>
+                    {activation.pagedCount} paged from the shift team{activation.notYetAcceptedCount > 0 ? ` · ${activation.notYetAcceptedCount} had not accepted their shift role` : ""}
+                  </p>
+                )}
                 {activation.status === "failed_escalation" && <p className="text-xs text-amber-800 flex items-center gap-2"><AlertTriangle className="h-4 w-4" />No active responder membership was available when this event was triggered.</p>}
                 {action?.state === "closed" ? (
                   <div className="space-y-2" data-testid={`activation-debrief-${activation.id}`}>

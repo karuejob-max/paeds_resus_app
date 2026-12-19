@@ -38,6 +38,8 @@ import {
 } from "../lib/institution-access";
 import { assertInstitutionAccountScope } from "../lib/institution-account-scopes";
 import { assertCanManageDepartmentHead } from "../lib/institution-role-authority";
+import { notifyAppointerOfRoleResponse } from "../lib/role-response-notice";
+import { memberWorkspacePath } from "../../shared/member-workspace-link";
 import { isMissingTableError } from "../lib/is-missing-db-table";
 import { evaluateClinicalLicenceRows } from "../lib/professional-credential-safety";
 import { expiredCredentialBlocksVerification } from "../lib/licence-facts";
@@ -231,6 +233,9 @@ function latestCredential(
 }
 
 import { isNursingDivisionAdministrator } from "../lib/nursing-division";
+import { activeDeputyHead, clearHeadAwayValues, endDeputyWithHeadValues } from "../lib/department-head-deputy";
+import { formatAwayDate, headAwayState, validateHeadAway } from "../../shared/head-away";
+import { nairobiToday } from "../../shared/duty-rota";
 
 export async function getCredentialAccess(
   db: AppDb,
@@ -289,10 +294,7 @@ export async function getCredentialAccess(
               eq(institutionDepartmentHeads.userId, user.id),
               eq(institutionDepartmentHeads.assignmentStatus, "active")
             ),
-            and(
-              eq(institutionDepartmentHeads.deputyUserId, user.id),
-              eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")
-            )
+            activeDeputyHead(user.id)
           )
         )
       );
@@ -343,6 +345,45 @@ export async function getCredentialAccess(
     message:
       "You do not have credential or departmental accountability access for this institution.",
   });
+}
+
+/** "Male Surgical at Consolata Hospital Mathari", for notices that otherwise showed a bare department number. */
+async function departmentPlace(db: AppDb, institutionId: number, departmentId: number): Promise<string> {
+  const [row] = await db
+    .select({ department: facilityDepartments.departmentName, hospital: institutionalAccounts.companyName })
+    .from(facilityDepartments)
+    .leftJoin(institutionalAccounts, eq(institutionalAccounts.id, facilityDepartments.institutionId))
+    .where(and(eq(facilityDepartments.id, departmentId), eq(facilityDepartments.institutionId, institutionId)))
+    .limit(1);
+  const department = row?.department?.trim() || "your department";
+  return row?.hospital?.trim() ? `${department} at ${row.hospital.trim()}` : department;
+}
+
+/** Tells someone that a Departmental Head or Deputy role they held has ended. Best effort. */
+async function notifyHeadRoleEnded(
+  db: AppDb,
+  input: { userId: number; institutionId: number; departmentId: number; assignmentId: number; deputy: boolean; reason: string },
+) {
+  try {
+    const place = await departmentPlace(db, input.institutionId, input.departmentId);
+    const role = input.deputy ? "Deputy Departmental Head" : "Departmental Head";
+    await db.insert(inAppNotifications).values({
+      userId: input.userId,
+      type: "institution_role_assignment",
+      domain: "role",
+      severity: "info",
+      requiresAction: false,
+      title: `Your ${role} role has ended`,
+      body: `Your ${role} role for ${place} has ended. ${input.reason}`.slice(0, 1000),
+      actionUrl: "/my-shift?tab=team",
+      relatedId: input.assignmentId,
+      dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: input.deputy ? "deputy_department_head" : "department_head", assignmentId: input.assignmentId, action: "role_ended" }),
+      dedupeKey: `institution-role:${input.deputy ? "deputy-department-head" : "department-head"}-ended:${input.assignmentId}:${input.userId}:${Date.now()}`,
+      read: false,
+    });
+  } catch (error) {
+    console.error("[department-head] could not send the role-ended notice", error);
+  }
 }
 
 function activeAssignmentKey(
@@ -481,7 +522,7 @@ export const institutionAccountabilityRouter = router({
           eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
           or(
             and(eq(institutionDepartmentHeads.userId, ctx.user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-            and(eq(institutionDepartmentHeads.deputyUserId, ctx.user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+            activeDeputyHead(ctx.user.id),
           ),
         ));
       const headIds = new Set(headRows.map(row => row.departmentId));
@@ -497,18 +538,33 @@ export const institutionAccountabilityRouter = router({
           admin || division ? sql`1=1` : inArray(facilityDepartments.id, Array.from(headIds)),
         ))
         .orderBy(asc(facilityDepartments.departmentName));
-      if (!departmentRows.length) return { canManage: true as const, departments: [] as never[] };
+      if (!departmentRows.length) return { canManage: true as const, today: nairobiToday(), departments: [] as never[] };
       // The workspace narrows this board: a Head working as Head sees their own department, not every department's team.
       const lensScope = await resolveInstitutionScope(db, ctx.user, input.institutionId);
       if (lensScope.kind === "chair" || lensScope.kind === "none") return { canManage: false as const, departments: [] as never[] };
       if (lensScope.kind === "department" && lensScope.departmentIds) {
         const keep = new Set(lensScope.departmentIds);
         for (let index = departmentRows.length - 1; index >= 0; index--) if (!keep.has(departmentRows[index].id)) departmentRows.splice(index, 1);
-        if (!departmentRows.length) return { canManage: true as const, departments: [] as never[] };
+        if (!departmentRows.length) return { canManage: true as const, today: nairobiToday(), departments: [] as never[] };
       }
       const departmentIds = departmentRows.map(row => row.id);
 
-      const [ercoRows, cpdRows, staffRows] = await Promise.all([
+      const [headBoardRows, ercoRows, cpdRows, staffRows] = await Promise.all([
+        db.select({
+          id: institutionDepartmentHeads.id,
+          departmentId: institutionDepartmentHeads.departmentId,
+          userId: institutionDepartmentHeads.userId,
+          assignmentStatus: institutionDepartmentHeads.assignmentStatus,
+          deputyUserId: institutionDepartmentHeads.deputyUserId,
+          deputyAssignmentStatus: institutionDepartmentHeads.deputyAssignmentStatus,
+          headAwayFrom: institutionDepartmentHeads.headAwayFrom,
+          headAwayUntil: institutionDepartmentHeads.headAwayUntil,
+          headAwayNote: institutionDepartmentHeads.headAwayNote,
+        }).from(institutionDepartmentHeads).where(and(
+          eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
+          inArray(institutionDepartmentHeads.departmentId, departmentIds),
+          inArray(institutionDepartmentHeads.assignmentStatus, ["active", "pending_acceptance"]),
+        )).orderBy(desc(institutionDepartmentHeads.id)),
         db.select().from(institutionDepartmentResponseCoordinators).where(and(
           eq(institutionDepartmentResponseCoordinators.institutionId, input.institutionId),
           inArray(institutionDepartmentResponseCoordinators.departmentId, departmentIds),
@@ -538,6 +594,7 @@ export const institutionAccountabilityRouter = router({
           .orderBy(asc(institutionalStaffMembers.staffName)),
       ]);
       const userIds = Array.from(new Set([
+        ...headBoardRows.flatMap(row => [row.userId, row.deputyUserId]),
         ...ercoRows.flatMap(row => [row.coordinatorUserId, row.deputyUserId]),
         ...cpdRows.flatMap(row => [row.userId, row.deputyUserId]),
       ].filter((id): id is number => id != null)));
@@ -551,15 +608,34 @@ export const institutionAccountabilityRouter = router({
       };
       const holder = (userId: number | null, status: string | null) =>
         userId == null ? null : { userId, name: nameOf(userId) ?? "Unnamed", status: (status ?? "pending_acceptance") as "pending_acceptance" | "active" | "declined" | "ended" };
+      const today = nairobiToday();
       return {
         canManage: true as const,
+        today,
         departments: departmentRows.map(department => {
           const erco = ercoRows.find(row => row.departmentId === department.id);
           const cpd = cpdRows.find(row => row.departmentId === department.id);
+          const head = headBoardRows.find(row => row.departmentId === department.id);
+          // Only the accepted Head (or an administrator or the Nursing Division) chooses the Deputy; a Deputy does not.
+          const viewerIsHead = head?.userId === ctx.user.id && head.assignmentStatus === "active";
+          const awayWindow = { from: head?.headAwayFrom ?? null, until: head?.headAwayUntil ?? null };
+          const awayState = head ? headAwayState(awayWindow, today) : "none";
           return {
             departmentId: department.id,
             departmentName: department.name,
             iersReady: Boolean(department.iersReady),
+            head: head ? {
+              assignmentId: head.id,
+              primary: holder(head.userId, head.assignmentStatus),
+              deputy: head.deputyAssignmentStatus === "ended" ? null : holder(head.deputyUserId, head.deputyAssignmentStatus),
+              // Past periods are dropped; the Deputy is acting head only while the Head is away now.
+              away: awayState === "away_now" || awayState === "upcoming"
+                ? { from: awayWindow.from as string, until: awayWindow.until as string, note: head.headAwayNote ?? null, state: awayState }
+                : null,
+            } : null,
+            canAppointDeputyHead: Boolean(head) && (admin || division || viewerIsHead),
+            // The accepted Head sets their own away dates; administrators and the Nursing Division can too.
+            canSetHeadAway: Boolean(head) && head?.assignmentStatus === "active" && (admin || division || viewerIsHead),
             erco: erco ? {
               assignmentId: erco.id,
               primary: holder(erco.coordinatorUserId, erco.assignmentStatus),
@@ -622,10 +698,7 @@ export const institutionAccountabilityRouter = router({
                 eq(institutionDepartmentHeads.userId, ctx.user.id),
                 eq(institutionDepartmentHeads.assignmentStatus, "active")
               ),
-              and(
-                eq(institutionDepartmentHeads.deputyUserId, ctx.user.id),
-                eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")
-              )
+              activeDeputyHead(ctx.user.id)
             )
           )
         );
@@ -1842,7 +1915,7 @@ export const institutionAccountabilityRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
-      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId, input.departmentId);
+      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId, input.departmentId, input.assignmentRole);
       const [department] = await db
         .select({ id: facilityDepartments.id })
         .from(facilityDepartments)
@@ -1882,7 +1955,7 @@ export const institutionAccountabilityRouter = router({
 
       if (input.assignmentRole === "deputy") {
         const [primary] = await db
-          .select({ id: institutionDepartmentHeads.id, userId: institutionDepartmentHeads.userId, deputyUserId: institutionDepartmentHeads.deputyUserId })
+          .select({ id: institutionDepartmentHeads.id, userId: institutionDepartmentHeads.userId, deputyUserId: institutionDepartmentHeads.deputyUserId, deputyAssignmentStatus: institutionDepartmentHeads.deputyAssignmentStatus })
           .from(institutionDepartmentHeads)
           .where(and(
             eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
@@ -1894,6 +1967,7 @@ export const institutionAccountabilityRouter = router({
         if (!primary) throw new TRPCError({ code: "BAD_REQUEST", message: "Appoint the Head first (they can accept later), then add the Deputy." });
         if (primary.userId === input.userId) throw new TRPCError({ code: "BAD_REQUEST", message: "The Deputy Departmental Head must be different from the primary." });
         if (primary.deputyUserId === input.userId) return { success: true as const, assignmentId: primary.id, action: "unchanged" as const, assignmentRole: "deputy" as const };
+        const replacedDeputyUserId = primary.deputyUserId != null && primary.deputyAssignmentStatus !== "ended" && primary.deputyAssignmentStatus !== "declined" ? primary.deputyUserId : null;
         await db.update(institutionDepartmentHeads).set({
           deputyUserId: input.userId,
           deputyAssignmentStatus: "pending_acceptance",
@@ -1908,12 +1982,16 @@ export const institutionAccountabilityRouter = router({
           institutionalAccountId: input.institutionId,
           departmentId: input.departmentId,
           assignmentId: primary.id,
-          eventType: "assigned",
-          previousUserId: null,
+          eventType: replacedDeputyUserId ? "reassigned" : "assigned",
+          previousUserId: replacedDeputyUserId,
           currentUserId: input.userId,
           actorUserId: ctx.user.id,
           note: input.note ?? "Deputy Departmental Head assigned.",
         });
+        if (replacedDeputyUserId) {
+          await notifyHeadRoleEnded(db, { userId: replacedDeputyUserId, institutionId: input.institutionId, departmentId: input.departmentId, assignmentId: primary.id, deputy: true, reason: "Someone else has been appointed Deputy." });
+        }
+        const deputyPlace = await departmentPlace(db, input.institutionId, input.departmentId);
         await db.insert(inAppNotifications).values({
           userId: input.userId,
           type: "institution_role_assignment",
@@ -1921,8 +1999,8 @@ export const institutionAccountabilityRouter = router({
           severity: "action_required",
           requiresAction: true,
           title: "Deputy Departmental Head role assigned — acceptance required",
-          body: `You were assigned Deputy Departmental Head for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Deputy Departmental Head for ${deputyPlace}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
           relatedId: primary.id,
           dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "deputy_department_head", assignmentId: primary.id, action: "accept_or_decline" }),
           dedupeKey: `institution-role:deputy-department-head:${primary.id}:${input.userId}`,
@@ -1970,6 +2048,8 @@ export const institutionAccountabilityRouter = router({
               activeAssignmentKey: null,
               endedAt: new Date(),
               updatedAt: new Date(),
+              // The Deputy served this Head; a new Head starts without one rather than inheriting authority.
+              ...endDeputyWithHeadValues(),
             })
             .where(eq(institutionDepartmentHeads.id, active.id));
           await tx.insert(institutionDepartmentHeadEvents).values({
@@ -2016,6 +2096,7 @@ export const institutionAccountabilityRouter = router({
               declineReason: null,
               endedAt: null,
               updatedAt: new Date(),
+              ...endDeputyWithHeadValues(),
             })
             .where(eq(institutionDepartmentHeads.id, endedForUser.id));
         } else {
@@ -2094,10 +2175,24 @@ export const institutionAccountabilityRouter = router({
           assignmentId,
           action: active ? ("reassigned" as const) : ("assigned" as const),
           assignmentRole: "primary" as const,
+          replaced: active
+            ? {
+                assignmentId: active.id,
+                headUserId: active.userId !== input.userId ? active.userId : null,
+                deputyUserId: active.deputyUserId != null && active.deputyAssignmentStatus !== "ended" && active.deputyAssignmentStatus !== "declined" ? active.deputyUserId : null,
+              }
+            : null,
         };
       });
       if (result.action !== "unchanged") {
-        const [headDept] = await db.select({ name: facilityDepartments.departmentName }).from(facilityDepartments).where(eq(facilityDepartments.id, input.departmentId)).limit(1);
+        const replaced = "replaced" in result ? result.replaced : null;
+        if (replaced?.headUserId) {
+          await notifyHeadRoleEnded(db, { userId: replaced.headUserId, institutionId: input.institutionId, departmentId: input.departmentId, assignmentId: replaced.assignmentId, deputy: false, reason: "A new Departmental Head has been appointed." });
+        }
+        if (replaced?.deputyUserId && replaced.deputyUserId !== input.userId) {
+          await notifyHeadRoleEnded(db, { userId: replaced.deputyUserId, institutionId: input.institutionId, departmentId: input.departmentId, assignmentId: replaced.assignmentId, deputy: true, reason: "A new Departmental Head has been appointed, and a Deputy is appointed afresh for each Head." });
+        }
+        const headPlace = await departmentPlace(db, input.institutionId, input.departmentId);
         await db.insert(inAppNotifications).values({
           userId: input.userId,
           type: "institution_role_assignment",
@@ -2105,8 +2200,8 @@ export const institutionAccountabilityRouter = router({
           severity: "action_required",
           requiresAction: true,
           title: "Departmental Head role assigned — acceptance required",
-          body: `You were assigned Departmental Head for ${headDept?.name ?? "your department"}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Departmental Head for ${headPlace}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
           relatedId: result.assignmentId,
           dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "department_head", assignmentId: result.assignmentId, action: "accept_or_decline" }),
           dedupeKey: `institution-role:department-head:${result.assignmentId}:${input.userId}`,
@@ -2172,12 +2267,110 @@ export const institutionAccountabilityRouter = router({
       if (input.response === "decline" && !input.declineReason) throw new TRPCError({ code: "BAD_REQUEST", message: "Provide a reason when declining the role." });
       await db.update(institutionDepartmentHeads).set(input.roleKey === "deputy_department_head"
         ? (input.response === "accept" ? { deputyAssignmentStatus: "active" as const, deputyAcceptedAt: new Date(), deputyDeclinedAt: null, deputyDeclineReason: null, updatedAt: new Date() } : { deputyAssignmentStatus: "declined" as const, deputyAcceptedAt: null, deputyDeclinedAt: new Date(), deputyDeclineReason: input.declineReason, updatedAt: new Date() })
-        : (input.response === "accept" ? { assignmentStatus: "active" as const, acceptedAt: new Date(), declinedAt: null, declineReason: null, updatedAt: new Date() } : { assignmentStatus: "declined" as const, acceptedAt: null, declinedAt: new Date(), declineReason: input.declineReason, activeAssignmentKey: null, updatedAt: new Date() })
+        : (input.response === "accept" ? { assignmentStatus: "active" as const, acceptedAt: new Date(), declinedAt: null, declineReason: null, updatedAt: new Date() } : { assignmentStatus: "declined" as const, acceptedAt: null, declinedAt: new Date(), declineReason: input.declineReason, activeAssignmentKey: null, updatedAt: new Date(), ...endDeputyWithHeadValues() })
       ).where(eq(institutionDepartmentHeads.id, assignment.id));
+      if (input.roleKey === "department_head" && input.response === "decline" && assignment.deputyUserId != null && assignment.deputyAssignmentStatus !== "ended" && assignment.deputyAssignmentStatus !== "declined") {
+        await notifyHeadRoleEnded(db, { userId: assignment.deputyUserId, institutionId: assignment.institutionalAccountId, departmentId: assignment.departmentId, assignmentId: assignment.id, deputy: true, reason: "The Departmental Head appointment was declined." });
+      }
+      const headDeputy = input.roleKey === "deputy_department_head";
+      await notifyAppointerOfRoleResponse(db, {
+        appointerUserId: headDeputy ? (assignment.deputyAssignedByUserId ?? assignment.assignedByUserId) : assignment.assignedByUserId,
+        responderUserId: ctx.user.id,
+        institutionId: assignment.institutionalAccountId,
+        departmentId: assignment.departmentId,
+        assignmentId: assignment.id,
+        roleKey: input.roleKey,
+        roleLabel: headDeputy ? "Deputy Departmental Head" : "Departmental Head",
+        response: input.response,
+        declineReason: input.declineReason,
+        actionUrl: `/institution?institutionId=${assignment.institutionalAccountId}&section=accountability`,
+      });
       return { success: true as const, assignmentStatus: input.response === "accept" ? "active" as const : "declined" as const };
     }),
 
   /** Institution administrator ends an appointment without deleting history. */
+  /**
+   * Away cover. The accepted Head (or an administrator, or the Nursing Division) sets the dates the
+   * Head is away, or clears them. The Deputy works alongside the Head at all times; during these
+   * dates the Deputy shows as acting head. The Deputy is told, and so is the Head when someone else sets it.
+   */
+  setDepartmentHeadAway: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      assignmentId: z.number().int().positive(),
+      awayFrom: z.string().trim().max(10).nullable(),
+      awayUntil: z.string().trim().max(10).nullable(),
+      note: z.string().trim().max(200).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
+      const [assignment] = await db
+        .select()
+        .from(institutionDepartmentHeads)
+        .where(and(
+          eq(institutionDepartmentHeads.id, input.assignmentId),
+          eq(institutionDepartmentHeads.institutionalAccountId, input.institutionId),
+        ))
+        .limit(1);
+      // Same authority as choosing the Deputy: the accepted Head of this department, an administrator or the Nursing Division.
+      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId, assignment?.departmentId ?? undefined, "deputy");
+      if (!assignment || assignment.assignmentStatus !== "active") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Away dates can be set only for a Head who has accepted their appointment." });
+      }
+      const clearing = !input.awayFrom && !input.awayUntil;
+      const today = nairobiToday();
+      if (!clearing) {
+        if (!input.awayFrom || !input.awayUntil) throw new TRPCError({ code: "BAD_REQUEST", message: "Give both the first day away and the last day away." });
+        const problem = validateHeadAway(input.awayFrom, input.awayUntil, today);
+        if (problem) throw new TRPCError({ code: "BAD_REQUEST", message: problem });
+      }
+      await db
+        .update(institutionDepartmentHeads)
+        .set(clearing
+          ? { ...clearHeadAwayValues(), headAwaySetByUserId: ctx.user.id, headAwaySetAt: new Date(), updatedAt: new Date() }
+          : { headAwayFrom: input.awayFrom, headAwayUntil: input.awayUntil, headAwayNote: input.note?.trim() || null, headAwaySetByUserId: ctx.user.id, headAwaySetAt: new Date(), updatedAt: new Date() })
+        .where(eq(institutionDepartmentHeads.id, assignment.id));
+      // Who set or cleared the dates, and when, is kept on the appointment (headAwaySetByUserId, headAwaySetAt).
+
+      const wasAway = Boolean(assignment.headAwayFrom && assignment.headAwayUntil && headAwayState({ from: assignment.headAwayFrom, until: assignment.headAwayUntil }, today) !== "past");
+      if (clearing && !wasAway) return { success: true as const, cleared: true as const };
+      try {
+        const place = await departmentPlace(db, input.institutionId, assignment.departmentId);
+        const [headUser] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, assignment.userId)).limit(1);
+        const headName = headUser?.name?.trim() || headUser?.email || "Your Departmental Head";
+        const period = clearing ? "" : `${formatAwayDate(input.awayFrom!)} to ${formatAwayDate(input.awayUntil!)}`;
+        const recipients: Array<{ userId: number; title: string; body: string }> = [];
+        if (assignment.deputyUserId && assignment.deputyAssignmentStatus === "active") {
+          recipients.push(clearing
+            ? { userId: assignment.deputyUserId, title: "Away cover cancelled", body: `${headName} is no longer marked away from ${place}, so you are not acting head. You still work alongside them as Deputy.` }
+            : { userId: assignment.deputyUserId, title: "You will be acting head", body: `${headName} is away from ${place} ${period}. You show as acting head for those dates. You already have the same access to the department's team, rota, CPD sessions and drills.` });
+        }
+        if (ctx.user.id !== assignment.userId) {
+          recipients.push({ userId: assignment.userId, title: clearing ? "Your away dates were cleared" : "Your away dates were set", body: clearing ? `Your away dates for ${place} were cleared.` : `You are marked away from ${place} ${period}. Your Deputy shows as acting head for those dates.` });
+        }
+        for (const recipient of recipients) {
+          await db.insert(inAppNotifications).values({
+            userId: recipient.userId,
+            type: "institution_role_assignment",
+            domain: "role",
+            severity: "info",
+            requiresAction: false,
+            title: recipient.title,
+            body: recipient.body.slice(0, 1000),
+            actionUrl: "/my-shift?tab=team",
+            relatedId: assignment.id,
+            dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: assignment.departmentId, roleKey: "deputy_department_head", assignmentId: assignment.id, action: clearing ? "head_away_cleared" : "head_away_set" }),
+            dedupeKey: `institution-role:head-away:${assignment.id}:${recipient.userId}:${clearing ? "cleared" : `${input.awayFrom}:${input.awayUntil}`}:${Date.now()}`,
+            read: false,
+          });
+        }
+      } catch (error) {
+        console.error("[department-head] could not send the away-cover notice", error);
+      }
+      return { success: true as const, cleared: clearing };
+    }),
+
   endDepartmentHead: protectedProcedure
     .input(
       z.object({
@@ -2190,7 +2383,6 @@ export const institutionAccountabilityRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       await assertInstitutionScopedAccess(db, ctx.user, input.institutionId);
-      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId);
       const [assignment] = await db
         .select()
         .from(institutionDepartmentHeads)
@@ -2204,6 +2396,9 @@ export const institutionAccountabilityRouter = router({
           )
         )
         .limit(1);
+      // Checked against the appointment's own department: a Head may end their Deputy, and only an
+      // administrator may end the Nursing Division's Head. Unknown appointments fail the same way.
+      await assertCanManageDepartmentHead(db, ctx.user, input.institutionId, assignment?.departmentId ?? undefined, input.role);
       if (!assignment || (input.role === "primary" && assignment.assignmentStatus === "ended"))
         throw new TRPCError({
           code: "NOT_FOUND",
@@ -2231,6 +2426,7 @@ export const institutionAccountabilityRouter = router({
           actorUserId: ctx.user.id,
           note: `Deputy ended: ${input.note}`,
         });
+        await notifyHeadRoleEnded(db, { userId: assignment.deputyUserId, institutionId: input.institutionId, departmentId: assignment.departmentId, assignmentId: assignment.id, deputy: true, reason: `Reason given: ${input.note}` });
         return { success: true as const };
       }
       await db.transaction(async tx => {
@@ -2241,6 +2437,8 @@ export const institutionAccountabilityRouter = router({
             activeAssignmentKey: null,
             endedAt: new Date(),
             updatedAt: new Date(),
+            // A Deputy holds authority only under a live Head appointment.
+            ...endDeputyWithHeadValues(),
           })
           .where(and(
             eq(institutionDepartmentHeads.id, assignment.id),
@@ -2258,6 +2456,10 @@ export const institutionAccountabilityRouter = router({
           note: input.note,
         });
       });
+      await notifyHeadRoleEnded(db, { userId: assignment.userId, institutionId: input.institutionId, departmentId: assignment.departmentId, assignmentId: assignment.id, deputy: false, reason: `Reason given: ${input.note}` });
+      if (assignment.deputyUserId != null && assignment.deputyAssignmentStatus !== "ended" && assignment.deputyAssignmentStatus !== "declined") {
+        await notifyHeadRoleEnded(db, { userId: assignment.deputyUserId, institutionId: input.institutionId, departmentId: assignment.departmentId, assignmentId: assignment.id, deputy: true, reason: "The Departmental Head appointment it supported has ended." });
+      }
       return { success: true as const };
     }),
 });

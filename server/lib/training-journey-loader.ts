@@ -1,6 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { ahaPracticeLabAttempts, enrollments } from "../../drizzle/schema";
 import type { getDb } from "../db";
+import { hasPaidIlsProgramEnrollment } from "./ilsp-provider-path";
+import { isExamLive } from "./life-support-exam-live";
 import { isPhase2CompleteForCourse, hasExternalPhase3ForCourse } from "./external-training-completion";
 import { reconcilePhase2Completion } from "./phase2-completion";
 import { calculatePhase2AutomationStatus } from "../../shared/phase2-automation";
@@ -21,13 +23,18 @@ export async function loadCourseJourneysForUser(db: Db, userId: number): Promise
         submittedAt: enrollments.elearningProofSubmittedAt,
         verifiedAt: enrollments.elearningProofVerifiedAt,
         signedOff: enrollments.practicalSkillsSignedOff,
+        status: enrollments.enrollmentStatus,
       })
       .from(enrollments)
       .where(and(eq(enrollments.userId, userId), inArray(enrollments.programType, COURSES)));
-    const byProgram = new Map(rows.map(r => [r.programType as JourneyCourse, r]));
+    const byProgram = pickJourneyEnrollments(rows);
     const bls = byProgram.get("bls");
     const [examRows] = (await db.execute(sql`SELECT program_type AS p FROM final_exam_records WHERE user_id = ${userId} AND status = 'verified'`)) as any;
     const verifiedExams = new Set<string>((examRows as any[]).map(r => String(r.p)));
+
+    // ILSP providers take the Paeds Resus Life Support final exam instead of the AHA one, once it is open.
+    let examTrack: "aha" | "paeds_resus" = "aha";
+    try { if ((await hasPaidIlsProgramEnrollment(db, userId)) && (await isExamLive(db))) examTrack = "paeds_resus"; } catch { /* keep the AHA track */ }
 
     const journeys: CourseJourney[] = [];
     // BLS Phase 2 comes before ACLS or PALS Phase 3. COURSES lists BLS first, so its journey sets this when enrolled.
@@ -72,7 +79,27 @@ export async function loadCourseJourneysForUser(db: Db, userId: number): Promise
         phase3Complete: Boolean(row.signedOff) || hasExternalPhase3,
         finalExamVerified: verifiedExams.has(course),
         blsPhase2Complete: course === "acls" || course === "pals" ? blsPhase2Complete : undefined,
+        examTrack,
       }));
     }
   return journeys;
+}
+
+type JourneyEnrollmentRow = { id: number; programType: string; cognitiveModulesComplete: boolean | null; verifiedAt: Date | null; signedOff: boolean | null; status: string | null };
+
+/**
+ * One enrolment per course. A learner can have several rows for one course (an old completed one and a new
+ * cancelled or unpaid one); the journey must follow the furthest active row, never a later cancelled duplicate.
+ */
+export function pickJourneyEnrollments<T extends JourneyEnrollmentRow>(rows: T[]): Map<JourneyCourse, T> {
+  const rank = (r: T) => (r.status === "cancelled" ? 0 : 1000) + (r.signedOff ? 100 : 0) + (r.verifiedAt ? 10 : 0) + (r.cognitiveModulesComplete ? 5 : 0);
+  const out = new Map<JourneyCourse, T>();
+  for (const r of rows) {
+    const key = r.programType as JourneyCourse;
+    const current = out.get(key);
+    if (!current || rank(r) > rank(current) || (rank(r) === rank(current) && r.id > current.id)) out.set(key, r);
+  }
+  // A course whose only rows are cancelled is not part of the journey.
+  for (const [k, r] of Array.from(out)) if (r.status === "cancelled") out.delete(k);
+  return out;
 }

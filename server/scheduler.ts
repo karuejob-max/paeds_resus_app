@@ -26,6 +26,8 @@ import { runActionEscalations } from "./lib/facility-actions";
 import { runIerpFirstInstalmentReminders } from "./lib/ierp-first-instalment-reminders";
 import { runPaymentThanks } from "./lib/payment-thanks";
 import { runNextStepNudges } from "./lib/next-step-nudges";
+import { runStageCongratulations } from "./lib/life-support-milestones";
+import { runPhase3RequestInvites } from "./lib/phase3-day-requests";
 import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licence-rota-reminders";
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
@@ -121,10 +123,15 @@ export function initializeScheduler() {
   scheduleReferralEngine();
   scheduleRoleAppointmentEmails();
   scheduleNextStepNudges();
+  // Life support: congratulate finished stages (off until an admin switches it on) and tell learners when a
+  // hands-on session opens on a day they chose.
+  scheduleLifeSupportMilestones();
 
   // Shift roles: remind nurses who have not accepted or declined (09:10 Nairobi, daily).
   scheduleRoleAcceptanceReminders();
   scheduleShiftReminders();
+  scheduleWardChallenge();
+  scheduleLegacyUtlRosterRepair();
 
   // Platform ops: email alerts for stale payments, critical errors, backlogs
   scheduleAdminOpsAlerts();
@@ -220,6 +227,21 @@ function scheduleStaleMpesaReconciliation() {
   });
 }
 
+/** Monday 08:20 Nairobi: this week's ward challenge goes to every Code Ready team of two or more. Once per person per week. */
+function scheduleWardChallenge() {
+  cron.schedule("20 8 * * 1", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { runWeeklyWardChallenge } = await import("./lib/ward-challenge-sweep");
+      const r = await runWeeklyWardChallenge(db);
+      if (r.sent > 0) console.log(`[Scheduler] ward challenge teams=${r.teams} notes=${r.sent}`);
+    } catch (error) {
+      console.error("[Scheduler] ward challenge failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
+}
+
 /** 17:00 Nairobi: tomorrow's shift for everyone on the rota. Every 15 minutes: the short-notice reminder for emergency-team members. */
 function scheduleShiftReminders() {
   cron.schedule("0 17 * * *", async () => {
@@ -233,6 +255,18 @@ function scheduleShiftReminders() {
       console.error("[Scheduler] evening shift reminders failed:", error);
     }
   }, { timezone: "Africa/Nairobi" });
+  // Same time: tell ERCos and department leaders about tomorrow's UTL duties nobody has answered yet.
+  cron.schedule("5 17 * * *", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { runUnansweredUtlSweep } = await import("./lib/department-alerts");
+      const r = await runUnansweredUtlSweep(db);
+      if (r.alerts > 0) console.log(`[Scheduler] unanswered UTL duty alerts=${r.alerts}`);
+    } catch (error) {
+      console.error("[Scheduler] unanswered UTL duty alerts failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
   cron.schedule("*/15 * * * *", async () => {
     try {
       const db = await getDb();
@@ -242,6 +276,21 @@ function scheduleShiftReminders() {
       if (r.sent > 0) console.log(`[Scheduler] before-start shift reminders sent=${r.sent}`);
     } catch (error) {
       console.error("[Scheduler] before-start shift reminders failed:", error);
+    }
+  }, { timezone: "Africa/Nairobi" });
+}
+
+/** Every 15 minutes: publish the shift team for any older UTL roster that has none (was done while reading My Shift). */
+function scheduleLegacyUtlRosterRepair() {
+  cron.schedule("7,22,37,52 * * * *", async () => {
+    try {
+      const db = await getDb();
+      if (!db) return;
+      const { repairLegacyUtlRosterTeams } = await import("./services/iers-utl-sync.service");
+      const r = await repairLegacyUtlRosterTeams(db);
+      if (r.repaired > 0) console.log(`[Scheduler] legacy UTL roster teams published=${r.repaired} of ${r.checked}`);
+    } catch (error) {
+      console.error("[Scheduler] legacy UTL roster repair failed:", error);
     }
   }, { timezone: "Africa/Nairobi" });
 }
@@ -288,6 +337,33 @@ function scheduleLicenceRotaReminders() {
 }
 
 /** Daily nudge to IERP interns with no first payment (each at most every 5 days). */
+function scheduleLifeSupportMilestones() {
+  cron.schedule(
+    "5,35 7-20 * * *",
+    async () => {
+      try {
+        const r = await runStageCongratulations();
+        if (r.sent > 0 || r.failed > 0) console.log(`[Scheduler] stage emails: candidates=${r.candidates} sent=${r.sent} failed=${r.failed}`);
+      } catch (error) {
+        console.error("[Scheduler] stage emails failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
+  cron.schedule(
+    "20 8-19 * * *",
+    async () => {
+      try {
+        const r = await runPhase3RequestInvites();
+        if (r.invited > 0 || r.failed > 0) console.log(`[Scheduler] phase 3 day matches: sessions=${r.sessions} invited=${r.invited} failed=${r.failed}`);
+      } catch (error) {
+        console.error("[Scheduler] phase 3 day matches failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" },
+  );
+}
+
 function scheduleNextStepNudges() {
   cron.schedule(
     "50 7 * * *",
@@ -708,7 +784,11 @@ function scheduleIerpDeadlineReminders() {
           .innerJoin(ierpInternProfiles, eq(ierpInternProfiles.userId, ierpProgramEnrollments.userId))
           .innerJoin(users, eq(users.id, ierpProgramEnrollments.userId));
         const now = new Date();
+        // Learners who moved to Code Ready pay there, so the old deadline no longer applies to them.
+        const { switchedUserIds } = await import("./lib/code-ready-switch");
+        const switched = await switchedUserIds(db, rows.map((r: any) => r.program.userId));
         for (const row of rows) {
+          if (switched.has(row.program.userId)) continue;
           const access = getIerpPaymentAccess({ ...row.program, effectiveCommencementDate: row.profile.effectiveCommencementDate }, now);
           if (!access.deferredStartWindow || !access.paymentDeadline || access.isPaidInFull || access.balance <= 0) continue;
           const daysRemaining = Math.ceil((access.paymentDeadline.getTime() - now.getTime()) / 86400000);

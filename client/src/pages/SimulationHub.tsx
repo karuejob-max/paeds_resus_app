@@ -282,6 +282,12 @@ export default function SimulationHub() {
     }
   };
 
+  // BLS Phase 2 is completed only on the dedicated BLS simulations page (bls_world). The generic hub missions
+  // do not count towards it, so the BLS lane goes straight there instead of showing a mission map.
+  useEffect(() => {
+    if (selectedProgram === "bls" && stage !== "playing") setLocation("/bls-practice", { replace: true });
+  }, [selectedProgram, stage, setLocation]);
+
   useEffect(() => {
     if (eligibleMissions.some((mission) => mission.id === selectedMissionId)) return;
     const firstEligible = eligibleMissions[0];
@@ -418,6 +424,8 @@ export default function SimulationHub() {
   // While a run is in progress nothing but the run matters: no pathway boxes, stat tiles or Phase 2 card.
   const playFocus = stage === "playing" && !!selectedEnrollment;
   const focus = aclsFocus || playFocus;
+  // Any other enrolled lane also shows only its own course, with one small link to switch, instead of all five boxes.
+  const laneChip = stage === "map" && !!selectedEnrollment && !showPathways && effectiveProgram !== "acls";
 
   return (
     <PracticeLabGate>
@@ -429,17 +437,17 @@ export default function SimulationHub() {
               <div>
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-cyan-300"><Gamepad2 className="h-4 w-4" />Simulation Hub</div>
                 <h1 className={`mt-2 font-bold leading-tight tracking-tight ${focus ? "text-2xl" : "text-2xl sm:text-4xl"}`}>{focus ? (effectiveProgram === "acls" ? "ACLS simulations" : `${selectedPathwayOption.label} simulations`) : "Train for the moment before it happens."}</h1>
-                {!focus && <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">A consequence-based rehearsal room for emergency decisions. Your access follows the Life Support course enrollment you already hold — IERP, NERP, ILSP, self-pay, or administrator-granted access — not the way you paid or joined.</p>}
+                {!focus && <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">A consequence-based rehearsal room for emergency decisions, for the course you are enrolled in.</p>}
               </div>
             </div>
             <div className="space-y-2">{selectedEnrollment && !focus && <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-xs text-emerald-100"><strong>Current pathway:</strong> {selectedEnrollment.programType.toUpperCase()} · progress below is for this enrollment</div>}</div>
           </header>
 
           {aclsFocus && <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300" data-testid="acls-pathway-chip"><span>Pathway: <strong className="text-white">ACLS</strong></span><Button variant="ghost" size="sm" className="min-h-9 text-cyan-300 hover:bg-slate-800" onClick={() => setShowPathways(true)}>Switch pathway</Button></div>}
-          {effectiveProgram === "bls" && !focus && <div className="rounded-xl border border-blue-400/30 bg-blue-400/10 px-4 py-3 text-sm text-blue-100" data-testid="bls-practice-link"><a href="/bls-practice" className="font-semibold underline">BLS Phase 2 simulations</a>: adult, child and infant arrest, choking, pregnancy, overdose and drowning. Clear every group to unlock hands-on booking.</div>}
           {effectiveProgram === "pals" && !focus && <div className="rounded-xl border border-blue-400/30 bg-blue-400/10 px-4 py-3 text-sm text-blue-100" data-testid="pals-practice-link"><a href="/pals-practice" className="font-semibold underline">PALS Phase 2 simulations</a>: breathing problems, shock, heart rhythms, cardiac arrest and care after the pulse returns. Clear every group to unlock hands-on booking.</div>}
           {effectiveProgram === "nrp" && !focus && <div className="rounded-xl border border-blue-400/30 bg-blue-400/10 px-4 py-3 text-sm text-blue-100" data-testid="nrp-practice-link"><a href="/nrp-practice" className="font-semibold underline">NRP Phase 2 simulations</a>: preparing for the birth, the first minute, ventilation, compressions, epinephrine, the preterm baby and care afterwards. Clear every group to unlock hands-on booking.</div>}
-          {!focus && <Card className="border-slate-800 bg-slate-900 text-white">
+          {laneChip && <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300" data-testid="lane-chip"><span>Course: <strong className="text-white">{selectedPathwayOption.label}</strong></span>{enrollments.length > 1 && <Button variant="ghost" size="sm" className="min-h-9 text-cyan-300 hover:bg-slate-800" onClick={() => setShowPathways(true)}>Switch course</Button>}</div>}
+          {!focus && !laneChip && <Card className="border-slate-800 bg-slate-900 text-white">
             <CardHeader className="pb-3"><CardTitle className="text-base">Choose your simulation pathway</CardTitle><CardDescription className="text-slate-400">Choose BLS, ACLS, PALS, NRP, or Heartsaver first. Your progress stays attached to the selected course enrollment.</CardDescription></CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {PATHWAY_OPTIONS.map((option) => {

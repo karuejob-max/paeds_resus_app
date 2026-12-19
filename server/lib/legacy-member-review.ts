@@ -16,6 +16,7 @@ import {
 } from "../../drizzle/schema";
 import { isInstitutionAdmin } from "./institution-access";
 import { endMembershipAccess } from "./institution-membership-exit";
+import { activeDeputyHead } from "./department-head-deputy";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -65,7 +66,7 @@ export async function resolveReviewScope(
       eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
       or(
         and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+        activeDeputyHead(user.id),
       ),
     ));
   const education: DeptRow[] = await db
@@ -297,7 +298,7 @@ export async function removeLegacyMember(db: Db, scope: ReviewScope, user: { id:
   const member = await requireOpenMember(db, scope, input.institutionId, input.membershipId);
   const now = new Date();
   await db.transaction(async (tx) => {
-    await endMembershipAccess(tx, { institutionId: input.institutionId, membership: { id: member.membershipId, userId: member.userId, staffMemberId: member.staffMemberId }, now });
+    await endMembershipAccess(tx, { institutionId: input.institutionId, membership: { id: member.membershipId, userId: member.userId, staffMemberId: member.staffMemberId }, now, actorUserId: user.id, reason: input.reason });
     await tx.insert(institutionMembershipEvents).values({
       institutionalAccountId: input.institutionId,
       membershipId: member.membershipId,

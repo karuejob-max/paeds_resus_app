@@ -1,3 +1,4 @@
+import { CodeReadyHowItWorks } from "@/components/CodeReadyHowItWorks";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -103,13 +104,9 @@ export default function PublicHome() {
                 <Link href="/for-institutions">Get my hospital ready</Link>
               </Button>
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-white/70">The Backbone Offer</p>
                 <div className="flex flex-wrap gap-3">
                   <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
-                    <Link href="/programs/nerp-acls">Nurse Readiness</Link>
-                  </Button>
-                  <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
-                    <Link href="/programs/ierp">Intern Readiness</Link>
+                    <Link href="/code-ready">Get my ward Code Ready</Link>
                   </Button>
                 </div>
               </div>
@@ -207,6 +204,13 @@ export default function PublicHome() {
           </div>
         </section>
         <div className="mx-auto max-w-6xl space-y-14 px-4 py-14">
+          <section aria-labelledby="code-ready-heading" className="max-w-xl space-y-3">
+            <h2 id="code-ready-heading" className="text-2xl font-bold md:text-3xl">How Code Ready works</h2>
+            <p className="text-muted-foreground">BLS and ACLS training with your ward team.</p>
+            <CodeReadyHowItWorks />
+            <Button asChild><Link href="/code-ready">See Code Ready</Link></Button>
+          </section>
+
           <section aria-labelledby="chain-heading" className="space-y-5">
             <div className="max-w-3xl">
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">The Preparedness Chain</p>
@@ -214,23 +218,6 @@ export default function PublicHome() {
               <p className="mt-2 text-muted-foreground">Most hospitals have people who care. A prepared hospital has people, teams, systems and habits that line up. We help you find the weakest link and strengthen it.</p>
             </div>
             <PreparednessChain />
-          </section>
-
-          <section aria-labelledby="backbone-heading" className="grid gap-6 md:grid-cols-2">
-            <div className="md:col-span-2 max-w-3xl">
-              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">The Backbone Offer</p>
-              <h2 id="backbone-heading" className="mt-2 text-2xl font-bold md:text-3xl">Specially for the backbone of Kenya&apos;s health care</h2>
-            </div>
-            <Card className="flex flex-col p-6">
-              <h3 className="text-xl font-bold">NERP for nurses</h3>
-              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 in total, payable in instalments from KES 2,500. Includes AHA ACLS certification and Paeds Resus BLS certification. Bonus: bring 2 colleagues who enrol and pay their first instalment to unlock PALS, or 5 to unlock PALS and NRP. PALS and NRP carry Paeds Resus certificates, and open in order after ACLS. Start by uploading your nursing licence; an expired one is accepted.</p>
-              <Button asChild className="mt-auto self-start"><Link href="/programs/nerp-acls">See the nurse pathway</Link></Button>
-            </Card>
-            <Card className="flex flex-col p-6">
-              <h3 className="text-xl font-bold">IERP for interns</h3>
-              <p className="mb-4 mt-2 text-muted-foreground">KES 15,000 standard fee, payable in instalments from KES 2,500. Coursework, role-based team simulations and practical progression during internship. Bonus: bring 2 colleagues who enrol and pay their first instalment to unlock PALS, or 5 to unlock PALS and NRP. PALS and NRP carry Paeds Resus certificates, and open in order after ACLS.</p>
-              <Button asChild className="mt-auto self-start"><Link href="/programs/ierp">See the intern pathway</Link></Button>
-            </Card>
           </section>
 
           <section aria-labelledby="systems-heading" className="space-y-5">

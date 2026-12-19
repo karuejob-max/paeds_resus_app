@@ -3,7 +3,7 @@
  */
 export const LEGAL_DOCUMENT_VERSIONS = {
   privacyPolicy: "1.1.0",
-  termsOfUse: "1.5.0",
+  termsOfUse: "1.7.0",
   careSignalNotice: "1.1.0",
   codeSignalNotice: "1.0.0",
   cookieNotice: "1.0.0",
@@ -13,7 +13,7 @@ export const LEGAL_DOCUMENT_VERSIONS = {
   safeTruthGuardian: "1.0.0",
 } as const;
 
-export const LEGAL_LAST_UPDATED = "2026-12-02";
+export const LEGAL_LAST_UPDATED = "2026-12-18";
 
 /**
  * What changed in each `termsOfUse` version, for `LegalReconsentGate.tsx`.
@@ -25,6 +25,10 @@ export const LEGAL_LAST_UPDATED = "2026-12-02";
  * gate component and needed a manual fix the very next time this bumped).
  */
 export const LEGAL_CHANGE_SUMMARY: Record<string, string> = {
+  "1.7.0":
+    "Code Ready teams and colleague credit: colleagues you invite join your team, and each one who pays KES 3,000 reduces your balance by KES 500 (up to KES 3,500). Credit is not cash and is not refundable.",
+  "1.6.0":
+    "Fees are non-refundable, apart from duplicate charges, services we cannot provide and cases the law requires. Code Ready pricing and payment are set out.",
   "1.1.0":
     "Our Terms of Use were updated to add payment terms for the Subsidised ACLS/BLS Cohort Program — cohort payments (including instalments) are non-refundable, and Phase 3 (hands-on assessment) requires payment in full.",
   "1.2.0":

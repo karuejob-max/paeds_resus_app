@@ -2,6 +2,7 @@ import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 
 const TABS = [
+  { href: "/admin/life-support-progress", label: "Progress & Phase 3 days" },
   { href: "/admin/aha-proof-review", label: "eLearning & IERP evidence", key: "elearningProof" as const },
   { href: "/admin/nerp-verification", label: "NERP verification" },
   { href: "/admin/ierp-campaigns", label: "IERP campaigns" },

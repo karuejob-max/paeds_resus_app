@@ -120,6 +120,14 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         risk: "operational",
         badge: "New",
       },
+      {
+        label: "Code Ready preview",
+        href: "/admin/code-ready",
+        description: "Code Ready dollar rate, price list, hands-on days and moving NERP and IERP learners.",
+        icon: KeyRound,
+        risk: "operational",
+        badge: "Preview",
+      },
     ],
   },
   {

@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const data = vi.hoisted(() => ({ runs: [] as any[] }));
+const data = vi.hoisted(() => ({ runs: [] as any[], access: { locked: false } as any }));
 vi.mock("@/lib/trpc", () => ({
   trpc: {
     aclsReview: { publicStatus: { useQuery: () => ({ data: { total: 105, approved: 0, reviewers: [] } }) } },
-    practiceLab: { getAclsHubRuns: { useQuery: () => ({ data: data.runs, isLoading: false }) } },
+    practiceLab: { getAclsHubRuns: { useQuery: () => ({ data: data.runs, isLoading: false }) }, aclsSimulationAccess: { useQuery: () => ({ data: data.access }) } },
   },
 }));
 vi.mock("@/components/AclsRoleDrills", () => ({ AclsRoleDrills: () => <div data-testid="role-drills" /> }));
@@ -46,5 +46,16 @@ describe("AclsHubHome", () => {
     screen.getByRole("tab", { name: "Team" }).click();
     (await screen.findByTestId("acls-team-room-entry")).click();
     expect(await screen.findByTestId("team-room")).toBeTruthy();
+  });
+  it("shows the Code Ready lock and starts nothing until the third step is paid", () => {
+    data.access = { locked: true, message: "Next: KES 2,000 opens the ACLS team simulations.", paidKes: 3000 };
+    const onPlay = vi.fn(); const onMegacode = vi.fn();
+    render(<AclsHubHome phase2Status={undefined as never} onPlay={onPlay} onMegacode={onMegacode} />);
+    expect(screen.getByTestId("acls-sim-locked").textContent).toContain("KES 2,000 opens the ACLS team simulations");
+    expect(screen.getByRole("link", { name: "Go to my Code Ready steps" }).getAttribute("href")).toBe("/code-ready/home");
+    fireEvent.click(screen.getByRole("button", { name: /Start now/ }));
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("megacode-card")).toBeNull();
+    data.access = { locked: false };
   });
 });

@@ -10,6 +10,7 @@ import { getDb } from "../db";
 import { derivePoleRotationDepartmentId } from "./iers-pole-rotation";
 import { isRegisteredRnProfile } from "./iers-provider-eligibility";
 import { utlEligibleLicences } from "./licence-facts";
+import { isLiveHeadStatus } from "./department-head-deputy";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -38,7 +39,7 @@ export async function departmentHeadIds(db: Db, institutionId: number): Promise<
     .from(institutionDepartmentHeads).where(eq(institutionDepartmentHeads.institutionalAccountId, institutionId));
   const map = new Map<number, Set<number>>();
   const add = (d: number, u: number | null) => { if (u == null) return; (map.get(d) ?? map.set(d, new Set()).get(d)!).add(u); };
-  for (const r of rows) { if (r.status === "active") add(r.departmentId, r.userId); if (r.deputyStatus === "active") add(r.departmentId, r.deputyUserId); }
+  for (const r of rows) { if (r.status === "active") add(r.departmentId, r.userId); if (r.deputyStatus === "active" && isLiveHeadStatus(r.status)) add(r.departmentId, r.deputyUserId); }
   return map;
 }
 

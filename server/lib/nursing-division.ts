@@ -6,6 +6,7 @@ import {
 } from "../../drizzle/schema";
 import { isNursingDivisionName } from "../../shared/nursing-division";
 import type { AppDb } from "./institution-access";
+import { activeDeputyHead } from "./department-head-deputy";
 
 /** The institution's Nursing Division department, if it has one. */
 export async function findNursingDivisionDepartment(
@@ -50,10 +51,7 @@ export async function isNursingDivisionAdministrator(
               eq(institutionDepartmentHeads.userId, userId),
               eq(institutionDepartmentHeads.assignmentStatus, "active")
             ),
-            and(
-              eq(institutionDepartmentHeads.deputyUserId, userId),
-              eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")
-            )
+            activeDeputyHead(userId)
           )
         )
       )

@@ -1,4 +1,5 @@
 import { ADULT_ACLS_SCENARIOS } from "@shared/adult-acls-simulation-world";
+import { BLS_SCENARIOS } from "@shared/bls-simulation-world";
 import type { ShareCardContent } from "./share-card";
 
 export function formatRunTime(seconds: number): string {
@@ -18,6 +19,33 @@ export function challengeCard(input: { scenarioId: string; score: number; second
   };
 }
 
-export function challengeMessage(score: number, url: string): string {
-  return `I ran this code and scored ${score}%. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
+export function challengeMessage(score: number, url: string, team = false): string {
+  return team
+    ? `I ran this code and scored ${score}% while getting our team Code Ready. Same patient, no signup, about two minutes. Beat my score, then join me. ${url}`
+    : `I ran this code and scored ${score}%. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
+}
+
+/** The BLS riddle: the situation as it is first told to the learner (never the answer), and the score they really earned. */
+export function blsChallengeCard(input: { scenarioId: string; score: number }): ShareCardContent {
+  const def = BLS_SCENARIOS.find((s) => s.id === input.scenarioId);
+  return {
+    eyebrow: "Beat my score",
+    headline: def?.subtitle ?? "Someone needs your help right now.",
+    stat: { value: `${input.score}%`, label: "on a BLS situation" },
+    lines: ["What do you do first? Can you beat it?", "Same patient. No signup. Two minutes."],
+    footer: "Play it at paedsresus.com",
+  };
+}
+
+export function blsChallengeMessage(score: number, url: string, team = false): string {
+  return team
+    ? `I scored ${score}% on a BLS emergency while getting our team Code Ready. Same patient, no signup, about two minutes. Beat my score, then join me. ${url}`
+    : `I scored ${score}% on a BLS emergency. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
+}
+
+/** What a visitor is told after a BLS challenge: always true to the two numbers. */
+export function compareBlsChallenge(mine: number, theirs: number): string {
+  if (mine > theirs) return `You beat the challenge: ${mine}% to ${theirs}%.`;
+  if (mine === theirs) return `You matched the challenge: ${mine}% each.`;
+  return `The challenge was ${theirs}% and you scored ${mine}%. One more go?`;
 }

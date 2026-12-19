@@ -1,148 +1,207 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "wouter";
+import { CheckCircle2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { InviteColleagues } from "@/components/InviteColleagues";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  BLS_ACTION_GROUPS, BLS_ACTION_LABELS, BLS_SCENARIOS, createBlsSimulation, reduceBlsSimulation, scoreBlsSimulation, waitInBlsSimulation,
-  type BlsAction, type BlsScenarioId, type BlsState,
-} from "@shared/bls-simulation-world";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BlsRoom, type BlsRun } from "@/components/BlsRoom";
+import { ChallengeShare } from "@/components/ChallengeShare";
+import { BLS_SCENARIOS, type BlsAction, type BlsScenarioId } from "@shared/bls-simulation-world";
+import { blsResumeKey, isBlsSituationCleared, nextBlsSituation, parseBlsResume, serializeBlsResume, type BlsResume, type NextBlsSituation } from "@shared/bls-practice-navigation";
+import { getPhase2Requirements } from "@shared/phase2-automation";
 
-const TONE: Record<string, string> = {
-  story: "border-slate-200 bg-slate-50 text-slate-900",
-  ok: "border-emerald-200 bg-emerald-50 text-emerald-900",
-  not_done: "border-amber-200 bg-amber-50 text-amber-900",
-  poor: "border-orange-200 bg-orange-50 text-orange-900",
-  critical: "border-red-300 bg-red-50 text-red-900",
-  cue: "border-indigo-200 bg-indigo-50 text-indigo-900",
-  worsened: "border-red-300 bg-red-50 text-red-900",
-  done: "border-emerald-300 bg-emerald-100 text-emerald-900",
+const titleOf = (id: string) => BLS_SCENARIOS.find((s) => s.id === id)?.title ?? id;
+
+type CodeReadyInfo = { nextStep: string | null } | null | undefined;
+
+type RoomProps = {
+  scenarioId: BlsScenarioId;
+  enrollmentId: number | null;
+  initialActions?: (BlsAction | "wait")[];
+  next: NextBlsSituation | null;
+  allCleared: boolean;
+  codeReady: CodeReadyInfo;
+  onProgress: (actions: (BlsAction | "wait")[] | null) => void;
+  onNext: (scenarioId: BlsScenarioId) => void;
+  onExit: () => void;
 };
 
-function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: BlsScenarioId; enrollmentId: number | null; onExit: () => void }) {
-  const def = BLS_SCENARIOS.find((s) => s.id === scenarioId)!;
-  const [state, setState] = useState<BlsState>(() => createBlsSimulation(scenarioId));
-  const [actions, setActions] = useState<(BlsAction | "wait")[]>([]);
-  const [saved, setSaved] = useState(false);
-  const utils = trpc.useUtils();
-  const submit = trpc.blsPractice.submitRun.useMutation({ onSuccess: () => { setSaved(true); void utils.blsPractice.myProgress.invalidate(); } });
-  const stage = def.stages.find((s) => s.id === state.stageId)!;
-  const mainCount = def.stages.filter((s) => !(def.branchStages ?? []).includes(s.id)).length;
-  const stepNo = Math.min(state.visited.length, mainCount);
-  const score = useMemo(() => scoreBlsSimulation(state), [state]);
+/** Where a learner goes when every BLS group is cleared. Code Ready learners continue to ACLS; only AHA-direct learners book hands-on now. */
+function FinishedAction({ codeReady }: { codeReady: CodeReadyInfo }) {
+  return codeReady
+    ? <Button asChild className="min-h-11"><Link href="/code-ready/home">Continue my Code Ready steps</Link></Button>
+    : <Button asChild className="min-h-11"><Link href="/aha-book-session">Book hands-on session</Link></Button>;
+}
 
-  const [openGroup, setOpenGroup] = useState<string | null>(BLS_ACTION_GROUPS[0].title);
-  const latestRef = useRef<HTMLDivElement | null>(null);
-  const act = (a: BlsAction | "wait") => {
-    setOpenGroup(null);
-    setTimeout(() => latestRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 150);
-    setActions((p) => [...p, a]);
-    setState((s) => (a === "wait" ? waitInBlsSimulation(s) : reduceBlsSimulation(s, a)));
-  };
-  const reset = () => { setState(createBlsSimulation(scenarioId)); setActions([]); setSaved(false); };
+function SavedRoom({ scenarioId, enrollmentId, initialActions, next, allCleared, codeReady, onProgress, onNext, onExit }: RoomProps) {
+  const [saved, setSaved] = useState(false);
+  const [sharePath, setSharePath] = useState<string | null>(null);
+  const [run, setRun] = useState<BlsRun | null>(null);
+  const utils = trpc.useUtils();
+  // Wait for the refreshed progress before saying "saved", so the "next situation" offered already knows this run counted.
+  const submit = trpc.blsPractice.submitRun.useMutation({ onSuccess: async (data?: { challengePath?: string | null }) => { await utils.blsPractice.myProgress.invalidate(); setSharePath(data?.challengePath ?? null); setSaved(true); } });
+  const save = (r: BlsRun) => { if (enrollmentId) submit.mutate({ enrollmentId, scenarioId, actions: r.actions }); };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4">
-      <Button variant="ghost" size="sm" onClick={onExit}>Back to situations</Button>
-      <div>
-        <h1 className="text-xl font-semibold">{def.title}</h1>
-        <p className="text-sm text-slate-600">{def.subtitle}</p>
-        <Badge variant="outline" className="mt-2">BLS Phase 2. Pass at 70% or more with no harmful action for it to count.</Badge>
-      </div>
-      {!state.finished && (
-        <div className="rounded-md border bg-white p-3 text-sm">
-          <span className="font-semibold">Step {stepNo} of {mainCount}: {stage.title}.</span>{" "}
-          <span className="text-slate-600">Choose what you would do now. You will not be told which button to press.</span>
-        </div>
-      )}
-      <div className="space-y-2" aria-live="polite">
-        {state.events.length > 4 && <details className="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600"><summary className="cursor-pointer font-medium">Earlier in the case ({state.events.length - 4})</summary><div className="mt-2 space-y-1">{state.events.slice(0, -4).map((e) => <p key={e.index} className="border-l-4 border-slate-200 px-2 py-1">{e.text}</p>)}</div></details>}
-        {state.events.slice(-4).map((e, i, arr) => (
-          <div key={e.index} ref={i === arr.length - 1 ? latestRef : undefined} className={`rounded-md border p-3 text-sm ${TONE[e.type] ?? TONE.story}`}>{e.text}</div>
-        ))}
-      </div>
-      {!state.finished ? (
-        <div className="space-y-3">
-          {BLS_ACTION_GROUPS.map((g) => (
-            <Card key={g.title}>
-              <CardHeader className="cursor-pointer pb-2" onClick={() => setOpenGroup((o) => (o === g.title ? null : g.title))}><CardTitle className="text-base">{openGroup === g.title ? "▾" : "▸"} {g.title}</CardTitle><CardDescription>{g.hint}</CardDescription></CardHeader>
-              {openGroup === g.title && <CardContent className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
-                {g.actions.map((a) => (
-                  <Button key={a} variant="outline" size="sm" className="h-auto min-w-0 max-w-full justify-start whitespace-normal break-words text-left" onClick={() => act(a)}>{BLS_ACTION_LABELS[a]}</Button>
-                ))}
-              </CardContent>}
-            </Card>
-          ))}
-          <Button variant="secondary" onClick={() => act("wait")}>Wait and watch the patient</Button>
-        </div>
-      ) : (
-        <Card>
-          <CardHeader><CardTitle>Debrief: {score.score}%{score.passed ? " (passed)" : ""}</CardTitle>
-            <CardDescription>{score.checkpointsDone} of {score.checkpointsTotal} required steps done.</CardDescription></CardHeader>
-          <CardContent className="space-y-3">
-            <ul className="list-disc space-y-1 pl-5 text-sm">
-              {score.reasons.length ? score.reasons.map((r) => <li key={r}>{r}</li>) : <li>Every step was done in order with no slips.</li>}
-            </ul>
-            <p className="text-xs text-slate-500">{def.guidelines[0]}</p>
-            <div className="flex flex-wrap gap-2">
-              {enrollmentId && !saved && (
-                <Button disabled={submit.isPending} onClick={() => submit.mutate({ enrollmentId, scenarioId, actions })}>Save this attempt</Button>
-              )}
-              {saved && <Badge>Saved</Badge>}
-              {submit.error && <span className="text-sm text-red-700">{submit.error.message}</span>}
-              <Button variant="outline" onClick={reset}>Try again</Button>
-            </div>
-            {score.passed && (
-              <InviteColleagues
-                title="Share this result"
-                achievement={{ eyebrow: "BLS simulation cleared", headline: `I cleared "${def.title}" at ${score.score}%`, lines: ["Step-by-step BLS practice with an exact debrief.", `${score.checkpointsDone} of ${score.checkpointsTotal} required steps, no harmful actions.`], footer: "paedsresus.com" }}
-              />
-            )}
-          </CardContent>
-        </Card>
-      )}
-    </div>
+    <BlsRoom
+      scenarioId={scenarioId} initialActions={initialActions} onProgress={onProgress} onExit={onExit}
+      onFinished={(r) => { setRun(r); save(r); }}
+      onReset={() => { submit.reset(); setSaved(false); setSharePath(null); setRun(null); }}
+      renderResult={(r) => {
+        const ready = saved || !enrollmentId;
+        return (
+          <>
+            <p className="text-sm" aria-live="polite">
+              {!enrollmentId ? <span className="text-amber-800">Not saved: enrol in BLS for this to count.</span>
+                : saved ? <span className="text-emerald-700">Saved to your BLS progress.</span>
+                : submit.error ? <span className="text-red-700">Could not save: {submit.error.message} <button type="button" className="underline" onClick={() => save(run ?? r)}>Try saving again</button></span>
+                : <span className="text-slate-500">Saving…</span>}
+            </p>
+            {ready && (next
+              ? <p className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">Next: <span className="font-medium">{next.reason.replace("Counts toward Phase 2: ", "")}</span>, {titleOf(next.scenarioId)}.</p>
+              : allCleared && <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">All groups cleared. Your BLS simulations are complete.{codeReady?.nextStep ? ` ${codeReady.nextStep}` : ""}</p>)}
+            {saved && sharePath && r.score.passed && <ChallengeShare kind="bls" team={Boolean(codeReady)} path={sharePath} scenarioId={scenarioId} score={r.score.score} />}
+            {ready && (next
+              ? <Button className="min-h-11" onClick={() => onNext(next.scenarioId)}>Next situation</Button>
+              : allCleared && <FinishedAction codeReady={codeReady} />)}
+          </>
+        );
+      }}
+    />
   );
 }
 
+const BLS_REQUIREMENTS = getPhase2Requirements("bls");
+
+type Active = { scenarioId: BlsScenarioId; actions: (BlsAction | "wait")[]; runKey: number };
+
+function readResume(enrollmentId: number | null): BlsResume | null {
+  try { return parseBlsResume(window.localStorage.getItem(blsResumeKey(enrollmentId))); } catch { return null; }
+}
+function writeResume(enrollmentId: number | null, value: BlsResume | null) {
+  try {
+    if (value) window.localStorage.setItem(blsResumeKey(enrollmentId), serializeBlsResume(value.scenarioId, value.actions));
+    else window.localStorage.removeItem(blsResumeKey(enrollmentId));
+  } catch { /* storage unavailable: the learner simply cannot resume */ }
+}
+
 export default function BlsPractice() {
-  const [active, setActive] = useState<BlsScenarioId | null>(null);
+  // /bls-practice?situation=adult-choking opens that situation directly (links from the Hub, a colleague or a Code Ready step).
+  const [active, setActive] = useState<Active | null>(() => {
+    if (typeof window === "undefined") return null;
+    const id = new URLSearchParams(window.location.search).get("situation");
+    return BLS_SCENARIOS.some((x) => x.id === id) ? { scenarioId: id as BlsScenarioId, actions: [], runKey: 1 } : null;
+  });
+  const [resumeVersion, setResumeVersion] = useState(0);
   const progress = trpc.blsPractice.myProgress.useQuery(undefined, { retry: false });
-  if (active) return <Room scenarioId={active} enrollmentId={progress.data?.enrollmentId ?? null} onExit={() => setActive(null)} />;
+  const enrollmentId = progress.data?.enrollmentId ?? null;
+  const phase2 = progress.data?.phase2;
+  const best = progress.data?.best ?? {};
+
+  const groups = BLS_REQUIREMENTS.map((req) => {
+    const status = phase2?.requirements.find((r) => r.id === req.id);
+    return { ...req, attempts: status?.attempts ?? 0, complete: status?.complete ?? false };
+  });
+  const done = groups.filter((g) => g.complete).length;
+  const allCleared = Boolean(phase2?.phase2Ready);
+  // Learners without progress data yet still get a sensible next step: the first situation in curriculum order.
+  const nextFor = (after?: string | null) => nextBlsSituation(groups, best, after);
+
+  const resume = useMemo(() => (typeof window === "undefined" ? null : readResume(enrollmentId)), [enrollmentId, resumeVersion, active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (active) {
+    return <SavedRoom key={`${active.scenarioId}-${active.runKey}`} scenarioId={active.scenarioId} enrollmentId={enrollmentId} initialActions={active.actions} next={nextFor(active.scenarioId)} allCleared={allCleared} codeReady={progress.data?.codeReady}
+      onProgress={(a) => writeResume(enrollmentId, a ? { scenarioId: active.scenarioId, actions: a } : null)}
+      onNext={(id) => setActive({ scenarioId: id, actions: [], runKey: active.runKey + 1 })}
+      onExit={() => { setActive(null); setResumeVersion((v) => v + 1); }} />;
+  }
+
+  const start = (scenarioId: BlsScenarioId, actions: (BlsAction | "wait")[] = []) => setActive({ scenarioId, actions, runKey: Date.now() });
+  const next = allCleared ? null : nextFor(resume?.scenarioId);
+
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
-      <Link href="/simulation-hub" className="text-sm text-indigo-700">Back to Simulation Hub</Link>
-      <h1 className="text-2xl font-semibold">BLS practice situations</h1>
-      <p className="text-sm text-slate-600">BLS Phase 2 simulations: adults, children and infants, choking, pregnancy, overdose and drowning. Clear every group below to unlock hands-on booking. You can retry as often as you like.</p>
+      <Link href="/aha-courses" className="text-sm text-indigo-700">Back to Life Support Hub</Link>
+      <div>
+        <h1 className="text-2xl font-semibold">BLS simulations</h1>
+        <p className="mt-1 text-sm text-slate-600">Clear all {groups.length} groups to unlock your hands-on session. A situation counts when you score 70% or more with no harmful action. Retry as often as you like.</p>
+      </div>
+      {progress.data?.codeReady && <Link href="/code-ready/board" className="inline-flex min-h-11 items-center text-sm font-medium text-indigo-700 underline" data-testid="bls-ward-board-link">See how your team is doing: ward board</Link>}
       {progress.data && !progress.data.enrollmentId && <p className="text-sm text-amber-800">Enrol in BLS to save your attempts. You can still practise.</p>}
-      {progress.data?.phase2 && (
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Phase 2 progress: {progress.data.phase2.completedRequirements} of {progress.data.phase2.totalRequirements} groups cleared</CardTitle></CardHeader>
-          <CardContent className="space-y-1 text-sm">
-            {progress.data.phase2.requirements.map((r) => (
-              <div key={r.id} className="flex justify-between gap-3"><span>{r.label}</span><span className={r.complete ? "text-emerald-700" : "text-slate-500"}>{r.complete ? "Cleared" : `${r.attempts} of ${r.requiredAttempts}`}</span></div>
-            ))}
-            {progress.data.phase2.phase2Ready && <p className="pt-1 font-medium text-emerald-700">Phase 2 complete. You can book your hands-on session.</p>}
+      {resume && (
+        <Card className="border-amber-300 bg-amber-50" data-testid="bls-resume">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Continue where you left off</p>
+              <p className="font-medium text-amber-950">{titleOf(resume.scenarioId)}</p>
+              <p className="text-xs text-amber-900">{resume.actions.length} {resume.actions.length === 1 ? "action" : "actions"} taken so far.</p>
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={() => start(resume.scenarioId, resume.actions)}>Continue</Button>
+              <Button variant="ghost" onClick={() => { writeResume(enrollmentId, null); setResumeVersion((v) => v + 1); }}>Discard</Button>
+            </div>
           </CardContent>
         </Card>
       )}
-      <div className="grid gap-3">
-        {BLS_SCENARIOS.map((s) => {
-          const b = progress.data?.best[s.id];
-          return (
-            <Card key={s.id}>
-              <CardHeader className="pb-2"><CardTitle className="text-base">{s.title}</CardTitle><CardDescription>{s.subtitle}</CardDescription></CardHeader>
-              <CardContent className="flex items-center justify-between">
-                <span className="text-sm text-slate-600">{b ? `Best ${b.bestScore}% over ${b.attempts} attempt${b.attempts === 1 ? "" : "s"}` : "Not tried yet"}</span>
-                <Button size="sm" onClick={() => setActive(s.id)}>{b ? "Practise again" : "Start"}</Button>
+      {allCleared ? (
+        <Card className="border-emerald-300 bg-emerald-50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <p className="font-medium text-emerald-900">All groups cleared. BLS simulations are complete.</p>
+              {progress.data?.codeReady?.nextStep && <p className="text-sm text-emerald-900">{progress.data.codeReady.nextStep}</p>}
+              {progress.data?.codeReady && <p className="text-xs text-emerald-800">Your hands-on day comes at the end of Code Ready, after ACLS.</p>}
+            </div>
+            <FinishedAction codeReady={progress.data?.codeReady} />
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {phase2 && <p className="text-sm font-medium">{done} of {groups.length} groups cleared</p>}
+          {next && (
+            <Card className="border-indigo-200 bg-indigo-50" data-testid="bls-next">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">{resume ? "Then" : "Next for Phase 2"}</p>
+                  <p className="font-medium text-indigo-950">{titleOf(next.scenarioId)}</p>
+                  <p className="text-xs text-indigo-900">{next.reason}</p>
+                </div>
+                <Button variant={resume ? "outline" : "default"} onClick={() => start(next.scenarioId)}>Start now</Button>
               </CardContent>
             </Card>
-          );
-        })}
+          )}
+        </>
+      )}
+      <div className="grid gap-3">
+        {groups.map((g) => (
+          <Card key={g.id} className={g.complete ? "border-emerald-200" : undefined}>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-start justify-between gap-3 text-base">
+                <span>{g.label}</span>
+                {g.complete
+                  ? <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" />Cleared</span>
+                  : <span className="shrink-0 text-sm font-normal text-slate-500">{g.attempts} of {g.requiredAttempts} passed</span>}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y">
+              {BLS_SCENARIOS.filter((s) => g.scenarioIds?.includes(s.id)).map((s) => {
+                const b = best[s.id];
+                const cleared = isBlsSituationCleared(best, s.id);
+                return (
+                  <div key={s.id} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{s.title}</p>
+                      <p className={`text-xs ${cleared ? "text-emerald-700" : "text-slate-500"}`}>
+                        {!b ? "Not tried yet" : cleared ? `Cleared, best ${b.bestScore}%` : `Best ${b.bestScore}%, not cleared yet`}
+                      </p>
+                    </div>
+                    <Button size="sm" variant={b ? "outline" : "default"} onClick={() => start(s.id)}>{b ? "Again" : "Start"}</Button>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        ))}
       </div>
-      <InviteColleagues />
     </div>
   );
 }

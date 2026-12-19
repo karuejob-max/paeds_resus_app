@@ -8325,6 +8325,12 @@ export const institutionDepartmentHeads = mysqlTable(
     deputyAcceptedAt: timestamp("deputyAcceptedAt"),
     deputyDeclinedAt: timestamp("deputyDeclinedAt"),
     deputyDeclineReason: varchar("deputyDeclineReason", { length: 500 }),
+    /** Migration 0225: dates the Head is away (inclusive). While today falls in them, the Deputy shows as acting head. */
+    headAwayFrom: date("headAwayFrom", { mode: "string" }),
+    headAwayUntil: date("headAwayUntil", { mode: "string" }),
+    headAwayNote: varchar("headAwayNote", { length: 200 }),
+    headAwaySetByUserId: int("headAwaySetByUserId"),
+    headAwaySetAt: timestamp("headAwaySetAt"),
     activeAssignmentKey: varchar("activeAssignmentKey", { length: 128 }),
     assignedByUserId: int("assignedByUserId").notNull(),
     assignedAt: timestamp("assignedAt").defaultNow().notNull(),
@@ -11223,8 +11229,256 @@ export const completeFourReferrals = mysqlTable("completeFourReferrals", {
 /** One thank-you email per completed payment (claimed before sending so it can never go out twice). */
 export const paymentThanks = mysqlTable("paymentThanks", {
   id: int("id").autoincrement().primaryKey(),
-  source: mysqlEnum("source", ["payments", "ierp"]).notNull(),
+  source: mysqlEnum("source", ["payments", "ierp", "codeready"]).notNull(),
   paymentId: int("paymentId").notNull(),
   userId: int("userId").notNull(),
   sentAt: timestamp("sentAt").defaultNow().notNull(),
 });
+
+/**
+ * Code Ready (stage 2, migration 0226). One row per learner: what they have paid towards the KES 7,000 ladder.
+ * `paidKes` is the running total of codeReadyPaymentEntries and is only changed together with a ledger entry.
+ * `pendingTeamId` remembers the team link a learner followed before paying, so they join when the first payment lands.
+ * Billing stays per person: payments belong to the learner, never to a team seat.
+ */
+export const codeReadyEnrollments = mysqlTable(
+  "codeReadyEnrollments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    paidKes: int("paidKes").default(0).notNull(),
+    source: mysqlEnum("source", ["direct", "nerp", "ierp", "admin"]).default("direct").notNull(),
+    pendingTeamId: int("pendingTeamId"),
+    /** Stage 3 (migration 0227): the furthest ladder stage a NERP or IERP learner already had open. Never goes down. */
+    openedStage: int("openedStage").default(0).notNull(),
+    movedFrom: varchar("movedFrom", { length: 8 }),
+    movedAt: timestamp("movedAt"),
+    /** NULL until the moved learner chooses; NULL means they keep the ACLS card. */
+    keepsAclsCard: boolean("keepsAclsCard"),
+    aclsCardBoughtAt: timestamp("aclsCardBoughtAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    userUnique: uniqueIndex("code_ready_enrollments_user_uq").on(table.userId),
+  })
+);
+export type CodeReadyEnrollment = typeof codeReadyEnrollments.$inferSelect;
+
+/** Append-only Code Ready payment ledger. `reference` (an M-Pesa receipt, bank reference or admin note id) makes a credit idempotent. */
+export const codeReadyPaymentEntries = mysqlTable(
+  "codeReadyPaymentEntries",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    amountKes: int("amountKes").notNull(),
+    kind: mysqlEnum("kind", ["mpesa", "bank", "cash", "carried_over", "admin_credit", "referral_credit"]).notNull(),
+    reference: varchar("reference", { length: 120 }).notNull(),
+    note: varchar("note", { length: 255 }),
+    recordedByUserId: int("recordedByUserId"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    referenceUnique: uniqueIndex("code_ready_payment_entries_ref_uq").on(table.reference),
+    userIndex: index("code_ready_payment_entries_user_idx").on(table.userId),
+  })
+);
+
+/** A Code Ready team: a ward's group of 6 to 8 (or an open team for learners without colleagues). */
+export const codeReadyTeams = mysqlTable(
+  "codeReadyTeams",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    code: varchar("code", { length: 8 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    organiserUserId: int("organiserUserId").notNull(),
+    facilityName: varchar("facilityName", { length: 255 }),
+    /** careFacilities.id: one Ministry of Health facility, so a team can be linked to its institution. */
+    facilityId: int("facilityId"),
+    wardName: varchar("wardName", { length: 160 }),
+    county: varchar("county", { length: 80 }),
+    mode: mysqlEnum("mode", ["ward", "open_local", "open_online"]).default("ward").notNull(),
+    visibility: mysqlEnum("visibility", ["private", "open"]).default("private").notNull(),
+    status: mysqlEnum("status", ["forming", "closed"]).default("forming").notNull(),
+    /** Set when the hands-on day is booked (a later stage); seats cannot change after it. */
+    handsOnLockedAt: timestamp("handsOnLockedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    codeUnique: uniqueIndex("code_ready_teams_code_uq").on(table.code),
+    visibilityIndex: index("code_ready_teams_visibility_idx").on(table.visibility, table.status),
+  })
+);
+export type CodeReadyTeam = typeof codeReadyTeams.$inferSelect;
+
+/**
+ * Team membership history. `activeUserId` equals `userId` while the seat is active and is NULL afterwards, so a
+ * unique index on it allows exactly one active team per learner while keeping the moved/left history.
+ */
+export const codeReadyTeamMembers = mysqlTable(
+  "codeReadyTeamMembers",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    teamId: int("teamId").notNull(),
+    userId: int("userId").notNull(),
+    activeUserId: int("activeUserId"),
+    status: mysqlEnum("status", ["active", "moved", "left"]).default("active").notNull(),
+    movedToTeamId: int("movedToTeamId"),
+    joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+    endedAt: timestamp("endedAt"),
+  },
+  table => ({
+    oneActiveTeam: uniqueIndex("code_ready_team_members_active_uq").on(table.activeUserId),
+    teamIndex: index("code_ready_team_members_team_idx").on(table.teamId, table.status),
+  })
+);
+
+/** A simulation session booked for a team; the room opens through the existing ACLS team rooms. */
+export const codeReadyTeamSessions = mysqlTable(
+  "codeReadyTeamSessions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    teamId: int("teamId").notNull(),
+    scheduledFor: timestamp("scheduledFor").notNull(),
+    scenarioId: varchar("scenarioId", { length: 64 }),
+    roomCode: varchar("roomCode", { length: 8 }),
+    status: mysqlEnum("status", ["scheduled", "open", "cancelled"]).default("scheduled").notNull(),
+    createdByUserId: int("createdByUserId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    teamIndex: index("code_ready_team_sessions_team_idx").on(table.teamId, table.scheduledFor),
+    roomUnique: uniqueIndex("code_ready_team_sessions_room_uq").on(table.roomCode),
+  })
+);
+
+/** Append-only record of what happened in a team. Later stages read it to send the automatic messages. */
+export const codeReadyEvents = mysqlTable(
+  "codeReadyEvents",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    teamId: int("teamId"),
+    userId: int("userId"),
+    kind: varchar("kind", { length: 40 }).notNull(),
+    detail: varchar("detail", { length: 500 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    teamIndex: index("code_ready_events_team_idx").on(table.teamId, table.createdAt),
+  })
+);
+
+/** M-Pesa requests for Code Ready steps (migration 0228). A completed one is credited to codeReadyPaymentEntries once. */
+export const codeReadyMpesaPayments = mysqlTable(
+  "codeReadyMpesaPayments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    amountKes: int("amountKes").notNull(),
+    checkoutRequestId: varchar("checkoutRequestId", { length: 120 }),
+    phoneNumber: varchar("phoneNumber", { length: 20 }),
+    mpesaReceiptNumber: varchar("mpesaReceiptNumber", { length: 50 }),
+    status: mysqlEnum("status", ["pending", "completed", "failed"]).default("pending").notNull(),
+    failureReason: varchar("failureReason", { length: 500 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    checkoutUnique: uniqueIndex("code_ready_mpesa_checkout_uq").on(table.checkoutRequestId),
+    userIndex: index("code_ready_mpesa_user_idx").on(table.userId, table.status),
+  })
+);
+
+/** AHA eCard add-on orders (migration 0233). Separate money from the Code Ready fee. */
+export const codeReadyCardOrders = mysqlTable(
+  "codeReadyCardOrders",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    card: mysqlEnum("card", ["bls", "acls", "pals"]).notNull(),
+    usd: int("usd").notNull(),
+    amountKes: int("amountKes").notNull(),
+    phoneNumber: varchar("phoneNumber", { length: 20 }),
+    checkoutRequestId: varchar("checkoutRequestId", { length: 120 }),
+    mpesaReceiptNumber: varchar("mpesaReceiptNumber", { length: 50 }),
+    status: mysqlEnum("status", ["pending", "completed", "failed"]).default("pending").notNull(),
+    failureReason: varchar("failureReason", { length: 500 }),
+    issuedAt: timestamp("issuedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    checkoutUnique: uniqueIndex("cr_card_orders_checkout_uq").on(table.checkoutRequestId),
+    userIndex: index("cr_card_orders_user_idx").on(table.userId, table.card, table.status),
+  })
+);
+
+/** ResusPass check codes (migration 0230). The courses shown come from `certificates`, never from this table. */
+export const resusPasses = mysqlTable(
+  "resusPasses",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    code: varchar("code", { length: 64 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    userUnique: uniqueIndex("resus_passes_user_uq").on(table.userId),
+    codeUnique: uniqueIndex("resus_passes_code_uq").on(table.code),
+  })
+);
+
+/** Code Ready stage 5: a team's hands-on day, each learner's result on it, and the sampled quality reviews. */
+export const codeReadyHandsOnDays = mysqlTable(
+  "codeReadyHandsOnDays",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    teamId: int("teamId").notNull(),
+    requestedByUserId: int("requestedByUserId").notNull(),
+    preferredDate: varchar("preferredDate", { length: 10 }),
+    requestNote: varchar("requestNote", { length: 500 }),
+    venue: varchar("venue", { length: 255 }),
+    status: mysqlEnum("status", ["requested", "scheduled", "completed", "cancelled"]).notNull().default("requested"),
+    scheduledFor: timestamp("scheduledFor"),
+    instructorUserId: int("instructorUserId"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    teamIdx: index("cr_days_team_idx").on(table.teamId),
+    instructorIdx: index("cr_days_instructor_idx").on(table.instructorUserId),
+  })
+);
+
+export const codeReadyHandsOnResults = mysqlTable(
+  "codeReadyHandsOnResults",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    dayId: int("dayId").notNull(),
+    userId: int("userId").notNull(),
+    blsMarks: text("blsMarks"),
+    aclsMarks: text("aclsMarks"),
+    checklistVersions: varchar("checklistVersions", { length: 64 }),
+    videoKey: varchar("videoKey", { length: 512 }),
+    assessorId: int("assessorId"),
+    signedOffAt: timestamp("signedOffAt"),
+    payoutKes: int("payoutKes"),
+    payoutPaidAt: timestamp("payoutPaidAt"),
+  },
+  table => ({ dayUserUnique: uniqueIndex("cr_results_day_user_uq").on(table.dayId, table.userId) })
+);
+
+export const codeReadyDayReviews = mysqlTable(
+  "codeReadyDayReviews",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    dayId: int("dayId").notNull(),
+    instructorUserId: int("instructorUserId").notNull(),
+    reviewerId: int("reviewerId").notNull(),
+    outcome: mysqlEnum("outcome", ["pass", "fail"]).notNull(),
+    note: varchar("note", { length: 1000 }),
+    liftedAt: timestamp("liftedAt"),
+    liftedByUserId: int("liftedByUserId"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({ dayUnique: uniqueIndex("cr_reviews_day_uq").on(table.dayId) })
+);

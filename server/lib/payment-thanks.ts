@@ -1,5 +1,6 @@
 import { and, eq, gte, lt } from "drizzle-orm";
-import { ierpPayments, paymentThanks, payments } from "../../drizzle/schema";
+import { nextStep } from "@shared/code-ready-pricing";
+import { codeReadyMpesaPayments, ierpPayments, paymentThanks, payments } from "../../drizzle/schema";
 import { sendEmail } from "../email";
 import { getDb } from "../db";
 import { countQualifiedReferrals, referralCodeForUser, REFERRALS_FOR_NRP, REFERRALS_FOR_PALS } from "./complete-four-referrals";
@@ -17,9 +18,10 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
   const base = opts.baseUrl.replace(/\/$/, "");
   const first = (r.learnerName || "").trim().split(/\s+/)[0] || "there";
   const receiptUrl = `${base}/api/receipt/${signReceiptToken(r.source, r.paymentId)}`;
-  const learnUrl = r.program === "ierp" ? `${base}/programs/ierp` : `${base}/learn`;
-  const nurseLink = `${base}/programs/nerp-acls?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-nerp`;
-  const internLink = `${base}/programs/ierp?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-ierp`;
+  const isCodeReady = r.program === "code_ready";
+  const learnUrl = r.program === "ierp" ? `${base}/programs/ierp` : isCodeReady ? `${base}/code-ready/team` : `${base}/learn`;
+  const nurseLink = `${base}/code-ready?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-nerp`;
+  const internLink = `${base}/code-ready?ref=${opts.code}&utm_source=email&utm_medium=thankyou&utm_campaign=bring-colleagues-ierp`;
   const when = r.paidAt.toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "long", timeStyle: "short" });
   const instalment = r.paidToDateKes != null && r.totalKes != null;
   const subject = isReceipt ? `Your receipt, ${first}: ${r.title}` : `Thank you, ${first}. We received your ${formatKes(r.amountKes)}`;
@@ -38,7 +40,10 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
     .join("");
 
   const isMember = r.program === "nerp" || r.program === "ierp";
-  const invite = isMember
+  const invite = isCodeReady
+    ? `<h3 style="margin:0 0 6px;color:#0b3a40;font-size:16px">Bring a colleague into your cohort</h3>
+       <p style="margin:0;color:#33475b;font-size:14px;line-height:1.5">Code Ready is better with the people you will work a code with. Your team page has the link to share: <a href="${esc(learnUrl)}" style="color:#0a5a63;font-weight:600">open my team</a>.</p>`
+    : isMember
     ? `<h3 style="margin:0 0 6px;color:#0b3a40;font-size:16px">Bring colleagues, unlock more</h3>
        <p style="margin:0 0 10px;color:#33475b;font-size:14px;line-height:1.5">Know a nurse or an intern? When a colleague enrols through your link and pays their first instalment, you move closer to a bonus: <strong>${REFERRALS_FOR_PALS} colleagues unlock PALS</strong>, <strong>${REFERRALS_FOR_NRP} unlock PALS and NRP</strong> (Paeds Resus certificates). You have <strong>${opts.referrals} of ${REFERRALS_FOR_NRP}</strong> so far.</p>
        <p style="margin:0"><a href="${esc(nurseLink)}" style="color:#0a5a63;font-weight:600">Link for nurses</a> &nbsp;|&nbsp; <a href="${esc(internLink)}" style="color:#0a5a63;font-weight:600">Link for interns</a></p>`
@@ -46,7 +51,9 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
        <p style="margin:0 0 10px;color:#33475b;font-size:14px;line-height:1.5">Our Nurses and Interns programmes bring BLS and ACLS together, from KES 2,500 by M-Pesa. If a colleague could use them, share your link.</p>
        <p style="margin:0"><a href="${esc(nurseLink)}" style="color:#0a5a63;font-weight:600">Link for nurses</a> &nbsp;|&nbsp; <a href="${esc(internLink)}" style="color:#0a5a63;font-weight:600">Link for interns</a></p>`;
 
-  const next = r.program === "ierp"
+  const next = isCodeReady
+    ? nextStep(r.paidToDateKes ?? 0)?.wording ?? "You have paid in full. Open your Code Ready page to carry on."
+    : r.program === "ierp"
     ? "Open your IERP page to continue with your learning and evidence."
     : "Open your learning and pick up where you left off.";
 
@@ -76,7 +83,7 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
 </table></td></tr></table></body></html>`;
 
   const textLines = lines.map(([k, v]) => `${k}: ${v}`).join("\n");
-  const text = `${isReceipt ? `Your receipt, ${first}.\n\nThank you for learning with us. Here is the receipt for your payment.` : `Thank you, ${first}.\n\nYour payment is confirmed.`}\n\nWHAT YOU PAID FOR\n${textLines}\n\nDownload your receipt (PDF): ${receiptUrl}\nOpen my learning: ${learnUrl}\n\n${isMember ? `Bring colleagues, unlock more: ${REFERRALS_FOR_PALS} colleagues who enrol and pay their first instalment unlock PALS, ${REFERRALS_FOR_NRP} unlock PALS and NRP. You have ${opts.referrals} of ${REFERRALS_FOR_NRP}.` : "Know a nurse or an intern? Share your link."}\nNurses: ${nurseLink}\nInterns: ${internLink}\n\nIf anything looks wrong, reply to this email.\n\nWith thanks,\nJob Karue, CEO, Paeds Resus Limited`;
+  const text = `${isReceipt ? `Your receipt, ${first}.\n\nThank you for learning with us. Here is the receipt for your payment.` : `Thank you, ${first}.\n\nYour payment is confirmed.`}\n\nWHAT YOU PAID FOR\n${textLines}\n\nDownload your receipt (PDF): ${receiptUrl}\nOpen my learning: ${learnUrl}\n\n${isCodeReady ? `Bring a colleague into your cohort. Your team page has the link: ${learnUrl}` : `${isMember ? `Bring colleagues, unlock more: ${REFERRALS_FOR_PALS} colleagues who enrol and pay their first instalment unlock PALS, ${REFERRALS_FOR_NRP} unlock PALS and NRP. You have ${opts.referrals} of ${REFERRALS_FOR_NRP}.` : "Know a nurse or an intern? Share your link."}\nNurses: ${nurseLink}\nInterns: ${internLink}`}\n\nIf anything looks wrong, reply to this email.\n\nWith thanks,\nJob Karue, CEO, Paeds Resus Limited`;
   return { subject, html, text, receiptUrl };
 }
 
@@ -105,6 +112,10 @@ export async function runPaymentThanks(): Promise<{ sent: number; failed: number
   if (!db) return { sent: 0, failed: 0, skipped: 0 };
   const since = new Date(Date.now() - WINDOW_HOURS * 3_600_000);
   const baseUrl = process.env.APP_BASE_URL?.trim() || "https://www.paedsresus.com";
+  // Read on its own so that a missing Code Ready table never stops the other receipts.
+  const codeReady: { id: number }[] = await db.select({ id: codeReadyMpesaPayments.id }).from(codeReadyMpesaPayments)
+    .where(and(eq(codeReadyMpesaPayments.status, "completed"), gte(codeReadyMpesaPayments.updatedAt, since))).limit(200)
+    .catch(() => []);
   const [pay, ierp, done] = await Promise.all([
     db.select({ id: payments.id }).from(payments).where(and(eq(payments.status, "completed"), gte(payments.updatedAt, since))).limit(200),
     db.select({ id: ierpPayments.id }).from(ierpPayments).where(and(eq(ierpPayments.status, "completed"), gte(ierpPayments.updatedAt, since))).limit(200),
@@ -114,6 +125,7 @@ export async function runPaymentThanks(): Promise<{ sent: number; failed: number
   const todo: { source: ReceiptSource; id: number }[] = [
     ...pay.map((p: any) => ({ source: "payments" as const, id: Number(p.id) })),
     ...ierp.map((p: any) => ({ source: "ierp" as const, id: Number(p.id) })),
+    ...codeReady.map(p => ({ source: "codeready" as const, id: Number(p.id) })),
   ].filter(t => !thanked.has(`${t.source}:${t.id}`)).slice(0, MAX_PER_RUN);
   const out = { sent: 0, failed: 0, skipped: 0 };
   for (const t of todo) {

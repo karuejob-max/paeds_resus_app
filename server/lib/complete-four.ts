@@ -1,5 +1,5 @@
 import { and, desc, eq, ne } from "drizzle-orm";
-import { enrollments } from "../../drizzle/schema";
+import { codeReadyEnrollments, enrollments } from "../../drizzle/schema";
 import { reconcilePhase2Completion } from "./phase2-completion";
 import { countQualifiedReferrals, referralsNeeded } from "./complete-four-referrals";
 
@@ -35,13 +35,23 @@ async function simulationsComplete(db: any, userId: number, programType: "acls" 
   return Boolean(status.phase2Ready);
 }
 
+async function joinedCodeReadyDirectly(db: any, userId: number): Promise<boolean> {
+  try {
+    const [row] = await db.select({ paidKes: codeReadyEnrollments.paidKes, movedAt: codeReadyEnrollments.movedAt }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
+    return Number(row?.paidKes) > 0 && !row.movedAt;
+  } catch {
+    return false;
+  }
+}
+
 export type AclsCompleteness = { cognitive: boolean; evidence: boolean; simulations: boolean };
 
 export async function getAclsCompleteness(db: any, userId: number): Promise<AclsCompleteness> {
   const acls = await latestEnrollment(db, userId, "acls");
   return {
     cognitive: Boolean(acls?.cognitiveModulesComplete),
-    evidence: Boolean(acls?.elearningProofVerifiedAt || acls?.certificateVerified),
+    // Someone who joined Code Ready directly has no AHA eLearning evidence to show: it gives Paeds Resus certificates.
+    evidence: Boolean(acls?.elearningProofVerifiedAt || acls?.certificateVerified) || (await joinedCodeReadyDirectly(db, userId)),
     simulations: await simulationsComplete(db, userId, "acls", acls ? Number(acls.id) : null),
   };
 }
@@ -78,7 +88,7 @@ export function referralBlockReason(programType: CompleteFourCourse, count: numb
   const needed = referralsNeeded(programType);
   if (count >= needed) return null;
   const unlock = programType === "pals" ? "PALS" : "NRP (with PALS)";
-  return `${unlock} is a bonus you unlock by bringing ${needed} colleagues who enrol and pay their first instalment. You have ${count} of ${needed}.`;
+  return `${unlock} is a bonus you unlock by bringing ${needed} colleagues who join Code Ready and pay KES 3,000. You have ${count} of ${needed}.`;
 }
 
 export async function completeFourBlockReason(db: any, userId: number, programType: CompleteFourCourse): Promise<string | null> {

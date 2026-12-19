@@ -33,6 +33,8 @@ import {
   type InstitutionalProductRoleKey,
 } from "../lib/institution-product-roles";
 import { assertCanManageArea } from "../lib/institution-role-authority";
+import { departmentAtHospital, notifyAppointerOfRoleResponse } from "../lib/role-response-notice";
+import { memberWorkspacePath } from "../../shared/member-workspace-link";
 import {
   buildLearningReportCsv,
   LEARNING_METRIC_KEYS,
@@ -40,6 +42,7 @@ import {
   LEARNING_PROGRAM_TYPES,
 } from "../lib/institution-learning-analytics";
 import { loadInstitutionLearningDashboard } from "../lib/institution-learning-dashboard";
+import { loadInstitutionLearningComparison, loadInstitutionLearningPlan } from "../lib/institution-learning-plan";
 import { departmentLabelsMatch } from "../../shared/clinical-departments";
 import { createInstitutionalCpdSession } from "../lib/institutional-cpd-session";
 import { notifyNckCodeAvailable } from "../lib/cpd-nck-notify";
@@ -56,6 +59,7 @@ import {
   type NckFormSession,
 } from "../../shared/cpd-nck-form";
 import { buildNckFormDocx } from "../lib/nck-cpd-form-docx";
+import { activeDeputyHead } from "../lib/department-head-deputy";
 
 const sessionEventTypes = [
   "cne",
@@ -191,7 +195,7 @@ async function assertLearningAccessFull(
           eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
           or(
             and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-            and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+            activeDeputyHead(user.id),
           )
         )
       );
@@ -748,8 +752,8 @@ export const institutionLearningRouter = router({
           severity: "action_required",
           requiresAction: true,
           title: "Deputy Departmental CPD Coordinator role assigned — acceptance required",
-          body: `You were assigned Deputy Departmental CPD Coordinator for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-          actionUrl: "/my-shift?tab=team",
+          body: `You were appointed Deputy Departmental CPD Coordinator for ${await departmentAtHospital(db, input.institutionId, input.departmentId)}. Accept or decline it on Today in your member workspace at this hospital.`,
+          actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
           relatedId: primary.id,
           dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "deputy_department_cpd_coordinator", assignmentId: primary.id, action: "accept_or_decline" }),
           dedupeKey: `institution-role:deputy-department-cpd-coordinator:${primary.id}:${input.userId}`,
@@ -806,8 +810,8 @@ export const institutionLearningRouter = router({
         severity: "action_required",
         requiresAction: true,
         title: "Departmental CPD Coordinator role assigned — acceptance required",
-        body: `You were assigned Departmental CPD Coordinator for department ${input.departmentId}. Open My Shift to accept or decline the role.`,
-        actionUrl: "/my-shift?tab=team",
+        body: `You were appointed Departmental CPD Coordinator for ${await departmentAtHospital(db, input.institutionId, input.departmentId)}. Accept or decline it on Today in your member workspace at this hospital.`,
+        actionUrl: memberWorkspacePath(input.institutionId, "role-offer"),
         relatedId: assignmentId,
         dataJson: JSON.stringify({ institutionId: input.institutionId, departmentId: input.departmentId, roleKey: "department_cpd_coordinator", assignmentId, action: "accept_or_decline" }),
         dedupeKey: `institution-role:department-cpd-coordinator:${assignmentId}:${input.userId}`,
@@ -874,6 +878,19 @@ export const institutionLearningRouter = router({
         ? (input.response === "accept" ? { deputyAssignmentStatus: "active" as const, deputyAcceptedAt: new Date(), deputyDeclinedAt: null, deputyDeclineReason: null, updatedAt: new Date() } : { deputyAssignmentStatus: "declined" as const, deputyAcceptedAt: null, deputyDeclinedAt: new Date(), deputyDeclineReason: input.declineReason, updatedAt: new Date() })
         : (input.response === "accept" ? { assignmentStatus: "active" as const, acceptedAt: new Date(), declinedAt: null, declineReason: null, updatedAt: new Date() } : { assignmentStatus: "declined" as const, acceptedAt: null, declinedAt: new Date(), declineReason: input.declineReason, updatedAt: new Date() })
       ).where(eq(institutionEducationCoordinators.id, assignment.id));
+      const cpdDeputy = input.roleKey === "deputy_department_cpd_coordinator";
+      await notifyAppointerOfRoleResponse(db, {
+        appointerUserId: cpdDeputy ? (assignment.deputyAssignedByUserId ?? assignment.assignedByUserId) : assignment.assignedByUserId,
+        responderUserId: ctx.user.id,
+        institutionId: assignment.institutionalAccountId,
+        departmentId: assignment.departmentId,
+        assignmentId: assignment.id,
+        roleKey: input.roleKey,
+        roleLabel: cpdDeputy ? "Deputy Departmental CPD Coordinator" : "Departmental CPD Coordinator",
+        response: input.response,
+        declineReason: input.declineReason,
+        actionUrl: `/institution?institutionId=${assignment.institutionalAccountId}&section=learning`,
+      });
       return { success: true as const, assignmentStatus: input.response === "accept" ? "active" as const : "declined" as const };
     }),
 
@@ -1643,6 +1660,104 @@ export const institutionLearningRouter = router({
         access.departmentIds
       );
     }),
+
+  /**
+   * Departmental CPD planning view: sessions taught, presenter coverage,
+   * staff support signals, and next-step goals. These are learning activity
+   * signals only; they are not competence or ranking claims.
+   */
+  getPlanningView: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      periodType: z.enum(periodTypes).default("quarterly"),
+      periodStart: z.string().optional(),
+      periodEnd: z.string().optional(),
+      departmentId: z.number().int().positive().nullable().optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const access = await assertLearningAccess(
+        db,
+        ctx.user,
+        input.institutionId,
+        [
+          "cpd_coordinator",
+          "cpd_education_coordinator",
+          "cpd_reviewer",
+          "cpd_reporter",
+          "cpd_viewer",
+        ],
+        { allowDepartmentHead: true, allowScopeRoles: true },
+      );
+      const selectedDepartmentId = input.departmentId ?? undefined;
+      const members = await loadInstitutionMemberDirectory(
+        db,
+        input.institutionId,
+        access,
+        selectedDepartmentId,
+      );
+      return loadInstitutionLearningPlan(
+        db,
+        input.institutionId,
+        access,
+        periodFor(input),
+        input.departmentId ?? null,
+        members,
+      );
+    }),
+
+  /** Aggregate institution context only; no individual staff rows are returned. */
+  getPlanningComparison: protectedProcedure
+    .input(z.object({
+      institutionId: z.number().int().positive(),
+      periodType: z.enum(periodTypes).default("quarterly"),
+      periodStart: z.string().optional(),
+      periodEnd: z.string().optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await requireDb();
+      await assertLearningAccess(
+        db,
+        ctx.user,
+        input.institutionId,
+        ["cpd_coordinator", "cpd_education_coordinator", "cpd_reviewer", "cpd_reporter", "cpd_viewer"],
+        { allowDepartmentHead: true, allowScopeRoles: true },
+      );
+      return loadInstitutionLearningComparison(db, input.institutionId, periodFor(input));
+    }),
+
+  /** Personal institutional learning view. It is deliberately self-scoped. */
+  getMyLearningPlan: protectedProcedure.input(z.object({ institutionId: z.number().int().positive().optional() }).optional()).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const memberships = await db
+      .select({ institutionId: institutionMemberships.institutionalAccountId })
+      .from(institutionMemberships)
+      .where(and(
+        eq(institutionMemberships.userId, ctx.user.id),
+        eq(institutionMemberships.membershipStatus, "active"),
+      ));
+    const membership = input?.institutionId == null
+      ? memberships[0]
+      : memberships.find(row => row.institutionId === input.institutionId);
+    if (!membership) return null;
+    const institutionId = membership.institutionId;
+    const members = await loadInstitutionMemberDirectory(db, institutionId, { departmentIds: null });
+    const me = members.filter(member => member.userId === ctx.user.id);
+    if (!me.length) return null;
+    const access = { departmentIds: null as number[] | null };
+    const periods = (['monthly', 'quarterly', 'annual'] as const).map(periodType => periodFor({ periodType }));
+    const plans = await Promise.all(periods.map(period => loadInstitutionLearningPlan(db, institutionId, access, period, null, me)));
+    return {
+      institutionId,
+      institutionName: plans[0]?.departmentName === "All assigned departments" ? "Your institution" : plans[0]?.departmentName,
+      periods: plans.map(plan => ({
+        period: plan.period,
+        current: plan.staff[0]?.current ?? null,
+        previous: plan.staff[0]?.previous ?? null,
+        goal: plan.staff[0]?.goal ?? null,
+      })),
+    };
+  }),
 
   getShareableReport: protectedProcedure
     .input(

@@ -9,6 +9,30 @@ const MAX_PER_RUN = 100;
 
 export type UtlDutyRow = { userId: number; date: string; shiftType: string };
 
+function ordinalSuffix(day: number): string {
+  if (day % 100 >= 11 && day % 100 <= 13) return "th";
+  if (day % 10 === 1) return "st";
+  if (day % 10 === 2) return "nd";
+  if (day % 10 === 3) return "rd";
+  return "th";
+}
+
+export function formatUtlDutyDate(date: string, shiftType: string): string {
+  // Shift dates are facility-local roster dates. Noon in Nairobi prevents a
+  // date-only value from moving to the previous day in another timezone.
+  const parsed = new Date(`${date}T12:00:00+03:00`);
+  const day = Number(new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "Africa/Nairobi" }).format(parsed));
+  const dateLabel = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Africa/Nairobi",
+  }).format(parsed);
+  const shiftLabel = /^(morning|day)$/i.test(shiftType.trim()) ? "Day Shift" : `${shiftType.trim().replace(/\b\w/g, c => c.toUpperCase())} Shift`;
+  return dateLabel.replace(/^(\w+), (\w+)/, `$1, $2${ordinalSuffix(day)}`) + ` ${shiftLabel}`;
+}
+
 /** Groups future unanswered duties per person (earliest first). */
 export function groupPendingByPerson(rows: UtlDutyRow[]): Map<number, UtlDutyRow[]> {
   const out = new Map<number, UtlDutyRow[]>();
@@ -25,8 +49,8 @@ export function buildUtlReminder(duties: UtlDutyRow[], baseUrl: string): { subje
   const first = duties[0];
   const n = duties.length;
   const subject = n === 1 ? "Please accept or decline your unit team leader (UTL) duty" : `Please respond: ${n} unit team leader (UTL) duties`;
-  const list = duties.slice(0, 5).map(d => `${d.date} (${d.shiftType})`).join(", ") + (n > 5 ? ` and ${n - 5} more` : "");
-  const text = `You have been scheduled as unit team leader (UTL) on ${list}. Your first duty is ${first.date}. The page explains what is expected of you (crash-cart check, receiving ERT activations, your ERT role). You can accept in one tap, or decline with a reason so your department can find cover: ${link}\n\nPaeds Resus`;
+  const list = duties.slice(0, 5).map(d => formatUtlDutyDate(d.date, d.shiftType)).join(", ") + (n > 5 ? ` and ${n - 5} more` : "");
+  const text = `You have been scheduled as unit team leader (UTL) on ${list}. Your first duty is ${formatUtlDutyDate(first.date, first.shiftType)}. The page explains what is expected of you (crash-cart check, receiving ERT activations, your ERT role). You can accept in one tap, or decline with a reason so your department can find cover: ${link}\n\nPaeds Resus`;
   const html = `<p>You have been scheduled as unit team leader (UTL) on <strong>${list}</strong>.</p><p>The page explains what is expected of you: the crash-cart check, receiving ERT activations, and your ERT role. Accept in one tap, or decline with a reason so your department can find cover.</p><p><a href="${link}">Accept or decline my duty</a></p><p>Paeds Resus</p>`;
   return { subject, text, html, link };
 }

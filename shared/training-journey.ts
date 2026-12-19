@@ -17,6 +17,8 @@ export type CourseJourneyInput = {
   finalExamVerified: boolean;
   /** ACLS/PALS only: BLS Phase 2 is done. Phase 3 booking needs it first. Leave out when unknown. */
   blsPhase2Complete?: boolean;
+  /** Which final exam the learner takes: the AHA online exam, or the Paeds Resus Life Support exam (ILSP, BLS and ACLS). */
+  examTrack?: "aha" | "paeds_resus";
 };
 
 export type JourneyStep = {
@@ -45,6 +47,7 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
   const { course } = input;
   const hasPhase2 = input.phase2Total > 0;
   const needsProof = course !== "bls";
+  const paedsResusExam = input.examTrack === "paeds_resus" && (course === "bls" || course === "acls");
   const phase1Done = input.cognitiveComplete && (!needsProof || input.proofVerified);
   const phase1Share = needsProof ? (input.cognitiveComplete ? 0.5 : 0) + (input.proofVerified ? 0.5 : 0) : input.cognitiveComplete ? 1 : 0;
   const p2Share = input.phase2Complete ? 1 : input.phase2Total > 0 ? input.phase2Done / input.phase2Total : 0;
@@ -74,11 +77,11 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
     status: input.phase3Complete ? "complete" : before3 ? "current" : "locked",
     detail: input.phase3Complete ? "Done" : before3 ? "Book your hands-on session" : waitsOnBls && phase1Done && (!hasPhase2 || input.phase2Complete) ? "Opens when your BLS Phase 2 is complete" : "Opens when the earlier phases are complete",
   });
-  if (needsProof) {
+  if (needsProof || paedsResusExam) {
     steps.push({
-      key: "final_exam", label: "AHA final online exam",
+      key: "final_exam", label: paedsResusExam ? "Life Support final exam" : "AHA final online exam",
       status: input.finalExamVerified ? "complete" : hasPhase2 && !input.phase2Complete ? "locked" : "optional",
-      detail: input.finalExamVerified ? "Verified" : hasPhase2 && !input.phase2Complete ? "Opens after Phase 2" : "Record your score. Optional if your instructor records your megacode score.",
+      detail: input.finalExamVerified ? (paedsResusExam ? "Passed" : "Verified") : hasPhase2 && !input.phase2Complete ? "Opens after Phase 2" : paedsResusExam ? "Take it online any time after Phase 2." : "Record your score. Optional if your instructor records your megacode score.",
     });
   }
 
@@ -90,6 +93,7 @@ export function buildCourseJourney(input: CourseJourneyInput): CourseJourney {
   else if (hasPhase2 && !input.phase2Complete) next = { label: `Start ${TITLES[course]} simulations`, destination: course === "bls" ? "/bls-practice" : course === "pals" ? "/pals-practice" : course === "nrp" ? "/nrp-practice" : `/simulation-hub?pathway=${lower}` };
   else if (!input.phase3Complete && waitsOnBls) next = { label: "Finish BLS simulations first", destination: "/bls-practice" };
   else if (!input.phase3Complete) next = { label: "Book hands-on session", destination: "/aha-book-session" };
+  else if (paedsResusExam && !input.finalExamVerified) next = { label: "Take the Life Support final exam", destination: `/life-support-exam/${lower}` };
   else if (needsProof && !input.finalExamVerified) next = { label: "Record final exam score", destination: `/aha-courses#final-exam-${lower}` };
 
   const leftToDo = steps.filter(s => s.status === "current" || s.status === "locked").map(s => s.label);

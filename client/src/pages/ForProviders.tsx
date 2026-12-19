@@ -7,6 +7,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Footer from "@/components/Footer";
 import { JsonLdScript } from "@/components/JsonLdScript";
@@ -20,8 +21,6 @@ import {
   BLS_COHORT_PRICE,
   BLS_PRICE,
   formatCohortLine,
-  formatIerpValueLine,
-  formatNerpValueLine,
 } from "@/const/marketingCopy";
 import {
   buildFaqPageJsonLd,
@@ -64,24 +63,13 @@ const INDIVIDUAL_PRODUCTS = [
     cohortPrice: ACLS_COHORT_PRICE,
   },
   {
-    title: "NERP",
-    eyebrow: "For nurses",
-    body: "A structured Nurses Emergency Readiness Program with learning, simulations, evidence, and practical progression.",
-    tagline: "Don't just shout for help — be the help.",
-    supporting:
-      'A structured path from "call the doctor" to "I\'ve got this," six payments, KES 2,500 each.',
-    price: formatNerpValueLine(),
-    href: "/programs/nerp-acls",
-  },
-  {
-    title: "IERP",
-    eyebrow: "For interns",
-    body: "A profile-first Interns Emergency Readiness Program with named roles, simulations, and evidence gates.",
-    tagline: "Be ready when that call comes.",
-    supporting:
-      "Named roles, real simulations, and evidence gates — so the page doesn't catch you off guard.",
-    price: formatIerpValueLine(),
-    href: "/programs/ierp",
+    title: "Code Ready",
+    eyebrow: "For your ward team",
+    body: "BLS and ACLS with the colleagues you work with: coursework, team simulations, one hands-on day and your ResusPass.",
+    tagline: "Don't just shout for help. Be the help.",
+    supporting: "Paid as you go by M-Pesa. An AHA eCard is an optional extra.",
+    price: "Start with KES 1,000. KES 7,000 in total.",
+    href: "/code-ready",
   },
   {
     title: "Paeds Resus Fellowship",
@@ -108,7 +96,7 @@ export default function ForProviders() {
   usePageMeta({
     title: "Emergency Training for Healthcare Providers in Kenya | Paeds Resus",
     description:
-      "Individual emergency-readiness pathways for healthcare providers in Kenya and East Africa: AHA-aligned BLS and ACLS, NERP for nurses, IERP for interns, and the paediatric Paeds Resus Fellowship.",
+      "Individual emergency-readiness pathways for healthcare providers in Kenya and East Africa: AHA-aligned BLS and ACLS, Code Ready for ward teams, and the paediatric Paeds Resus Fellowship.",
     path: "/for-providers",
   });
 
@@ -132,7 +120,7 @@ export default function ForProviders() {
             </h1>
             <p className="mt-6 max-w-3xl text-lg leading-relaxed text-teal-50 md:text-xl">
               Choose an individual course or cadre-specific pathway. Paeds Resus
-              keeps AHA training, NERP, IERP, and Fellowship learning distinct
+              keeps AHA training, Code Ready, and Fellowship learning distinct
               so you can see exactly what you are joining and what it is
               designed to do.
             </p>
@@ -207,13 +195,10 @@ export default function ForProviders() {
               className="mb-6 flex flex-wrap gap-3"
               aria-label="Choose your provider pathway"
             >
-              <a href="#nerp">
+              <a href="#code-ready">
                 <Button variant="outline">
-                  I&apos;m a nurse needing certification
+                  I want my ward team ready
                 </Button>
-              </a>
-              <a href="#ierp">
-                <Button variant="outline">I&apos;m a medical intern</Button>
               </a>
               <a href="#courses">
                 <Button variant="outline">I know which course I need</Button>
@@ -224,11 +209,9 @@ export default function ForProviders() {
                 <Card
                   key={product.title}
                   id={
-                    product.title === "NERP"
-                      ? "nerp"
-                      : product.title === "IERP"
-                        ? "ierp"
-                        : product.title === "AHA BLS"
+                    product.title === "Code Ready"
+                      ? "code-ready"
+                      : product.title === "AHA BLS"
                           ? "courses"
                           : undefined
                   }
@@ -262,6 +245,8 @@ export default function ForProviders() {
               ))}
             </div>
           </section>
+
+          <CodeReadyAddOns />
 
           <section
             className="grid gap-5 md:grid-cols-3"

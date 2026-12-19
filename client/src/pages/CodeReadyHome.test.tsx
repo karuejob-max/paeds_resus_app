@@ -1,0 +1,62 @@
+/** @vitest-environment jsdom */
+/** The Code Ready home and public page: hidden until opened, and one next action first. */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, cleanup, screen } from "@testing-library/react";
+import { trpc } from "@/lib/trpc";
+import CodeReadyHome from "./CodeReadyHome";
+import CodeReadyLanding from "./CodeReadyLanding";
+
+vi.mock("@/components/CodeReadyAddOns", () => ({ CodeReadyAddOns: () => null }));
+vi.mock("@/components/CodeReadyHandsOn", () => ({ CodeReadyStepsCard: () => null, CodeReadyHandsOnCard: () => null }));
+vi.mock("@/components/CodeReadySwitchCard", () => ({ CodeReadySwitchCard: () => <p>switch card</p> }));
+vi.mock("@/components/CodeReadyPayCard", () => ({ CodeReadyPayCard: ({ nextStepText }: { nextStepText: string }) => <p>{nextStepText}</p> }));
+vi.mock("@/pages/NotFound", () => ({ default: () => <p>not found</p> }));
+vi.mock("@/lib/trpc", () => ({
+  trpc: {
+    useUtils: () => ({ codeReady: { me: { invalidate: vi.fn() }, mySteps: { invalidate: vi.fn() } } }),
+    codeReady: {
+      pagesOpen: { useQuery: vi.fn() },
+      inviter: { useQuery: vi.fn(() => ({ data: undefined })) },
+      me: { useQuery: vi.fn() },
+      mySteps: { useQuery: vi.fn(() => ({ data: [], isLoading: false })) },
+      switchOffer: { useQuery: vi.fn() },
+    },
+  },
+}));
+
+const set = (fn: unknown, data: unknown) => vi.mocked(fn as () => unknown).mockReturnValue({ data, isLoading: false } as never);
+const me = { paidKes: 0, features: [], nextStep: "KES 1,000 starts your BLS.", team: null, teamLine: null, legacy: null };
+
+describe("Code Ready pages", () => {
+  beforeEach(() => {
+    set(trpc.codeReady.pagesOpen.useQuery, { open: true });
+    set(trpc.codeReady.me.useQuery, me);
+    set(trpc.codeReady.switchOffer.useQuery, null);
+  });
+  afterEach(cleanup);
+
+  it("shows nothing to the public until the pages are opened", () => {
+    set(trpc.codeReady.pagesOpen.useQuery, { open: false });
+    render(<><CodeReadyLanding /><CodeReadyHome /></>);
+    expect(screen.getAllByText("not found")).toHaveLength(2);
+  });
+
+  it("puts the first payment first for a new learner", () => {
+    render(<CodeReadyHome />);
+    expect(screen.getByText("KES 1,000 starts your BLS.")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("7,000");
+  });
+
+  it("offers the switch, not a payment, to a NERP or IERP learner who has not switched", () => {
+    set(trpc.codeReady.switchOffer.useQuery, { status: "available" });
+    render(<CodeReadyHome />);
+    expect(screen.getByText("switch card")).toBeTruthy();
+    expect(screen.queryByText("KES 1,000 starts your BLS.")).toBeNull();
+  });
+
+  it("lists the four steps on the public page", () => {
+    render(<CodeReadyLanding />);
+    expect(screen.getByText(/Join your team and start BLS/)).toBeTruthy();
+    expect(screen.getAllByText("Start with KES 1,000").length).toBeGreaterThan(0);
+  });
+});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { gatePassFilter } from "../lib/resuspass";
 import { inArray } from "drizzle-orm";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import {
@@ -129,6 +130,11 @@ export const certificateRouter = router({
         // A repair failure must not hide already-issued certificate records.
         console.error("[Certificate Router] Cognitive certificate repair failed:", error);
       }
+    }
+    // Code Ready phase records are gate passes: shown as stamps on the ResusPass, not listed as certificates.
+    if (db) {
+      const isGatePass = await gatePassFilter(db, ctx.user.id);
+      list = list.filter((c) => !isGatePass(c));
     }
     return {
       success: true,

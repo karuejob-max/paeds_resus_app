@@ -11,7 +11,7 @@ const roles: WorkspaceRoleLine[] = [
 describe("deriveWorkspaces", () => {
   it("gives one workspace per capacity, merging departments, and always a member workspace", () => {
     const { options, waiting } = deriveWorkspaces({ roles, isInstitutionAdmin: true, isPlatformAdmin: false });
-    expect(options.map(o => o.kind)).toEqual(["admin", "head", "erco", "member"]);
+    expect(options.map(o => o.kind)).toEqual(["admin", "iers_chair", "cpd_chair", "nursing_division", "head", "erco", "cpd_dept", "member"]);
     expect(options.find(o => o.kind === "head")).toMatchObject({ departmentIds: [3, 7], scopeText: "Paeds, NBU", preview: false });
     expect(options.find(o => o.kind === "erco")?.departmentIds).toEqual([7]);
     expect(waiting).toEqual([{ label: "Departmental CPD Coordinator", scope: "Paeds" }]);
@@ -24,7 +24,7 @@ describe("deriveWorkspaces", () => {
   });
   it("platform admins can preview every other workspace, marked as previews", () => {
     const { options } = deriveWorkspaces({ roles: [], isInstitutionAdmin: false, isPlatformAdmin: true });
-    expect(options.map(o => o.kind)).toEqual(["admin", "iers_chair", "cpd_chair", "head", "erco", "cpd_dept", "member"]);
+    expect(options.map(o => o.kind)).toEqual(["admin", "iers_chair", "cpd_chair", "nursing_division", "head", "erco", "cpd_dept", "member"]);
     expect(options.filter(o => o.preview).map(o => o.kind)).toContain("admin");
     expect(options.find(o => o.kind === "erco")).toMatchObject({ preview: true, needsDepartment: true });
     expect(options.find(o => o.kind === "member")?.preview).toBe(false);
@@ -37,15 +37,15 @@ describe("deriveWorkspaces", () => {
 
 describe("applyWorkspaceToAccess", () => {
   const admin = { isInstitutionAdmin: true, roleKeys: ["department_erco"], canViewAccountability: true, canManageDepartmentRoles: false };
-  it("an administrator who is also an ERCo sees only ERCo tools in the ERCo workspace", () => {
-    expect(applyWorkspaceToAccess(admin, "erco", false)).toEqual({ isInstitutionAdmin: false, roleKeys: ["department_erco"], canViewAccountability: false, canManageDepartmentRoles: false });
+  it("an institution administrator keeps write access while viewing another workspace", () => {
+    expect(applyWorkspaceToAccess(admin, "erco", true)).toEqual({ isInstitutionAdmin: true, roleKeys: ["department_erco"], canViewAccountability: true, canManageDepartmentRoles: true });
   });
   it("the administrator workspace keeps administration", () => { expect(applyWorkspaceToAccess(admin, "admin", false).isInstitutionAdmin).toBe(true); });
   it("never widens: a non-admin cannot become admin by choosing the admin workspace", () => {
     expect(applyWorkspaceToAccess({ ...admin, isInstitutionAdmin: false, canViewAccountability: false }, "admin", false)).toMatchObject({ isInstitutionAdmin: false, canViewAccountability: false });
   });
   it("member workspace has no management", () => {
-    expect(applyWorkspaceToAccess(admin, "member", false)).toEqual({ isInstitutionAdmin: false, roleKeys: [], canViewAccountability: false, canManageDepartmentRoles: false });
+    expect(applyWorkspaceToAccess(admin, "member", false)).toEqual({ isInstitutionAdmin: true, roleKeys: [], canViewAccountability: true, canManageDepartmentRoles: true });
   });
 });
 

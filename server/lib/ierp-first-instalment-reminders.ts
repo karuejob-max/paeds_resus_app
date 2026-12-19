@@ -1,3 +1,4 @@
+import { switchedUserIds } from "./code-ready-switch";
 import { and, eq, gt, inArray, ne } from "drizzle-orm";
 import { ierpInternProfiles, ierpProgramEnrollments, inAppNotifications, users } from "../../drizzle/schema";
 import { sendEmail } from "../email";
@@ -29,7 +30,8 @@ export async function runIerpFirstInstalmentReminders(): Promise<{ locked: numbe
     .innerJoin(users, eq(users.id, ierpProgramEnrollments.userId))
     .where(and(eq(ierpProgramEnrollments.lifecycleStatus, "active"), ne(ierpProgramEnrollments.paymentStatus, "not_required"), inArray(ierpInternProfiles.status, ["pending", "verified"])));
   const now = new Date();
-  const locked = rows.filter(r => getIerpPaymentAccess({ ...r.program, effectiveCommencementDate: r.profile.effectiveCommencementDate }, now).paymentLockoutActive);
+  const switched = await switchedUserIds(db, rows.map(r => r.program.userId));
+  const locked = rows.filter(r => !switched.has(r.program.userId) && getIerpPaymentAccess({ ...r.program, effectiveCommencementDate: r.profile.effectiveCommencementDate }, now).paymentLockoutActive);
   const result = { locked: locked.length, sent: 0, failed: 0, skipped: 0 };
   if (!locked.length) return result;
   const ids = locked.map(r => r.program.userId);

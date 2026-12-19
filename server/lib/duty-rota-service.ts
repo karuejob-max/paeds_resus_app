@@ -34,6 +34,7 @@ export interface RotaAccess {
  * Returns null for everyone else (they only ever see their own shifts).
  */
 import { isNursingDivisionAdministrator } from "./nursing-division";
+import { activeDeputyHead } from "./department-head-deputy";
 
 export async function getRotaAccess(db: AppDb, user: { id: number; role?: string | null; email?: string | null }, institutionId: number): Promise<RotaAccess | null> {
   const full = await getFullRotaAccess(db, user, institutionId);
@@ -71,7 +72,7 @@ async function getFullRotaAccess(db: AppDb, user: { id: number; role?: string | 
       eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
       or(
         and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-        and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+        activeDeputyHead(user.id),
       ),
     ));
   const ercos = await db

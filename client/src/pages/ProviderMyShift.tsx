@@ -24,6 +24,7 @@ import ProviderIersEvidenceCard from "@/components/ProviderIersEvidenceCard";
 import ProviderIersOperationsCard from "@/components/ProviderIersOperationsCard";
 import ProviderIersShiftTeamCard from "@/components/ProviderIersShiftTeamCard";
 import ProviderDutyAcceptCard from "@/components/ProviderDutyAcceptCard";
+import { MemberWorkspaceLinks } from "@/components/MemberWorkspaceLinks";
 import ProviderShiftReadinessCard from "@/components/ProviderShiftReadinessCard";
 import ProviderCrashCartReadinessCard from "@/components/ProviderCrashCartReadinessCard";
 import ShiftTeamRosterPanel from "@/components/ShiftTeamRosterPanel";
@@ -109,6 +110,7 @@ export default function ProviderMyShift() {
           </CardHeader>
         </Card>
 
+        <MemberWorkspaceLinks />
         <ProviderDutyAcceptCard onOpenReadiness={() => setActiveTab("readiness")} />
         <IersNotificationSetup />
         <Tabs value={activeTab} onValueChange={changeTab} className="space-y-4">
@@ -121,7 +123,7 @@ export default function ProviderMyShift() {
 
           <TabsContent value="team" className="space-y-4">
             <ProviderInstitutionReadinessCard />
-            <ProviderInstitutionRoleAssignmentsCard />
+            <ProviderInstitutionRoleAssignmentsCard answerInWorkspace />
             <ProviderIersShiftTeamCard />
             <Card className="border-slate-200 bg-white">
               <CardContent className="p-3">
@@ -135,7 +137,7 @@ export default function ProviderMyShift() {
                   <span>Institution responsibilities and ERCo/shift acceptance</span>
                   <span className="text-xs text-muted-foreground">{showInstitutionResponsibilities ? "Hide" : "Show"}</span>
                 </Button>
-                {showInstitutionResponsibilities && <div className="mt-3"><ProviderIersDutyAssignmentCard /></div>}
+                {showInstitutionResponsibilities && <div className="mt-3"><ProviderIersDutyAssignmentCard appointmentsInWorkspace /></div>}
               </CardContent>
             </Card>
           </TabsContent>

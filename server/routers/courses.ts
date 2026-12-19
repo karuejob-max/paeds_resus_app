@@ -45,6 +45,7 @@ import {
   refreshIerpPhase2Status,
 } from "../lib/ierp-program-state";
 import { getAhaAccessDecision } from "../lib/aha-access";
+import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { ensurePhase2CompletionCertificateForUser } from "../lib/paeds-resus-certificate-issuance";
 import { getCanonicalAhaEnrollment } from "../lib/aha-learning-records";
 import { selectBestCurrentEnrollments } from "../lib/professional-progress-calculation";
@@ -911,7 +912,7 @@ export const coursesRouter = router({
         if (!enrolRow.cognitiveModulesComplete) {
           await database
             .update(enrollments)
-            .set({ cognitiveModulesComplete: true })
+            .set({ cognitiveModulesComplete: true, cognitiveModulesCompletedAt: new Date() })
             .where(eq(enrollments.id, enrolRow.id));
         }
 
@@ -1034,6 +1035,15 @@ export const coursesRouter = router({
         : null;
       const automatedPhase2Complete = automatedProgramType !== null
         && await hasCurrentAutomatedPhase2Mastery(db, ctx.user.id, automatedProgramType);
+
+      // Code Ready's hands-on day is the fourth step. Only applies when Code Ready is their one route to the course.
+      if (ctx.user.role !== "admin" && (session.trainingType === "hands_on" || session.trainingType === "hybrid") && (session.programType === "bls" || session.programType === "acls")) {
+        const opened = await codeReadyOpened(db, ctx.user.id);
+        if (opened.features.length && !opened.features.includes("hands_on_booking")) {
+          const access = await getAhaAccessDecision(db, ctx.user.id, session.programType);
+          if (access.pathway === "code_ready") throw new TRPCError({ code: "FORBIDDEN", message: codeReadyLockedMessage(opened.paidKes) });
+        }
+      }
 
       // Phase 2 before Phase 3 for every learner (owner policy), not only cohort and IERP staff.
       {
@@ -1813,9 +1823,15 @@ export const coursesRouter = router({
         // The AHA course gives one combined certificate; it stands as both the prework and the self-assessment certificate.
         if (document.documentType === "video_prework" && !input.documents.some(d => d.documentType === "precourse_assessment")) updates.precourseAssessmentCertificateUrl = stored.key;
       }
+      // Owner decisions 16 and 19 Dec 2026: the prework is free, so a passing proof with both files is accepted at once for
+      // every learner and spot checked afterwards. The old coordinator Phase 1 review is retired (owner, 19 Dec 2026).
+      updates.elearningProofVerifiedAt = new Date();
+      // Anyone with an old cohort record still waiting at Phase 1 is moved on, as a manual review used to do.
+      await db.update(institutionalStaffMembers).set({ phase1ProofApprovedAt: new Date(), phaseStatus: "phase_2", updatedAt: new Date() })
+        .where(and(eq(institutionalStaffMembers.userId, ctx.user.id), eq(institutionalStaffMembers.phaseStatus, "phase_1"), isNull(institutionalStaffMembers.phase1ProofApprovedAt)));
       await db.update(enrollments).set(updates).where(eq(enrollments.id, proof.row.id));
-      void notifyOwner({ title: "AHA prework awaiting review", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Review it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
-      return { success: true as const, message: "Your score and certificate were submitted privately. Phase 2 opens once a reviewer verifies them." };
+      void notifyOwner({ title: "AHA prework accepted: spot check", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Accepted automatically; spot check it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
+      return { success: true as const, message: `Accepted. Your ${input.programType.toUpperCase()} simulations are open.` };
     }),
 
   // ─────────────────────────────────────────────────────────────────────────

@@ -75,7 +75,7 @@ const categories: Array<{
   {
     key: "courseUpdates",
     label: "Course updates",
-    description: "Learning-path and course-content updates.",
+    description: "Learning-path and course-content updates, including the reminder of your next life support step.",
   },
   {
     key: "quizReminders",
@@ -85,7 +85,7 @@ const categories: Array<{
   {
     key: "achievementNotifications",
     label: "Achievement notifications",
-    description: "Milestones and progress acknowledgements.",
+    description: "Milestones and progress acknowledgements, including the email when you finish a life support phase.",
   },
 ];
 

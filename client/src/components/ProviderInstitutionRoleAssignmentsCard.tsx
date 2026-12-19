@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BriefcaseBusiness, CheckCircle2, Clock3, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { memberWorkspacePath } from "@shared/member-workspace-link";
 
 function declineReason(): Promise<string | null> {
   return askReason("Why are you declining this role? The institution needs a reason to arrange cover.", { title: "Decline this role", confirmLabel: "Decline" });
@@ -18,7 +19,12 @@ function statusLabel(status: string): string {
   return status;
 }
 
-export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = false }: { pendingOnly?: boolean } = {}) {
+/**
+ * Standing institutional roles (Departmental Head, Deputy, ERCo, CPD Coordinator) and their Accept/Decline.
+ * With institutionId, only that hospital's roles are shown, so the hospital workspace asks about its own roles.
+ * With answerInWorkspace (the individual My Shift), roles are listed but answered in that hospital's workspace.
+ */
+export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = false, institutionId, answerInWorkspace = false }: { pendingOnly?: boolean; institutionId?: number; answerInWorkspace?: boolean } = {}) {
   const utils = trpc.useUtils();
   const { data: departmentHeads, isLoading: headsLoading } = trpc.institutionAccountability.getMyDepartmentHeadAssignments.useQuery(undefined, { staleTime: 15_000 });
   const { data: educationCoordinators, isLoading: educationLoading } = trpc.institutionLearning.getMyEducationCoordinatorAssignments.useQuery(undefined, { staleTime: 15_000 });
@@ -38,9 +44,10 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
   });
 
   if (headsLoading || educationLoading || ercoLoading) return null;
-  const headRows = departmentHeads ?? [];
-  const educationRows = educationCoordinators ?? [];
-  const ercoRows = (ercoAssignments ?? []).filter((row: any) => row.roleKey === "erco" || row.roleKey === "deputy_erco");
+  const atThisHospital = (row: { institutionId?: number | null }) => institutionId == null || Number(row.institutionId) === institutionId;
+  const headRows = (departmentHeads ?? []).filter(atThisHospital);
+  const educationRows = (educationCoordinators ?? []).filter(atThisHospital);
+  const ercoRows = (ercoAssignments ?? []).filter((row: any) => (row.roleKey === "erco" || row.roleKey === "deputy_erco") && atThisHospital(row));
   if (headRows.length === 0 && educationRows.length === 0 && ercoRows.length === 0) return null;
   if (pendingOnly && ![...headRows, ...educationRows, ...ercoRows].some((row: any) => row.assignmentStatus === "pending_acceptance")) return null;
 
@@ -54,7 +61,7 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
   };
 
   return (
-    <Card className={pendingOnly ? "border-amber-300 bg-amber-50/60" : "border-violet-200 bg-violet-50/30"}>
+    <Card id={pendingOnly ? "focus-role-offers" : undefined} className={pendingOnly ? "border-amber-300 bg-amber-50/60" : "border-violet-200 bg-violet-50/30"}>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-violet-950"><BriefcaseBusiness className="h-5 w-5 text-violet-700" />{pendingOnly ? "A role is waiting for your answer" : "Institution roles assigned to you"}</CardTitle>
         <CardDescription>{pendingOnly ? "Your institution appointed you. Accept to start, or decline with a reason." : "This is the central place to accept, decline, and review your standing institutional roles. Department Heads can manage ERCo and CPD Coordinator roles within their accepted department."}</CardDescription>
@@ -66,10 +73,16 @@ export default function ProviderInstitutionRoleAssignmentsCard({ pendingOnly = f
           return (
             <div key={key} className="rounded-lg border bg-white p-4">
               <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-                <div><p className="font-semibold">{row.title}</p><p className="text-sm text-muted-foreground">{row.departmentName ?? `Department ${row.departmentId}`}</p></div>
+                <div><p className="font-semibold">{row.title}</p><p className="text-sm text-muted-foreground">{row.departmentName ?? "Department name not recorded"}</p></div>
                 <Badge variant={pending ? "secondary" : row.assignmentStatus === "declined" ? "destructive" : "default"}>{statusLabel(row.assignmentStatus)}</Badge>
               </div>
-              {pending ? (
+              {pending && answerInWorkspace ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+                  <Clock3 className="h-4 w-4 shrink-0 text-amber-700" />
+                  <p className="min-w-0 flex-1 text-sm text-amber-950">Your answer is needed. Accept or decline it in {"institutionName" in row && row.institutionName ? `${row.institutionName}'s` : "your hospital's"} workspace.</p>
+                  <Button asChild size="sm"><a href={memberWorkspacePath(Number(row.institutionId), "role-offer")}>Answer in hospital workspace</a></Button>
+                </div>
+              ) : pending ? (
                 <div className="mt-3 flex flex-wrap gap-2 rounded-md border border-amber-200 bg-amber-50 p-3">
                   <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                   <div className="min-w-0 flex-1"><p className="text-sm font-medium text-amber-950">Acceptance required</p><p className="text-xs text-amber-900/80">Accept to activate this role, or decline with a reason so the institution can arrange cover.</p>{row.kind === "erco" && <p className="mt-1 text-xs font-medium text-amber-950">ERCo is a clinical emergency-responsibility role. A current regulatory licence number and evidence are required before acceptance. <a className="underline" href="/provider-profile#professional-credentials">Open Professional Profile → Professional Credentials</a>.</p>}</div>

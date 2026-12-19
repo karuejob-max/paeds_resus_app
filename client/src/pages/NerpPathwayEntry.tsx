@@ -1,3 +1,4 @@
+import { CodeReadySwitchCard } from "@/components/CodeReadySwitchCard";
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowRight, CheckCircle2, Loader2, LockKeyhole } from "lucide-react";
@@ -63,7 +64,8 @@ export default function NerpPathwayEntry() {
     const lowerMessage = errorMessage.toLowerCase();
     const credentialReviewRequired = /rejected|revoked|expired|submit complete|licence evidence/.test(lowerMessage);
     return (
-      <div className="mx-auto max-w-xl px-4 py-16">
+      <div className="mx-auto max-w-xl space-y-4 px-4 py-16">
+        <CodeReadySwitchCard />
         <Card className="border-amber-200">
           <CardHeader>
             <CardTitle>{credentialReviewRequired ? "Review your NCK licence submission" : "Complete your NERP setup"}</CardTitle>
@@ -115,6 +117,7 @@ export default function NerpPathwayEntry() {
   return (
     <div className="min-h-screen bg-muted/20 px-4 py-10 md:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
+        <CodeReadySwitchCard />
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-orange">
             NERP learning pathway

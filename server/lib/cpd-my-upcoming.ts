@@ -16,24 +16,24 @@ export function addDaysIso(day: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export async function listMyUpcomingCpdSessions(db: any, user: { id: number; email?: string | null }, now: Date = new Date()) {
+export async function listMyUpcomingCpdSessions(db: any, user: { id: number; email?: string | null }, now: Date = new Date(), institutionId?: number) {
   const email = (user.email ?? "").trim().toLowerCase();
   const ids = new Set<number>();
   const staff: Array<{ id: number | null }> = await db
     .select({ id: institutionalStaffMembers.institutionalAccountId })
     .from(institutionalStaffMembers)
     .where(and(isNull(institutionalStaffMembers.removedAt), or(eq(institutionalStaffMembers.userId, user.id), email ? sql`LOWER(TRIM(${institutionalStaffMembers.staffEmail})) = ${email}` : sql`false`)));
-  staff.forEach(row => row.id != null && ids.add(row.id));
+  staff.forEach(row => row.id != null && (institutionId == null || row.id === institutionId) && ids.add(row.id));
   const members: Array<{ id: number }> = await db
     .select({ id: institutionMemberships.institutionalAccountId })
     .from(institutionMemberships)
     .where(and(eq(institutionMemberships.userId, user.id), eq(institutionMemberships.membershipStatus, "active")));
-  members.forEach(row => ids.add(row.id));
+  members.forEach(row => (institutionId == null || row.id === institutionId) && ids.add(row.id));
   const attended: Array<{ id: number }> = await db
     .select({ id: cpdAttendees.institutionalAccountId })
     .from(cpdAttendees)
     .where(eq(cpdAttendees.userId, user.id));
-  attended.forEach(row => ids.add(row.id));
+  attended.forEach(row => (institutionId == null || row.id === institutionId) && ids.add(row.id));
   if (ids.size === 0) return { today: todayEat(now), sessions: [] as any[] };
 
   const today = todayEat(now);

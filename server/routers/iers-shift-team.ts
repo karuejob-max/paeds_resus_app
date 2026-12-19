@@ -6,9 +6,6 @@ import {
   facilityDepartments,
   facilityPoles,
   inAppNotifications,
-  institutionDepartmentResponseCoordinators,
-  institutionProductRoles,
-  institutionalProducts,
   institutionMemberships,
   institutionalStaffMembers,
   iersShiftRoleAssignments,
@@ -17,6 +14,8 @@ import {
   iersShiftRoleEvents,
   iersShiftRoleRecommendations,
   iersShiftTeams,
+  institutionDutyEntries,
+  institutionDutyRotas,
   shiftUtlRosters,
   users,
 } from "../../drizzle/schema";
@@ -30,13 +29,15 @@ import { derivePoleRotationDepartmentId } from "../lib/iers-pole-rotation";
 import { classifyShiftInterval, currentShiftSortWeight, shiftSortKey, type ShiftState } from "../lib/iers-shift-current";
 import { assertShiftRoleTransition, normalizeShiftRoleKey, type ShiftRoleAssignmentStatus } from "../lib/iers-shift-role-state";
 import { ERT_ROLES, suggestMemberRoles } from "../../shared/duty-rota-ert";
+import { summarizeCoverage } from "../../shared/iers-coverage";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS, declineCategory } from "../../shared/ert-role-decline";
 import { sendRoleOutreach } from "../lib/role-outreach";
 import { roleLabel, roleLink, roleMessage, whatsappNudgeLink } from "../../shared/role-outreach";
 import { sql } from "drizzle-orm";
 import { getRotaAccess } from "../lib/duty-rota-service";
 import { isMissingTableError } from "../lib/is-missing-db-table";
-import { ensurePublishedTeamForLegacyUtlRoster, projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
+import { notifyUtlDecline } from "../lib/department-alerts";
+import { projectShiftRoleDecisionToLegacyUtlRoster, requestErtlAcceptance } from "../services/iers-utl-sync.service";
 import { activeStaffCondition } from "../lib/institution-active-member";
 
 const IERS_PROVIDER_ROLES: InstitutionalProductRoleKey[] = ["iers_coordinator", "iers_responder", "iers_reviewer", "iers_governance", "iers_viewer"];
@@ -163,6 +164,18 @@ type ShiftTeamAssignmentView = {
   isCurrentUser: boolean;
   recommendations: ShiftRoleRecommendationView[];
 };
+type ShiftWardRosterView = {
+  entryId: number;
+  userId: number | null;
+  isCurrentUser: boolean;
+  staffName: string;
+  staffRole: string | null;
+  departmentName: string | null;
+  rawName: string;
+  startTime: string | null;
+  endTime: string | null;
+  endDayOffset: number;
+};
 type ShiftTeamView = {
   teamId: number;
   institutionId: number;
@@ -177,44 +190,8 @@ type ShiftTeamView = {
   teamStatus: "draft" | "published" | "active" | "closed" | "superseded";
   teamState: ShiftState;
   assignments: ShiftTeamAssignmentView[];
+  wardRoster: ShiftWardRosterView[];
 };
-
-/** Active institution-level ERCo, chair and governance members: they own the whole institution's emergency readiness. */
-async function institutionErcoUserIds(db: DbClient, institutionId: number): Promise<number[]> {
-  try {
-    const rows = await db
-      .select({ userId: institutionProductRoles.userId })
-      .from(institutionProductRoles)
-      .innerJoin(institutionalProducts, eq(institutionalProducts.id, institutionProductRoles.productId))
-      .where(and(
-        eq(institutionProductRoles.institutionalAccountId, institutionId),
-        eq(institutionalProducts.productKey, "iers"),
-        eq(institutionProductRoles.roleStatus, "active"),
-        inArray(institutionProductRoles.roleKey, ["iers_coordinator", "iers_chair", "iers_governance"]),
-      ));
-    return rows.map(r => r.userId).filter((id): id is number => id !== null);
-  } catch (error) {
-    if (isMissingTableError(error)) return [];
-    throw error;
-  }
-}
-
-/** The department ERCo, backup and deputy, and also the institution ERCo (a department-only notice used to leave them blind). */
-async function notifyDepartmentErco(db: DbClient, institutionId: number, departmentId: number, title: string, body: string, relatedId: number) {
-  const [coordinator] = await db
-    .select({ coordinatorUserId: institutionDepartmentResponseCoordinators.coordinatorUserId, backupUserId: institutionDepartmentResponseCoordinators.backupUserId, deputyUserId: institutionDepartmentResponseCoordinators.deputyUserId })
-    .from(institutionDepartmentResponseCoordinators)
-    .where(and(
-      eq(institutionDepartmentResponseCoordinators.institutionId, institutionId),
-      eq(institutionDepartmentResponseCoordinators.departmentId, departmentId),
-      eq(institutionDepartmentResponseCoordinators.assignmentStatus, "active"),
-    ))
-    .limit(1);
-  const recipients = new Set<number>([...(coordinator ? [coordinator.coordinatorUserId, coordinator.backupUserId, coordinator.deputyUserId] : []), ...(await institutionErcoUserIds(db, institutionId))].filter((id): id is number => id !== null && id !== undefined));
-  for (const userId of recipients) {
-    await notifyUser(db, userId, title, body, relatedId, "/institution?section=iers&iersTab=workforce&workforceTab=roster");
-  }
-}
 
 export const iersShiftTeamRouter = router({
   /** IERS Lead/governance publishes one versioned team with explicit provider nominations. */
@@ -315,16 +292,21 @@ export const iersShiftTeamRouter = router({
 
   /** All active nurses with institution membership can read the current team for their pole. */
   listMyShiftTeams: protectedProcedure
-    .input(z.object({ horizonDays: z.number().int().min(0).max(14).default(7) }).optional())
+    .input(z.object({ institutionId: z.number().int().positive().optional(), horizonDays: z.number().int().min(0).max(14).default(7) }).optional())
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
       const horizonDays = input?.horizonDays ?? 7;
       try {
+      const membershipConditions = [
+        eq(institutionMemberships.userId, ctx.user.id),
+        eq(institutionMemberships.membershipStatus, "active"),
+        ...(input?.institutionId ? [eq(institutionMemberships.institutionalAccountId, input.institutionId)] : []),
+      ];
       const memberships = await db
         .select({ institutionId: institutionMemberships.institutionalAccountId })
         .from(institutionMemberships)
-        .where(and(eq(institutionMemberships.userId, ctx.user.id), eq(institutionMemberships.membershipStatus, "active")));
+        .where(and(...membershipConditions));
       const result: ShiftTeamView[] = [];
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -334,9 +316,17 @@ export const iersShiftTeamRouter = router({
       horizon.setDate(horizon.getDate() + horizonDays);
 
       for (const { institutionId } of memberships) {
-        await assertInstitutionProductCapability(db, institutionId, "iers", "iers.workspace.read");
+        try {
+          await assertInstitutionProductCapability(db, institutionId, "iers", "iers.workspace.read");
+        } catch (error) {
+          // The individual portal asks across every institution the nurse belongs to. One institution without
+          // Emergency Readiness must not hide the teams of the others, so skip it there. The member workspace asks
+          // for one institution and still gets the refusal, so it can say why nothing is shown.
+          if (!input?.institutionId && error instanceof TRPCError && error.code === "FORBIDDEN") continue;
+          throw error;
+        }
         const staffRows = await db
-          .select({ poleId: facilityDepartments.poleId })
+          .select({ poleId: facilityDepartments.poleId, facilityDepartmentId: institutionalStaffMembers.facilityDepartmentId })
           .from(institutionalStaffMembers)
           .innerJoin(facilityDepartments, eq(institutionalStaffMembers.facilityDepartmentId, facilityDepartments.id))
           .where(and(
@@ -346,6 +336,7 @@ export const iersShiftTeamRouter = router({
             eq(facilityDepartments.isActive, true),
           ));
         const staffPoleIds = [...new Set(staffRows.flatMap((row) => row.poleId === null ? [] : [row.poleId]))];
+        const wardDepartmentIds = [...new Set(staffRows.flatMap((row) => row.facilityDepartmentId === null ? [] : [row.facilityDepartmentId]))];
         const legacyRosters = await db
           .select()
           .from(shiftUtlRosters)
@@ -374,53 +365,13 @@ export const iersShiftTeamRouter = router({
             inArray(iersShiftTeams.status, ["published", "active"]),
           ))
           .orderBy(iersShiftTeams.shiftDate, iersShiftTeams.shiftType, desc(iersShiftTeams.teamVersion));
-        let teams = await loadTeams();
-        const rosterKey = (roster: { institutionId: number; poleId: number; shiftDate: Date; shiftType: string; shiftStartTime: string; shiftEndTime: string; shiftEndDayOffset: number }) => [
-          roster.institutionId,
-          roster.poleId,
-          roster.shiftDate.toISOString().slice(0, 10),
-          roster.shiftType,
-          roster.shiftStartTime,
-          roster.shiftEndTime,
-          roster.shiftEndDayOffset,
-        ].join("|");
-        const teamKeysMissingErtl = new Set<string>();
-        if (teams.length > 0) {
-          const teamIds = teams.map(({ team }) => team.id);
-          const existingRoles = await db
-            .select({ teamId: iersShiftRoleAssignments.teamId, roleScope: iersShiftRoleAssignments.roleScope, assignmentStatus: iersShiftRoleAssignments.assignmentStatus })
-            .from(iersShiftRoleAssignments)
-            .where(inArray(iersShiftRoleAssignments.teamId, teamIds));
-          const teamsWithErtl = new Set(existingRoles.filter((role) => role.roleScope === "ertl" && ["proposed", "approved", "pending_acceptance", "accepted", "declined"].includes(role.assignmentStatus)).map((role) => role.teamId));
-          for (const { team } of teams) {
-            if (!teamsWithErtl.has(team.id)) teamKeysMissingErtl.add(rosterKey(team));
-          }
-        }
-        const repairRosters = new Map<string, typeof shiftUtlRosters.$inferSelect>();
-        if (teams.length === 0 || teamKeysMissingErtl.size > 0) {
-          const candidateRosters = await db.select().from(shiftUtlRosters).where(and(
-            eq(shiftUtlRosters.institutionId, institutionId),
-            inArray(shiftUtlRosters.poleId, poleIds),
-            gte(shiftUtlRosters.shiftDate, windowStart),
-            lte(shiftUtlRosters.shiftDate, horizon),
-            eq(shiftUtlRosters.status, "active"),
-            inArray(shiftUtlRosters.assignmentStatus, ["pending_acceptance", "active"]),
-          ));
-          for (const roster of candidateRosters) {
-            const key = rosterKey(roster);
-            if (teams.length === 0 || teamKeysMissingErtl.has(key)) repairRosters.set(key, roster);
-          }
-        }
-        for (const roster of repairRosters.values()) {
-          await ensurePublishedTeamForLegacyUtlRoster(db, { roster, actorUserId: ctx.user.id });
-        }
-        if (repairRosters.size > 0) {
-          teams = await loadTeams();
-        }
+        // Read only. Teams missing for older UTL rosters are published by the scheduler (repairLegacyUtlRosterTeams),
+        // so opening My Shift never creates records with the nurse recorded as the person who made them.
+        const teams = await loadTeams();
         if (teams.length === 0) continue;
         const teamIds = teams.map(({ team }) => team.id);
         const assignments = await db
-          .select({ assignment: iersShiftRoleAssignments, providerName: users.name, providerEmail: users.email, departmentName: facilityDepartments.departmentName })
+          .select({ assignment: iersShiftRoleAssignments, providerName: users.name, departmentName: facilityDepartments.departmentName })
           .from(iersShiftRoleAssignments)
           .leftJoin(users, eq(users.id, iersShiftRoleAssignments.providerUserId))
           .leftJoin(facilityDepartments, eq(facilityDepartments.id, iersShiftRoleAssignments.departmentId))
@@ -434,6 +385,30 @@ export const iersShiftTeamRouter = router({
           .where(and(inArray(iersShiftRoleRecommendations.teamId, teamIds), eq(iersShiftRoleRecommendations.status, "pending")));
         for (const { team, poleName } of teams) {
           const teamAssignments = assignments.filter(({ assignment }) => assignment.teamId === team.id);
+          const wardRosterRows = wardDepartmentIds.length === 0 ? [] : await db
+            .select({
+              entryId: institutionDutyEntries.id,
+              userId: institutionDutyEntries.userId,
+              staffName: institutionalStaffMembers.staffName,
+              staffRole: institutionalStaffMembers.staffRole,
+              departmentName: facilityDepartments.departmentName,
+              rawName: institutionDutyEntries.rawName,
+              startTime: institutionDutyEntries.startTime,
+              endTime: institutionDutyEntries.endTime,
+              endDayOffset: institutionDutyEntries.endDayOffset,
+            })
+            .from(institutionDutyEntries)
+            .innerJoin(institutionDutyRotas, and(eq(institutionDutyRotas.id, institutionDutyEntries.rotaId), eq(institutionDutyRotas.status, "published")))
+            .innerJoin(institutionalStaffMembers, eq(institutionalStaffMembers.id, institutionDutyEntries.staffMemberId))
+            .leftJoin(facilityDepartments, eq(facilityDepartments.id, institutionDutyEntries.departmentId))
+            .where(and(
+              eq(institutionDutyEntries.institutionId, team.institutionId),
+              inArray(institutionDutyEntries.departmentId, wardDepartmentIds),
+              eq(institutionDutyEntries.dutyDate, team.shiftDate.toISOString().slice(0, 10)),
+              eq(institutionDutyEntries.period, team.shiftType),
+              eq(institutionDutyEntries.kind, "work"),
+              isNull(institutionalStaffMembers.removedAt),
+            ));
           result.push({
             teamId: team.id,
             institutionId: team.institutionId,
@@ -446,11 +421,12 @@ export const iersShiftTeamRouter = router({
             shiftEndDayOffset: team.shiftEndDayOffset,
             teamVersion: team.teamVersion,
                           teamStatus: team.status,
-              teamState: classifyShiftInterval(team, new Date(), "Africa/Nairobi"),
-            assignments: teamAssignments.map(({ assignment, providerName, providerEmail, departmentName }) => ({
+            teamState: classifyShiftInterval(team, new Date(), "Africa/Nairobi"),
+            assignments: teamAssignments.map(({ assignment, providerName, departmentName }) => ({
               id: assignment.id,
               providerUserId: assignment.providerUserId,
-              providerName: providerName ?? providerEmail ?? "Provider",
+              // Never fall back to the email address: the team list is visible to everyone on the pole.
+              providerName: providerName?.trim() || "Name not recorded",
               departmentName: departmentName ?? null,
               institutionId: assignment.institutionId,
               poleId: assignment.poleId,
@@ -464,6 +440,18 @@ export const iersShiftTeamRouter = router({
               declineReason: assignment.declineReason,
               isCurrentUser: assignment.providerUserId === ctx.user.id,
               recommendations: recommendations.filter((recommendation) => recommendation.assignmentId === assignment.id),
+            })),
+            wardRoster: wardRosterRows.map(row => ({
+              entryId: row.entryId,
+              userId: row.userId,
+              isCurrentUser: row.userId === ctx.user.id,
+              staffName: row.staffName || row.rawName,
+              staffRole: row.staffRole ?? null,
+              departmentName: row.departmentName ?? null,
+              rawName: row.rawName,
+              startTime: row.startTime,
+              endTime: row.endTime,
+              endDayOffset: row.endDayOffset,
             })),
           });
         }
@@ -481,6 +469,113 @@ export const iersShiftTeamRouter = router({
         if (isMissingTableError(error)) return [];
         throw error;
       }
+    }),
+
+  /** Read-only preparedness orientation. Unlike listMyShiftTeams, this never repairs legacy rosters. */
+  readinessCoverage: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive(), horizonDays: z.number().int().min(1).max(14).default(7) }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
+      let access = await getRotaAccess(db, ctx.user, input.institutionId);
+      if (!access) {
+        await requireActiveMembership(db, ctx.user, input.institutionId);
+        try {
+          await assertInstitutionProductRole(db, ctx.user as any, input.institutionId, "iers", ["iers_viewer", "iers_responder", "iers_reviewer"]);
+          access = { role: "iers_governance", departmentIds: null };
+        } catch (error) {
+          if (!(error instanceof TRPCError) || !["FORBIDDEN", "PRECONDITION_FAILED"].includes(error.code)) throw error;
+        }
+      }
+      if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to institutional ERT coverage." });
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const windowStart = new Date(today);
+      windowStart.setDate(windowStart.getDate() - 1);
+      const windowEnd = new Date(today);
+      windowEnd.setDate(windowEnd.getDate() + input.horizonDays);
+
+      const departments = await db
+        .select({ id: facilityDepartments.id, name: facilityDepartments.departmentName, poleId: facilityDepartments.poleId })
+        .from(facilityDepartments)
+        .where(and(eq(facilityDepartments.institutionId, input.institutionId), eq(facilityDepartments.isActive, true)));
+      const visibleDepartments = access.departmentIds == null
+        ? departments
+        : departments.filter((department) => access.departmentIds!.includes(department.id));
+      const visiblePoleIds = [...new Set(visibleDepartments.flatMap((department) => department.poleId == null ? [] : [department.poleId]))];
+      if (access.departmentIds != null && visiblePoleIds.length === 0) {
+        return { institutionId: input.institutionId, scope: "department" as const, poles: [] };
+      }
+
+      const poles = await db
+        .select({ id: facilityPoles.id, name: facilityPoles.poleName })
+        .from(facilityPoles)
+        .where(and(
+          eq(facilityPoles.institutionId, input.institutionId),
+          ...(access.departmentIds == null ? [] : [inArray(facilityPoles.id, visiblePoleIds)]),
+        ));
+      const teams = await db
+        .select({ team: iersShiftTeams, poleName: facilityPoles.poleName })
+        .from(iersShiftTeams)
+        .innerJoin(facilityPoles, eq(facilityPoles.id, iersShiftTeams.poleId))
+        .where(and(
+          eq(iersShiftTeams.institutionId, input.institutionId),
+          ...(access.departmentIds == null ? [] : [inArray(iersShiftTeams.poleId, visiblePoleIds)]),
+          gte(iersShiftTeams.shiftDate, windowStart),
+          lte(iersShiftTeams.shiftDate, windowEnd),
+          inArray(iersShiftTeams.status, ["published", "active"]),
+        ))
+        .orderBy(iersShiftTeams.shiftDate, iersShiftTeams.shiftType, desc(iersShiftTeams.teamVersion));
+      const teamIds = teams.map(({ team }) => team.id);
+      const assignmentRows = teamIds.length === 0 ? [] : await db
+        .select({ assignment: iersShiftRoleAssignments, providerName: users.name, departmentName: facilityDepartments.departmentName })
+        .from(iersShiftRoleAssignments)
+        .leftJoin(users, eq(users.id, iersShiftRoleAssignments.providerUserId))
+        .leftJoin(facilityDepartments, eq(facilityDepartments.id, iersShiftRoleAssignments.departmentId))
+        .where(and(
+          inArray(iersShiftRoleAssignments.teamId, teamIds),
+          inArray(iersShiftRoleAssignments.assignmentStatus, ["proposed", "approved", "pending_acceptance", "accepted", "declined"]),
+        ));
+
+      return {
+        institutionId: input.institutionId,
+        scope: access.departmentIds == null ? "institution" as const : "department" as const,
+        poles: poles.map((pole) => {
+          const poleTeams = teams.filter(({ team }) => team.poleId === pole.id);
+          return {
+            poleId: pole.id,
+            poleName: pole.name,
+            departments: visibleDepartments.filter((department) => department.poleId === pole.id).map(({ id, name }) => ({ id, name })),
+            shifts: poleTeams.map(({ team, poleName }) => {
+              const rows = assignmentRows.filter(({ assignment }) => assignment.teamId === team.id);
+              const summary = summarizeCoverage(rows.map(({ assignment }) => ({
+                roleScope: assignment.roleScope as "utl" | "ertl" | "ert_member",
+                roleKey: assignment.roleKey,
+                assignmentStatus: assignment.assignmentStatus as "proposed" | "approved" | "pending_acceptance" | "accepted" | "declined",
+              })), true);
+              const lead = (roleScope: "ertl" | "utl") => rows.find(({ assignment }) =>
+                assignment.roleScope === roleScope &&
+                assignment.assignmentStatus === "accepted" &&
+                (access.departmentIds == null || (assignment.departmentId != null && access.departmentIds.includes(assignment.departmentId)))
+              );
+              return {
+                teamId: team.id,
+                poleName,
+                shiftDate: team.shiftDate,
+                shiftType: team.shiftType,
+                shiftStartTime: team.shiftStartTime,
+                shiftEndTime: team.shiftEndTime,
+                teamState: classifyShiftInterval(team, new Date(), "Africa/Nairobi"),
+                gaps: summary.gaps,
+                ertl: { ...summary.ertl, name: lead("ertl")?.providerName ?? null },
+                utl: { ...summary.utl, name: lead("utl")?.providerName ?? null },
+                ertMembers: summary.ertMembers,
+              };
+            }),
+          };
+        }),
+      };
     }),
 
 
@@ -579,7 +674,7 @@ export const iersShiftTeamRouter = router({
           .filter(r => !scope || (r.departmentId != null && scope.includes(Number(r.departmentId))))
           .map(r => {
             const shiftDate = r.shiftDate instanceof Date ? r.shiftDate.toISOString().slice(0, 10) : String(r.shiftDate).slice(0, 10);
-            const msg = roleMessage("reminder_1", { name: r.name, roleKey: r.roleKey, shiftDate, shiftType: r.shiftType, link: roleLink(base, Number(r.id)) });
+            const msg = roleMessage("reminder_1", { name: r.name, roleKey: r.roleKey, shiftDate, shiftType: r.shiftType, link: roleLink(base, Number(r.id), input.institutionId) });
             return {
               assignmentId: Number(r.id), name: r.name as string | null, role: roleLabel(r.roleKey), shiftDate, shiftType: r.shiftType as string,
               daysWaiting: Math.floor(Number(r.hoursWaiting) / 24), messagesSent: Number(r.messagesSent), hasLicence: Boolean(Number(r.hasLicence)),
@@ -728,14 +823,14 @@ export const iersShiftTeamRouter = router({
         reason: declineText,
       });
       if (input.decision === "declined" && row.assignment.roleScope === "utl" && row.assignment.departmentId) {
-        await notifyDepartmentErco(
-          db,
-          row.assignment.institutionId,
-          row.assignment.departmentId,
-          "UTL duty declined — replacement required",
-          `The assigned UTL declined the ${row.team.shiftType} duty on ${row.team.shiftDate.toISOString().slice(0, 10)}. Confirm a replacement before the shift. Reason: ${declineText}`,
-          row.assignment.id,
-        );
+        await notifyUtlDecline(db, {
+          institutionId: row.assignment.institutionId,
+          departmentId: row.assignment.departmentId,
+          relatedId: row.assignment.id,
+          shiftDate: row.team.shiftDate,
+          shiftType: row.team.shiftType,
+          reason: declineText,
+        });
       }
       return { success: true, assignmentStatus: nextStatus };
     }),

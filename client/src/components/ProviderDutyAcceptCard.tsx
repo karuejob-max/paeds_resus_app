@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CalendarClock, CheckCircle2, ClipboardCheck, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { formatDutyDate } from "@/lib/format-duty-date";
 
 function formatShiftInterval(start?: string | null, end?: string | null, offset?: number | null) {
   if (!start || !end) return "Exact hours pending";
@@ -16,7 +17,7 @@ function formatShiftInterval(start?: string | null, end?: string | null, offset?
  * Top of My Shift: the dated duty that needs a yes or no, so the person never has to hunt for it.
  * Reminders link here. After accepting, one tap goes to the readiness check.
  */
-export default function ProviderDutyAcceptCard({ onOpenReadiness }: { onOpenReadiness: () => void }) {
+export default function ProviderDutyAcceptCard({ onOpenReadiness, institutionId }: { onOpenReadiness: () => void; institutionId?: number }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const { data } = trpc.institution.getMyProviderDutyAssignments.useQuery(undefined, { enabled: !!user, staleTime: 15_000 });
@@ -35,9 +36,11 @@ export default function ProviderDutyAcceptCard({ onOpenReadiness }: { onOpenRead
   });
   const decline = () => askReason("Why are you declining? This helps the institution arrange cover.", { title: "Decline this duty", confirmLabel: "Decline" });
 
-  const pendingUtl = (data?.utl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance");
-  const pendingErtl = (data?.ertl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance");
-  const acceptedNext = data?.nextUtl && data.nextUtl.assignmentStatus === "active" && !data.nextUtl.readinessSignOffAt ? data.nextUtl : null;
+  // In an institution's member workspace only that hospital's duties are shown; the individual portal shows all.
+  const atThisHospital = (row: { institutionId: number }) => institutionId == null || row.institutionId === institutionId;
+  const pendingUtl = (data?.utl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance" && atThisHospital(d));
+  const pendingErtl = (data?.ertl ?? []).filter((d) => d.assignmentStatus === "pending_acceptance" && atThisHospital(d));
+  const acceptedNext = data?.nextUtl && data.nextUtl.assignmentStatus === "active" && !data.nextUtl.readinessSignOffAt && atThisHospital(data.nextUtl) ? data.nextUtl : null;
   if (!pendingUtl.length && !pendingErtl.length && !acceptedNext) return null;
   const busy = respondUtl.isPending || respondErtl.isPending;
 
@@ -49,7 +52,7 @@ export default function ProviderDutyAcceptCard({ onOpenReadiness }: { onOpenRead
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="flex items-center gap-2 text-sm font-semibold text-amber-950"><CalendarClock className="h-4 w-4" />{d.isShiftErtl ? "Shift ERTL" : "Unit Team Leader (UTL)"} · {d.departmentName ?? `Department ${d.departmentId}`}</p>
-                <p className="mt-1 text-xs text-amber-900/80">{new Date(d.shiftDate).toLocaleDateString()} · {d.shiftType} · {formatShiftInterval(d.shiftStartTime, d.shiftEndTime, d.shiftEndDayOffset)}</p>
+                <p className="mt-1 text-xs text-amber-900/80">{formatDutyDate(d.shiftDate)} · {d.shiftType} · {formatShiftInterval(d.shiftStartTime, d.shiftEndTime, d.shiftEndDayOffset)}</p>
               </div>
               <Badge variant="secondary">Response needed</Badge>
             </div>
@@ -66,7 +69,7 @@ export default function ProviderDutyAcceptCard({ onOpenReadiness }: { onOpenRead
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="flex items-center gap-2 text-sm font-semibold text-amber-950"><CalendarClock className="h-4 w-4" />Emergency Response Team Leader (ERTL) · {d.departmentName ?? `Department ${d.departmentId}`}</p>
-                <p className="mt-1 text-xs text-amber-900/80">{new Date(d.startDate).toLocaleDateString()} – {new Date(d.endDate).toLocaleDateString()}</p>
+                <p className="mt-1 text-xs text-amber-900/80">{formatDutyDate(d.startDate)} – {formatDutyDate(d.endDate)}</p>
               </div>
               <Badge variant="secondary">Response needed</Badge>
             </div>
@@ -80,7 +83,7 @@ export default function ProviderDutyAcceptCard({ onOpenReadiness }: { onOpenRead
       {acceptedNext && !pendingUtl.length && (
         <Card className="border-emerald-200 bg-emerald-50/50">
           <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-emerald-950"><span className="font-semibold">You are UTL</span> · {acceptedNext.departmentName ?? ""} · {new Date(acceptedNext.shiftDate).toLocaleDateString()} {formatShiftInterval(acceptedNext.shiftStartTime, acceptedNext.shiftEndTime, acceptedNext.shiftEndDayOffset)}</p>
+            <p className="text-sm text-emerald-950"><span className="font-semibold">You are UTL</span> · {acceptedNext.departmentName ?? ""} · {formatDutyDate(acceptedNext.shiftDate)} · {formatShiftInterval(acceptedNext.shiftStartTime, acceptedNext.shiftEndTime, acceptedNext.shiftEndDayOffset)}</p>
             <Button size="sm" variant="outline" onClick={onOpenReadiness}><ClipboardCheck className="mr-1.5 h-4 w-4" />Shift readiness</Button>
           </CardContent>
         </Card>

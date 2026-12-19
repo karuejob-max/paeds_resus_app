@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { sql } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import { TRPCError } from "@trpc/server";
@@ -70,6 +71,18 @@ export const aclsTeamRouter = router({
     assertTrainingWorkspaceOrAdmin(ctx.user);
     const db = await requireDb(); const room = await loadRoom(db, input.code); const members = await loadMembers(db, room.id);
     if (members.some((m) => m.userId === ctx.user.id)) return { code: room.code, rejoined: true as const };
+    // A room opened for a Code Ready team is private to that team, even if the code is forwarded.
+    let teamRoom: any[] = [];
+    try { teamRoom = rowsOf(await db.execute(sql`SELECT teamId FROM codeReadyTeamSessions WHERE roomCode = ${room.code} LIMIT 1`)); }
+    catch { /* Code Ready tables not created yet (migration 0226): plain rooms keep working */ }
+    if (teamRoom.length) {
+      const mine = rowsOf(await db.execute(sql`SELECT 1 AS ok FROM codeReadyTeamMembers WHERE teamId = ${Number(teamRoom[0].teamId)} AND userId = ${ctx.user.id} AND status = 'active' LIMIT 1`));
+      if (!mine.length) throw new TRPCError({ code: "FORBIDDEN", message: "This room is for a Code Ready team you are not in." });
+      if (ctx.user.role !== "admin") {
+        const opened = await codeReadyOpened(db, ctx.user.id);
+        if (!opened.features.includes("acls_team_simulations")) throw new TRPCError({ code: "FORBIDDEN", message: codeReadyLockedMessage(opened.paidKes) });
+      }
+    }
     if (room.status !== "lobby") throw new TRPCError({ code: "CONFLICT", message: "This code has already started. Ask the host for a new room." });
     if (room.ageHours >= ROOM_LIFETIME_HOURS) throw new TRPCError({ code: "CONFLICT", message: "This room has expired. Ask the host for a new code." });
     if (members.some((m) => m.role === input.role)) throw new TRPCError({ code: "CONFLICT", message: "Someone already took that role. Pick another." });

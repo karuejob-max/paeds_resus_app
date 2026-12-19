@@ -30,4 +30,8 @@ describe("shiftReminderPath", () => {
     expect(shiftReminderPath("pending_acceptance")).toBe("/my-shift");
     expect(shiftReminderPath(null)).toBe("/my-shift");
   });
+
+  it("sends a shift at a known hospital to that hospital's member workspace", () => {
+    expect(shiftReminderPath(null, 7)).toBe("/institution?institutionId=7&workspace=member");
+  });
 });

@@ -37,6 +37,8 @@ const CpdRegister = lazy(() => import("./pages/CpdRegister"));
 const MyCpdCertificates = lazy(() => import("./pages/MyCpdCertificates"));
 const Register = lazy(() => import("./pages/Register"));
 const Challenge = lazy(() => import("./pages/Challenge"));
+const BlsChallenge = lazy(() => import("./pages/BlsChallenge"));
+const WardBoard = lazy(() => import("./pages/WardBoard"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
@@ -49,6 +51,13 @@ const Institutional = lazy(() => import("./pages/Institutional"));
 const AdminHub = lazy(() => import("./pages/AdminHub"));
 const AdminAccessGrants = lazy(() => import("./pages/AdminAccessGrants"));
 const AdminPricing = lazy(() => import("./pages/AdminPricing"));
+const AdminCodeReady = lazy(() => import("./pages/AdminCodeReady"));
+const CodeReadyLanding = lazy(() => import("./pages/CodeReadyLanding"));
+const CodeReadyHome = lazy(() => import("./pages/CodeReadyHome"));
+const ClosedUnlessEnrolled = lazy(() => import("./pages/ProgrammeMoved").then((m) => ({ default: m.ClosedUnlessEnrolled })));
+const CodeReadyTeam = lazy(() => import("./pages/CodeReadyTeam"));
+const CodeReadyAhaProof = lazy(() => import("./pages/CodeReadyAhaProof"));
+const CodeReadyInstructor = lazy(() => import("./pages/CodeReadyInstructor"));
 const AdminReports = lazy(() => import("./pages/AdminReports"));
 const AdminUser360 = lazy(() => import("./pages/AdminUser360"));
 const AdminMpesaReconciliation = lazy(() => import("./pages/AdminMpesaReconciliation"));
@@ -120,6 +129,8 @@ const ProviderIersStaffing = lazy(() => import("./pages/ProviderIersStaffing"));
 const IersOrientationPublic = lazy(() => import("./pages/IersOrientationPublic"));
 const CPRMonitoring = lazy(() => import("./pages/CPRMonitoring"));
 const VerifyCertificate = lazy(() => import("./pages/VerifyCertificate"));
+const ResusPass = lazy(() => import("./pages/ResusPass"));
+const ResusPassCheck = lazy(() => import("./pages/ResusPass").then((m) => ({ default: m.ResusPassCheck })));
 const Referral = lazy(() => import("./pages/Referral"));
 const PersonalImpactDashboard = lazy(() =>
   import("./pages/PersonalImpactDashboard").then((m) => ({ default: m.PersonalImpactDashboard }))
@@ -158,6 +169,8 @@ const MicroCoursesLanding = lazy(() => import('./pages/MicroCoursesLanding'));
 const MicroCoursePlayer = lazy(() => import('./pages/MicroCoursePlayerDB'));
 const CapstoneGradingPanel = lazy(() => import('./pages/CapstoneGradingPanel'));
 const AHABookSession = lazy(() => import("./pages/AHABookSession"));
+const LifeSupportExam = lazy(() => import("./pages/LifeSupportExam"));
+const AdminLifeSupportProgress = lazy(() => import("./pages/AdminLifeSupportProgress"));
 const AHAPracticeLab = lazy(() => import("./pages/AHAPracticeLab"));
 const SimulationHub = lazy(() => import("./pages/SimulationHub"));
 const BlsPractice = lazy(() => import("./pages/BlsPractice"));
@@ -253,6 +266,7 @@ function Router() {
           <Route path="/cne/register/:institutionId">{({ institutionId }) => <Redirect to={`/cpd/register/${institutionId}`} />}</Route>
           <Route path="/register" component={Register} />
           <Route path="/challenge/:token">{(params) => <Challenge token={params.token} />}</Route>
+          <Route path="/bls-challenge/:token">{(params) => <BlsChallenge token={params.token} />}</Route>
           <Route path="/forgot-password" component={ForgotPassword} />
           <Route path="/reset-password" component={ResetPassword} />
           <Route path="/account" component={AccountSettings} />
@@ -373,6 +387,11 @@ function Router() {
               <AdminPricing />
             </AdminGate>
           )}</Route>
+          <Route path="/admin/code-ready">{() => (
+            <AdminGate>
+              <AdminCodeReady />
+            </AdminGate>
+          )}</Route>
           <Route path="/admin/access-grants">{() => (
             <AdminGate>
               <AdminAccessGrants />
@@ -478,6 +497,12 @@ function Router() {
               <AdminAhaProofReview />
             </AdminGate>
           )}</Route>
+          <Route path="/admin/life-support-progress">{() => (
+            <AdminGate>
+              <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
+              <AdminLifeSupportProgress />
+            </AdminGate>
+          )}</Route>
           <Route path="/admin/final-exam">{() => (
             <AdminGate>
               <div className="mx-auto w-full max-w-6xl px-4 pt-4"><LifeSupportTabs /></div>
@@ -573,8 +598,8 @@ function Router() {
             </RoleGate>
           )}</Route>
           <Route path="/training" component={TrainingHub} />
-          <Route path="/programs/nerp-acls" component={NerpOfferPage} />
-          <Route path="/programs/nerp-acls/start" component={NerpPathwayEntry} />
+          <Route path="/programs/nerp-acls">{() => <ClosedUnlessEnrolled programme="nerp"><NerpOfferPage /></ClosedUnlessEnrolled>}</Route>
+          <Route path="/programs/nerp-acls/start">{() => <ClosedUnlessEnrolled programme="nerp"><NerpPathwayEntry /></ClosedUnlessEnrolled>}</Route>
           {/* Backward-compatible aliases used by earlier journey cards and campaign links. */}
           <Route path="/programs/nerp-acls/entry">{() => <Redirect to="/programs/nerp-acls/start" />}</Route>
           <Route path="/programs/nerp-acls/enroll">{() => (
@@ -583,8 +608,8 @@ function Router() {
             </RoleGate>
           )}</Route>
           <Route path="/programs/nerp-acls/checkout">{() => <Redirect to="/programs/nerp-acls/enroll" />}</Route>
-          <Route path="/programs/ierp" component={IerpLanding} />
-          <Route path="/programs/ierp/enroll" component={IerpEnrollment} />
+          <Route path="/programs/ierp">{() => <ClosedUnlessEnrolled programme="ierp"><IerpLanding /></ClosedUnlessEnrolled>}</Route>
+          <Route path="/programs/ierp/enroll">{() => <ClosedUnlessEnrolled programme="ierp"><IerpEnrollment /></ClosedUnlessEnrolled>}</Route>
           {/* Legacy IERP deep links should explain the current destination, not 404. */}
           <Route path="/ierp">{() => <Redirect to="/programs/ierp" />}</Route>
           <Route path="/ierp/enroll">{() => <Redirect to="/programs/ierp/enroll" />}</Route>
@@ -837,6 +862,43 @@ function Router() {
               <AHAPracticeLab />
             </RoleGate>
           )}</Route>
+          <Route path="/resuspass">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <ResusPass />
+            </RoleGate>
+          )}</Route>
+          <Route path="/resuspass/:code">{() => <ResusPassCheck />}</Route>
+          <Route path="/code-ready" component={CodeReadyLanding} />
+          <Route path="/code-ready/home">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyHome />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/aha-proof">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyAhaProof />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/instructor">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyInstructor />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/board">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <WardBoard />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/team">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyTeam />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/join/:code">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyTeam />
+            </RoleGate>
+          )}</Route>
           <Route path="/simulation-hub">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <SimulationHub />
@@ -870,6 +932,11 @@ function Router() {
           <Route path="/aha-book-session">{() => (
             <RoleGate allowed={["provider"]}>
               <AHABookSession />
+            </RoleGate>
+          )}</Route>
+          <Route path="/life-support-exam/:course">{() => (
+            <RoleGate allowed={["provider"]}>
+              <LifeSupportExam />
             </RoleGate>
           )}</Route>
           <Route path="/resus">{() => (

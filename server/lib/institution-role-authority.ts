@@ -8,8 +8,9 @@ import {
 import type { User } from "../../drizzle/schema";
 import type { AppDb } from "./institution-access";
 import { isInstitutionAdmin } from "./institution-access";
-import { isNursingDivisionAdministrator } from "./nursing-division";
+import { findNursingDivisionDepartment, isNursingDivisionAdministrator } from "./nursing-division";
 import { assertInstitutionProductRole } from "./institution-product-roles";
+import { activeDeputyHead } from "./department-head-deputy";
 
 export type InstitutionalRoleArea = "iers" | "cpd_portal";
 
@@ -61,7 +62,7 @@ export async function assertCanManageArea(
         eq(institutionDepartmentHeads.departmentId, departmentId),
         or(
           and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-          and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
+          activeDeputyHead(user.id),
         ),
       ))
       .limit(1);
@@ -100,36 +101,55 @@ export async function assertCanManageArea(
   });
 }
 
+/**
+ * Who may appoint, replace or end a Departmental Head or Deputy Departmental Head.
+ *
+ * - Institution administrators: any department, either slot.
+ * - The Nursing Division (its Head, Deputy and Hospital Covers): any department's Head or Deputy,
+ *   except the Nursing Division's own Head, which only an institution administrator may change.
+ * - A department's active Head: only that department's Deputy. A Head cannot replace themselves.
+ * - A Deputy Departmental Head: never. A deputy who could appoint the Head could take over the role.
+ *
+ * Without a departmentId (ending an appointment, Hospital Covers) only administrators and the Nursing
+ * Division pass.
+ */
 export async function assertCanManageDepartmentHead(
   db: AppDb,
   user: Pick<User, "id" | "role" | "email">,
   institutionId: number,
   departmentId?: number,
+  slot: "primary" | "deputy" = "primary",
 ) {
   if (user.role === "admin" || await isInstitutionAdmin(db, user.id, institutionId)) {
     return { authority: "institution_admin" as const };
   }
-  if (departmentId != null) {
+  const nursingDivision = departmentId != null ? await findNursingDivisionDepartment(db, institutionId) : null;
+  const isNursingDivisionDepartment = departmentId != null && nursingDivision?.id === departmentId;
+  if (!(isNursingDivisionDepartment && slot === "primary") && await isNursingDivisionAdministrator(db, user.id, institutionId)) {
+    return { authority: "department_head" as const };
+  }
+  if (departmentId != null && slot === "deputy") {
     const [head] = await db
       .select({ id: institutionDepartmentHeads.id })
       .from(institutionDepartmentHeads)
       .where(and(
         eq(institutionDepartmentHeads.institutionalAccountId, institutionId),
         eq(institutionDepartmentHeads.departmentId, departmentId),
-        or(
-          and(eq(institutionDepartmentHeads.userId, user.id), eq(institutionDepartmentHeads.assignmentStatus, "active")),
-          and(eq(institutionDepartmentHeads.deputyUserId, user.id), eq(institutionDepartmentHeads.deputyAssignmentStatus, "active")),
-        ),
+        eq(institutionDepartmentHeads.userId, user.id),
+        eq(institutionDepartmentHeads.assignmentStatus, "active"),
       ))
       .limit(1);
     if (head) return { authority: "department_head" as const };
   }
-  if (await isNursingDivisionAdministrator(db, user.id, institutionId)) return { authority: "department_head" as const };
   throw new TRPCError({
     code: "FORBIDDEN",
     message: departmentId == null
-      ? "Only an institutional administrator can assign or end Departmental Heads."
-      : "Departmental Head authority is limited to the appointed department.",
+      ? "Only an institution administrator or the Nursing Division can end Departmental Head appointments."
+      : slot === "deputy"
+        ? "Only this department's Head, the Nursing Division or an institution administrator can appoint its Deputy Departmental Head."
+        : isNursingDivisionDepartment
+          ? "Only an institution administrator can appoint or replace the Head of the Nursing Division."
+          : "Only the Nursing Division or an institution administrator can appoint or replace a Departmental Head.",
   });
 }
 

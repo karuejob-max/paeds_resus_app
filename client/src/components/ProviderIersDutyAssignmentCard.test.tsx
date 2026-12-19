@@ -97,6 +97,9 @@ describe("ProviderIersDutyAssignmentCard", () => {
     render(<ProviderIersDutyAssignmentCard />);
 
     expect(screen.getAllByText(/21:30–05:30 \(\+1 day\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Monday, 24 August 2026/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Monday, 31 August 2026/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Sunday, 6 September 2026/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Exact hours pending/)).toBeNull();
     expect(screen.getByText(/View complete UTL and ERTL rota/)).toBeTruthy();
@@ -135,5 +138,20 @@ describe("ProviderIersDutyAssignmentCard", () => {
     render(<ProviderIersDutyAssignmentCard />);
 
     expect(screen.getByRole("button", { name: /Manage UTL staffing/i })).toBeTruthy();
+  });
+
+  it("in My Shift, leaves ERCo appointments to the hospital workspace but keeps a legacy cover answer it alone can take", () => {
+    const appointment = { id: 7, departmentId: 10, departmentName: "Paediatric Ward", poleName: null, poleId: null, coordinatorUserId: 254, backupUserId: null, backupAcceptedAt: null, backupDeclinedAt: null, assignmentStatus: "pending_acceptance", effectiveFrom: "2026-12-01T00:00:00.000Z" };
+    const legacyCover = { ...appointment, id: 8, departmentName: "Newborn Unit", coordinatorUserId: 99, backupUserId: 254, assignmentStatus: "active" };
+    const empty = { data: { utl: [], ertl: [], nextUtl: null, nextErtl: null }, isLoading: false };
+    mockUseQuery.mockReturnValueOnce({ data: [appointment, legacyCover], isLoading: false }).mockReturnValueOnce(empty);
+    const { unmount } = render(<ProviderIersDutyAssignmentCard appointmentsInWorkspace />);
+    expect(screen.queryByText("Paediatric Ward")).toBeNull();
+    expect(screen.getByText("Newborn Unit")).toBeTruthy();
+    unmount();
+
+    mockUseQuery.mockReturnValueOnce({ data: [appointment], isLoading: false }).mockReturnValueOnce(empty);
+    const { container } = render(<ProviderIersDutyAssignmentCard appointmentsInWorkspace />);
+    expect(container.textContent).toBe("");
   });
 });

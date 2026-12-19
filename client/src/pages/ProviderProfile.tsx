@@ -203,8 +203,8 @@ export default function ProviderProfile() {
         ) : (
           <Card id="intern-registration" className="scroll-mt-28 border-indigo-200 bg-indigo-50/40 dark:border-indigo-900/50 dark:bg-indigo-950/20">
             <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <div><p className="font-semibold text-indigo-950 dark:text-indigo-100">Intern pathway</p><p className="mt-1 text-sm text-indigo-900/80 dark:text-indigo-100/80">Are you completing an internship? Add an intern role only if you need to register IERP deployment evidence.</p></div>
-              <Link href="/programs/ierp/enroll"><Button type="button" variant="outline">Open IERP registration</Button></Link>
+              <div><p className="font-semibold text-indigo-950 dark:text-indigo-100">Already in the intern programme?</p><p className="mt-1 text-sm text-indigo-900/80 dark:text-indigo-100/80">IERP is closed to new sign-ups. Open this only if you joined it and still need to send deployment evidence.</p></div>
+              <Link href="/programs/ierp/enroll"><Button type="button" variant="outline">Open intern registration</Button></Link>
             </CardContent>
           </Card>
         )}
