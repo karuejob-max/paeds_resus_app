@@ -1,0 +1,7 @@
+Migration number 0235 reserved.
+
+Description: BLS done elsewhere closure and marketing consent
+Reserved at: 2026-12-19 09:05:50 +0300
+
+Placeholder, not a real migration. Delete this branch once the real PR (scripts/apply-0235-*.mjs) has merged:
+  git push origin --delete migration-reserved-0235
