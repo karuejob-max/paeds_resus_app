@@ -31,4 +31,19 @@ describe("next-step nudges", () => {
     expect(m.text).toContain("reply to this email");
     expect(m.subject).toContain("BLS");
   });
+  it("tells a BLS learner they can say they did BLS elsewhere, with a link to the dashboard card", () => {
+    const j = buildCourseJourney({ ...base, course: "bls", cognitiveComplete: false });
+    const m = buildNextStepNudge("Jane Wanjiru", pickNextStep([j])!, "https://www.paedsresus.com/");
+    expect(m.text).toContain("Already did BLS somewhere else?");
+    expect(m.text).toContain("https://www.paedsresus.com/learner-dashboard#bls-done-elsewhere");
+    expect(m.html).toContain('href="https://www.paedsresus.com/learner-dashboard#bls-done-elsewhere"');
+    // It asks for no card or code.
+    expect(m.text).not.toMatch(/card number|card code|send us your card/i);
+  });
+  it("leaves the option out of an ACLS reminder", () => {
+    const j = buildCourseJourney({ ...base, course: "acls", cognitiveComplete: false });
+    const m = buildNextStepNudge("Jane Wanjiru", pickNextStep([j])!, "https://www.paedsresus.com");
+    expect(m.text).not.toContain("somewhere else");
+    expect(m.html).not.toContain("bls-done-elsewhere");
+  });
 });

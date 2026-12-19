@@ -17,6 +17,7 @@ import {
 } from "../../shared/aha-pathways";
 import { formatIlsCredentialLabel } from "@shared/institutional-life-support";
 import { IERP_TOTAL_FEE_KES } from "./ierp-program-state";
+import { BLS_DONE_ELSEWHERE_REASON } from "./bls-done-elsewhere";
 
 export type UnifiedLedgerProgramKey = "nerp" | "ierp" | "ilsp" | "independent" | "other";
 
@@ -213,6 +214,7 @@ export async function getUnifiedPaymentLedger(db: any, userId: number) {
 
     const programType = String(enrollment.programType ?? "other");
     const isIndependentAha = isAhaProgramType(programType);
+    const closedElsewhere = enrollment.closedReason === BLS_DONE_ELSEWHERE_REASON;
     const totalDueKes = isIndependentAha
       ? requiredKesForPayments(programType, priceRows, relatedPayments.filter((payment: any) => payment.status === "completed"))
       : null;
@@ -229,10 +231,10 @@ export async function getUnifiedPaymentLedger(db: any, userId: number) {
         ? `AHA Direct — ${relatedPayments.some((payment: any) => payment.bundleCode) ? "BLS + ACLS combo" : AHA_PROGRAM_LABELS[programType as keyof typeof AHA_PROGRAM_LABELS]}`
         : row.courseTitle ?? `Programme — ${programType}`,
       referenceId: enrollmentId,
-      totalDueKes,
+      totalDueKes: closedElsewhere ? totalPaidKes : totalDueKes,
       totalPaidKes,
-      balanceKes: totalDueKes === null ? null : Math.max(0, totalDueKes - totalPaidKes),
-      status: statusForPayment(totalPaidKes, totalDueKes, enrollment.paymentStatus),
+      balanceKes: closedElsewhere ? 0 : totalDueKes === null ? null : Math.max(0, totalDueKes - totalPaidKes),
+      status: closedElsewhere ? "closed_bls_done_elsewhere" : statusForPayment(totalPaidKes, totalDueKes, enrollment.paymentStatus),
       entries: relatedPayments.map((payment: any) => genericPaymentEntry(
         payment,
         isIndependentAha ? numberOrZero(payment.amount) : numberOrZero(payment.amount) / 100,

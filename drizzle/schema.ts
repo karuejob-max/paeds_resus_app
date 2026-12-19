@@ -212,12 +212,45 @@ export const enrollments = mysqlTable("enrollments", {
   activatedAt: timestamp("activatedAt"),
   lastActivityAt: timestamp("lastActivityAt"),
   cognitiveModulesCompletedAt: timestamp("cognitiveModulesCompletedAt"),
+  /**
+   * Why a closed enrolment was closed. 'bls_done_elsewhere' = the learner (or an admin, from a WhatsApp message)
+   * said they did BLS outside Paeds Resus. Such a row is enrollmentStatus='cancelled', so every existing
+   * "not cancelled" rule (reminders, counts, Trained status, the BLS-before-ACLS gate) already ignores it.
+   * Self-declared and never verified: it earns no Code Ready credit.
+   */
+  closedReason: varchar("closedReason", { length: 40 }),
+  /** Optional month of the outside BLS course, as YYYY-MM. Month and year only, never a card number or code. */
+  doneElsewhereMonth: varchar("doneElsewhereMonth", { length: 7 }),
+  doneElsewhereRecordedBy: mysqlEnum("doneElsewhereRecordedBy", ["learner", "admin"]),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
 export type Enrollment = typeof enrollments.$inferSelect;
 export type InsertEnrollment = typeof enrollments.$inferInsert;
+
+/**
+ * Opt-in marketing consent (Kenya Data Protection Act 2019 requires opt-in). One row per user per list; a row
+ * exists only when the person ticked the box themselves. Withdrawal sets withdrawnAt and keeps the history.
+ */
+export const marketingConsents = mysqlTable(
+  "marketingConsents",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    listKey: varchar("listKey", { length: 40 }).notNull(),
+    consentedAt: timestamp("consentedAt").defaultNow().notNull(),
+    source: varchar("source", { length: 64 }),
+    withdrawnAt: timestamp("withdrawnAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    userListUnique: uniqueIndex("marketingConsents_user_list_unique").on(table.userId, table.listKey),
+  })
+);
+
+export type MarketingConsent = typeof marketingConsents.$inferSelect;
 
 /**
  * User-owned Intern Emergency Readiness Program state.

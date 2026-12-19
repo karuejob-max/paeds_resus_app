@@ -1,6 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { users } from "../../drizzle/schema";
+import { marketingConsents, users } from "../../drizzle/schema";
+import { CODE_READY_NEWS_LIST } from "../lib/bls-done-elsewhere";
 import { listHeadsUpRecipients, sendHeadsUp } from "../lib/complete-four-headsup";
 import { listReceiptBackfill, runReceiptBackfill } from "../lib/payment-thanks";
 import { listDueForKind } from "../lib/instalment-reminders";
@@ -29,6 +30,21 @@ async function windowCounts(db: any, from: Date, to: Date) {
 }
 
 export const adminMarketingRouter = router({
+  /**
+   * The Code Ready news list: only people who ticked "Send me Code Ready news" themselves, with the date they
+   * consented (Kenya Data Protection Act 2019 needs opt-in). Anyone who withdrew is left out.
+   */
+  codeReadyNewsList: adminProcedure.query(async () => {
+    const db = await getDb();
+    if (!db) return [];
+    return db
+      .select({ userId: users.id, name: users.name, email: users.email, consentedAt: marketingConsents.consentedAt, source: marketingConsents.source })
+      .from(marketingConsents)
+      .innerJoin(users, eq(users.id, marketingConsents.userId))
+      .where(and(eq(marketingConsents.listKey, CODE_READY_NEWS_LIST), isNull(marketingConsents.withdrawnAt)))
+      .orderBy(desc(marketingConsents.consentedAt));
+  }),
+
   /** Real counts for the last 7 days and the 7 before, for the Monday scoreboard and honest posts. */
   weekly: adminProcedure.query(async () => {
     const db = await getDb();

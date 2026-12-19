@@ -2,7 +2,8 @@ import { ttlQuery } from "../lib/ttl-cache";
 import { getLastSchemaDriftReport } from "../lib/schema-drift";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gte, inArray, like, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { BLS_DONE_ELSEWHERE_LABEL, BLS_DONE_ELSEWHERE_REASON, blsRefreshDates } from "../lib/bls-done-elsewhere";
 import { router, adminProcedure } from "../_core/trpc";
 import { getDb, getRecentErrors } from "../db";
 import { ENV } from "../_core/env";
@@ -591,6 +592,9 @@ export const adminStatsRouter = router({
               programType: enrollments.programType,
               enrollmentStatus: enrollments.enrollmentStatus,
               paymentStatus: enrollments.paymentStatus,
+              closedReason: enrollments.closedReason,
+              doneElsewhereMonth: enrollments.doneElsewhereMonth,
+              doneElsewhereRecordedBy: enrollments.doneElsewhereRecordedBy,
               amountPaidCents: enrollments.amountPaid,
               cognitiveModulesComplete: enrollments.cognitiveModulesComplete,
               cognitiveModulesCompletedAt: enrollments.cognitiveModulesCompletedAt,
@@ -718,7 +722,8 @@ export const adminStatsRouter = router({
         cert => !cert.expiryDate || new Date(cert.expiryDate).getTime() >= now
       );
       const attention: Array<{ key: string; severity: "high" | "medium" | "low"; label: string; detail: string }> = [];
-      if (enrollmentRows.some(row => row.paymentStatus === "pending")) {
+      // A closed enrolment (cancelled, including "BLS done elsewhere") is not waiting for payment.
+      if (enrollmentRows.some(row => row.paymentStatus === "pending" && row.enrollmentStatus !== "cancelled")) {
         attention.push({ key: "pending_payment", severity: "medium", label: "Pending payment", detail: "At least one enrolment has not reached completed payment status." });
       }
       if (certificateRows.some(cert => cert.expiryDate && new Date(cert.expiryDate).getTime() < now)) {
@@ -762,7 +767,11 @@ export const adminStatsRouter = router({
           cpdRecordCount: cpdRows.length,
           attentionCount: attention.length,
         },
-        enrolments: enrollmentRows,
+        enrolments: enrollmentRows.map(row => ({
+          ...row,
+          /** 3 months before a 2-year BLS card taken in that month would expire; null when no month was given. */
+          doneElsewhereContactFromMonth: blsRefreshDates(row.doneElsewhereMonth)?.contactFromMonth ?? null,
+        })),
         certificates: certificateRows,
         payments: paymentRows.map(row => ({ ...row, transactionId: row.transactionId ? "Present" : null })),
         institutions: membershipRows,
@@ -829,6 +838,8 @@ export const adminStatsRouter = router({
         programType: z
           .enum(["bls", "acls", "pals", "fellowship", "instructor", "fellowship_diploma", "heartsaver", "nrp"])
           .optional(),
+        /** true = only enrolments closed as "BLS done elsewhere"; false = hide them. */
+        doneElsewhere: z.boolean().optional(),
         limit: z.number().int().min(1).max(5000).default(100),
         offset: z.number().int().min(0).default(0),
       })
@@ -852,6 +863,8 @@ export const adminStatsRouter = router({
           if (searchOr) parts.push(searchOr);
         }
         if (input.programType) parts.push(eq(enrollments.programType, input.programType));
+        if (input.doneElsewhere === true) parts.push(eq(enrollments.closedReason, BLS_DONE_ELSEWHERE_REASON));
+        if (input.doneElsewhere === false) parts.push(or(sql`${enrollments.closedReason} IS NULL`, ne(enrollments.closedReason, BLS_DONE_ELSEWHERE_REASON))!);
         const whereCombined =
           parts.length === 0 ? undefined : parts.length === 1 ? parts[0] : and(...parts);
 
@@ -871,6 +884,10 @@ export const adminStatsRouter = router({
             courseId: enrollments.courseId,
             courseTitle: courses.title,
             programType: enrollments.programType,
+            enrollmentStatus: enrollments.enrollmentStatus,
+            closedReason: enrollments.closedReason,
+            doneElsewhereMonth: enrollments.doneElsewhereMonth,
+            doneElsewhereRecordedBy: enrollments.doneElsewhereRecordedBy,
             paymentStatus: enrollments.paymentStatus,
             amountPaid: enrollments.amountPaid,
             cognitiveModulesComplete: enrollments.cognitiveModulesComplete,
@@ -917,12 +934,19 @@ export const adminStatsRouter = router({
 
         const rows = pageRows.map((r) => {
           const cert = certMap.get(r.enrollmentId);
+          const doneElsewhere = r.closedReason === BLS_DONE_ELSEWHERE_REASON;
           let completionSummary = "In progress";
-          if (cert?.issueDate) completionSummary = "Certificate issued";
+          if (doneElsewhere) {
+            const contactFrom = blsRefreshDates(r.doneElsewhereMonth)?.contactFromMonth;
+            completionSummary = r.doneElsewhereMonth
+              ? `${BLS_DONE_ELSEWHERE_LABEL} (${r.doneElsewhereMonth}, contact from ${contactFrom})`
+              : BLS_DONE_ELSEWHERE_LABEL;
+          }
+          else if (cert?.issueDate) completionSummary = "Certificate issued";
           else if (r.practicalSkillsSignedOff && r.cognitiveModulesComplete)
             completionSummary = "Skills track complete (no cert row)";
           else if (r.cognitiveModulesComplete) completionSummary = "Cognitive complete";
-          else if (r.paymentStatus === "pending") completionSummary = "Pending payment";
+          else if (r.paymentStatus === "pending" && r.enrollmentStatus !== "cancelled") completionSummary = "Pending payment";
 
           const taxonomy = buildTrainingEnrollmentLedgerView({
             programType: r.programType,
@@ -945,6 +969,12 @@ export const adminStatsRouter = router({
             nomenclatureNote: taxonomy.nomenclatureNote,
             programType: r.programType,
             paymentStatus: r.paymentStatus,
+            enrollmentStatus: r.enrollmentStatus,
+            doneElsewhere,
+            doneElsewhereMonth: r.doneElsewhereMonth ?? null,
+            doneElsewhereRecordedBy: r.doneElsewhereRecordedBy ?? null,
+            /** When we should get in touch about a refresher: 3 months before a 2-year card from that month would expire. */
+            doneElsewhereContactFromMonth: blsRefreshDates(r.doneElsewhereMonth)?.contactFromMonth ?? null,
             amountPaidCents: r.amountPaid,
             cognitiveModulesComplete: r.cognitiveModulesComplete,
             practicalSkillsSignedOff: r.practicalSkillsSignedOff,
@@ -1218,6 +1248,7 @@ export const adminStatsRouter = router({
           .where(
             and(
               eq(enrollments.paymentStatus, "pending"),
+              ne(enrollments.enrollmentStatus, "cancelled"),
               lt(enrollments.createdAt, fortyEightHoursAgo)
             )
           )

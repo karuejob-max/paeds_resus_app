@@ -558,6 +558,14 @@ Provider identity (users + providerProfiles)
     ├── Code Ready (codeReadyEnrollments + codeReadyPaymentEntries + codeReadyTeams + codeReadyTeamMembers + codeReadyTeamSessions + codeReadyEvents + codeReadyMpesaPayments; migrations 0226-0230; resusPasses holds ResusPass check codes; a learner's paid step opens BLS, ACLS, team simulations and hands-on booking) Hands-on days (migration 0231): codeReadyHandsOnDays, codeReadyHandsOnResults (checklist marks, video key, sign-off, instructor pay record), codeReadyDayReviews (monthly sample; a failed review holds that instructor until an admin lifts it).
     │       └── a learner's KES 7,000 payment ladder (billing stays per person), and the ward teams of 6 to 8 who train together; not live until the switch CODE_READY_TEAMS_ENABLED is on
     │
+    ├── "BLS done elsewhere" (enrollments.closedReason / doneElsewhereMonth / doneElsewhereRecordedBy + marketingConsents; migration 0235)
+    │       └── a learner (or an admin, from a WhatsApp message) says they did BLS outside Paeds Resus; the BLS enrolment is
+    │          closed (enrollmentStatus 'cancelled', closedReason 'bls_done_elsewhere'), so reminders, unpaid counts and
+    │          the BLS-before-ACLS gate ignore it. Self-declared, no card or code held, never verified, and it earns no
+    │          Code Ready credit and is never counted as Trained. Optional month (YYYY-MM) lets us get in touch about
+    │          3 months before a 2-year card would expire. marketingConsents holds opt-in marketing consent and its date
+    │          (listKey code_ready_news); only the learner can create it, an admin cannot consent for them
+    │
     ├── Institutional Life Support state (enrollments + institutionalTrainingOrders + institutionalTrainingOrderProviders + ilsCredentialRequests)
     │       └── feeds Paeds Resus competency certification, institution-paid provider cohorts, and separately reviewed AHA credentialing requests
     │

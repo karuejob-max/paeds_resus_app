@@ -29,8 +29,12 @@ export function buildNextStepNudge(name: string, step: { journey: CourseJourney;
   const course = step.journey.title;
   const left = step.journey.leftToDo.length ? `Still ahead: ${step.journey.leftToDo.join(", ")}.` : "";
   const subject = `Your next step in ${course}: ${step.label}`;
-  const text = `Hello ${first},\n\nYou are ${step.journey.percentComplete}% of the way through your ${course} life support journey. Your next step is: ${step.label}.\n\n${link}\n\n${left}\nIf something is in the way, reply to this email and tell us. We would rather help you move than have you stuck.\n\nPaeds Resus`;
-  const html = `<p>Hello ${first},</p><p>You are <strong>${step.journey.percentComplete}%</strong> of the way through your ${course} life support journey. Your next step is: <strong>${step.label}</strong>.</p><p><a href="${link}">Continue here</a></p>${left ? `<p>${left}</p>` : ""}<p>If something is in the way, reply to this email and tell us. We would rather help you move than have you stuck.</p><p>Paeds Resus</p>`;
+  // A BLS learner may already have done BLS somewhere else. One tap on the dashboard closes this enrolment and stops these emails.
+  const elsewhereLink = step.journey.course === "bls" ? `${baseUrl.replace(/\/$/, "")}/learner-dashboard#bls-done-elsewhere` : null;
+  const elsewhereText = elsewhereLink ? `\nAlready did BLS somewhere else? Tell us here and we will close this enrolment and stop these emails: ${elsewhereLink}\n` : "";
+  const elsewhereHtml = elsewhereLink ? `<p>Already did BLS somewhere else? <a href="${elsewhereLink}">Tell us here</a> and we will close this enrolment and stop these emails.</p>` : "";
+  const text = `Hello ${first},\n\nYou are ${step.journey.percentComplete}% of the way through your ${course} life support journey. Your next step is: ${step.label}.\n\n${link}\n${elsewhereText}\n${left}\nIf something is in the way, reply to this email and tell us. We would rather help you move than have you stuck.\n\nPaeds Resus`;
+  const html = `<p>Hello ${first},</p><p>You are <strong>${step.journey.percentComplete}%</strong> of the way through your ${course} life support journey. Your next step is: <strong>${step.label}</strong>.</p><p><a href="${link}">Continue here</a></p>${left ? `<p>${left}</p>` : ""}${elsewhereHtml}<p>If something is in the way, reply to this email and tell us. We would rather help you move than have you stuck.</p><p>Paeds Resus</p>`;
   return { subject, text, html, link };
 }
 
