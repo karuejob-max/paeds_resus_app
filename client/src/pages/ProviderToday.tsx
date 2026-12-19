@@ -1,6 +1,7 @@
 import { HideWhenSwitched } from "@/components/HideWhenSwitched";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useWorkspaceAccess } from "@/hooks/useWorkspaceAccess";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { getOfflineSnapshot, getOfflineSnapshotFreshness, offlineStoreKeys, saveOfflineSnapshot, type OfflineSnapshotFreshness } from "@/lib/offline/platformOfflineStore";
@@ -193,6 +194,7 @@ function toneClasses(tone: Attention["tone"]) {
 
 export default function ProviderToday() {
   const { user, loading, isAuthenticated } = useAuth();
+  const { hasInstitutionAccess } = useWorkspaceAccess();
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
   const [offlineTeams, setOfflineTeams] = useState<any[] | null>(null);
@@ -470,6 +472,23 @@ export default function ProviderToday() {
         {/* A role the institution has offered must never be hidden: answer it from the top of Today. */}
         <ProviderInstitutionRoleAssignmentsCard pendingOnly />
 
+        <div className="grid gap-3 sm:grid-cols-2" data-testid="today-front-door">
+          <button type="button" onClick={() => setLocation("/code-ready/home")} className="block w-full rounded-xl border-2 border-teal-300 bg-white p-4 text-left shadow-sm transition hover:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+            <p className="text-sm font-semibold text-slate-900">Code Ready</p>
+            <p className="mt-1 text-xs text-slate-500">BLS and ACLS with your team. See your next step.</p>
+          </button>
+          <button type="button" onClick={() => setLocation("/aha-courses")} className="block w-full rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">
+            <p className="text-sm font-semibold text-slate-900">AHA Direct</p>
+            <p className="mt-1 text-xs text-slate-500">Take an AHA BLS, ACLS, PALS or NRP course directly.</p>
+          </button>
+        </div>
+
+        {!hasInstitutionAccess && !hasActiveMembership ? (
+          <button type="button" onClick={() => setLocation("/institutional-onboarding")} className="block w-full rounded-xl border border-dashed border-slate-300 bg-white p-3 text-left text-sm text-slate-700 hover:border-slate-400" data-testid="add-institution-entry">
+            <span className="font-medium">Run a hospital or training team?</span> Set up your institution's workspace with this same account.
+          </button>
+        ) : null}
+
         <ContextHeader
           workspace="Today"
           title="Overview"
@@ -626,11 +645,6 @@ export default function ProviderToday() {
             </AlertDescription>
           </Alert>
         ) : null}
-
-        <button type="button" onClick={() => setLocation("/code-ready/home")} className="block w-full rounded-xl border border-teal-200 bg-white p-4 text-left shadow-sm transition hover:border-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
-          <p className="text-sm font-semibold text-slate-900">Code Ready</p>
-          <p className="mt-1 text-xs text-slate-500">BLS and ACLS with your ward team. See your next step.</p>
-        </button>
 
         <section aria-labelledby="quick-actions-heading">
           <div className="mb-2 flex items-center justify-between">

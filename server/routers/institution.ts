@@ -2352,6 +2352,29 @@ export const institutionRouter = router({
    * for onboarding and institution-admin selection. Only name and email are
    * returned; the current user is excluded and results are bounded.
    */
+  /**
+   * Before creating an institution: names of existing ones that look the same, so the person can ask their administrator
+   * to add them instead of making a duplicate. Names only (no contact details), at most 5, archived ones left out.
+   */
+  similarInstitutions: protectedProcedure
+    .input(z.object({ name: z.string().trim().min(3).max(255) }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const words = input.name.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !["the", "and", "hospital", "centre", "center", "clinic", "health", "medical"].includes(w));
+      if (!words.length) return [];
+      const rows = await db
+        .select({ name: institutionalAccounts.companyName })
+        .from(institutionalAccounts)
+        .where(and(isNull(institutionalAccounts.archivedAt), or(...words.slice(0, 3).map((w) => like(institutionalAccounts.companyName, `%${w}%`)))))
+        .limit(25);
+      const wanted = new Set(words);
+      return rows
+        .filter((r) => r.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => wanted.has(w)).length >= Math.min(2, wanted.size))
+        .slice(0, 5)
+        .map((r) => ({ name: r.name }));
+    }),
+
   searchPlatformAccounts: protectedProcedure
     .input(
       z.object({
