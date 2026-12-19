@@ -793,7 +793,7 @@ function Router() {
             </RoleGate>
           )}</Route>
           <Route path="/institutional-onboarding">{() => (
-            <RoleGate allowed={["institution"]}>
+            <RoleGate allowed={["provider", "institution"]}>
               <InstitutionalOnboarding />
             </RoleGate>
           )}</Route>
