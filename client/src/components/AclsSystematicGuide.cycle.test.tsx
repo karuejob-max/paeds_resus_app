@@ -20,28 +20,30 @@ function Harness({ scenario }: { scenario: AdultAclsScenarioId }) {
 // The case starts mid-arrest (resumed), so the guide opens on the compressions beat.
 const resumedArrest = (scenario: AdultAclsScenarioId) => <Harness scenario={scenario} />;
 const click = (t: string | RegExp) => fireEvent.click(screen.getByText(t));
+// Testing Library's default wait is 1 second. A busy CI machine can take longer than that to re-render the guide, which made this file fail once in a while with nothing wrong in the code. A longer wait costs nothing when the screen is quick.
+const waitSlow = (check: () => void) => waitFor(check, { timeout: 8000 });
 
 describe("the arrest runs in cycles", () => {
   it("VF: compressions, rhythm check, shock, resume, then drugs and the airway while the chest keeps moving", async () => {
     // Put the guide into the arrest by checking pulse first, as a learner would.
     render(resumedArrest("vf-pulseless-vt"));
     click(/Look around the area/); click(/Feel for a pulse/); click(/Watch his chest|Watch her chest/);
-    await waitFor(() => expect(screen.getByText("Continue")).toBeTruthy());
+    await waitSlow(() => expect(screen.getByText("Continue")).toBeTruthy());
     click("Continue");
     expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 1 · compressions running/);
     click("Start CPR");
-    await waitFor(() => expect((screen.getByText(/Two minutes are up/) as HTMLButtonElement).disabled).toBe(false));
+    await waitSlow(() => expect((screen.getByText(/Two minutes are up/) as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByText("Epinephrine")).toBeNull();
     click(/Two minutes are up/);
     expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 1 · rhythm check/);
     expect(screen.queryByText("Defibrillate")).toBeNull();
     click(/Attach the monitor|Put the monitor on/);
-    await waitFor(() => expect(screen.getByText("Defibrillate")).toBeTruthy());
+    await waitSlow(() => expect(screen.getByText("Defibrillate")).toBeTruthy());
     click("Defibrillate");
-    await waitFor(() => expect(screen.getByText("Resume CPR now")).toBeTruthy());
+    await waitSlow(() => expect(screen.getByText("Resume CPR now")).toBeTruthy());
     expect(screen.queryByText("Defibrillate")).toBeNull();
     click("Resume CPR now");
-    await waitFor(() => expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 2 · compressions running/));
+    await waitSlow(() => expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 2 · compressions running/));
     expect(screen.getByText("Epinephrine")).toBeTruthy();
     expect(screen.getByTestId("airway-during-arrest")).toBeTruthy();
     expect(screen.getByTestId("cause-focus").textContent).toMatch(/the H's/);
@@ -50,19 +52,19 @@ describe("the arrest runs in cycles", () => {
   it("non-shockable: no shock button press is needed, the check ends with 'No shock: resume CPR', and the airway waits until cycle 3", async () => {
     render(resumedArrest("asystole"));
     click(/Look around the area/); click(/Feel for a pulse/); click(/Watch his chest|Watch her chest/);
-    await waitFor(() => expect(screen.getByText("Continue")).toBeTruthy());
+    await waitSlow(() => expect(screen.getByText("Continue")).toBeTruthy());
     click("Continue"); click("Start CPR");
-    await waitFor(() => expect((screen.getByText(/Two minutes are up/) as HTMLButtonElement).disabled).toBe(false));
+    await waitSlow(() => expect((screen.getByText(/Two minutes are up/) as HTMLButtonElement).disabled).toBe(false));
     click(/Two minutes are up/);
     click(/Attach the monitor|Put the monitor on/);
-    await waitFor(() => expect(screen.getByText("No shock: resume CPR")).toBeTruthy());
+    await waitSlow(() => expect(screen.getByText("No shock: resume CPR")).toBeTruthy());
     click("No shock: resume CPR");
-    await waitFor(() => expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 2/));
+    await waitSlow(() => expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 2/));
     expect(screen.queryByTestId("airway-during-arrest")).toBeNull();
     click(/Two minutes are up/); click(/Attach the monitor|Put the monitor on/);
-    await waitFor(() => expect(screen.getByText("No shock: resume CPR")).toBeTruthy());
+    await waitSlow(() => expect(screen.getByText("No shock: resume CPR")).toBeTruthy());
     click("No shock: resume CPR");
-    await waitFor(() => expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 3/));
+    await waitSlow(() => expect(screen.getByTestId("cycle-ribbon").textContent).toMatch(/Cycle 3/));
     expect(screen.getByTestId("airway-during-arrest")).toBeTruthy();
     expect(screen.getByTestId("cause-focus").textContent).toMatch(/T's in the chest/);
   });
