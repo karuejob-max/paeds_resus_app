@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Loader2, Timer } from "lucide-react";
+import { InviteColleagues } from "@/components/InviteColleagues";
 
 type Attempt = { attemptId: number; expiresAt: string; questions: Array<{ id: string; stem: string; options: string[] }> };
 type Result = { correct: number; total: number; percent: number; passed: boolean; passPercent: number; missed: Array<{ stem: string; explanation: string }> };
@@ -52,6 +53,12 @@ export default function LifeSupportExam() {
               {result.missed.map((m, i) => (
                 <div key={i} className="rounded-md border p-3"><p className="font-medium">{m.stem}</p><p className="text-muted-foreground mt-1">{m.explanation}</p></div>
               ))}
+              {result.passed ? (
+                <InviteColleagues
+                  title="Who else on your shift should see this?"
+                  achievement={{ eyebrow: `${title} final exam`, headline: `I passed my ${title} final exam`, lines: ["Paeds Resus Code Ready"], footer: "paedsresus.com/code-ready", stat: { value: `${result.percent}%`, label: "on the final exam" } }}
+                />
+              ) : null}
               <Link href="/learner-dashboard" className="text-indigo-600 underline">Back to my training</Link>
             </CardContent>
           </Card>

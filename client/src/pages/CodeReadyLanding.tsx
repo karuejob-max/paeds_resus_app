@@ -29,8 +29,9 @@ export default function CodeReadyLanding() {
     <div className="mx-auto max-w-xl space-y-6 p-4">
       <header className="space-y-3 pt-4">
         <h1 className="text-3xl font-semibold">Code Ready</h1>
-        {inviter.data ? <p className="rounded-md border bg-muted p-3 text-sm" role="status">{inviter.data.firstName} invited you to join {inviter.data.firstName}'s team.</p> : null}
+        {inviter.data ? <p className="rounded-md border bg-muted p-3 text-sm" role="status">{inviter.data.firstName} invited you to join {inviter.data.firstName}'s team.{inviter.data.teamSize > 1 ? ` ${inviter.data.teamSize - 1} ${inviter.data.teamSize - 1 === 1 ? "colleague is" : "colleagues are"} already in it.` : ""}</p> : null}
         <p className="text-lg">BLS and ACLS training with your ward team.</p>
+        <p className="text-sm text-muted-foreground">The AHA videos and self-assessment are free, and your first step is KES 1,000.</p>
         <Button asChild size="lg"><a href={ref && inviter.data ? `${START}?ref=${encodeURIComponent(ref)}` : START}>Start with KES 1,000</a></Button>
       </header>
 

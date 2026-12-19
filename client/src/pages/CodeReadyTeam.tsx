@@ -189,6 +189,7 @@ function RewardsCard({ rewards }: { rewards?: CodeReadyMe["rewards"] }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="text-sm">
+        {colleaguesCredited >= 2 ? <p className="mb-2"><Badge>Code Ready Founder</Badge> <span className="text-muted-foreground">You brought in 2 colleagues who paid.</span></p> : null}
         <p>{colleaguesJoined} joined through your link. {colleaguesCredited} {colleaguesCredited === 1 ? "has" : "have"} paid {kes(qualifyingKes)}.{perColleagueKes > 0 ? ` You have earned ${kes(earnedKes)} credit.` : ""}</p>
       </CardContent>
     </Card>

@@ -12,6 +12,7 @@ import {
   createTeam,
   creditPayment,
   getActiveMembership,
+  seatsTaken,
   getPaidKes,
   joinOrRemember,
   leaveTeam,
@@ -201,8 +202,12 @@ export const codeReadyRouter = router({
   inviter: publicProcedure.input(z.object({ ref: z.string().regex(/^[0-9a-zA-Z]{3,12}$/) })).query(async ({ input }) => {
     const id = userIdFromReferralCode(input.ref);
     if (!id) return null;
-    const first = await firstNameOf(await requireDb(), id);
-    return { firstName: first };
+    const db = await requireDb();
+    const first = await firstNameOf(db, id);
+    // How many people are already in the sharer's team, a number only: it tells the visitor they would not be the first.
+    const m = await getActiveMembership(db, id);
+    const teamSize = m ? await seatsTaken(db, m.teamId) : 0;
+    return { firstName: first, teamSize };
   }),
 
   /** Join by link. If the first payment is not in yet, the team is remembered and joined when the payment lands. */
