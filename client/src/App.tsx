@@ -56,6 +56,7 @@ const CodeReadyLanding = lazy(() => import("./pages/CodeReadyLanding"));
 const CodeReadyHome = lazy(() => import("./pages/CodeReadyHome"));
 const ClosedUnlessEnrolled = lazy(() => import("./pages/ProgrammeMoved").then((m) => ({ default: m.ClosedUnlessEnrolled })));
 const CodeReadyTeam = lazy(() => import("./pages/CodeReadyTeam"));
+const CodeReadyAhaProof = lazy(() => import("./pages/CodeReadyAhaProof"));
 const CodeReadyInstructor = lazy(() => import("./pages/CodeReadyInstructor"));
 const AdminReports = lazy(() => import("./pages/AdminReports"));
 const AdminUser360 = lazy(() => import("./pages/AdminUser360"));
@@ -871,6 +872,11 @@ function Router() {
           <Route path="/code-ready/home">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <CodeReadyHome />
+            </RoleGate>
+          )}</Route>
+          <Route path="/code-ready/aha-proof">{() => (
+            <RoleGate allowed={["provider"]} preferredRole="provider">
+              <CodeReadyAhaProof />
             </RoleGate>
           )}</Route>
           <Route path="/code-ready/instructor">{() => (

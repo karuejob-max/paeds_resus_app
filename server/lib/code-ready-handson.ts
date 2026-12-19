@@ -345,7 +345,7 @@ export async function learnerSteps(db: Db, userId: number) {
     const P = p.toUpperCase();
     out.push({ key: `${p}-course`, label: `${P} coursework`, done: !!c?.cognitive, href: `/micro-course/${p}?programType=${p}` });
     // Free for everyone: the AHA videos and the self-assessment are stage 2 of Code Ready and phase 2 of AHA Direct.
-    if (p === "acls") out.push({ key: "prework", label: c?.proofSent && !c?.proof ? "AHA prework: sent, waiting for review" : "AHA prework: videos, self-assessment, then upload your score", done: !!c?.proof, href: "/aha-courses" });
+    if (p === "acls") out.push({ key: "prework", label: c?.proofSent && !c?.proof ? "AHA prework: sent, waiting for review" : "AHA prework: videos, self-assessment, then upload your score", done: !!c?.proof, href: "/code-ready/aha-proof" });
     out.push({ key: `${p}-sims`, label: `${P} online simulations`, done: await simulationsDone(db, userId, p, null), href: `/simulation-hub?pathway=${p}&view=missions` });
   }
   out.push({ key: "hands-on", label: "Hands-on day", done: !!course("bls")?.signed && !!course("acls")?.signed, href: "/code-ready/team" });
