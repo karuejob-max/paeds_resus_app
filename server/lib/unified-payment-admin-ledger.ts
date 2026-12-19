@@ -19,6 +19,7 @@ import {
 import { formatIlsCredentialLabel } from "@shared/institutional-life-support";
 import { IERP_TOTAL_FEE_KES } from "./ierp-program-state";
 import type { UnifiedLedgerProgramKey } from "./unified-payment-ledger";
+import { BLS_DONE_ELSEWHERE_REASON } from "./bls-done-elsewhere";
 
 export type AdminPaymentLedgerRow = {
   ledgerId: string;
@@ -214,6 +215,8 @@ export async function getAdminPaymentLedger(
     const totalPaidKes = relatedPayments.filter((payment) => payment.status === "completed").reduce((sum, payment) => sum + (independent ? numberOrZero(payment.amount) : numberOrZero(payment.amount) / 100), 0);
     // AHA Direct is pay-before-access. A checkout that never completed (abandoned, failed or still pending) is not money owed, so it must not appear as an outstanding balance.
     if (independent && totalPaidKes <= 0) continue;
+    // "BLS done elsewhere": whatever was paid stays on the books, but nothing is owed, so it never counts as outstanding.
+    const closedElsewhere = enrollment.closedReason === BLS_DONE_ELSEWHERE_REASON;
     const user = userMap.get(Number(enrollment.userId));
     rows.push({
       ledgerId: `${independent ? "independent" : "other"}-${enrollmentId}`,
@@ -223,10 +226,10 @@ export async function getAdminPaymentLedger(
       userName: user?.name ?? null,
       userEmail: user?.email ?? null,
       referenceId: enrollmentId,
-      totalDueKes,
+      totalDueKes: closedElsewhere ? totalPaidKes : totalDueKes,
       totalPaidKes,
-      balanceKes: totalDueKes === null ? null : Math.max(0, totalDueKes - totalPaidKes),
-      status: paymentStatus(totalPaidKes, totalDueKes, enrollment.paymentStatus),
+      balanceKes: closedElsewhere ? 0 : totalDueKes === null ? null : Math.max(0, totalDueKes - totalPaidKes),
+      status: closedElsewhere ? "closed_bls_done_elsewhere" : paymentStatus(totalPaidKes, totalDueKes, enrollment.paymentStatus),
       paymentCount: relatedPayments.length,
       lastPaymentAt: lastDate(relatedPayments),
     });

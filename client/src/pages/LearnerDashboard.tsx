@@ -34,6 +34,7 @@ import { getIerpNextAction, getProviderCourseDestination } from "@/lib/providerC
 import { IerpJourneyCard } from "@/components/IerpJourneyCard";
 import IersNotificationSetup from "@/components/IersNotificationSetup";
 import { MyTrainingJourney } from "@/components/MyTrainingJourney";
+import { BlsDoneElsewhereCard } from "@/components/BlsDoneElsewhereCard";
 import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { calculateProgramJourney } from "@shared/program-journey";
 
@@ -401,6 +402,7 @@ export default function LearnerDashboard() {
         ) : selectedRole === "provider" ? (
           <div className="grid md:grid-cols-3 gap-6">
             <ActiveAhaPathwayCard />
+            <BlsDoneElsewhereCard />
             <div className="md:col-span-3"><IersNotificationSetup /></div>
             {!nerpJourney ? <MyTrainingJourney /> : null}
             <HideWhenSwitched>

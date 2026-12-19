@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, and, desc } from "drizzle-orm";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
+import { closeBlsDoneElsewhere, findClosableBlsEnrolment, findDoneElsewhereClosure } from "../lib/bls-done-elsewhere";
 import {
   createEnrollment,
   getEnrollmentsByUserId,
@@ -207,6 +208,61 @@ export const enrollmentRouter = router({
   getByUserId: protectedProcedure.query(async ({ ctx }) => {
     return await getEnrollmentsByUserId(ctx.user.id);
   }),
+
+  /** "Done BLS elsewhere": the BLS enrolment this learner could close, or the closure they already made. */
+  getBlsDoneElsewhere: protectedProcedure.query(async ({ ctx }) => {
+    assertTrainingWorkspaceOrAdmin(ctx.user);
+    const db = await getDb();
+    if (!db) return { closable: null, closure: null };
+    const closable = await findClosableBlsEnrolment(db, ctx.user.id);
+    const closure = closable ? null : await findDoneElsewhereClosure(db, ctx.user.id);
+    return { closable, closure };
+  }),
+
+  /**
+   * Learner says they did BLS somewhere else. No card or code is asked for. The month is optional and the
+   * marketing box is an unticked opt-in; both are stored only when the learner provides them.
+   */
+  markBlsDoneElsewhere: protectedProcedure
+    .input(
+      z.object({
+        enrollmentId: z.number().int().positive(),
+        month: z.string().max(7).optional(),
+        marketingOptIn: z.boolean().default(false),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      assertTrainingWorkspaceOrAdmin(ctx.user);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const result = await closeBlsDoneElsewhere(db, {
+        enrollmentId: input.enrollmentId,
+        actor: { kind: "learner", userId: ctx.user.id },
+        month: input.month,
+        marketingOptIn: input.marketingOptIn,
+      });
+      if (!result.ok) {
+        throw new TRPCError({ code: result.code === "invalid_month" ? "BAD_REQUEST" : "PRECONDITION_FAILED", message: result.message });
+      }
+      return { success: true, month: result.month, marketingRecorded: result.marketingRecorded };
+    }),
+
+  /** Admin version, for learners who tell us on WhatsApp. No marketing field exists here: an admin cannot consent for a learner. */
+  adminMarkBlsDoneElsewhere: adminProcedure
+    .input(z.object({ enrollmentId: z.number().int().positive(), month: z.string().max(7).optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const result = await closeBlsDoneElsewhere(db, {
+        enrollmentId: input.enrollmentId,
+        actor: { kind: "admin", userId: ctx.user.id },
+        month: input.month,
+      });
+      if (!result.ok) {
+        throw new TRPCError({ code: result.code === "invalid_month" ? "BAD_REQUEST" : result.code === "not_found" ? "NOT_FOUND" : "PRECONDITION_FAILED", message: result.message });
+      }
+      return { success: true, userId: result.userId, month: result.month };
+    }),
 
   // Get enrollment details (current user only — used to lock Payment to the same enrollment as Enroll)
   getById: protectedProcedure

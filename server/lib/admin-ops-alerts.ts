@@ -1,7 +1,7 @@
 /**
  * Platform admin alert rules — email digest with per-rule cooldown dedupe.
  */
-import { and, eq, gte, lt } from "drizzle-orm";
+import { and, eq, gte, lt, ne } from "drizzle-orm";
 import { getDb, getRecentErrors } from "../db";
 import {
   adminAlertDispatches,
@@ -140,7 +140,7 @@ export async function runAdminOpsAlerts(): Promise<{
       .select({ id: enrollments.id })
       .from(enrollments)
       .where(
-        and(eq(enrollments.paymentStatus, "pending"), lt(enrollments.createdAt, fortyEightHoursAgo))
+        and(eq(enrollments.paymentStatus, "pending"), ne(enrollments.enrollmentStatus, "cancelled"), lt(enrollments.createdAt, fortyEightHoursAgo))
       );
     if (stuckEnrollments.length >= 20) {
       rules.push({

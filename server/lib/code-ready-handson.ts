@@ -152,7 +152,7 @@ export async function canReview(db: Db, user: { id: number; role?: string | null
 
 const courseRow = async (db: Db, userId: number, programType: "bls" | "acls") =>
   (await db.select({ id: enrollments.id, cognitive: enrollments.cognitiveModulesComplete, signed: enrollments.practicalSkillsSignedOff }).from(enrollments)
-    .where(and(eq(enrollments.userId, userId), eq(enrollments.programType, programType))).orderBy(desc(enrollments.id)).limit(1))[0] ?? null;
+    .where(and(eq(enrollments.userId, userId), eq(enrollments.programType, programType), ne(enrollments.enrollmentStatus, "cancelled"))).orderBy(desc(enrollments.id)).limit(1))[0] ?? null; // a closed enrolment, including "BLS done elsewhere", earns no credit
 
 async function simulationsDone(db: Db, userId: number, programType: "bls" | "acls", enrollmentId: number | null) {
   if (enrollmentId) {
@@ -335,7 +335,7 @@ export async function learnerSteps(db: Db, userId: number) {
   const [enrol] = await db.select({ paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   if (!enrol) return [];
   const rows = await db.execute(sql`SELECT programType, cognitiveModulesComplete AS cognitive, practicalSkillsSignedOff AS signed, elearningProofVerifiedAt AS proof, elearningProofSubmittedAt AS proofSent
-    FROM enrollments WHERE userId = ${userId} AND programType IN ('bls','acls') ORDER BY id`);
+    FROM enrollments WHERE userId = ${userId} AND programType IN ('bls','acls') AND enrollmentStatus <> 'cancelled' ORDER BY id`);
   const exams = await db.execute(sql`SELECT program_type AS programType FROM final_exam_records WHERE user_id = ${userId} AND status = 'verified' AND passed = 1`);
   const course = (p: string) => ((rows as any)[0] as any[]).filter((r) => r.programType === p).pop();
   const passed = new Set(((exams as any)[0] as any[]).map((r) => r.programType));

@@ -123,6 +123,8 @@ export default function AdminReports() {
   const [ledgerVariant, setLedgerVariant] = useState<"training" | "micro">("training");
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [ledgerProgramType, setLedgerProgramType] = useState<LedgerProgramFilter>("");
+  /** Only enrolments closed as "BLS done elsewhere". */
+  const [ledgerDoneElsewhere, setLedgerDoneElsewhere] = useState(false);
   const [ledgerUserIdFilter, setLedgerUserIdFilter] = useState<number | null>(null);
   const [ledgerOffset, setLedgerOffset] = useState(0);
   const [paymentSearch, setPaymentSearch] = useState("");
@@ -204,10 +206,11 @@ export default function AdminReports() {
       userId: ledgerUserIdFilter ?? undefined,
       search: ledgerSearch.trim() || undefined,
       ...(programType ? { programType } : {}),
+      ...(ledgerVariant === "training" && ledgerDoneElsewhere ? { doneElsewhere: true } : {}),
       limit: LEDGER_PAGE_SIZE,
       offset: ledgerOffset,
     };
-  }, [ledgerVariant, ledgerUserIdFilter, ledgerSearch, ledgerProgramType, ledgerOffset]);
+  }, [ledgerVariant, ledgerUserIdFilter, ledgerSearch, ledgerProgramType, ledgerDoneElsewhere, ledgerOffset]);
 
   const { data: ledgerData, isLoading: ledgerLoading } = trpc.adminStats.getEnrollmentLedger.useQuery(
     ledgerQueryInput,
@@ -462,6 +465,7 @@ export default function AdminReports() {
         userId: ledgerUserIdFilter ?? undefined,
         search: ledgerSearch.trim() || undefined,
         ...(programType ? { programType } : {}),
+        ...(ledgerVariant === "training" && ledgerDoneElsewhere ? { doneElsewhere: true } : {}),
         limit: 5000,
         offset: 0,
       });
@@ -637,7 +641,7 @@ export default function AdminReports() {
 
   useEffect(() => {
     setLedgerOffset(0);
-  }, [ledgerVariant, ledgerSearch, ledgerProgramType, ledgerUserIdFilter]);
+  }, [ledgerVariant, ledgerSearch, ledgerProgramType, ledgerDoneElsewhere, ledgerUserIdFilter]);
 
   useEffect(() => {
     setFellowshipOffset(0);
@@ -2361,6 +2365,17 @@ export default function AdminReports() {
                         </SelectContent>
                       </Select>
                     </div>
+                  )}
+                  {ledgerVariant === "training" && (
+                    <label htmlFor="ledger-done-elsewhere" className="flex items-center gap-2 pb-2 text-sm">
+                      <input
+                        id="ledger-done-elsewhere"
+                        type="checkbox"
+                        checked={ledgerDoneElsewhere}
+                        onChange={(e) => setLedgerDoneElsewhere(e.target.checked)}
+                      />
+                      Only BLS done elsewhere
+                    </label>
                   )}
                   <div className="flex-1 min-w-[180px]">
                     <label htmlFor="ledger-search" className="text-xs text-muted-foreground block mb-1">
