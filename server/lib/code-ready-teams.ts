@@ -7,6 +7,7 @@ import {
   codeReadyTeamMembers,
   codeReadyTeams,
   completeFourReferrals,
+  inAppNotifications,
   users,
 } from "../../drizzle/schema";
 import { CODE_READY_FIRST_PAYMENT_KES } from "@shared/code-ready-pricing";
@@ -285,7 +286,7 @@ export async function creditPayment(
 export type ColleaguePlacement = "no_referrer" | "already_in_team" | "already_waiting" | "placed" | "held" | "started_own";
 
 /** Seats in use: people in the team plus people holding a seat until their first payment. */
-async function seatsTaken(db: Db, teamId: number): Promise<number> {
+export async function seatsTaken(db: Db, teamId: number): Promise<number> {
   const [row] = await db.select({ n: sql<number>`COUNT(*)` }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.pendingTeamId, teamId));
   return (await activeCount(db, teamId)) + Number(row?.n ?? 0);
 }
@@ -381,11 +382,38 @@ export async function placeWithReferrer(db: Db, colleagueId: number): Promise<{ 
     const joined = await joinOrRemember(db, colleagueId, target.code);
     const teamId = joined.joined ? joined.teamId : target.teamId;
     await logEvent(db, { teamId, userId: colleagueId, kind: "colleague_placed", detail: `with user ${ref.referrerUserId}${joined.joined ? "" : " (held until first payment)"}` });
+    await tellSharerColleagueJoined(db, ref.referrerUserId, colleagueId);
     return { result: joined.joined ? "placed" : "held", teamId };
   } catch (e) {
     if (!(e instanceof CodeReadyError)) throw e;
     await logEvent(db, { userId: colleagueId, kind: "colleague_not_placed", detail: e.block });
     return none("already_waiting");
+  }
+}
+
+/**
+ * Tells the person whose link was used that a colleague has joined, once per colleague, by first name only, with how far
+ * they are toward the free PALS and NRP coursework. Best effort: it never throws and never changes the placement.
+ */
+export async function tellSharerColleagueJoined(db: Db, sharerId: number, colleagueId: number): Promise<void> {
+  try {
+    const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, colleagueId)).limit(1);
+    const first = String(u?.name ?? "").trim().split(/\s+/)[0] || "A colleague";
+    const [c] = await db.select({ n: sql<number>`COUNT(*)` }).from(completeFourReferrals).where(eq(completeFourReferrals.referrerUserId, sharerId));
+    const joined = Number(c?.n ?? 0);
+    const toPals = Math.max(0, 2 - joined);
+    const line = toPals > 0
+      ? `${joined} joined through your link. ${toPals} more who pay KES 3,000 unlock free PALS coursework and simulations.`
+      : `${joined} joined through your link. Colleagues who pay KES 3,000 earn you PALS coursework, and 5 of them add NRP.`;
+    const [already] = await db.select({ id: inAppNotifications.id }).from(inAppNotifications).where(eq(inAppNotifications.dedupeKey, `code-ready-joined:${sharerId}:${colleagueId}`)).limit(1);
+    if (already) return;
+    await db.insert(inAppNotifications).values({
+      userId: sharerId, type: "code_ready_colleague_joined", domain: "learning",
+      title: `${first} joined your team`, body: line, actionUrl: "/code-ready/team",
+      dedupeKey: `code-ready-joined:${sharerId}:${colleagueId}`, relatedId: colleagueId, read: false,
+    });
+  } catch {
+    // The note is a courtesy; a failure must not affect the placement.
   }
 }
 
