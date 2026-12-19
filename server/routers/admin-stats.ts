@@ -1218,6 +1218,7 @@ export const adminStatsRouter = router({
           .where(
             and(
               eq(enrollments.paymentStatus, "pending"),
+              eq(enrollments.enrollmentStatus, "active"),
               lt(enrollments.createdAt, fortyEightHoursAgo)
             )
           )
