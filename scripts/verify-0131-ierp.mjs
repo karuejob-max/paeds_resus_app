@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 
-const migrationPath = path.resolve(new URL("../scripts/apply-0131-ierp-program.mjs", import.meta.url).pathname);
+const migrationPath = path.resolve(fileURLToPath(new URL("../scripts/apply-0131-ierp-program.mjs", import.meta.url)));
 const source = fs.readFileSync(migrationPath, "utf8");
 const requiredTables = [
   "ierpProgramEnrollments",
