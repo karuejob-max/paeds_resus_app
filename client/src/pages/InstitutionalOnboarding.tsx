@@ -37,10 +37,13 @@ export default function InstitutionalOnboarding() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
+  const utils = trpc.useUtils();
   const acceptB2b = trpc.legal.acceptInstitutionalB2b.useMutation();
 
   const completeOnboarding = trpc.institution.completeOnboarding.useMutation({
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
+      // The new institution must be known to the workspace check before the portal route opens.
+      await utils.institutionAccountability.getMyWorkspace.invalidate();
       setSuccess(true);
       sessionStorage.setItem("institutionalPortalWelcome", "1");
       setTimeout(() => navigate(`/institution?institutionId=${result.institutionId}`), 2000);
@@ -52,6 +55,8 @@ export default function InstitutionalOnboarding() {
   });
 
   const [isManualFacilityEntry, setIsManualFacilityEntry] = useState(false);
+  const [nameForCheck, setNameForCheck] = useState("");
+  const similar = trpc.institution.similarInstitutions.useQuery({ name: nameForCheck }, { enabled: nameForCheck.trim().length >= 3, retry: false });
   const [selectedFacility, setSelectedFacility] = useState<any>(null);
   const [selectedSecondAdmin, setSelectedSecondAdmin] = useState<PlatformAccountOption | null>(null);
 
@@ -323,6 +328,7 @@ export default function InstitutionalOnboarding() {
                       onSelect={(facility) => {
                         setSelectedFacility(facility);
                         if (facility) {
+                          setNameForCheck(facility.name);
                           setFormData((prev) => ({
                             ...prev,
                             institutionName: facility.name,
@@ -334,6 +340,7 @@ export default function InstitutionalOnboarding() {
                       onManualEntry={(name) => {
                         setSelectedFacility(null);
                         setFormData((prev) => ({ ...prev, institutionName: name }));
+                        setNameForCheck(name);
                       }}
                       registrationNumber={formData.registrationNumber}
                       onRegistrationNumberChange={(value) =>
@@ -343,6 +350,13 @@ export default function InstitutionalOnboarding() {
                       onManualEntryChange={setIsManualFacilityEntry}
                       entityLabel="organization or facility"
                     />
+                    {similar.data?.length ? (
+                      <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="status" data-testid="similar-institutions">
+                        <p className="font-medium">Already on Paeds Resus:</p>
+                        <ul className="list-disc pl-5">{similar.data.map((s) => <li key={s.name}>{s.name}</li>)}</ul>
+                        <p className="mt-1">If one of these is yours, ask its administrator to add you instead of creating a second workspace.</p>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div>
