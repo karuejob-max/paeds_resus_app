@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { MyDutiesCard } from "@/components/MyDutiesCard";
+import { useRevealOnOpen } from "@/hooks/useRevealOnOpen";
 import ProviderDutyAcceptCard from "@/components/ProviderDutyAcceptCard";
 import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
 import { DECLINE_CATEGORIES, SKILL_FOLLOWUP_DAYS } from "@shared/ert-role-decline";
@@ -218,8 +219,9 @@ function RoleResponses({ items }: { items: Array<{ assignment: any; team: any }>
 }
 
 function ActivationForm({ team, location, bed, notes, setLocation, setBed, setNotes, onCancel, onSubmit, pending }: { team: any; location: string; bed: string; notes: string; setLocation: (value: string) => void; setBed: (value: string) => void; setNotes: (value: string) => void; onCancel: () => void; onSubmit: () => void; pending: boolean }) {
+  const revealRef = useRevealOnOpen<HTMLDivElement>(team != null);
   if (!team) return null;
-  return <Card className="border-red-300 bg-red-50"><CardHeader className="pb-2"><CardTitle className="text-base text-red-950">Confirm ERT activation</CardTitle><CardDescription className="text-red-900/75">This will notify the published {team.poleName} team and open ResusGPS. Confirm the location before sending.</CardDescription></CardHeader><CardContent className="space-y-3"><div className="grid gap-2 sm:grid-cols-2"><Input value={location} onChange={event => setLocation(event.target.value)} placeholder="Ward / room / location" /><Input value={bed} onChange={event => setBed(event.target.value)} placeholder="Bed number (optional)" /></div><Textarea value={notes} onChange={event => setNotes(event.target.value)} placeholder="Urgent access or resource note (optional)" rows={2} /><div className="flex flex-wrap gap-2"><Button type="button" className="bg-red-600 text-white hover:bg-red-700" onClick={onSubmit} disabled={pending || location.trim().length < 2}>{pending ? "Activating…" : "Confirm and activate ERT"}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div></CardContent></Card>;
+  return <div ref={revealRef} role="alertdialog" aria-label="Confirm ERT activation" className="scroll-mt-4"><Card className="border-red-300 bg-red-50"><CardHeader className="pb-2"><CardTitle className="text-base text-red-950">Confirm ERT activation</CardTitle><CardDescription className="text-red-900/75">This will notify the published {team.poleName} team and open ResusGPS. Confirm the location before sending.</CardDescription></CardHeader><CardContent className="space-y-3"><div className="grid gap-2 sm:grid-cols-2"><Input value={location} onChange={event => setLocation(event.target.value)} placeholder="Ward / room / location" /><Input value={bed} onChange={event => setBed(event.target.value)} placeholder="Bed number (optional)" /></div><Textarea value={notes} onChange={event => setNotes(event.target.value)} placeholder="Urgent access or resource note (optional)" rows={2} /><div className="flex flex-wrap gap-2"><Button type="button" className="bg-red-600 text-white hover:bg-red-700" onClick={onSubmit} disabled={pending || location.trim().length < 2}>{pending ? "Activating…" : "Confirm and activate ERT"}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div></CardContent></Card></div>;
 }
 
 function Loading({ text }: { text: string }) { return <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">{text}</div>; }

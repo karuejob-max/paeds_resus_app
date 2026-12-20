@@ -1,4 +1,5 @@
 import { supportWhatsAppUrl } from "@shared/support-contact";
+import { RevealOnOpen } from "@/components/RevealOnOpen";
 import { FOCUS_RING, useDeepLinkFocus } from "@/lib/deep-link";
 import { useMemo, useState } from "react";
 import CrashCartGaps from "@/components/CrashCartGaps";
@@ -216,7 +217,7 @@ export default function ProviderIersShiftTeamCard() {
               <Siren className="mr-2 h-4 w-4" /> Activate ERT
             </Button>
             {showActivationConfirm === currentTeam.teamId && (
-              <div className="space-y-3 rounded-lg border border-red-200 bg-white p-3">
+              <RevealOnOpen className="space-y-3 rounded-lg border border-red-200 bg-white p-3">
                 <p className="text-sm font-semibold text-slate-950">Confirm ERT activation</p>
                 <p className="text-xs text-slate-600">This will notify the current dated ERT and open ResusGPS. Confirm the location before sending.</p>
                 <select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={activationType} onChange={(event) => setActivationType(event.target.value as typeof activationType)}>
@@ -225,7 +226,7 @@ export default function ProviderIersShiftTeamCard() {
                 <div className="grid gap-2 sm:grid-cols-2"><Input value={activationLocation} onChange={(event) => setActivationLocation(event.target.value)} placeholder="Ward / room / location" /><Input value={activationBed} onChange={(event) => setActivationBed(event.target.value)} placeholder="Bed number (optional)" /></div>
                 <Textarea value={activationNotes} onChange={(event) => setActivationNotes(event.target.value)} placeholder="Urgent access or resource note (optional)" rows={2} />
                 <div className="flex flex-wrap gap-2"><Button type="button" className="bg-red-600 text-white hover:bg-red-700" onClick={() => activateMutation.mutate({ institutionId: currentTeam.institutionId, teamId: currentTeam.teamId, activationType, location: activationLocation.trim(), bedNumber: activationBed.trim() || undefined, priority: "critical", notes: activationNotes.trim() || undefined })} disabled={activateMutation.isPending || activationLocation.trim().length < 2}>{activateMutation.isPending ? "Activating…" : "Confirm and open ResusGPS"}</Button><Button type="button" variant="outline" onClick={() => setShowActivationConfirm(null)}>Cancel</Button></div>
-              </div>
+              </RevealOnOpen>
             )}
           </div>
         )}
