@@ -8,6 +8,7 @@
 
 | Document | Question it answers |
 |----------|-------------------|
+| [code-ready/DEFINITIONS.md](./code-ready/DEFINITIONS.md) | **Active** | What Code Ready (individual, team, institution), ResusPass and team readiness mean. ILSP seats design: [code-ready/ILSP_AS_CODE_READY_SEATS.md](./code-ready/ILSP_AS_CODE_READY_SEATS.md). |
 | [NORTH_STAR_V2.md](./NORTH_STAR_V2.md) | **Why** does Paeds Resus exist? Mission, theory of change, institutional identity, financial strategy summary, account model. |
 | [OBSERVATION_ARCHITECTURE_V1_1.md](./OBSERVATION_ARCHITECTURE_V1_1.md) | **How** does Paeds Resus learn? Observation model, shared classifiers, transformation pipeline, learning governance, Knowledge Stewardship. |
 | **This file — PLATFORM_SOURCE_OF_TRUTH.md** | **What** does Paeds Resus build, for whom, and how? Binding technical and product decisions. |
