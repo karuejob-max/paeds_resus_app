@@ -1,4 +1,4 @@
-import { BLS_ACTION_LABELS, BLS_PASS_MARK, BLS_SCENARIOS, BLS_WORLD_VERSION, replayBlsRun, type BlsAction, type BlsScenarioId } from "./bls-simulation-world";
+import { BASE_VARIANT, BLS_ACTION_LABELS, BLS_PASS_MARK, BLS_SCENARIOS, BLS_WORLD_VERSION, isBlsVariant, replayBlsRun, type BlsAction, type BlsScenarioId } from "./bls-simulation-world";
 
 /** Per-situation progress as returned by blsPractice.myProgress. `cleared` = 70+ with no harmful action (counts for Phase 2). */
 export type BlsBestMap = Record<string, { attempts: number; bestScore: number; cleared?: boolean }>;
@@ -34,12 +34,13 @@ export function nextBlsSituation(groups: readonly BlsGroupStatus[], best: BlsBes
   return { scenarioId: pick.id, groupLabel: pick.groupLabel, reason: `Counts toward Phase 2: ${pick.groupLabel}` };
 }
 
-export type BlsResume = { scenarioId: BlsScenarioId; actions: (BlsAction | "wait")[] };
+/** `variant` is which patient the learner was given. A place saved before twists existed has none, and resumes as the original. */
+export type BlsResume = { scenarioId: BlsScenarioId; actions: (BlsAction | "wait")[]; variant: string };
 
 export const blsResumeKey = (enrollmentId: number | null) => `bls-practice-resume:${enrollmentId ?? "none"}`;
 
-export function serializeBlsResume(scenarioId: BlsScenarioId, actions: readonly (BlsAction | "wait")[]): string {
-  return JSON.stringify({ v: BLS_WORLD_VERSION, scenarioId, actions });
+export function serializeBlsResume(scenarioId: BlsScenarioId, actions: readonly (BlsAction | "wait")[], variant: string = BASE_VARIANT): string {
+  return JSON.stringify(variant === BASE_VARIANT ? { v: BLS_WORLD_VERSION, scenarioId, actions } : { v: BLS_WORLD_VERSION, scenarioId, actions, variant });
 }
 
 /**
@@ -49,14 +50,16 @@ export function serializeBlsResume(scenarioId: BlsScenarioId, actions: readonly 
 export function parseBlsResume(raw: string | null | undefined): BlsResume | null {
   if (!raw) return null;
   try {
-    const data = JSON.parse(raw) as { v?: unknown; scenarioId?: unknown; actions?: unknown };
+    const data = JSON.parse(raw) as { v?: unknown; scenarioId?: unknown; actions?: unknown; variant?: unknown };
     if (data.v !== BLS_WORLD_VERSION || typeof data.scenarioId !== "string" || !Array.isArray(data.actions) || data.actions.length === 0) return null;
     if (!BLS_SCENARIOS.some((s) => s.id === data.scenarioId)) return null;
     if (!data.actions.every((a) => a === "wait" || (typeof a === "string" && a in BLS_ACTION_LABELS))) return null;
     const scenarioId = data.scenarioId as BlsScenarioId;
     const actions = data.actions as (BlsAction | "wait")[];
-    if (replayBlsRun(scenarioId, actions).finished) return null;
-    return { scenarioId, actions };
+    const variant = data.variant === undefined ? BASE_VARIANT : data.variant;
+    if (typeof variant !== "string" || !isBlsVariant(scenarioId, variant)) return null;
+    if (replayBlsRun(scenarioId, actions, variant).finished) return null;
+    return { scenarioId, actions, variant };
   } catch {
     return null;
   }

@@ -14,15 +14,15 @@ export function challengeCard(input: { scenarioId: string; score: number; second
     eyebrow: "Run my code",
     headline: arrest ? "Unresponsive. No pulse. Monitor on." : "A patient is getting worse in front of you.",
     stat: { value: `${input.score}%`, label: `in ${formatRunTime(input.seconds)}` },
-    lines: ["What do you do first? Can you beat it?", "Same patient. No signup. Two minutes."],
+    lines: ["What do you do first? Can you beat it?", "Same emergency. No signup. Two minutes."],
     footer: "Play it at paedsresus.com",
   };
 }
 
 export function challengeMessage(score: number, url: string, team = false): string {
   return team
-    ? `I ran this code and scored ${score}% while getting our team Code Ready. Same patient, no signup, about two minutes. Beat my score, then join me. ${url}`
-    : `I ran this code and scored ${score}%. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
+    ? `I ran this code and scored ${score}% while getting our team Code Ready. Same emergency, no signup, about two minutes. Beat my score, then join me. ${url}`
+    : `I ran this code and scored ${score}%. Same emergency, no signup, about two minutes. Can you beat me? ${url}`;
 }
 
 /** The BLS riddle: the situation as it is first told to the learner (never the answer), and the score they really earned. */
@@ -32,15 +32,15 @@ export function blsChallengeCard(input: { scenarioId: string; score: number }): 
     eyebrow: "Beat my score",
     headline: def?.subtitle ?? "Someone needs your help right now.",
     stat: { value: `${input.score}%`, label: "on a BLS situation" },
-    lines: ["What do you do first? Can you beat it?", "Same patient. No signup. Two minutes."],
+    lines: ["What do you do first? Can you beat it?", "Same emergency. No signup. Two minutes."],
     footer: "Play it at paedsresus.com",
   };
 }
 
 export function blsChallengeMessage(score: number, url: string, team = false): string {
   return team
-    ? `I scored ${score}% on a BLS emergency while getting our team Code Ready. Same patient, no signup, about two minutes. Beat my score, then join me. ${url}`
-    : `I scored ${score}% on a BLS emergency. Same patient, no signup, about two minutes. Can you beat me? ${url}`;
+    ? `I scored ${score}% on a BLS emergency while getting our team Code Ready. Same emergency, no signup, about two minutes. Beat my score, then join me. ${url}`
+    : `I scored ${score}% on a BLS emergency. Same emergency, no signup, about two minutes. Can you beat me? ${url}`;
 }
 
 /** What a visitor is told after a BLS challenge: always true to the two numbers. */

@@ -40,6 +40,17 @@ describe("recordBlsChallengeAttempt", () => {
     expect(db.inserted).toHaveLength(0);
   });
 
+  it("scores a visitor on the patient they were actually given, and refuses a patient the situation does not have", async () => {
+    // Same link as ever; the visitor happened to get the patient whose AED advises no shock, so there is no shock step.
+    const noShock = FULL.filter((a) => a !== "deliver_shock");
+    const db = fakeDb();
+    expect(await recordBlsChallengeAttempt(db, { token: token(60), ref, actions: noShock, variant: "no-shock" })).toEqual({ recorded: true, beatSharer: true });
+    expect(db.inserted[0].body).toContain("100%");
+    // The same actions on the original patient are not a finished run, so nothing is claimed.
+    expect((await recordBlsChallengeAttempt(fakeDb(), { token: token(60), ref, actions: noShock })).reason).toBe("not_finished");
+    expect((await recordBlsChallengeAttempt(fakeDb(), { token: token(60), ref, actions: FULL, variant: "mild" })).reason).toBe("not_finished");
+  });
+
   it("cannot flood a sharer's inbox", async () => {
     const db = fakeDb(BLS_ATTEMPT_MAX_PER_HOUR);
     expect((await recordBlsChallengeAttempt(db, { token: token(60), ref, actions: FULL })).reason).toBe("rate_limited");

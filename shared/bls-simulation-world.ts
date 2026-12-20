@@ -16,6 +16,13 @@
  * Guideline basis: AHA Guidelines for CPR and ECC (2020 BLS, with the 2025 update where it changed practice).
  */
 
+import { BLS_VARIANTS, withBaseFindings } from "./bls-variants";
+
+/**
+ * Deliberately NOT bumped for the variants and findings added in the 2026-12 redesign. A run recorded with no variant replays
+ * exactly as before, so every earlier clear, saved place and share link stays valid. A bump would silently void all of them
+ * (see isCurrentScenarioEvidence in phase2-automation and the signed challenge token).
+ */
 export const BLS_WORLD_VERSION = "1.0.0";
 export const BLS_CLINICAL_STATUS = "clinical_review" as const;
 export const BLS_PASS_MARK = 70;
@@ -81,8 +88,15 @@ export const BLS_ACTION_GROUPS: readonly { title: string; hint: string; actions:
   { title: "Medicine and handover", hint: "Reversal, watching, and passing the patient on.", actions: ["naloxone_nasal", "stay_and_monitor", "hand_over_ems"] },
 ];
 
+/**
+ * Something the learner can read off the patient or the equipment once an action is done, e.g. "Pulse: none felt" or
+ * "AED: no shock advised". `decides` marks a finding the NEXT choice depends on: a round of choices never runs past it,
+ * so the learner has to read it before deciding what to do.
+ */
+export type BlsFinding = { key: string; label: string; value: string; tone?: "alert" | "ok" | "info"; decides?: boolean };
+
 /** One thing a step needs. Any of the `accepts` actions completes it. */
-export type BlsRequirement = { id: string; label: string; accepts: readonly BlsAction[]; response: string };
+export type BlsRequirement = { id: string; label: string; accepts: readonly BlsAction[]; response: string; /** Shown on the patient panel once this is done. */ shows?: readonly BlsFinding[] };
 
 export type BlsStage = {
   id: string;
@@ -96,6 +110,12 @@ export type BlsStage = {
   cues?: readonly { after: number; text: string }[];
   /** After this many unhelpful actions in a row the situation moves to another step. */
   worsenAfter?: { idle: number; to: string; text: string };
+  /** Shown on the patient panel on arriving at this step. */
+  shows?: readonly BlsFinding[];
+  /** Step-specific versions of the scenario-level tables; these win while the learner is on this step. */
+  harmful?: Readonly<Partial<Record<BlsAction, string>>>;
+  poor?: Readonly<Partial<Record<BlsAction, string>>>;
+  notNeeded?: Readonly<Partial<Record<BlsAction, string>>>;
 };
 
 export type BlsScenarioDef = {
@@ -111,6 +131,8 @@ export type BlsScenarioDef = {
   /** Why an action does not apply in this situation (otherwise a generic line is used). */
   notNeeded?: Readonly<Partial<Record<BlsAction, string>>>;
   guidelines: readonly string[];
+  /** Display-only wording for an action on the choice screen where the generic label would mislead here. Never used for scoring. */
+  labels?: Readonly<Partial<Record<BlsAction, string>>>;
   /** Stage ids that are only reached by worsening; their needs count only if reached. */
   branchStages?: readonly string[];
 };
@@ -292,11 +314,39 @@ export const BLS_SCENARIOS: readonly BlsScenarioDef[] = [
   },
 ];
 
-export const getBlsScenario = (id: BlsScenarioId) => BLS_SCENARIOS.find((s) => s.id === id)!;
+export const BASE_VARIANT = "base";
+const resolved = new Map<string, BlsScenarioDef>();
 
-export type BlsEvent = { index: number; type: "story" | "ok" | "not_done" | "poor" | "critical" | "cue" | "worsened" | "done"; stageId: string; text: string; action?: BlsAction };
+/** The ids a situation can be played as: the original ("base") first, then each twist. */
+export const blsVariantIds = (id: BlsScenarioId): readonly string[] => [BASE_VARIANT, ...(BLS_VARIANTS[id] ?? []).map((v) => v.id)];
+export const isBlsVariant = (id: BlsScenarioId, variantId: string): boolean => blsVariantIds(id).includes(variantId);
+
+/**
+ * The situation as played. "base" is the original script; a variant changes what the patient shows and what the right answer is.
+ * An id the situation does not have plays the original, so an old or damaged saved run can never break a situation.
+ * Findings are display-only, so the base script scores exactly as it always did.
+ */
+export function getBlsScenario(id: BlsScenarioId, variantId: string = BASE_VARIANT): BlsScenarioDef {
+  const key = `${id}|${variantId}`;
+  const hit = resolved.get(key);
+  if (hit) return hit;
+  const base = withBaseFindings(BLS_SCENARIOS.find((s) => s.id === id)!);
+  const variant = variantId === BASE_VARIANT ? undefined : (BLS_VARIANTS[id] ?? []).find((v) => v.id === variantId);
+  const def = variant ? variant.build(base) : base;
+  resolved.set(key, def);
+  return def;
+}
+
+/** Plain-words note on what was different about this patient, for the debrief. Empty for the original script. */
+export const blsVariantNote = (id: BlsScenarioId, variantId: string): string => (BLS_VARIANTS[id] ?? []).find((v) => v.id === variantId)?.debrief ?? "";
+
+export type BlsEvent = { index: number; type: "story" | "ok" | "not_done" | "poor" | "critical" | "cue" | "worsened" | "done"; stageId: string; text: string; action?: BlsAction; /** Set on the first event only, so a saved run records which patient it was. */ variant?: string };
 export type BlsState = {
   scenarioId: BlsScenarioId;
+  /** Which patient this is: "base" or one of the situation's twists. */
+  variantId: string;
+  /** What the learner has been shown so far: the latest value per key. `at` is the event that showed it. */
+  findings: (BlsFinding & { at: number })[];
   stageId: string;
   /** Requirement ids completed, as `stageId.reqId`. */
   completed: string[];
@@ -313,16 +363,39 @@ export type BlsState = {
 
 const stageById = (def: BlsScenarioDef, id: string) => def.stages.find((s) => s.id === id)!;
 const push = (state: BlsState, e: Omit<BlsEvent, "index">): BlsState => ({ ...state, events: [...state.events, { ...e, index: state.events.length }] });
+const defOf = (state: BlsState) => getBlsScenario(state.scenarioId, state.variantId);
 
-export function createBlsSimulation(scenarioId: BlsScenarioId): BlsState {
-  const def = getBlsScenario(scenarioId);
+/** Shows findings on the patient panel. Call after the event that revealed them has been pushed. */
+function reveal(state: BlsState, shows: readonly BlsFinding[] | undefined): BlsState {
+  if (!shows?.length) return state;
+  const at = state.events.length - 1;
+  const findings = [...state.findings];
+  for (const f of shows) {
+    const i = findings.findIndex((x) => x.key === f.key);
+    if (i >= 0) findings[i] = { ...f, at }; else findings.push({ ...f, at });
+  }
+  return { ...state, findings };
+}
+
+/** Moves to a step: its introduction is told and anything it shows goes on the patient panel. */
+function arrive(state: BlsState, def: BlsScenarioDef, to: string): BlsState {
+  const target = stageById(def, to);
+  return reveal(push({ ...state, stageId: to, idle: 0, visited: state.visited.includes(to) ? state.visited : [...state.visited, to] }, { type: "story", stageId: to, text: target.intro }), target.shows);
+}
+
+export function createBlsSimulation(scenarioId: BlsScenarioId, variantId: string = BASE_VARIANT): BlsState {
+  const def = getBlsScenario(scenarioId, variantId);
   const first = def.stages[0];
-  return push({ scenarioId, stageId: first.id, completed: [], visited: [first.id], idle: 0, slips: 0, poor: [], harm: [], events: [], finished: false }, { type: "story", stageId: first.id, text: first.intro });
+  const known = def.id === scenarioId && isBlsVariant(scenarioId, variantId) ? variantId : BASE_VARIANT;
+  const start: BlsState = { scenarioId, variantId: known, findings: [], stageId: first.id, completed: [], visited: [first.id], idle: 0, slips: 0, poor: [], harm: [], events: [], finished: false };
+  const told = push(start, { type: "story", stageId: first.id, text: first.intro });
+  if (known !== BASE_VARIANT) told.events[0] = { ...told.events[0], variant: known };
+  return reveal(told, first.shows);
 }
 
 /** Stages the learner is expected to pass through, in order (branch stages only when visited). */
 function mainStages(def: BlsScenarioDef) { return def.stages.filter((s) => !(def.branchStages ?? []).includes(s.id)); }
-function nextStageId(def: BlsScenarioDef, current: string): string | null {
+export function nextBlsStageId(def: BlsScenarioDef, current: string): string | null {
   const main = mainStages(def);
   const i = main.findIndex((s) => s.id === current);
   if (i >= 0) return main[i + 1]?.id ?? null;
@@ -332,27 +405,26 @@ function nextStageId(def: BlsScenarioDef, current: string): string | null {
 
 export function reduceBlsSimulation(state: BlsState, action: BlsAction): BlsState {
   if (state.finished) return state;
-  const def = getBlsScenario(state.scenarioId);
+  const def = defOf(state);
   const stage = stageById(def, state.stageId);
   const key = (reqId: string) => `${stage.id}.${reqId}`;
   const req = stage.needs.find((r) => r.accepts.includes(action) && !state.completed.includes(key(r.id)));
 
-  if (def.harmful?.[action]) {
-    const reason = def.harmful[action]!;
-    return push({ ...state, harm: state.harm.includes(reason) ? state.harm : [...state.harm, reason], idle: state.idle + 1 }, { type: "critical", stageId: stage.id, action, text: `${BLS_ACTION_LABELS[action]}: this is harmful here. ${reason}` });
+  const harmReason = stage.harmful?.[action] ?? def.harmful?.[action];
+  if (harmReason) {
+    return push({ ...state, harm: state.harm.includes(harmReason) ? state.harm : [...state.harm, harmReason], idle: state.idle + 1 }, { type: "critical", stageId: stage.id, action, text: `${BLS_ACTION_LABELS[action]}: this is harmful here. ${harmReason}` });
   }
   if (req) {
-    let next: BlsState = push({ ...state, completed: [...state.completed, key(req.id)], idle: 0 }, { type: "ok", stageId: stage.id, action, text: req.response });
+    let next: BlsState = reveal(push({ ...state, completed: [...state.completed, key(req.id)], idle: 0 }, { type: "ok", stageId: stage.id, action, text: req.response }), req.shows);
     if (stage.needs.every((r) => next.completed.includes(key(r.id)))) {
-      const to = nextStageId(def, stage.id);
+      const to = nextBlsStageId(def, stage.id);
       if (!to) return push({ ...next, finished: true }, { type: "done", stageId: stage.id, text: "The situation is resolved. Review your debrief." });
-      const target = stageById(def, to);
-      next = push({ ...next, stageId: to, visited: next.visited.includes(to) ? next.visited : [...next.visited, to] }, { type: "story", stageId: to, text: target.intro });
+      next = arrive(next, def, to);
     }
     return next;
   }
   // Wrong technique or wrong choice for this situation: not harmful, costs points once.
-  const poorReason = def.poor?.[action];
+  const poorReason = stage.poor?.[action] ?? def.poor?.[action];
   if (poorReason) {
     const first = !state.poor.includes(poorReason);
     return push({ ...state, poor: first ? [...state.poor, poorReason] : state.poor, idle: state.idle + 1 }, { type: "poor", stageId: stage.id, action, text: `${BLS_ACTION_LABELS[action]}: not the best choice. ${poorReason}` });
@@ -362,7 +434,7 @@ export function reduceBlsSimulation(state: BlsState, action: BlsAction): BlsStat
   if (alreadyDone) return push(state, { type: "not_done", stageId: stage.id, action, text: "You have already done that, and it does not need repeating." });
   // Slips: a later step's action done too early, or something that does not apply.
   let next: BlsState = { ...state, slips: state.slips + 1, idle: state.idle + 1, slipNotes: [...(state.slipNotes ?? []), BLS_ACTION_LABELS[action]] };
-  const reason = def.notNeeded?.[action];
+  const reason = stage.notNeeded?.[action] ?? def.notNeeded?.[action];
   const laterStage = def.stages.some((s) => s.id !== stage.id && s.needs.some((r) => r.accepts.includes(action)));
   const text = reason ?? (laterStage ? "That belongs to a later step. First finish what the situation in front of you needs." : "That does not apply to this patient right now.");
   next = push(next, { type: "not_done", stageId: stage.id, action, text });
@@ -371,9 +443,8 @@ export function reduceBlsSimulation(state: BlsState, action: BlsAction): BlsStat
   if (cue) next = push(next, { type: "cue", stageId: stage.id, text: cue.text });
   if (stage.worsenAfter && next.idle >= stage.worsenAfter.idle) {
     const to = stage.worsenAfter.to;
-    const target = stageById(def, to);
     next = push({ ...next, stageId: to, idle: 0, visited: next.visited.includes(to) ? next.visited : [...next.visited, to] }, { type: "worsened", stageId: to, text: stage.worsenAfter.text });
-    next = push(next, { type: "story", stageId: to, text: target.intro });
+    next = arrive(next, def, to);
   }
   return next;
 }
@@ -381,7 +452,7 @@ export function reduceBlsSimulation(state: BlsState, action: BlsAction): BlsStat
 /** A learner who stops acting is nudged: asking for the cue for the current step. Never scores. */
 export function waitInBlsSimulation(state: BlsState): BlsState {
   if (state.finished) return state;
-  const def = getBlsScenario(state.scenarioId);
+  const def = defOf(state);
   const stage = stageById(def, state.stageId);
   let next: BlsState = { ...state, idle: state.idle + 1 };
   const cue = stage.cues?.find((c) => c.after === next.idle) ?? stage.cues?.[stage.cues.length - 1];
@@ -389,7 +460,7 @@ export function waitInBlsSimulation(state: BlsState): BlsState {
   if (stage.worsenAfter && next.idle >= stage.worsenAfter.idle) {
     const to = stage.worsenAfter.to;
     next = push({ ...next, stageId: to, idle: 0, visited: next.visited.includes(to) ? next.visited : [...next.visited, to] }, { type: "worsened", stageId: to, text: stage.worsenAfter.text });
-    next = push(next, { type: "story", stageId: to, text: stageById(def, to).intro });
+    next = arrive(next, def, to);
   }
   return next;
 }
@@ -405,7 +476,7 @@ export type BlsScore = {
 };
 
 export function scoreBlsSimulation(state: BlsState): BlsScore {
-  const def = getBlsScenario(state.scenarioId);
+  const def = defOf(state);
   const expected = def.stages.filter((s) => state.visited.includes(s.id) || !(def.branchStages ?? []).includes(s.id));
   const needs = expected.flatMap((s) => s.needs.map((r) => ({ key: `${s.id}.${r.id}`, label: r.label })));
   const done = needs.filter((n) => state.completed.includes(n.key));
@@ -427,9 +498,26 @@ export function scoreBlsSimulation(state: BlsState): BlsScore {
   return { score, checkpointsDone: done.length, checkpointsTotal: needs.length, capped, passed: score >= BLS_PASS_MARK && state.harm.length === 0 && state.finished, missing, reasons };
 }
 
-/** Replays a recorded run through the engine. Used by the server so a score can never be claimed, only earned. */
-export function replayBlsRun(scenarioId: BlsScenarioId, actions: readonly (BlsAction | "wait")[]): BlsState {
-  let state = createBlsSimulation(scenarioId);
+/** Replays a recorded run through the engine. Used by the server so a score can never be claimed, only earned. A run with no variant is the original script. */
+export function replayBlsRun(scenarioId: BlsScenarioId, actions: readonly (BlsAction | "wait")[], variantId: string = BASE_VARIANT): BlsState {
+  let state = createBlsSimulation(scenarioId, variantId);
   for (const a of actions) state = a === "wait" ? waitInBlsSimulation(state) : reduceBlsSimulation(state, a);
   return state;
+}
+
+/**
+ * What the learner read and what they did next. For each finding the next choice depended on, the first thing they did after
+ * reading it, and whether that was right. This is the debrief's answer to "did you read the patient?".
+ */
+export type BlsReadingCheck = { label: string; value: string; next: string; good: boolean };
+export function blsReadingChecks(state: BlsState): BlsReadingCheck[] {
+  const out: BlsReadingCheck[] = [];
+  for (const f of state.findings) {
+    if (!f.decides) continue;
+    const after = state.events.slice(f.at + 1).find((e) => e.action !== undefined);
+    if (!after || !after.action) continue;
+    const good = after.type === "ok";
+    out.push({ label: f.label, value: f.value, next: good ? `You then: ${BLS_ACTION_LABELS[after.action]}.` : `Your next move was "${BLS_ACTION_LABELS[after.action]}". ${after.text.replace(/^.*?(?:harmful here\.|not the best choice\.)\s*/, "")}`, good });
+  }
+  return out;
 }
