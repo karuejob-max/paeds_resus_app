@@ -47,6 +47,7 @@ import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
   myHandsOnDay, recordReview, requestHandsOnDay, reviewQueue, saveAssessment, scheduleHandsOnDay, setDayStatus, signOffLearner,
 } from "../lib/code-ready-handson";
+import { teamReadinessFor } from "../lib/code-ready-readiness";
 import { canChooseCard, CARD_CHOICE_MESSAGES, movedPayment } from "@shared/code-ready-move";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
@@ -120,6 +121,9 @@ export const codeReadyRouter = router({
       handsOn: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)) : null,
     };
   }),
+
+  /** Whether the learner's team is Code Ready, and which of the four checks are still open. */
+  readiness: learnerProcedure.query(async ({ ctx }) => teamReadinessFor(await requireDb(), ctx.user.id)),
 
   /** A learner moved from NERP or IERP keeps the ACLS card by default and may drop it until it is bought. */
   setCardChoice: learnerProcedure.input(z.object({ keep: z.boolean() })).mutation(async ({ ctx, input }) => {
