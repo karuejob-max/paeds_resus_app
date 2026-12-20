@@ -1,6 +1,6 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import { codeReadyHandsOnDays, codeReadyHandsOnResults } from "../../drizzle/schema";
+import { codeReadyHandsOnDays, codeReadyHandsOnResults, codeReadyTeamMembers, codeReadyTeams } from "../../drizzle/schema";
 import { teamReadiness } from "../../shared/code-ready-readiness";
 import { myTeamView } from "./code-ready-teams";
 import { wardBoardFor } from "./ward-board";
@@ -37,4 +37,20 @@ export async function teamReadinessFor(db: any, userId: number, now: Date = new 
     nowMs: now.getTime(),
   });
   return { teamName: view.team.name, place: [view.team.wardName, view.team.facilityName].filter(Boolean).join(", ") || null, ...readiness };
+}
+
+/**
+ * The public face of readiness, found by the team's code: name, place, whether it is current, and members by first
+ * name only. No ids, emails or scores. Null when there is no such team.
+ */
+export async function publicTeamReadiness(db: any, code: string, now: Date = new Date()) {
+  const [team] = await db.select({ id: codeReadyTeams.id }).from(codeReadyTeams).where(eq(codeReadyTeams.code, code)).limit(1);
+  if (!team) return null;
+  const [first] = await db.select({ userId: codeReadyTeamMembers.userId }).from(codeReadyTeamMembers).where(and(eq(codeReadyTeamMembers.teamId, team.id), eq(codeReadyTeamMembers.status, "active"))).limit(1);
+  if (!first) return null;
+  const r = await teamReadinessFor(db, first.userId, now);
+  const view = await myTeamView(db, first.userId);
+  if (!r || !view) return null;
+  const firstNames = view.members.map((m) => String(m.firstName ?? "").trim()).filter(Boolean);
+  return { teamName: r.teamName, place: r.place, ready: r.ready, lapsed: r.lapsed, validUntilMs: r.validUntilMs, checks: r.checks.map((c) => ({ label: c.label, done: c.done })), firstNames };
 }

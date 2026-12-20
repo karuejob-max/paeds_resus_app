@@ -53,6 +53,7 @@ const AdminAccessGrants = lazy(() => import("./pages/AdminAccessGrants"));
 const AdminPricing = lazy(() => import("./pages/AdminPricing"));
 const AdminCodeReady = lazy(() => import("./pages/AdminCodeReady"));
 const CodeReadyLanding = lazy(() => import("./pages/CodeReadyLanding"));
+const CodeReadyTeamCheck = lazy(() => import("./pages/CodeReadyTeamCheck"));
 const CodeReadyHome = lazy(() => import("./pages/CodeReadyHome"));
 const ClosedUnlessEnrolled = lazy(() => import("./pages/ProgrammeMoved").then((m) => ({ default: m.ClosedUnlessEnrolled })));
 const CodeReadyTeam = lazy(() => import("./pages/CodeReadyTeam"));
@@ -889,6 +890,7 @@ function Router() {
               <WardBoard />
             </RoleGate>
           )}</Route>
+          <Route path="/code-ready/team-check/:code" component={CodeReadyTeamCheck} />
           <Route path="/code-ready/team">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <CodeReadyTeam />
