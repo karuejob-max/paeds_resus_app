@@ -41,6 +41,7 @@ export default function CodeReadyTeam() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
       {!data.team && !linkCode ? <ColleaguesCard colleagues={data.colleagues} /> : null}
+      {data.team ? <ReadinessCard /> : null}
       <RewardsCard rewards={data.rewards} />
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
       <CodeReadySwitchCard />
@@ -177,6 +178,31 @@ function NoTeam({ data, onDone }: { data: CodeReadyMe; onDone: () => void }) {
 }
 
 /** What the founder earns: colleagues who paid, credit, and the free courses. */
+function ReadinessCard() {
+  const q = trpc.codeReady.readiness.useQuery(undefined, { retry: false });
+  const r = q.data;
+  if (!r) return null;
+  const until = r.validUntilMs ? new Date(r.validUntilMs).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric" }) : null;
+  return (
+    <Card data-testid="readiness-card">
+      <CardHeader>
+        <CardTitle className="text-base">{r.ready ? "Your team is Code Ready" : r.lapsed ? "Your Code Ready status has lapsed" : "Becoming a Code Ready team"}</CardTitle>
+        <CardDescription>
+          {r.ready ? `Valid until ${until}. ` : r.lapsed ? `It ran out on ${until}. Sign off a new hands-on day to renew it. ` : ""}
+          {r.place ? `Place: ${r.place} (named by your team, not checked by Paeds Resus).` : ""}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-1 text-sm">
+          {r.checks.map((c) => (
+            <li key={c.key} className={c.done ? "" : "text-muted-foreground"}>{c.done ? "Done: " : "Still to do: "}{c.label} ({c.detail})</li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 function RewardsCard({ rewards }: { rewards?: CodeReadyMe["rewards"] }) {
   if (!rewards) return null;
   const { perColleagueKes, capKes, qualifyingKes, colleaguesJoined, colleaguesCredited, earnedKes } = rewards;
