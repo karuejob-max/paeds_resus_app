@@ -27,7 +27,7 @@ vi.mock("@/lib/trpc", () => {
 });
 
 const meWith = (over: Record<string, unknown>) =>
-  vi.mocked(trpc.codeReady.me.useQuery).mockReturnValue({ isLoading: false, error: null, data: { paidKes: 0, stage: 0, features: [], nextStep: "Next: KES 1,000 starts your team.", team: null, teamLine: null, handsOn: null, refCode: "1ab", firstName: "Wanjiru", rewards: { perColleagueKes: 500, capKes: 3500, qualifyingKes: 3000, colleaguesJoined: 0, colleaguesCredited: 0, earnedKes: 0 }, colleagues: { invitedBy: null, waiting: [] }, ...over } } as never);
+  vi.mocked(trpc.codeReady.me.useQuery).mockReturnValue({ isLoading: false, error: null, data: { bundle: { key: "code_ready", hasCard: false }, payRange: { min: 1000, max: 7000, step: 1000 }, track: "code_ready", paidKes: 0, stage: 0, features: [], nextStep: "Next: KES 1,000 starts your team.", team: null, teamLine: null, handsOn: null, refCode: "1ab", firstName: "Wanjiru", rewards: { perColleagueKes: 500, capKes: 3500, qualifyingKes: 3000, colleaguesJoined: 0, colleaguesCredited: 0, earnedKes: 0 }, colleagues: { invitedBy: null, waiting: [] }, ...over } } as never);
 
 describe("CodeReadyTeam", () => {
   beforeEach(() => { routeCode = undefined; });

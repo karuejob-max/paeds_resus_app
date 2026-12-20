@@ -75,13 +75,13 @@ export function legacyOpenedStage(paidKes: number, feeKes: number): 0 | 3 | 4 {
 }
 
 export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: boolean } = {}): MovePlan {
-  const payments = learner.payments.filter((p) => p.amountKes > 0).map((p) => ({ reference: p.reference, amountKes: Math.round(p.amountKes), paidAt: p.paidAt ?? null }));
+  const payments = learner.payments.filter((p) => p.amountKes > 0).map((p) => ({ reference: p.reference, amountKes: Math.round(p.amountKes), ...(p.paidAt ? { paidAt: p.paidAt } : {}) }));
   const fromPayments = payments.reduce((sum, p) => sum + p.amountKes, 0);
   const recorded = Math.max(0, Math.round(learner.recordedPaidKes));
   const entries = [...payments];
   const gap = recorded - fromPayments;
   // The reference includes the target total, so a later correction adds only the new difference.
-  if (gap > 0) entries.push({ reference: `${learner.recordReference}:to${recorded}`, amountKes: gap, paidAt: learner.recordedAt ?? null });
+  if (gap > 0) entries.push({ reference: `${learner.recordReference}:to${recorded}`, amountKes: gap, ...(learner.recordedAt ? { paidAt: learner.recordedAt } : {}) });
   const paidKes = Math.max(recorded, fromPayments);
   const openedStage = legacyOpenedStage(paidKes, learner.feeKes);
   const flags: MoveFlag[] = [];

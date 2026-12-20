@@ -25,7 +25,7 @@ vi.mock("@/lib/trpc", () => ({
 }));
 
 const set = (fn: unknown, data: unknown) => vi.mocked(fn as () => unknown).mockReturnValue({ data, isLoading: false } as never);
-const me = { paidKes: 0, features: [], nextStep: "KES 1,000 starts your BLS.", team: null, teamLine: null, legacy: null };
+const me = { bundle: { key: "code_ready", hasCard: false }, payRange: { min: 1000, max: 7000, step: 1000 }, track: "code_ready", paidKes: 0, features: [], nextStep: "KES 1,000 starts your BLS.", team: null, teamLine: null, legacy: null };
 
 describe("Code Ready pages", () => {
   beforeEach(() => {

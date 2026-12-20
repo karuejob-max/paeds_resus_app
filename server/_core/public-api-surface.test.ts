@@ -18,6 +18,7 @@ const ALLOWED_PUBLIC = new Set<string>([
   "challenge.verifyBls",
   "challenge.recordBlsAttempt",
   "challenge.recordAclsAttempt",
+  "codeReady.bundles",
   "codeReady.cardPrices",
   "codeReady.pagesOpen",
   "codeReady.oldProgrammes",

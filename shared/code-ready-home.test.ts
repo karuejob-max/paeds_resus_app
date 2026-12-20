@@ -12,8 +12,8 @@ describe("Code Ready home", () => {
     expect(at(0, false, 0)).toEqual({ kind: "pay" });
   });
 
-  it("asks for a team once the first step is paid", () => {
-    expect(at(1000, false, 0)).toEqual({ kind: "team" });
+  it("does not hold a solo learner back for a team", () => {
+    expect(at(1000, false, 0)).toMatchObject({ kind: "step" });
   });
 
   it("points at the first unfinished step that payment has opened", () => {
