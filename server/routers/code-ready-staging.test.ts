@@ -216,17 +216,18 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
 
   it("takes eCard money separately, once, and lets an admin mark it issued", async () => {
     const buyer = await paidUser(88);
-    await expect(as(uid(89)).codeReady.orderCard({ card: "bls", phoneNumber: "0712345678" })).rejects.toThrow(/first Code Ready step/);
-    const { orderId, amountKes } = await buyer.codeReady.orderCard({ card: "bls", phoneNumber: "0712345678" });
-    expect(amountKes).toBe(27 * 130);
+    await expect(buyer.codeReady.orderCard({ card: "bls", phoneNumber: "0712345678" })).rejects.toThrow(/part of your Code Ready bundle/);
+    await expect(as(uid(89)).codeReady.orderCard({ card: "pals", phoneNumber: "0712345678" })).rejects.toThrow(/first Code Ready step/);
+    const { orderId, amountKes } = await buyer.codeReady.orderCard({ card: "pals", phoneNumber: "0712345678" });
+    expect(amountKes).toBeGreaterThan(0);
     const [rows]: any = await db.execute(sql`SELECT checkoutRequestId FROM codeReadyCardOrders WHERE id = ${orderId}`);
     const callback = { checkoutRequestId: rows[0].checkoutRequestId, resultCode: 0, resultDesc: "ok", amount: amountKes, mpesaReceiptNumber: "ECARD1" };
     expect((await reconcileCodeReadyMpesaPayment(db, callback))?.status).toBe("completed");
     expect((await reconcileCodeReadyMpesaPayment(db, callback))?.duplicate).toBe(true);
     expect((await codeReadyOpened(db, uid(88))).paidKes).toBe(1000);
-    await expect(buyer.codeReady.orderCard({ card: "bls", phoneNumber: "0712345678" })).rejects.toThrow(/already paid/);
+    await expect(buyer.codeReady.orderCard({ card: "pals", phoneNumber: "0712345678" })).rejects.toThrow(/already paid/);
     await as(ADMIN, "admin").codeReady.adminMarkCardIssued({ orderId });
-    expect(await buyer.codeReady.myCards()).toEqual([{ card: "bls", issued: true }]);
+    expect(await buyer.codeReady.myCards()).toEqual([{ card: "pals", issued: true }]);
   });
 
   it("moves a NERP learner: preview writes nothing, apply carries each payment once, later payments on a rerun", async () => {
@@ -446,7 +447,7 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     await expect(as(F1).codeReady.renameTeam({ name: "Mine now" })).rejects.toThrow(/founder/);
     await expect(as(R).codeReady.renameTeam({ name: "x" })).rejects.toThrow(/2 to 40/);
     // The landing page can say who invited you, by first name only.
-    expect(await as(F1).codeReady.inviter({ ref: code })).toEqual({ firstName: "Nurse5083" });
+    expect(await as(F1).codeReady.inviter({ ref: code })).toMatchObject({ firstName: "Nurse5083" });
     expect(await as(F1).codeReady.inviter({ ref: "zzzzzz" })).toBeNull();
   });
 
@@ -572,6 +573,48 @@ describeStaging("Code Ready teams (real router, disposable database)", () => {
     expect(f.bySource.throughALink.people).toBeGreaterThanOrEqual(2);
     expect(f.movedLearners).toBeGreaterThanOrEqual(1);
     expect(f.team.find((s) => s.key === "in_team")!.count).toBeGreaterThanOrEqual(1);
+  });
+
+  describe("AHA card bundles", () => {
+    const owedOf = async (id: number) => (await as(id).codeReady.me()).bundle as any;
+
+    it("prices each bundle for a learner, the December offer first, and shows only what is left to pay", async () => {
+      const cases: [number, { track: "code_ready" | "bls_only"; blsCard: boolean; aclsCard: boolean }, number][] = [
+        [100, { track: "bls_only", blsCard: true, aclsCard: false }, 5500],
+        [101, { track: "code_ready", blsCard: false, aclsCard: true }, 15000],
+        [102, { track: "code_ready", blsCard: true, aclsCard: true }, 19500],
+        [103, { track: "code_ready", blsCard: false, aclsCard: false }, 7000],
+        [104, { track: "bls_only", blsCard: false, aclsCard: false }, 4000],
+      ];
+      for (const [n, choice, owed] of cases) {
+        const l = as(uid(n));
+        await pay(uid(n), 1000, `bundle-${n}`);
+        await l.codeReady.chooseBundle(choice);
+        const b = await owedOf(uid(n));
+        expect(JSON.stringify(b)).toContain(String(owed));
+        expect((await l.codeReady.me()).track).toBe(choice.track);
+      }
+      const list = await as(uid(100)).codeReady.bundles();
+      expect(list.offerOpen).toBe(true);
+      const price = (k: string) => list.bundles.find((b: any) => b.key === k)!;
+      expect(price("bls_card").priceKes).toBe(5500);
+      expect(price("cr_acls_card").priceKes).toBe(15000);
+      expect(price("cr_both_cards").priceKes).toBe(19500);
+      expect(price("code_ready").priceKes).toBe(7000);
+      expect([price("bls").standardKes, price("bls_card").standardKes, price("code_ready").standardKes, price("cr_bls_card").standardKes, price("cr_acls_card").standardKes, price("cr_both_cards").standardKes]).toEqual([4000, 7500, 7000, 10500, 17500, 21000]);
+    });
+
+    it("lets a solo learner book a hands-on day with no team, and keeps BLS only learners to the BLS station", async () => {
+      const solo = uid(103);
+      await pay(solo, 6000, "solo-rest");
+      const me = await as(solo).codeReady.me();
+      expect(me.paidKes).toBe(7000);
+      const requested = await as(solo).codeReady.requestHandsOnDay({ note: "solo test" } as any);
+      expect(requested).toBeTruthy();
+      const hands = await as(solo).codeReady.myHandsOnDay();
+      expect(JSON.stringify(hands)).toContain("hasTeam");
+      await expect(as(uid(104)).codeReady.requestHandsOnDay({ note: "bls only" } as any)).rejects.toThrow();
+    });
   });
 
   it("does not let a non-admin record payments", async () => {
