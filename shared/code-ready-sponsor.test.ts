@@ -15,3 +15,11 @@ describe("sponsored seats", () => {
     expect(sponsoredByLabel(null)).toBeNull();
   });
 });
+
+import { seatCreditKes } from "./code-ready-sponsor";
+describe("seatCreditKes", () => {
+  it("credits what the institution paid", () => expect(seatCreditKes({ institutionPaidKes: 7000, learnerPaidKes: 0, totalKes: 7000 })).toBe(7000));
+  it("caps at list price", () => expect(seatCreditKes({ institutionPaidKes: 10000, learnerPaidKes: 0, totalKes: 7000 })).toBe(7000));
+  it("does not over-credit a learner who already paid", () => expect(seatCreditKes({ institutionPaidKes: 7000, learnerPaidKes: 3000, totalKes: 7000 })).toBe(4000));
+  it("adds nothing when already complete", () => expect(seatCreditKes({ institutionPaidKes: 7000, learnerPaidKes: 7000, totalKes: 7000 })).toBe(0));
+});

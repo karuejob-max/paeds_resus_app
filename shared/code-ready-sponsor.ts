@@ -21,3 +21,14 @@ export function sponsoredByLabel(institutionName: string | null | undefined): st
   const name = institutionName?.trim();
   return name ? `Sponsored by ${name}` : null;
 }
+
+/**
+ * What an institution's seat adds to a learner's Code Ready ledger: what the institution paid for the provider,
+ * never more than the learner still needs to reach the full ladder, so a provider who already paid something
+ * is not over-credited. Zero means nothing to add.
+ */
+export function seatCreditKes(input: { institutionPaidKes: number; learnerPaidKes: number; totalKes: number }): number {
+  const paid = Math.max(0, Math.floor(input.institutionPaidKes));
+  const remaining = Math.max(0, input.totalKes - Math.max(0, input.learnerPaidKes));
+  return Math.min(paid, remaining);
+}

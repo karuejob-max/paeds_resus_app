@@ -13,6 +13,7 @@ import {
   gte,
   inArray,
   isNull,
+  like,
   isNotNull,
   lte,
   sql,
@@ -41,6 +42,8 @@ import {
   institutionalPricingAuditEvents,
   globalEntitlements,
   facilityDepartments,
+  codeReadyEnrollments,
+  codeReadyPaymentEntries,
 } from "../../drizzle/schema";
 import {
   ensureInstitutionalLifeSupportCatalog,
@@ -51,6 +54,8 @@ import { applyInstitutionalLifeSupportPaymentCompletion, applyInstitutionalLifeS
 import { createAccessCode, calculateEntitlementPrice, consumeGlobalEntitlement, consumeGlobalEntitlementInTransaction, findActiveGlobalEntitlement, newEntitlementReference, hashAccessCode } from "../lib/global-entitlements";
 import { resolveAhaCourseAnchor, type AhaAnchorProgramType } from "../lib/resolve-aha-course-anchor";
 import { assertInstitutionAccess } from "../lib/institution-access";
+import { SPONSOR_REFERENCE_PREFIX } from "@shared/code-ready-sponsor";
+import { paidStage } from "@shared/code-ready-pricing";
 import { assertIlsDepartmentSelection, resolveIlsAuthority } from "../lib/ils-authority";
 import { initiateStkPush, validatePhoneNumber } from "../mpesa";
 import { isMpesaConfigured } from "../_core/mpesa";
@@ -522,6 +527,33 @@ export const institutionalLifeSupportRouter = router({
             } | null;
           }) => !!row.account?.name && !!row.account?.email
         );
+    }),
+
+  /** The institution's sponsored providers and where each stands on the Code Ready ladder. */
+  getSponsoredSeatProgress: protectedProcedure
+    .input(z.object({ institutionId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const authority = await resolveIlsAuthority(db, ctx.user, input.institutionId);
+      if (authority.scope !== "institution") return [];
+      const seats = await db
+        .select({ userId: codeReadyPaymentEntries.userId, amountKes: codeReadyPaymentEntries.amountKes })
+        .from(codeReadyPaymentEntries)
+        .where(like(codeReadyPaymentEntries.reference, `${SPONSOR_REFERENCE_PREFIX}${input.institutionId}:%`));
+      if (!seats.length) return [];
+      const ids = Array.from(new Set(seats.map((r: { userId: number }) => r.userId)));
+      const [people, enrols] = await Promise.all([
+        db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, ids)),
+        db.select({ userId: codeReadyEnrollments.userId, paidKes: codeReadyEnrollments.paidKes, openedStage: codeReadyEnrollments.openedStage }).from(codeReadyEnrollments).where(inArray(codeReadyEnrollments.userId, ids)),
+      ]);
+      const person = new Map(people.map((p: { id: number }) => [p.id, p]));
+      const enrol = new Map(enrols.map((e: { userId: number }) => [e.userId, e]));
+      return ids.map((id) => {
+        const e = enrol.get(id) as { paidKes: number; openedStage: number | null } | undefined;
+        const p = person.get(id) as { name: string | null; email: string | null } | undefined;
+        return { userId: id, name: p?.name ?? "", email: p?.email ?? "", stage: Math.max(paidStage(e?.paidKes ?? 0), e?.openedStage ?? 0) };
+      });
     }),
 
   getInstitutionProviderRegister: protectedProcedure
