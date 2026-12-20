@@ -26,6 +26,7 @@ export default defineConfig({
       "client/src/lib/**/*.test.ts",
       "client/src/lib/**/*.test.tsx",
       "client/src/hooks/useProviderConversionAnalytics.test.tsx",
+      "client/src/hooks/useRevealOnOpen.test.tsx",
       "client/src/const/**/*.test.ts",
       "client/src/components/**/*.test.tsx",
       "client/src/pages/**/*.test.tsx",

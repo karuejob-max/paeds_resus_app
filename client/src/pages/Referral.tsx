@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { RevealOnOpen } from "@/components/RevealOnOpen";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -121,7 +122,7 @@ export default function Referral() {
               <h1 className="text-3xl font-bold text-gray-900">Referrals</h1>
               <p className="text-gray-600 mt-2">Manage patient referrals to other facilities</p>
             </div>
-            <Button onClick={() => setShowForm(!showForm)} className="gap-2">
+            <Button aria-expanded={showForm} onClick={() => setShowForm(!showForm)} className="gap-2">
               <Send className="w-4 h-4" />
               New Referral
             </Button>
@@ -129,7 +130,7 @@ export default function Referral() {
 
           {/* Referral Form */}
           {showForm && (
-            <Card className="mb-6 border-blue-200 bg-blue-50">
+            <RevealOnOpen><Card className="mb-6 border-blue-200 bg-blue-50">
               <CardHeader>
                 <CardTitle>Create New Referral</CardTitle>
               </CardHeader>
@@ -245,7 +246,7 @@ export default function Referral() {
                   </div>
                 </form>
               </CardContent>
-            </Card>
+            </Card></RevealOnOpen>
           )}
         </div>
 

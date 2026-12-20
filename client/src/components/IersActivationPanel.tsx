@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RevealOnOpen } from "@/components/RevealOnOpen";
 import { AlertTriangle, CheckCircle2, Clock3, MapPin, RefreshCw, Siren } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -119,7 +120,7 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
           <Button className="bg-red-600 text-white hover:bg-red-700" onClick={() => setShowForm(true)}>Trigger an activation</Button>
         </div>
       ) : null}
-      {showForm ? <Card className="border-red-200 overflow-hidden">
+      {showForm ? <RevealOnOpen><Card className="border-red-200 overflow-hidden">
         <CardHeader className="bg-red-50 border-b border-red-100">
           <CardTitle className="min-w-0 flex flex-wrap items-center gap-2 break-words text-red-900">
             <Siren className="h-5 w-5" />
@@ -161,7 +162,7 @@ export function IersActivationPanel({ institutionId }: { institutionId: number }
           </Button>
           <Button variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
         </CardContent>
-      </Card> : null}
+      </Card></RevealOnOpen> : null}
 
       <Card>
         <CardHeader className="pb-3">

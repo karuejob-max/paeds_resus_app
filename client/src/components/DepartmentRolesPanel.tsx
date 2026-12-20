@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RevealOnOpen } from "@/components/RevealOnOpen";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { askReason } from "@/lib/ask-reason";
@@ -98,7 +99,7 @@ function HeadAwayCover({ institutionId, assignmentId, headName, deputy, away, ca
         </div>
       )}
       {canSet && editing && (
-        <div className="mt-3 space-y-2 rounded-md border bg-background p-3">
+        <RevealOnOpen className="mt-3 space-y-2 rounded-md border bg-background p-3">
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="block text-sm"><span className="mb-1 block font-medium">First day away</span>
               <input type="date" className="min-h-11 w-full rounded-md border bg-background px-3" value={from} onChange={event => setFrom(event.target.value)} />
@@ -115,7 +116,7 @@ function HeadAwayCover({ institutionId, assignmentId, headName, deputy, away, ca
             <Button type="button" size="sm" disabled={!from || !until || save.isPending} onClick={() => save.mutate({ institutionId, assignmentId, awayFrom: from, awayUntil: until, note: note.trim() || undefined })}>{save.isPending ? "Saving…" : "Save away dates"}</Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
           </div>
-        </div>
+        </RevealOnOpen>
       )}
     </div>
   );
@@ -254,7 +255,7 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
                       {(!slot.holder || slot.holder.status === "declined") && (
                         slot.blockedReason
                           ? <p className="text-xs text-amber-900">{slot.blockedReason}</p>
-                          : <Button type="button" size="sm" disabled={busy} onClick={() => { setOpenSlot(isOpen ? null : key); setPicked(""); }}><UserPlus className="mr-1.5 h-4 w-4" />Appoint</Button>
+                          : <Button type="button" size="sm" disabled={busy} aria-expanded={isOpen} onClick={() => { setOpenSlot(isOpen ? null : key); setPicked(""); }}><UserPlus className="mr-1.5 h-4 w-4" />Appoint</Button>
                       )}
                       {slot.holder?.status === "pending_acceptance" && slot.assignmentId != null && (
                         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => end(slot.kind, slot.assignmentId!, true)}>Withdraw invitation</Button>
@@ -263,9 +264,9 @@ export function DepartmentRolesPanel({ institutionId }: { institutionId: number 
                         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => end(slot.kind, slot.assignmentId!, false)}>End appointment</Button>
                       )}
                     </div>
-                    {isOpen && (slot.kind.startsWith("erco")
+                    {isOpen && <RevealOnOpen>{slot.kind.startsWith("erco")
                       ? <ErcoCandidates institutionId={institutionId} departmentId={department.departmentId}>{picker}</ErcoCandidates>
-                      : picker(department.staff.map(person => ({ userId: person.userId, name: person.name, email: person.email })), { loading: false, error: null }))}
+                      : picker(department.staff.map(person => ({ userId: person.userId, name: person.name, email: person.email })), { loading: false, error: null })}</RevealOnOpen>}
                   </div>
                 );
               })}
