@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { playBlsActions } from "@/test/bls-play";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { BLS_ACTION_LABELS } from "@shared/bls-simulation-world";
+import { playBlsRounds } from "@/test/bls-play";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let claim: unknown;
 const mutate = vi.fn();
@@ -14,9 +13,11 @@ vi.mock("@/lib/trpc", () => ({ trpc: { challenge: { verifyBls: { useQuery: () =>
 
 import BlsChallenge from "./BlsChallenge";
 
-afterEach(() => { cleanup(); mutate.mockReset(); tell.mockReset(); window.history.pushState({}, "", "/"); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); mutate.mockReset(); tell.mockReset(); window.history.pushState({}, "", "/"); });
 
-const play = (actions: readonly string[]) => playBlsActions(actions);
+// The visitor is given a random patient; these tests fix it so the run is the original script.
+const play = () => playBlsRounds("all", "adult-witnessed-collapse", "base");
+beforeEach(() => { vi.spyOn(Math, "random").mockReturnValue(0); });
 const FULL = ["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"];
 
 describe("BLS beat-my-score page (no account)", () => {
@@ -34,7 +35,7 @@ describe("BLS beat-my-score page (no account)", () => {
     expect(screen.getByTestId("bls-challenge-start").textContent).not.toMatch(/market/i);
     fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Adult collapses at a market");
-    play(FULL);
+    play();
     expect(screen.getByTestId("bls-challenge-result").textContent).toContain("You beat the challenge: 100% to 60%.");
     expect(screen.getByRole("link", { name: "Create a free account to save your results" }).getAttribute("href")).toBe("/register");
     expect(mutate).not.toHaveBeenCalled();
@@ -44,7 +45,7 @@ describe("BLS beat-my-score page (no account)", () => {
     claim = { scenarioId: "adult-witnessed-collapse", title: "x", score: 100 };
     render(<BlsChallenge token="t" />);
     fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
-    play(FULL);
+    play();
     expect(screen.getByTestId("bls-challenge-result").textContent).toContain("You matched the challenge: 100% each.");
     fireEvent.click(screen.getByRole("button", { name: "Try this one again" }));
     expect(screen.queryByTestId("bls-challenge-result")).toBeNull();
@@ -57,7 +58,7 @@ describe("BLS beat-my-score page (no account)", () => {
     render(<BlsChallenge token="t" />);
     expect(screen.getByTestId("bls-challenge-team").textContent).toContain("getting their team Code Ready");
     fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
-    play(FULL);
+    play();
     expect(screen.getByRole("link", { name: "Create a free account and join your colleague" }).getAttribute("href")).toBe("/register?ref=abc123");
     expect(screen.getByRole("link", { name: "See how Code Ready works" }).getAttribute("href")).toBe("/code-ready");
     window.history.pushState({}, "", "/");
@@ -76,10 +77,10 @@ describe("BLS beat-my-score page (no account)", () => {
     expect(screen.getByTestId("bls-challenge-told").textContent).toContain("Your name is not shared");
     fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
     expect(tell).not.toHaveBeenCalled();
-    play(FULL);
+    play();
     expect(tell).toHaveBeenCalledTimes(1);
-    expect(tell.mock.calls[0][0]).toMatchObject({ token: "t", ref: "abc123" });
-    // The screen offers the correct options in a shuffled order, so check what was sent, not its order.
+    expect(tell.mock.calls[0][0]).toMatchObject({ token: "t", ref: "abc123", variant: "base" });
+    // The screen offers the plans in a shuffled order, so check what was sent, not its order.
     expect([...tell.mock.calls[0][0].actions].sort()).toEqual([...FULL].sort());
     window.history.pushState({}, "", "/");
   });
@@ -89,7 +90,7 @@ describe("BLS beat-my-score page (no account)", () => {
     render(<BlsChallenge token="t" />);
     expect(screen.queryByTestId("bls-challenge-told")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start the challenge" }));
-    play(FULL);
+    play();
     expect(tell).not.toHaveBeenCalled();
   });
 });

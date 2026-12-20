@@ -58,7 +58,22 @@ describe("resume storage", () => {
   const midRun: BlsAction[] = ["scene_safety", "check_responsive"];
 
   it("round-trips an unfinished run", () => {
-    expect(parseBlsResume(serializeBlsResume("adult-witnessed-collapse", midRun))).toEqual({ scenarioId: "adult-witnessed-collapse", actions: midRun });
+    expect(parseBlsResume(serializeBlsResume("adult-witnessed-collapse", midRun))).toEqual({ scenarioId: "adult-witnessed-collapse", actions: midRun, variant: "base" });
+  });
+
+  it("keeps which patient it was, and a place saved before twists existed resumes as the original", () => {
+    expect(parseBlsResume(serializeBlsResume("adult-witnessed-collapse", midRun, "no-shock"))).toEqual({ scenarioId: "adult-witnessed-collapse", actions: midRun, variant: "no-shock" });
+    // Exactly what the page wrote before twists existed.
+    const legacy = JSON.stringify({ v: BLS_WORLD_VERSION, scenarioId: "adult-witnessed-collapse", actions: midRun });
+    expect(legacy).not.toContain("variant");
+    expect(parseBlsResume(legacy)).toEqual({ scenarioId: "adult-witnessed-collapse", actions: midRun, variant: "base" });
+  });
+
+  it("drops a place whose patient no longer exists rather than resuming a broken situation", () => {
+    expect(parseBlsResume(JSON.stringify({ v: BLS_WORLD_VERSION, scenarioId: "adult-witnessed-collapse", actions: midRun, variant: "gone" }))).toBeNull();
+    expect(parseBlsResume(JSON.stringify({ v: BLS_WORLD_VERSION, scenarioId: "adult-witnessed-collapse", actions: midRun, variant: 5 }))).toBeNull();
+    // A twist of a different situation is not a twist of this one.
+    expect(parseBlsResume(JSON.stringify({ v: BLS_WORLD_VERSION, scenarioId: "adult-witnessed-collapse", actions: midRun, variant: "mild" }))).toBeNull();
   });
 
   it("drops empty, malformed, stale-version, unknown-situation and unknown-action data", () => {

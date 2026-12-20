@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { playBlsActions } from "@/test/bls-play";
+import { playBlsRounds } from "@/test/bls-play";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calculatePhase2AutomationStatus } from "@shared/phase2-automation";
-import { BLS_ACTION_LABELS, BLS_WORLD_VERSION } from "@shared/bls-simulation-world";
+import { BLS_WORLD_VERSION } from "@shared/bls-simulation-world";
 
 const mutate = vi.fn();
 let progressData: unknown;
@@ -28,8 +28,9 @@ import BlsPractice from "./BlsPractice";
 const attempt = (scenarioId: string) => ({ trackId: "bls_world", scenarioId, score: 100, passed: true, evidenceStatus: "review_required", criticalFailure: false, scenarioVersion: BLS_WORLD_VERSION });
 
 describe("BLS simulations page", () => {
-  beforeEach(() => { mutate.mockReset(); window.localStorage.clear(); });
-  afterEach(() => cleanup());
+  // A situation is given a random patient; these tests fix it to the original script so the plays are predictable.
+  beforeEach(() => { mutate.mockReset(); window.localStorage.clear(); vi.spyOn(Math, "random").mockReturnValue(0); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
   it("shows only the four required groups, each with its own situations, and no referral block", () => {
     progressData = { enrollmentId: 7, best: { "adult-witnessed-collapse": { attempts: 1, bestScore: 100 } }, phase2: calculatePhase2AutomationStatus("bls", [attempt("adult-witnessed-collapse")]) };
@@ -54,14 +55,14 @@ describe("BLS simulations page", () => {
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []) };
     render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    playBlsActions(["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"]);
+    playBlsRounds("all");
     expect(screen.getByText(/^Passed: \d+%/)).toBeTruthy();
     expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0][0]).toMatchObject({ enrollmentId: 7, scenarioId: "adult-witnessed-collapse" });
+    expect(mutate.mock.calls[0][0]).toMatchObject({ enrollmentId: 7, scenarioId: "adult-witnessed-collapse", variant: "base" });
     expect(screen.queryByRole("button", { name: "Save this attempt" })).toBeNull();
   });
 
-  const playUntil = (actions: readonly string[]) => playBlsActions(actions);
+  const playUntil = (rounds: number | "all") => playBlsRounds(rounds);
 
   it("offers the next situation that still counts, in one tap, like the ACLS hub", () => {
     progressData = { enrollmentId: 7, best: { "adult-witnessed-collapse": { attempts: 1, bestScore: 100, cleared: true } }, phase2: calculatePhase2AutomationStatus("bls", [attempt("adult-witnessed-collapse")]) };
@@ -84,7 +85,7 @@ describe("BLS simulations page", () => {
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []) };
     const { unmount } = render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    playUntil(["scene_safety", "check_responsive"]);
+    playUntil(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Back to BLS simulations" })[0]);
     expect(screen.getByTestId("bls-resume").textContent).toContain("2 actions taken so far");
     unmount();
@@ -97,11 +98,45 @@ describe("BLS simulations page", () => {
     expect(screen.getByText(/Your place is saved/)).toBeTruthy();
   });
 
+  it("keeps the same patient when a place is resumed, and saves which patient it was", () => {
+    window.history.pushState({}, "", "/bls-practice?situation=adult-witnessed-collapse&variant=pulse-felt");
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []) };
+    const { unmount } = render(<BlsPractice />);
+    const saved = playBlsRounds(3, "adult-witnessed-collapse", "pulse-felt");
+    expect(JSON.parse(window.localStorage.getItem("bls-practice-resume:7")!)).toMatchObject({ scenarioId: "adult-witnessed-collapse", variant: "pulse-felt" });
+    unmount();
+    window.history.pushState({}, "", "/bls-practice");
+    render(<BlsPractice />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByTestId("bls-patient").textContent).toContain("Definite pulse felt");
+    playBlsRounds("all", "adult-witnessed-collapse", "pulse-felt", saved);
+    expect(mutate.mock.calls[0][0]).toMatchObject({ scenarioId: "adult-witnessed-collapse", variant: "pulse-felt" });
+    window.history.pushState({}, "", "/");
+  });
+
+  it("still resumes a place saved before patients varied, as the original", () => {
+    window.localStorage.setItem("bls-practice-resume:7", JSON.stringify({ v: BLS_WORLD_VERSION, scenarioId: "adult-witnessed-collapse", actions: ["scene_safety", "check_responsive"] }));
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []) };
+    render(<BlsPractice />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText(/Step 3 of/)).toBeTruthy();
+    playBlsRounds("all", "adult-witnessed-collapse", "base", ["scene_safety", "check_responsive"]);
+    expect(mutate.mock.calls[0][0]).toMatchObject({ variant: "base" });
+  });
+
+  it("ignores an unknown ?variant= and still opens the situation", () => {
+    window.history.pushState({}, "", "/bls-practice?situation=adult-choking&variant=nope");
+    progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
+    render(<BlsPractice />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/chok/i);
+    window.history.pushState({}, "", "/");
+  });
+
   it("lets the learner discard a saved place", () => {
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []) };
     render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    playUntil(["scene_safety"]);
+    playUntil(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Back to BLS simulations" })[0]);
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(screen.queryByTestId("bls-resume")).toBeNull();
@@ -112,7 +147,7 @@ describe("BLS simulations page", () => {
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []) };
     render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    playUntil(["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"]);
+    playUntil("all");
     expect(window.localStorage.getItem("bls-practice-resume:7")).toBeNull();
     // Not offered until the save has gone through, so "next" already knows this run counted.
     expect(screen.queryByRole("button", { name: "Next situation" })).toBeNull();
@@ -121,7 +156,6 @@ describe("BLS simulations page", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/child/i);
   });
 
-  const FULL_RUN = ["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse", "comp_adult", "ratio_30_2", "attach_aed", "aed_analyse", "deliver_shock", "resume_cpr", "hand_over_ems"];
   const allDone = ["adult-witnessed-collapse", "child-two-rescuer-arrest", "infant-lone-rescuer-arrest", "adult-choking", "infant-choking", "pregnant-woman-arrest", "opioid-overdose"].map(attempt);
 
   it("sends a Code Ready learner on to ACLS, not to hands-on booking, once every group is cleared", () => {
@@ -144,7 +178,7 @@ describe("BLS simulations page", () => {
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
     render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    playUntil(FULL_RUN);
+    playUntil("all");
     expect(screen.queryByTestId("run-my-code")).toBeNull();
     await act(async () => { await mutationOptions.onSuccess?.({ challengePath: "/bls-challenge/b1.x?ref=abc" }); });
     expect(screen.getByTestId("run-my-code").textContent).toContain("Beat my score");
@@ -171,14 +205,14 @@ describe("BLS simulations page", () => {
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: { nextStep: null } };
     render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    playUntil(FULL_RUN);
+    playUntil("all");
     await act(async () => { await mutationOptions.onSuccess?.({ challengePath: "/bls-challenge/b1.x?ref=abc" }); });
     expect(screen.getByTestId("run-my-code").textContent).toContain("building your team");
     cleanup();
     progressData = { enrollmentId: 7, best: {}, phase2: calculatePhase2AutomationStatus("bls", []), codeReady: null };
     render(<BlsPractice />);
     fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
-    playUntil(FULL_RUN);
+    playUntil("all");
     await act(async () => { await mutationOptions.onSuccess?.({ challengePath: "/bls-challenge/b1.x?ref=abc" }); });
     expect(screen.getByTestId("run-my-code").textContent).not.toContain("building your team");
   });
