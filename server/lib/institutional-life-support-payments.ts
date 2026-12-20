@@ -10,6 +10,7 @@ import {
   payments,
 } from "../../drizzle/schema";
 import { grantIlspTrialForOrder } from "./ilsp-trial";
+import { grantCodeReadySeat } from "./code-ready-seats";
 import { PAEDS_RESUS_ILS_BASE_PRICE_KES } from "@shared/institutional-life-support";
 import {
   getIlsSupportSlaHours,
@@ -286,6 +287,8 @@ export async function applyInstitutionalLifeSupportPaymentCompletion(
         .limit(1);
       const enrollment = enrollmentRows[0];
       if (!enrollment) continue;
+      // The provider also becomes a sponsored Code Ready learner. Never throws.
+      await grantCodeReadySeat(db, { userId: enrollment.userId, institutionId: order.institutionalAccountId, orderId: order.id, institutionPaidKes: Math.max(0, Number(order.amountPerProviderKes ?? 0)) });
       await db
         .update(enrollments)
         .set({
