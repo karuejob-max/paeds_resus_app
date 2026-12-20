@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
  */
 export function IlspProgrammeCard({ institutionId, onOpen }: { institutionId: number; onOpen: () => void }) {
   const { data } = trpc.institutionalLifeSupport.getInstitutionIlsMetrics.useQuery({ institutionId }, { retry: false });
+  const seats = trpc.institutionalLifeSupport.getSponsoredSeatProgress.useQuery({ institutionId }, { retry: false });
   if (!data || data.orderCount === 0) return null;
   const total = data.paidProviderCount;
   const certified = data.certificateCount;
@@ -39,6 +40,16 @@ export function IlspProgrammeCard({ institutionId, onOpen }: { institutionId: nu
           <div><dt className="text-muted-foreground">Open issues</dt><dd className="text-base font-semibold tabular-nums">{data.openCaseCount}</dd></div>
         </dl>
         <p>{next}</p>
+        {seats.data && seats.data.length > 0 && (
+          <div data-testid="sponsored-seats">
+            <p className="text-xs font-medium">Sponsored Code Ready seats</p>
+            <ul className="mt-1 space-y-1 text-xs">
+              {seats.data.map((p) => (
+                <li key={p.userId} className="flex justify-between gap-2"><span>{p.name || p.email}</span><span className="text-muted-foreground">{p.stage === 0 ? "Not started" : `Step ${p.stage} of 4 open`}</span></li>
+              ))}
+            </ul>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

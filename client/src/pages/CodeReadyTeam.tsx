@@ -41,7 +41,7 @@ export default function CodeReadyTeam() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
       {!data.team && !linkCode ? <ColleaguesCard colleagues={data.colleagues} /> : null}
-      {data.team ? <ReadinessCard /> : null}
+      {data.team ? <ReadinessCard code={data.team.team.code} /> : null}
       <RewardsCard rewards={data.rewards} />
       {linkCode && !data.team ? <JoinCard code={linkCode} preview={preview.data} error={preview.error?.message} paidKes={data.paidKes} onDone={refresh} /> : null}
       <CodeReadySwitchCard />
@@ -178,7 +178,7 @@ function NoTeam({ data, onDone }: { data: CodeReadyMe; onDone: () => void }) {
 }
 
 /** What the founder earns: colleagues who paid, credit, and the free courses. */
-function ReadinessCard() {
+function ReadinessCard({ code }: { code: string }) {
   const q = trpc.codeReady.readiness.useQuery(undefined, { retry: false });
   const r = q.data;
   if (!r) return null;
@@ -198,6 +198,7 @@ function ReadinessCard() {
             <li key={c.key} className={c.done ? "" : "text-muted-foreground"}>{c.done ? "Done: " : "Still to do: "}{c.label} ({c.detail})</li>
           ))}
         </ul>
+        <a className="mt-3 inline-block text-sm underline" href={`/code-ready/team-check/${code}`}>Open the public check page (printable)</a>
       </CardContent>
     </Card>
   );

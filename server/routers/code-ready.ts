@@ -47,7 +47,7 @@ import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
   myHandsOnDay, recordReview, requestHandsOnDay, reviewQueue, saveAssessment, scheduleHandsOnDay, setDayStatus, signOffLearner,
 } from "../lib/code-ready-handson";
-import { teamReadinessFor } from "../lib/code-ready-readiness";
+import { publicTeamReadiness, teamReadinessFor } from "../lib/code-ready-readiness";
 import { canChooseCard, CARD_CHOICE_MESSAGES, movedPayment } from "@shared/code-ready-move";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
@@ -208,6 +208,9 @@ export const codeReadyRouter = router({
   })),
 
   renameTeam: learnerProcedure.input(z.object({ name: z.string().max(80) })).mutation(async ({ ctx, input }) => guard(async () => renameTeam(await requireDb(), ctx.user.id, input.name))),
+
+  /** Public: whether a team is Code Ready right now, by its code. First names only. */
+  publicReadiness: publicProcedure.input(z.object({ code: z.string().regex(/^[0-9a-zA-Z]{3,16}$/) })).query(async ({ input }) => publicTeamReadiness(await requireDb(), input.code)),
 
   /** Public: who a shared link came from, by first name only, so the landing page can say so. */
   inviter: publicProcedure.input(z.object({ ref: z.string().regex(/^[0-9a-zA-Z]{3,12}$/) })).query(async ({ input }) => {
