@@ -20,11 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-
-function percent(value: number, denominator: number): number {
-  if (!denominator) return 0;
-  return Math.round((value / denominator) * 100);
-}
+import { changeBetween, changeLabel, figureLabel, metricCsvValue, shareLabel, shareValue } from "@/lib/report-figures";
 
 function csvCell(value: string | number | null | undefined): string {
   return `"${String(value ?? "").replaceAll('"', '""')}"`;
@@ -36,7 +32,7 @@ function nextPeriodStart(periodStart: string, periodType: "monthly" | "quarterly
   return date.toISOString().slice(0, 10);
 }
 
-function comparableReports(current: { period: { type: "monthly" | "quarterly" | "annual" | "custom"; periodStart: string }; reportVersion: string }, previous?: { period: { type: "monthly" | "quarterly" | "annual" | "custom"; periodStart: string }; reportVersion: string; metrics: { activeStaff: number; cpdEvents: number; qiOpenReports: number } }) {
+function comparableReports(current: { period: { type: "monthly" | "quarterly" | "annual" | "custom"; periodStart: string }; reportVersion: string }, previous?: { period: { type: "monthly" | "quarterly" | "annual" | "custom"; periodStart: string }; reportVersion: string; metrics: { activeStaff: number; cpdEvents: number; qiOpenReports: number }; sourceAvailability?: Record<string, string> }) {
   return previous && current.period.type !== "custom" && previous.period.type !== "custom" && current.period.type === previous.period.type && current.reportVersion === previous.reportVersion && nextPeriodStart(previous.period.periodStart, previous.period.type) === current.period.periodStart ? previous : null;
 }
 
@@ -119,7 +115,7 @@ export function InstitutionPerformanceSnapshot({
         row.staffCount,
         row.licensedCurrentOrExpiring,
         row.lifeSupportCurrentOrExpiring,
-        row.attendanceRate,
+        row.status === "no_data" ? "no data" : row.attendanceRate,
         row.sessionsPresented,
         row.sessionsCoPresented,
         row.status,
@@ -172,7 +168,7 @@ export function InstitutionPerformanceSnapshot({
     if (!report) return;
     const rows = [
       ["Metric", "Value"],
-      ...Object.entries(report.snapshot.metrics).map(([key, value]) => [key, value]),
+      ...Object.entries(report.snapshot.metrics).map(([key, value]) => [key, metricCsvValue(key, value, report.disclosures.sourceAvailability)]),
       ["period_start_eat", report.period.periodStart],
       ["period_end_eat", report.period.periodEnd],
       ["generated_at", report.generatedAt],
@@ -190,6 +186,8 @@ export function InstitutionPerformanceSnapshot({
     anchor.click();
     URL.revokeObjectURL(url);
   };
+  // A rate with no expected seats is "no data", not 0%.
+  const cpdSeatsKnown = (data.learning.summary.expectedAttendanceSeats ?? 0) > 0;
   const licenceRisk = summary.licensedExpired + summary.licensedMissing;
   const lifeSupportRisk = summary.lifeSupportExpired + summary.lifeSupportMissing;
   const qualityUnavailable = qiQuery.isError;
@@ -221,9 +219,9 @@ export function InstitutionPerformanceSnapshot({
       <CardContent className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard label="Active roster" value={summary.staffCount} detail={`${departmentRows.length} canonical department(s)`} icon={UsersRound} />
-          <MetricCard label="Licence evidence" value={`${percent(summary.licensedCurrentOrExpiring, summary.staffCount)}%`} detail={`${summary.licensedCurrentOrExpiring} current/expiring · ${licenceRisk} risk`} icon={FileText} progress={percent(summary.licensedCurrentOrExpiring, summary.staffCount)} risk={licenceRisk > 0} />
-          <MetricCard label="Life Support evidence" value={`${percent(summary.lifeSupportCurrentOrExpiring, summary.staffCount)}%`} detail={`${summary.lifeSupportCurrentOrExpiring} current/expiring · ${lifeSupportRisk} risk`} icon={CheckCircle2} progress={percent(summary.lifeSupportCurrentOrExpiring, summary.staffCount)} risk={lifeSupportRisk > 0} />
-          <MetricCard label="CPD verified attendance" value={`${summary.cpdAttendanceRate}%`} detail={`${summary.cpdSessionsHeld} session(s) · ${summary.cpdVerifiedAttendanceRecords} verified record(s)`} icon={BarChart3} progress={summary.cpdAttendanceRate} />
+          <MetricCard label="Licence evidence" value={shareLabel(summary.licensedCurrentOrExpiring, summary.staffCount)} detail={summary.staffCount === 0 ? "No active staff recorded yet" : `${summary.licensedCurrentOrExpiring} current/expiring · ${licenceRisk} risk`} icon={FileText} progress={shareValue(summary.licensedCurrentOrExpiring, summary.staffCount) ?? undefined} risk={licenceRisk > 0} />
+          <MetricCard label="Life Support evidence" value={shareLabel(summary.lifeSupportCurrentOrExpiring, summary.staffCount)} detail={summary.staffCount === 0 ? "No active staff recorded yet" : `${summary.lifeSupportCurrentOrExpiring} current/expiring · ${lifeSupportRisk} risk`} icon={CheckCircle2} progress={shareValue(summary.lifeSupportCurrentOrExpiring, summary.staffCount) ?? undefined} risk={lifeSupportRisk > 0} />
+          <MetricCard label="CPD verified attendance" value={cpdSeatsKnown ? `${summary.cpdAttendanceRate}%` : "—"} detail={cpdSeatsKnown ? `${summary.cpdSessionsHeld} session(s) · ${summary.cpdVerifiedAttendanceRecords} verified record(s)` : "No CPD sessions with expected attendance in this period yet"} icon={BarChart3} progress={cpdSeatsKnown ? summary.cpdAttendanceRate : undefined} />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
@@ -233,8 +231,8 @@ export function InstitutionPerformanceSnapshot({
               {departmentRows.length === 0 ? <p className="text-sm text-muted-foreground">No canonical departments or active staff are recorded yet.</p> : departmentRows.map(row => (
                 <div key={row.departmentId} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{row.department}</p><Badge variant={row.status === "no_data" ? "outline" : "secondary"} className={row.status === "needs_support" ? "border-amber-300 bg-amber-50 text-amber-900" : undefined}>{row.status === "needs_support" ? "support suggested" : row.status.replaceAll("_", " ")}</Badge></div>
-                  <div className="mt-2 grid gap-2 text-xs text-muted-foreground sm:grid-cols-4"><span>{row.staffCount} active staff</span><span>{row.attendanceRate}% CPD attendance</span><span>{row.sessionsPresented} lead · {row.sessionsCoPresented} co-presented</span><span>{row.lifeSupportCurrentOrExpiring}/{row.staffCount} Life Support evidence</span></div>
-                  <Progress value={row.attendanceRate} className="mt-3 h-1.5" />
+                  <div className="mt-2 grid gap-2 text-xs text-muted-foreground sm:grid-cols-4"><span>{row.staffCount} active staff</span><span>{row.status === "no_data" ? "No CPD data yet" : `${row.attendanceRate}% CPD attendance`}</span><span>{row.sessionsPresented} lead · {row.sessionsCoPresented} co-presented</span><span>{row.lifeSupportCurrentOrExpiring}/{row.staffCount} Life Support evidence</span></div>
+                  {row.status === "no_data" ? null : <Progress value={row.attendanceRate} className="mt-3 h-1.5" />}
                 </div>
               ))}
             </CardContent>
@@ -286,13 +284,16 @@ export function InstitutionPerformanceSnapshot({
                 {reportHistoryQuery.data.slice(0, 3).map((report, index, reports) => {
                   const previous = comparableReports(report, reports[index + 1]);
                   const delta = previous ? report.metrics.activeStaff - previous.metrics.activeStaff : null;
-                  const trend = previous ? `Trend: roster ${delta! >= 0 ? "+" : ""}${delta}; CPD events ${report.metrics.cpdEvents - previous.metrics.cpdEvents >= 0 ? "+" : ""}${report.metrics.cpdEvents - previous.metrics.cpdEvents}; open QI ${report.metrics.qiOpenReports - previous.metrics.qiOpenReports >= 0 ? "+" : ""}${report.metrics.qiOpenReports - previous.metrics.qiOpenReports}` : "No contiguous same-version comparison";
+                  // A change is only stated when both reports had that source available; otherwise a stored 0 would read as a real drop.
+                  const cpdChange = previous ? changeBetween(report.metrics.cpdEvents, report.sourceAvailability.cpd, previous.metrics.cpdEvents, previous.sourceAvailability?.cpd) : null;
+                  const qiChange = previous ? changeBetween(report.metrics.qiOpenReports, report.sourceAvailability.quality, previous.metrics.qiOpenReports, previous.sourceAvailability?.quality) : null;
+                  const trend = previous ? `Trend: roster ${changeLabel(delta)}; CPD events ${changeLabel(cpdChange)}; open QI ${changeLabel(qiChange)}` : "No contiguous same-version comparison";
                   return <button type="button" key={report.id} onClick={() => setSelectedReportId(report.id)} className={`rounded-lg border p-3 text-left text-xs transition-colors hover:bg-muted ${selectedHistoryId === report.id ? "border-indigo-400 bg-indigo-50/60" : ""}`}><span className="font-medium">{report.period.periodStart} to {report.period.periodEnd}</span><span className="mt-1 block text-muted-foreground">{report.period.type} · {report.sourceAvailability.credentials ?? "unknown"} credentials source</span><span className="mt-2 block">Active roster: {report.metrics.activeStaff}{delta == null ? "" : ` · ${delta >= 0 ? "+" : ""}${delta} vs prior`}</span><span className="mt-1 block text-muted-foreground">{trend}</span></button>;
                 })}
               </div>
               {reportDetailQuery.data ? <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-xs dark:border-indigo-900 dark:bg-indigo-950/20">
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">Report {reportDetailQuery.data.period.periodStart} to {reportDetailQuery.data.period.periodEnd}</p><p className="mt-1 text-muted-foreground">Generated {new Date(reportDetailQuery.data.generatedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })} · {reportDetailQuery.data.period.timezone}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => window.print()}>Print report</Button><Button size="sm" variant="outline" onClick={downloadExecutiveReportCsv}>CSV report</Button></div></div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-4"><span>{reportDetailQuery.data.snapshot.metrics.activeStaff} active staff</span><span>{reportDetailQuery.data.snapshot.metrics.cpdEvents} CPD events</span><span>{reportDetailQuery.data.snapshot.metrics.verifiedCredentials} verified credentials</span><span>{reportDetailQuery.data.snapshot.metrics.qiOverdueActions} overdue QI actions</span></div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-4"><span>{reportDetailQuery.data.snapshot.metrics.activeStaff} active staff</span><span>{figureLabel(reportDetailQuery.data.snapshot.metrics.cpdEvents, reportDetailQuery.data.disclosures.sourceAvailability.cpd)} CPD events</span><span>{figureLabel(reportDetailQuery.data.snapshot.metrics.verifiedCredentials, reportDetailQuery.data.disclosures.sourceAvailability.credentials)} verified credentials</span><span>{figureLabel(reportDetailQuery.data.snapshot.metrics.qiOverdueActions, reportDetailQuery.data.disclosures.sourceAvailability.quality)} overdue QI actions</span></div>
                 <div className="mt-3 flex flex-wrap gap-2">{Object.entries(reportDetailQuery.data.disclosures.sourceAvailability).map(([key, value]) => <Badge key={key} variant={value === "unavailable" ? "destructive" : value === "empty" ? "outline" : "secondary"}>{key}: {value}</Badge>)}</div>
                 <div className="mt-3 rounded border bg-background/70 p-2"><p className="font-medium">Source capture times</p>{Object.entries(reportDetailQuery.data.disclosures.sourceFreshness).map(([key, value]) => <p key={key} className="mt-1">{key}: {new Date(value).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })} EAT</p>)}<p className="mt-2 text-muted-foreground">{reportDetailQuery.data.disclosures.freshnessNote}</p></div>
                 <p className="mt-3 text-muted-foreground">Limitations: {reportDetailQuery.data.limitations.join(" ")}</p>

@@ -51,12 +51,14 @@ export function buildExecutiveFindings(
     ? [{ text: "No department rows are available for an executive comparison; no support conclusion is made.", ruleId: "HEADLINE_NO_DEPARTMENTS", metric: metric(null, null) }]
     : [{ text: `${support.length ? new Set(support.map(item => item.departmentId)).size : 0} of ${rows.length} department(s) triggered at least one configured support rule; this is an administrative signal, not a competence score.`, ruleId: "HEADLINE_DEPARTMENTS_NEED_SUPPORT", metric: metric(support.length ? new Set(support.map(item => item.departmentId)).size : 0, rows.length) }];
   const doingWell: ExecutiveFinding[] = [];
-  const measures: Array<[string, (row: ExecutiveDepartment) => number | null, string]> = [
-    ["Life Support evidence", row => metric(row.lifeSupportCurrentOrExpiring, row.activeStaff).value, "DOING_WELL_LIFE_SUPPORT_MAX"],
-    ["CPD activity", row => metric(row.cpdVerifiedAttendance, row.cpdAttendanceDenominator).value, "DOING_WELL_CPD_ACTIVITY_MAX"],
+  // "Doing well" must never contradict "needs support": the best of a weak set is not a strength, so a department is
+  // only named when it also meets the same configured floor, and is above zero.
+  const measures: Array<[string, (row: ExecutiveDepartment) => number | null, string, number]> = [
+    ["Life Support evidence", row => metric(row.lifeSupportCurrentOrExpiring, row.activeStaff).value, "DOING_WELL_LIFE_SUPPORT_MAX", config.lifeSupportFloor],
+    ["CPD activity", row => metric(row.cpdVerifiedAttendance, row.cpdAttendanceDenominator).value, "DOING_WELL_CPD_ACTIVITY_MAX", config.cpdAttendanceFloor],
   ];
-  for (const [label, getValue, ruleId] of measures) {
-    const scored = eligible.map(row => ({ row, value: getValue(row) })).filter(item => item.value != null) as Array<{ row: ExecutiveDepartment; value: number }>;
+  for (const [label, getValue, ruleId, floor] of measures) {
+    const scored = eligible.map(row => ({ row, value: getValue(row) })).filter(item => item.value != null && item.value > 0 && item.value >= floor) as Array<{ row: ExecutiveDepartment; value: number }>;
     if (!scored.length) continue;
     const best = Math.max(...scored.map(item => item.value));
     const winners = scored.filter(item => item.value === best);

@@ -325,7 +325,7 @@ export function InstitutionAccountabilityPanel({
         <MetricCard
           label="CPD sessions held"
           value={`${data.summary.cpdSessionsHeld}`}
-          detail={`${data.summary.cpdVerifiedAttendanceRecords} verified attendance records · ${data.summary.cpdAttendanceRate}% seat coverage`}
+          detail={(data.learning.summary.expectedAttendanceSeats ?? 0) > 0 ? `${data.summary.cpdVerifiedAttendanceRecords} verified attendance records · ${data.summary.cpdAttendanceRate}% seat coverage` : `${data.summary.cpdVerifiedAttendanceRecords} verified attendance records · no expected attendance yet`}
           tone="text-violet-700"
         />
         <MetricCard
@@ -533,7 +533,7 @@ export function InstitutionAccountabilityPanel({
                     </td>
                     <td className="px-3 py-3">{row.sessionsHeld}</td>
                     <td className="px-3 py-3">{row.sessionsPresented}</td>
-                    <td className="px-3 py-3">{row.attendanceRate}%</td>
+                    <td className="px-3 py-3">{row.status === "no_data" ? "—" : `${row.attendanceRate}%`}</td>
                     <td className="px-3 py-3">
                       <Badge
                         variant={statusVariant(row.status)}
@@ -805,8 +805,9 @@ export function InstitutionAccountabilityPanel({
                         </div>
                       </td>
                       <td className="px-3 py-3">
-                        {row.cpdAttendedSessions}/{row.cpdEligibleSessions} (
-                        {row.cpdAttendanceRate}%)
+                        {row.cpdEligibleSessions === 0
+                          ? "— (no eligible sessions)"
+                          : `${row.cpdAttendedSessions}/${row.cpdEligibleSessions} (${row.cpdAttendanceRate}%)`}
                       </td>
                       <td className="px-3 py-3">
                         {row.cpdSessionsPresented}

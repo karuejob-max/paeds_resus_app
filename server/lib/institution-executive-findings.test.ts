@@ -38,3 +38,30 @@ describe("buildExecutiveFindings", () => {
     expect(buildExecutiveFindings([department()], config, true).comparison.ruleId).toBe("COMPARISON_SAFE_PRIOR_AVAILABLE");
   });
 });
+
+describe("buildExecutiveFindings: doing well never contradicts needs support", () => {
+  it("does not praise the best of a set that is all below the floor", () => {
+    const result = buildExecutiveFindings([
+      department({ id: 1, name: "A", lifeSupportCurrentOrExpiring: 3, lifeSupportMissing: 7 }),
+      department({ id: 2, name: "B", lifeSupportCurrentOrExpiring: 2, lifeSupportMissing: 8 }),
+    ], config);
+    expect(result.doingWell.filter(item => item.ruleId === "DOING_WELL_LIFE_SUPPORT_MAX")).toHaveLength(0);
+    expect(result.needsSupport.filter(item => item.ruleId === "NEEDS_SUPPORT_LIFE_SUPPORT_FLOOR")).toHaveLength(2);
+  });
+
+  it("does not call a department with none at all the strongest", () => {
+    const result = buildExecutiveFindings([department({ lifeSupportCurrentOrExpiring: 0, lifeSupportMissing: 10 })], config);
+    expect(result.doingWell.filter(item => item.ruleId === "DOING_WELL_LIFE_SUPPORT_MAX")).toHaveLength(0);
+  });
+
+  it("never lists one department under both headings for the same rule", () => {
+    const result = buildExecutiveFindings([
+      department({ id: 1, name: "A", lifeSupportCurrentOrExpiring: 9 }),
+      department({ id: 2, name: "B", lifeSupportCurrentOrExpiring: 4, lifeSupportMissing: 6 }),
+    ], config);
+    const weak = new Set(result.needsSupport.filter(item => item.ruleId === "NEEDS_SUPPORT_LIFE_SUPPORT_FLOOR").map(item => item.departmentId));
+    const strong = result.doingWell.filter(item => item.ruleId === "DOING_WELL_LIFE_SUPPORT_MAX").map(item => item.departmentId);
+    expect(strong).toEqual([1]);
+    for (const id of strong) expect(weak.has(id)).toBe(false);
+  });
+});
