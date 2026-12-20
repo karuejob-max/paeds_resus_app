@@ -127,7 +127,7 @@ describe("payment ladder", () => {
 
 describe("wording of the next step", () => {
   it("says only the next step and its price, never the total first", () => {
-    expect(nextStep(0)?.wording).toBe("KES 1,000 starts your BLS and puts you in your cohort.");
+    expect(nextStep(0)?.wording).toBe("KES 1,000 starts your BLS and puts you in your team.");
     expect(nextStep(1_000)?.wording).toBe("Next: KES 2,000 opens ACLS with your team.");
     expect(nextStep(3_000)?.wording).toBe("Next: KES 2,000 opens the ACLS team simulations.");
     expect(nextStep(5_000)?.wording).toBe("Next: KES 2,000 opens your hands-on day, the final exam and your ResusPass.");
@@ -144,7 +144,7 @@ describe("wording of the next step", () => {
   });
 
   it("uses the public line and the team reminder from the design", () => {
-    expect(CODE_READY_PUBLIC_WORDING).toBe("Get your ward Code Ready, starting with KES 1,000. KES 7,000 in total, paid as you go.");
+    expect(CODE_READY_PUBLIC_WORDING).toBe("Get your team Code Ready, starting with KES 1,000. KES 7,000 in total, paid as you go.");
     expect(stalledReminder(3_000)).toBe("Your team is at the simulations. KES 2,000 lets you join them.");
     expect(stalledReminder(1_000)).toBe("Your next step: KES 2,000 opens ACLS with your team.");
   });

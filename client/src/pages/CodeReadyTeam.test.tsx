@@ -56,10 +56,10 @@ describe("CodeReadyTeam", () => {
     });
     render(<CodeReadyTeam />);
     expect(screen.getByText("Ward 5B")).toBeTruthy();
-    expect(screen.getByText("Bring a colleague into your cohort")).toBeTruthy();
+    expect(screen.getByText("Bring a colleague into your team")).toBeTruthy();
     const whatsapp = screen.getByText("WhatsApp").closest("a")!;
     expect(whatsapp.getAttribute("href")).toContain("https://wa.me/?text=");
-    expect((screen.getByLabelText("Bring a colleague into your cohort") as HTMLInputElement).value).toContain("/code-ready?ref=1ab");
+    expect((screen.getByLabelText("Bring a colleague into your team") as HTMLInputElement).value).toContain("/code-ready?ref=1ab");
     expect(screen.getByText("Next: KES 2,000 opens ACLS with your team.")).toBeTruthy();
   });
 

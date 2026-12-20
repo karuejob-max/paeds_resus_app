@@ -7,12 +7,12 @@ export const PROVIDER_FAQ: PublicFaqItem[] = [
   {
     question: "What individual emergency-care products does Paeds Resus offer?",
     answer:
-      "Paeds Resus offers AHA BLS, AHA ACLS, Code Ready for ward teams, and the Paeds Resus Fellowship for deeper paediatric emergency learning.",
+      "Paeds Resus offers AHA BLS, AHA ACLS, Code Ready for teams, and the Paeds Resus Fellowship for deeper paediatric emergency learning.",
   },
   {
     question: "Who is Code Ready for?",
     answer:
-      "Code Ready is for nurses, interns, clinical officers and doctors on the same ward or unit who want BLS and ACLS skills and a recognised certificate. You can start alone and invite colleagues, or join an open team.",
+      "Code Ready is for nurses, interns, clinical officers and doctors who work together and want BLS and ACLS skills and a recognised certificate. You can start alone and invite colleagues, or join an open team.",
   },
   {
     question: "Where does Paeds Resus currently operate?",

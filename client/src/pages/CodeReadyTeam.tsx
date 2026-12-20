@@ -233,7 +233,7 @@ function TeamCard({ data, onChange }: { data: CodeReadyMe; onChange: () => void 
           ) : null}
           {rename.error ? <p className="text-sm text-destructive" role="alert">{rename.error.message}</p> : null}
           <div className="space-y-1">
-            <Label htmlFor="team-link">Bring a colleague into your cohort</Label>
+            <Label htmlFor="team-link">Bring a colleague into your team</Label>
             <div className="flex gap-2"><Input id="team-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
               <Button asChild variant="outline"><a href={whatsappShareUrl(message)} target="_blank" rel="noreferrer"><MessageCircle className="mr-1 h-4 w-4" aria-hidden />WhatsApp</a></Button></div>
           </div>

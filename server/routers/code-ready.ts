@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, like, sql } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
-import { codeReadyEnrollments, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, users } from "../../drizzle/schema";
+import { codeReadyEnrollments, codeReadyPaymentEntries, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, institutionalAccounts, users } from "../../drizzle/schema";
+import { SPONSOR_REFERENCE_PREFIX, sponsorInstitutionId, sponsoredByLabel } from "@shared/code-ready-sponsor";
 import {
   CodeReadyError,
   codeReadyTeamsEnabled,
@@ -86,6 +87,11 @@ export const codeReadyRouter = router({
   /** Where the learner stands: what they have paid, which step is next, and their team. */
   me: learnerProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
+    const [seat] = await db.select({ reference: codeReadyPaymentEntries.reference }).from(codeReadyPaymentEntries)
+      .where(and(eq(codeReadyPaymentEntries.userId, ctx.user.id), like(codeReadyPaymentEntries.reference, `${SPONSOR_REFERENCE_PREFIX}%`))).limit(1);
+    const sponsorId = seat ? sponsorInstitutionId(seat.reference) : null;
+    const [sponsor] = sponsorId ? await db.select({ name: institutionalAccounts.companyName }).from(institutionalAccounts).where(eq(institutionalAccounts.id, sponsorId)).limit(1) : [];
+    const sponsoredBy = sponsoredByLabel(sponsor?.name);
     const read = async () => (await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1))[0];
     let enrolment = await read();
     // A payment still in flight on the old page when they switched is picked up here.
@@ -100,6 +106,7 @@ export const codeReadyRouter = router({
     const features = unlockedFeatures(paidKes, { alreadyOpenedStage: openedStage, cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
     return {
       paidKes,
+      sponsoredBy,
       stage: Math.max(paidStage(paidKes), openedStage),
       legacy,
       features,
