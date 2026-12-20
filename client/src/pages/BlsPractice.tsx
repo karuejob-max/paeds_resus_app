@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { CheckCircle2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BlsRoom, type BlsRun } from "@/components/BlsRoom";
 import { ChallengeShare } from "@/components/ChallengeShare";
-import { BLS_SCENARIOS, type BlsAction, type BlsScenarioId } from "@shared/bls-simulation-world";
+import { BLS_SCENARIOS, isBlsVariant, type BlsAction, type BlsScenarioId } from "@shared/bls-simulation-world";
 import { blsResumeKey, isBlsSituationCleared, nextBlsSituation, parseBlsResume, serializeBlsResume, type BlsResume, type NextBlsSituation } from "@shared/bls-practice-navigation";
 import { getPhase2Requirements } from "@shared/phase2-automation";
 
@@ -18,11 +18,16 @@ type RoomProps = {
   scenarioId: BlsScenarioId;
   enrollmentId: number | null;
   initialActions?: (BlsAction | "wait")[];
+  /** The patient a resumed run was given, or one named in the link. Left out, a patient is chosen. */
+  initialVariant?: string;
+  avoidVariant?: string;
   next: NextBlsSituation | null;
   allCleared: boolean;
   codeReady: CodeReadyInfo;
-  onProgress: (actions: (BlsAction | "wait")[] | null) => void;
+  onProgress: (actions: (BlsAction | "wait")[] | null, variant: string) => void;
   onNext: (scenarioId: BlsScenarioId) => void;
+  /** Told which patient was just played, so the next run of this situation can be a different one. */
+  onPlayed: (variant: string) => void;
   onExit: () => void;
 };
 
@@ -33,19 +38,19 @@ function FinishedAction({ codeReady }: { codeReady: CodeReadyInfo }) {
     : <Button asChild className="min-h-11"><Link href="/aha-book-session">Book hands-on session</Link></Button>;
 }
 
-function SavedRoom({ scenarioId, enrollmentId, initialActions, next, allCleared, codeReady, onProgress, onNext, onExit }: RoomProps) {
+function SavedRoom({ scenarioId, enrollmentId, initialActions, initialVariant, avoidVariant, next, allCleared, codeReady, onProgress, onNext, onPlayed, onExit }: RoomProps) {
   const [saved, setSaved] = useState(false);
   const [sharePath, setSharePath] = useState<string | null>(null);
   const [run, setRun] = useState<BlsRun | null>(null);
   const utils = trpc.useUtils();
   // Wait for the refreshed progress before saying "saved", so the "next situation" offered already knows this run counted.
   const submit = trpc.blsPractice.submitRun.useMutation({ onSuccess: async (data?: { challengePath?: string | null }) => { await utils.blsPractice.myProgress.invalidate(); setSharePath(data?.challengePath ?? null); setSaved(true); } });
-  const save = (r: BlsRun) => { if (enrollmentId) submit.mutate({ enrollmentId, scenarioId, actions: r.actions }); };
+  const save = (r: BlsRun) => { if (enrollmentId) submit.mutate({ enrollmentId, scenarioId, actions: r.actions, variant: r.variant }); };
 
   return (
     <BlsRoom
-      scenarioId={scenarioId} initialActions={initialActions} onProgress={onProgress} onExit={onExit}
-      onFinished={(r) => { setRun(r); save(r); }}
+      scenarioId={scenarioId} initialActions={initialActions} initialVariant={initialVariant} avoidVariant={avoidVariant} onProgress={onProgress} onExit={onExit}
+      onFinished={(r) => { setRun(r); onPlayed(r.variant); save(r); }}
       onReset={() => { submit.reset(); setSaved(false); setSharePath(null); setRun(null); }}
       renderResult={(r) => {
         const ready = saved || !enrollmentId;
@@ -73,26 +78,31 @@ function SavedRoom({ scenarioId, enrollmentId, initialActions, next, allCleared,
 
 const BLS_REQUIREMENTS = getPhase2Requirements("bls");
 
-type Active = { scenarioId: BlsScenarioId; actions: (BlsAction | "wait")[]; runKey: number };
+type Active = { scenarioId: BlsScenarioId; actions: (BlsAction | "wait")[]; variant?: string; runKey: number };
 
 function readResume(enrollmentId: number | null): BlsResume | null {
   try { return parseBlsResume(window.localStorage.getItem(blsResumeKey(enrollmentId))); } catch { return null; }
 }
 function writeResume(enrollmentId: number | null, value: BlsResume | null) {
   try {
-    if (value) window.localStorage.setItem(blsResumeKey(enrollmentId), serializeBlsResume(value.scenarioId, value.actions));
+    if (value) window.localStorage.setItem(blsResumeKey(enrollmentId), serializeBlsResume(value.scenarioId, value.actions, value.variant));
     else window.localStorage.removeItem(blsResumeKey(enrollmentId));
   } catch { /* storage unavailable: the learner simply cannot resume */ }
 }
 
 export default function BlsPractice() {
   // /bls-practice?situation=adult-choking opens that situation directly (links from the Hub, a colleague or a Code Ready step).
+  // Adding &variant=no-shock opens that particular patient, so a reviewer can play every one of them.
   const [active, setActive] = useState<Active | null>(() => {
     if (typeof window === "undefined") return null;
-    const id = new URLSearchParams(window.location.search).get("situation");
-    return BLS_SCENARIOS.some((x) => x.id === id) ? { scenarioId: id as BlsScenarioId, actions: [], runKey: 1 } : null;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("situation");
+    const variant = params.get("variant");
+    return BLS_SCENARIOS.some((x) => x.id === id) ? { scenarioId: id as BlsScenarioId, actions: [], variant: variant && isBlsVariant(id as BlsScenarioId, variant) ? variant : undefined, runKey: 1 } : null;
   });
   const [resumeVersion, setResumeVersion] = useState(0);
+  // Which patient each situation last had in this visit, so starting it again gives a different one.
+  const lastPatient = useRef<Record<string, string>>({});
   const progress = trpc.blsPractice.myProgress.useQuery(undefined, { retry: false });
   const enrollmentId = progress.data?.enrollmentId ?? null;
   const phase2 = progress.data?.phase2;
@@ -110,13 +120,13 @@ export default function BlsPractice() {
   const resume = useMemo(() => (typeof window === "undefined" ? null : readResume(enrollmentId)), [enrollmentId, resumeVersion, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (active) {
-    return <SavedRoom key={`${active.scenarioId}-${active.runKey}`} scenarioId={active.scenarioId} enrollmentId={enrollmentId} initialActions={active.actions} next={nextFor(active.scenarioId)} allCleared={allCleared} codeReady={progress.data?.codeReady}
-      onProgress={(a) => writeResume(enrollmentId, a ? { scenarioId: active.scenarioId, actions: a } : null)}
+    return <SavedRoom key={`${active.scenarioId}-${active.runKey}`} scenarioId={active.scenarioId} enrollmentId={enrollmentId} initialActions={active.actions} initialVariant={active.variant} avoidVariant={lastPatient.current[active.scenarioId]} onPlayed={(v) => { lastPatient.current[active.scenarioId] = v; }} next={nextFor(active.scenarioId)} allCleared={allCleared} codeReady={progress.data?.codeReady}
+      onProgress={(a, variant) => writeResume(enrollmentId, a ? { scenarioId: active.scenarioId, actions: a, variant } : null)}
       onNext={(id) => setActive({ scenarioId: id, actions: [], runKey: active.runKey + 1 })}
       onExit={() => { setActive(null); setResumeVersion((v) => v + 1); }} />;
   }
 
-  const start = (scenarioId: BlsScenarioId, actions: (BlsAction | "wait")[] = []) => setActive({ scenarioId, actions, runKey: Date.now() });
+  const start = (scenarioId: BlsScenarioId, actions: (BlsAction | "wait")[] = [], variant?: string) => setActive({ scenarioId, actions, variant, runKey: Date.now() });
   const next = allCleared ? null : nextFor(resume?.scenarioId);
 
   return (
@@ -124,7 +134,7 @@ export default function BlsPractice() {
       <Link href="/aha-courses" className="text-sm text-indigo-700">Back to Life Support Hub</Link>
       <div>
         <h1 className="text-2xl font-semibold">BLS simulations</h1>
-        <p className="mt-1 text-sm text-slate-600">Clear all {groups.length} groups to unlock your hands-on session. A situation counts when you score 70% or more with no harmful action. Retry as often as you like.</p>
+        <p className="mt-1 text-sm text-slate-600">Clear all {groups.length} groups to unlock your hands-on session. A situation counts when you score 70% or more with no harmful action. Retry as often as you like: the patient can be different each time, so read them.</p>
       </div>
       {progress.data?.codeReady && <Link href="/code-ready/board" className="inline-flex min-h-11 items-center text-sm font-medium text-indigo-700 underline" data-testid="bls-ward-board-link">See how your team is doing: ward board</Link>}
       {progress.data && !progress.data.enrollmentId && <p className="text-sm text-amber-800">Enrol in BLS to save your attempts. You can still practise.</p>}
@@ -137,7 +147,7 @@ export default function BlsPractice() {
               <p className="text-xs text-amber-900">{resume.actions.length} {resume.actions.length === 1 ? "action" : "actions"} taken so far.</p>
             </div>
             <div className="flex gap-2">
-              <Button onClick={() => start(resume.scenarioId, resume.actions)}>Continue</Button>
+              <Button onClick={() => start(resume.scenarioId, resume.actions, resume.variant)}>Continue</Button>
               <Button variant="ghost" onClick={() => { writeResume(enrollmentId, null); setResumeVersion((v) => v + 1); }}>Discard</Button>
             </div>
           </CardContent>

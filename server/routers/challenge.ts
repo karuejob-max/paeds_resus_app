@@ -27,9 +27,9 @@ export const challengeRouter = router({
 
   /** Public: tells the colleague who shared a link that someone tried it. The score is replayed on the server; nothing identifies the visitor. */
   recordBlsAttempt: publicProcedure
-    .input(z.object({ token: z.string().max(200), ref: z.string().max(20).optional(), actions: z.array(z.string().max(40)).min(1).max(300) }))
+    .input(z.object({ token: z.string().max(200), ref: z.string().max(20).optional(), actions: z.array(z.string().max(40)).min(1).max(300), variant: z.string().max(40).optional() }))
     .mutation(async ({ input, ctx }) => {
-      const result = await recordBlsChallengeAttempt(await getDb(), { token: input.token, ref: input.ref, actions: input.actions, viewerUserId: ctx.user?.id ?? null });
+      const result = await recordBlsChallengeAttempt(await getDb(), { token: input.token, ref: input.ref, actions: input.actions, variant: input.variant, viewerUserId: ctx.user?.id ?? null });
       return { recorded: result.recorded };
     }),
 

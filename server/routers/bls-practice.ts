@@ -11,7 +11,7 @@ import { codeReadyOpened, codeReadyLockedMessage } from "../lib/code-ready-acces
 import { getAhaAccessDecision } from "../lib/aha-access";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
 import { notifyTeammatesOfFirstClear } from "../lib/teammate-cleared";
-import { BLS_ACTION_LABELS, BLS_SCENARIOS, BLS_WORLD_VERSION, replayBlsRun, scoreBlsSimulation, type BlsAction, type BlsScenarioId } from "../../shared/bls-simulation-world";
+import { BASE_VARIANT, BLS_ACTION_LABELS, BLS_SCENARIOS, BLS_WORLD_VERSION, isBlsVariant, replayBlsRun, scoreBlsSimulation, type BlsAction, type BlsScenarioId } from "../../shared/bls-simulation-world";
 
 const TRACK_ID = "bls_world";
 const SCENARIO_IDS = BLS_SCENARIOS.map((s) => s.id) as [BlsScenarioId, ...BlsScenarioId[]];
@@ -58,7 +58,7 @@ export const blsPracticeRouter = router({
   }),
 
   submitRun: protectedProcedure
-    .input(z.object({ enrollmentId: z.number(), scenarioId: z.enum(SCENARIO_IDS), actions: z.array(z.enum(ACTIONS)).min(1).max(300) }))
+    .input(z.object({ enrollmentId: z.number(), scenarioId: z.enum(SCENARIO_IDS), actions: z.array(z.enum(ACTIONS)).min(1).max(300), /** Which patient the learner was given. Absent means the original script (runs saved before twists existed). */ variant: z.string().max(40).optional() }))
     .mutation(async ({ ctx, input }) => {
       assertTrainingWorkspaceOrAdmin(ctx.user);
       const db = await getDb();
@@ -66,7 +66,9 @@ export const blsPracticeRouter = router({
       const [enrollment] = await db.select({ id: enrollments.id, programType: enrollments.programType }).from(enrollments)
         .where(and(eq(enrollments.id, input.enrollmentId), eq(enrollments.userId, ctx.user.id))).limit(1);
       if (!enrollment || enrollment.programType !== "bls") throw new TRPCError({ code: "FORBIDDEN", message: "A BLS enrollment is required for BLS practice." });
-      const state = replayBlsRun(input.scenarioId, input.actions);
+      const variant = input.variant ?? BASE_VARIANT;
+      if (!isBlsVariant(input.scenarioId, variant)) throw new TRPCError({ code: "BAD_REQUEST", message: "That patient is not part of this situation. Start the situation again." });
+      const state = replayBlsRun(input.scenarioId, input.actions, variant);
       const result = scoreBlsSimulation(state);
       if (!state.finished) throw new TRPCError({ code: "BAD_REQUEST", message: "Finish the situation before saving it." });
       await db.insert(ahaPracticeLabAttempts).values({

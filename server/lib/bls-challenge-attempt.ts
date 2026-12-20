@@ -1,4 +1,4 @@
-import { BLS_ACTION_LABELS, BLS_SCENARIOS, replayBlsRun, scoreBlsSimulation, type BlsAction } from "../../shared/bls-simulation-world";
+import { BASE_VARIANT, BLS_ACTION_LABELS, BLS_SCENARIOS, isBlsVariant, replayBlsRun, scoreBlsSimulation, type BlsAction, type BlsScenarioId } from "../../shared/bls-simulation-world";
 import { parseBlsChallengeToken } from "./challenge-token";
 import { decodeReferralCode } from "./referral-code";
 import { CHALLENGE_NOTES_MAX_PER_HOUR, noteSharer } from "./challenge-sharer-note";
@@ -16,7 +16,7 @@ export type BlsAttemptResult = { recorded: boolean; reason?: "invalid_link" | "n
  */
 export async function recordBlsChallengeAttempt(
   db: any,
-  input: { token: string; ref?: string | null; actions: readonly string[]; viewerUserId?: number | null },
+  input: { token: string; ref?: string | null; actions: readonly string[]; /** Which patient the visitor was given; absent means the original script. */ variant?: string | null; viewerUserId?: number | null },
   now: Date = new Date(),
 ): Promise<BlsAttemptResult> {
   const claim = parseBlsChallengeToken(input.token);
@@ -26,7 +26,9 @@ export async function recordBlsChallengeAttempt(
   if (input.viewerUserId && input.viewerUserId === sharerId) return { recorded: false, reason: "own_link" };
   const valid = (a: string): a is BlsAction | "wait" => a === "wait" || a in BLS_ACTION_LABELS;
   if (!input.actions.every(valid)) return { recorded: false, reason: "not_finished" };
-  const state = replayBlsRun(claim.scenarioId as never, input.actions as (BlsAction | "wait")[]);
+  const variant = input.variant ?? BASE_VARIANT;
+  if (!isBlsVariant(claim.scenarioId as BlsScenarioId, variant)) return { recorded: false, reason: "not_finished" };
+  const state = replayBlsRun(claim.scenarioId as BlsScenarioId, input.actions as (BlsAction | "wait")[], variant);
   if (!state.finished) return { recorded: false, reason: "not_finished" };
   const mine = scoreBlsSimulation(state).score;
   const beatSharer = mine > claim.score;

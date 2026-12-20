@@ -1,24 +1,30 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { BLS_ACTION_LABELS, BLS_SCENARIOS, reduceBlsSimulation, createBlsSimulation, type BlsAction, type BlsScenarioId } from "@shared/bls-simulation-world";
+import { createBlsSimulation, getBlsScenario, reduceBlsSimulation, type BlsAction, type BlsScenarioId } from "@shared/bls-simulation-world";
+import { blsCorrectPlan, blsStepText } from "@shared/bls-decision";
 
 /**
- * The BLS run screen offers a few shuffled options per decision, so a test cannot click a fixed menu. This plays the given
- * correct actions, tracking the engine so it only ever clicks something the current step needs (never a tempting wrong
- * option), in whatever order the screen offers them. It fails clearly if the screen offers none.
+ * The BLS run screen offers a few shuffled PLANS per decision, so a test cannot click a fixed menu. This plays the fully-right
+ * plan of each round (found on screen by its steps, in whatever position it was shuffled to), tracking the engine so it always
+ * knows what the current step needs. `rounds` limits how many plans to play; the default plays the whole situation.
+ * `prior` is what was already played on screen (so a second call carries on); it returns every action so far.
+ * `variant` must be the patient the screen was given ("base" unless the test chose another).
  */
-export function playBlsActions(actions: readonly string[], scenarioId: BlsScenarioId = "adult-witnessed-collapse") {
-  const def = BLS_SCENARIOS.find((s) => s.id === scenarioId)!;
-  let state = createBlsSimulation(scenarioId);
-  const remaining = [...actions] as BlsAction[];
-  let guard = 0;
-  while (remaining.length) {
-    if (++guard > 200) throw new Error("playBlsActions: too many rounds");
-    const stage = def.stages.find((s) => s.id === state.stageId)!;
-    const needed = new Set(stage.needs.filter((n) => !state.completed.includes(`${stage.id}.${n.id}`)).flatMap((n) => n.accepts));
-    const idx = remaining.findIndex((a) => needed.has(a) && screen.queryByRole("button", { name: BLS_ACTION_LABELS[a] }));
-    if (idx < 0) throw new Error(`playBlsActions: none of [${remaining.join(", ")}] is needed and on screen in step "${stage.id}"`);
-    const [a] = remaining.splice(idx, 1);
-    fireEvent.click(screen.getByRole("button", { name: BLS_ACTION_LABELS[a] }));
-    state = reduceBlsSimulation(state, a);
+export function playBlsRounds(rounds: number | "all" = "all", scenarioId: BlsScenarioId = "adult-witnessed-collapse", variant = "base", prior: BlsAction[] = []): BlsAction[] {
+  const def = getBlsScenario(scenarioId, variant);
+  let state = createBlsSimulation(scenarioId, variant);
+  for (const a of prior) state = reduceBlsSimulation(state, a);
+  const all: BlsAction[] = [...prior];
+  for (let played = 0; !state.finished && (rounds === "all" || played < rounds); played++) {
+    if (played > 40) throw new Error("playBlsRounds: too many rounds");
+    const correct = blsCorrectPlan(def, state);
+    const steps = correct.map((a) => blsStepText(def, a)).join("|");
+    const button = screen.queryAllByTestId("bls-plan").find((b) => Array.from(b.querySelectorAll("li")).map((li) => li.textContent).join("|") === steps);
+    if (!button) throw new Error(`playBlsRounds: the right plan [${steps}] is not on screen in step "${state.stageId}"`);
+    fireEvent.click(button);
+    for (const a of correct) { state = reduceBlsSimulation(state, a); all.push(a); }
   }
+  return all;
 }
+
+/** Every plan currently on screen, as the list of its steps. */
+export const plansOnScreen = (): string[][] => screen.queryAllByTestId("bls-plan").map((b) => Array.from(b.querySelectorAll("li")).map((li) => li.textContent ?? ""));
