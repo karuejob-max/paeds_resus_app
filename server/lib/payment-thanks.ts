@@ -41,7 +41,7 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
 
   const isMember = r.program === "nerp" || r.program === "ierp";
   const invite = isCodeReady
-    ? `<h3 style="margin:0 0 6px;color:#0b3a40;font-size:16px">Bring a colleague into your cohort</h3>
+    ? `<h3 style="margin:0 0 6px;color:#0b3a40;font-size:16px">Bring a colleague into your team</h3>
        <p style="margin:0;color:#33475b;font-size:14px;line-height:1.5">Code Ready is better with the people you will work a code with. Your team page has the link to share: <a href="${esc(learnUrl)}" style="color:#0a5a63;font-weight:600">open my team</a>.</p>`
     : isMember
     ? `<h3 style="margin:0 0 6px;color:#0b3a40;font-size:16px">Bring colleagues, unlock more</h3>
@@ -83,7 +83,7 @@ export function buildThankYouEmail(r: ReceiptData, opts: { baseUrl: string; code
 </table></td></tr></table></body></html>`;
 
   const textLines = lines.map(([k, v]) => `${k}: ${v}`).join("\n");
-  const text = `${isReceipt ? `Your receipt, ${first}.\n\nThank you for learning with us. Here is the receipt for your payment.` : `Thank you, ${first}.\n\nYour payment is confirmed.`}\n\nWHAT YOU PAID FOR\n${textLines}\n\nDownload your receipt (PDF): ${receiptUrl}\nOpen my learning: ${learnUrl}\n\n${isCodeReady ? `Bring a colleague into your cohort. Your team page has the link: ${learnUrl}` : `${isMember ? `Bring colleagues, unlock more: ${REFERRALS_FOR_PALS} colleagues who enrol and pay their first instalment unlock PALS, ${REFERRALS_FOR_NRP} unlock PALS and NRP. You have ${opts.referrals} of ${REFERRALS_FOR_NRP}.` : "Know a nurse or an intern? Share your link."}\nNurses: ${nurseLink}\nInterns: ${internLink}`}\n\nIf anything looks wrong, reply to this email.\n\nWith thanks,\nJob Karue, CEO, Paeds Resus Limited`;
+  const text = `${isReceipt ? `Your receipt, ${first}.\n\nThank you for learning with us. Here is the receipt for your payment.` : `Thank you, ${first}.\n\nYour payment is confirmed.`}\n\nWHAT YOU PAID FOR\n${textLines}\n\nDownload your receipt (PDF): ${receiptUrl}\nOpen my learning: ${learnUrl}\n\n${isCodeReady ? `Bring a colleague into your team. Your team page has the link: ${learnUrl}` : `${isMember ? `Bring colleagues, unlock more: ${REFERRALS_FOR_PALS} colleagues who enrol and pay their first instalment unlock PALS, ${REFERRALS_FOR_NRP} unlock PALS and NRP. You have ${opts.referrals} of ${REFERRALS_FOR_NRP}.` : "Know a nurse or an intern? Share your link."}\nNurses: ${nurseLink}\nInterns: ${internLink}`}\n\nIf anything looks wrong, reply to this email.\n\nWith thanks,\nJob Karue, CEO, Paeds Resus Limited`;
   return { subject, html, text, receiptUrl };
 }
 

@@ -72,7 +72,7 @@ describe("how full a team is", () => {
     expect(seatsLeft(12)).toBe(0);
   });
   it("uses the share prompt while forming and does not quote the total", () => {
-    expect(teamFillLine(1)).toContain("Bring a colleague into your cohort");
+    expect(teamFillLine(1)).toContain("Bring a colleague into your team");
     expect(teamFillLine(6)).not.toContain("7,000");
   });
 });

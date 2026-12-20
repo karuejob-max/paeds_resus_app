@@ -90,7 +90,7 @@ export function teamFillLine(memberCount: number): string {
   const left = seatsLeft(memberCount);
   switch (teamFill(memberCount)) {
     case "forming":
-      return `Your team has ${memberCount}. A simulation room needs at least ${TEAM_MIN_FOR_ROOM}. Bring a colleague into your cohort.`;
+      return `Your team has ${memberCount}. A simulation room needs at least ${TEAM_MIN_FOR_ROOM}. Bring a colleague into your team.`;
     case "can_simulate":
       return `Your team has ${memberCount}. You can run simulations now; ${TEAM_RECOMMENDED_MIN} to ${TEAM_MAX_MEMBERS} lets everyone play every role.`;
     case "recommended":
