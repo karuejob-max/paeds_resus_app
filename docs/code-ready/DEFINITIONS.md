@@ -34,14 +34,10 @@ Status: owner approved the direction on 2026-12-19; wording below is the working
 - **Checking it:** anyone can check a ResusPass by QR code on the public page `/resuspass/:code`. The page shows what is held and whether each course is current.
 - **What it is not:** it is not an AHA card, a licence, an accreditation, or proof of competence on any given day. This matches Terms of Use section 6.
 
-## Team readiness certificate (proposed, depends on approval)
+## Team readiness (built 2026-12-20, owner: 'proceed')
 
-Issued to a team, not a place. It lists the date, team name, members by first name, and exactly what was evidenced. It is valid for 90 days from the latest sign-off and shows "current" or "lapsed" on a public check page. A declared place is shown as "declared by the team, not verified".
+A team is Code Ready when it has at least 4 members, the ward board is fully cleared by the team, every member has passed the BLS and ACLS final exams, and every member has been signed off on a hands-on day. It is valid for 90 days from the latest sign-off, then shows as lapsed. The place is declared by the team, not verified. It is computed from existing data (`shared/code-ready-readiness.ts`, `server/lib/code-ready-readiness.ts`) and shown on the team page; there is no new table. A public check page and a printable certificate are not built yet.
 
-## Public wording that does not yet match
+## Public wording
 
-- `shared/code-ready-pricing.ts`: "Get your ward Code Ready".
-- `client/src/const/publicFaq.ts` and `preparedness.ts`: "on the same ward or unit".
-- Share prompt: "Bring a colleague into your cohort".
-
-These would change to talk about teams once the definition is approved.
+Changed 2026-12-20 to say team instead of ward or cohort in the public price line, share prompt, FAQ, preparedness page, home button and receipt email.
