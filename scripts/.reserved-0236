@@ -1,0 +1,12 @@
+Migration number 0236 reserved.
+
+Description: code ready aha bundles
+Reserved at: 2026-12-20 09:31:48 +03:00
+
+This is a placeholder, not a real migration. It exists only to make this
+number visible to other sessions the instant it's claimed, closing the
+race-condition window between "checked, it's free" and "PR merged."
+
+Once the real PR (with scripts/apply-0236-*.mjs and its
+package.json entry) has merged to main, this whole branch can be deleted:
+  git push origin --delete migration-reserved-0236
