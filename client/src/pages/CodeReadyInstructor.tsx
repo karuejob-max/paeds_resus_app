@@ -51,7 +51,7 @@ function Day({ dayId }: { dayId: number }) {
   );
 }
 
-type LearnerRow = { userId: number; name: string; blsMarks: Record<string, boolean>; aclsMarks: Record<string, boolean>; hasVideo: boolean; signedOff: boolean; blocks: string[] };
+type LearnerRow = { userId: number; name: string; track?: "code_ready" | "bls_only"; guest?: boolean; cards?: { bls: boolean; acls: boolean; readiness: "no_card" | "paid_in_time" | "paid_late" | "balance_due" }; blsMarks: Record<string, boolean>; aclsMarks: Record<string, boolean>; hasVideo: boolean; signedOff: boolean; blocks: string[] };
 
 const readFile = (file: File) => new Promise<string>((resolve, reject) => {
   const r = new FileReader();
@@ -96,8 +96,14 @@ function Learner({ dayId, learner, canSign }: { dayId: number; learner: LearnerR
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <div>
-          <CardTitle className="text-base">{learner.name}</CardTitle>
+          <CardTitle className="text-base">{learner.name}{learner.track === "bls_only" ? " (BLS only)" : ""}{learner.guest ? " (joined this day)" : ""}</CardTitle>
           <CardDescription>{learner.signedOff ? "Signed off" : learner.blocks.length ? learner.blocks.join(". ") : "Ready to sign off"}</CardDescription>
+          {learner.cards && learner.cards.readiness !== "no_card" ? (
+            <p className="mt-1 text-xs" data-testid="card-flag">
+              AHA {[learner.cards.bls && "BLS", learner.cards.acls && "ACLS"].filter(Boolean).join(" and ")} card:{" "}
+              {learner.cards.readiness === "paid_in_time" ? "full fee in on time" : learner.cards.readiness === "paid_late" ? "full fee came less than 3 weeks before the day, so the card may not be ordered in time" : "balance still due, do not order"}. Issue only after they pass the AHA skills test.
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           {learner.hasVideo ? <Badge variant="outline">Video saved</Badge> : null}
@@ -107,7 +113,7 @@ function Learner({ dayId, learner, canSign }: { dayId: number; learner: LearnerR
       {open ? (
         <CardContent className="space-y-3 text-sm">
           {list("BLS", BLS_SKILLS_STATIONS as never, bls, setBls)}
-          {list("ACLS", ACLS_SKILLS_STATIONS, acls, setAcls)}
+          {learner.track === "bls_only" ? null : list("ACLS", ACLS_SKILLS_STATIONS, acls, setAcls)}
           {canSign && !learner.signedOff ? (
             <>
               <div>
@@ -116,7 +122,7 @@ function Learner({ dayId, learner, canSign }: { dayId: number; learner: LearnerR
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button onClick={() => void submit()} disabled={save.isPending}>{save.isPending ? "Saving" : "Save checklist"}</Button>
-                <Button variant="secondary" onClick={() => sign.mutate({ dayId, learnerId: learner.userId })} disabled={sign.isPending || save.isPending || learner.blocks.length > 0}>Sign off BLS and ACLS</Button>
+                <Button variant="secondary" onClick={() => sign.mutate({ dayId, learnerId: learner.userId })} disabled={sign.isPending || save.isPending || learner.blocks.length > 0}>{learner.track === "bls_only" ? "Sign off BLS" : "Sign off BLS and ACLS"}</Button>
               </div>
               {[fileError, save.error?.message, sign.error?.message].filter(Boolean).map((m) => <p key={m} className="text-destructive" role="alert">{m}</p>)}
             </>

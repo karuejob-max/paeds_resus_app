@@ -11,7 +11,7 @@ const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
 type PayRange = { minKes: number; suggestedKes: number; balanceKes: number };
 
 /** `range` is for a learner who switched from NERP or IERP: any amount towards their own total. */
-export function CodeReadyPayCard({ nextStepText, paidKes, range, onPaid }: { nextStepText: string; paidKes: number; range?: PayRange; onPaid: () => void }) {
+export function CodeReadyPayCard({ nextStepText, paidKes, range, hasCard = false, onPaid }: { nextStepText: string; paidKes: number; range?: PayRange; /** The bundle includes an AHA card: say so about refunds at checkout. */ hasCard?: boolean; onPaid: () => void }) {
   const [phone, setPhone] = useState("");
   const [paymentId, setPaymentId] = useState<number | null>(null);
   const pay = trpc.codeReady.pay.useMutation({ onSuccess: (r) => setPaymentId(r.paymentId) });
@@ -42,7 +42,7 @@ export function CodeReadyPayCard({ nextStepText, paidKes, range, onPaid }: { nex
         <Input id="mpesa-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" />
         <Label htmlFor="mpesa-amount">Amount (KES)</Label>
         <Input id="mpesa-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
-        <p className="text-xs text-muted-foreground">{range ? `Pay any amount from ${kes(minKes)} to ${kes(balance)}.` : stepKes >= balance ? `${kes(balance)} is left to pay.` : paidKes > 0 ? `Pay ${kes(stepKes)} for this step, or more, up to ${kes(balance)}.` : `Pay ${kes(stepKes)} for this step, or more if you wish.`}</p>
+        <p className="text-xs text-muted-foreground">{range && minKes !== stepKes ? `Pay any amount from ${kes(minKes)} to ${kes(balance)}.` : stepKes >= balance ? `${kes(balance)} is left to pay.` : paidKes > 0 ? `Pay ${kes(stepKes)} for this step, or more, up to ${kes(balance)}.` : `Pay ${kes(stepKes)} for this step, or more if you wish.`}</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={send} disabled={phone.trim().length < 9 || !amountOk || busy}>{amountKes === stepKes ? "Pay this step" : amountOk ? `Pay ${kes(amountKes)}` : "Pay"}</Button>
           {stepKes < balance && amountKes !== balance ? <Button variant="ghost" onClick={() => setAmount(String(balance))}>Pay everything{paidKes > 0 ? ` (${kes(balance)})` : ""}</Button> : null}
@@ -51,6 +51,7 @@ export function CodeReadyPayCard({ nextStepText, paidKes, range, onPaid }: { nex
         {state === "completed" ? <p className="text-sm">Payment received.</p> : null}
         {state === "failed" ? <p className="text-sm text-destructive">That payment did not go through. Try again, or contact support if M-Pesa took the money.</p> : null}
         {pay.error ? <p className="text-sm text-destructive" role="alert">{pay.error.message}</p> : null}
+        {hasCard ? <p className="text-xs text-muted-foreground" data-testid="refund-note">Fees are not refunded once your AHA card has been ordered. The full fee for your bundle must be in at least 3 weeks before your hands-on day for the card to be ordered.</p> : null}
         <p className="text-xs text-muted-foreground">By paying you accept the <a className="underline" href="/terms">Terms of Use</a>.</p>
       </CardContent>
     </Card>

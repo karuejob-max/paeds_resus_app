@@ -35,14 +35,15 @@ const STEP_ORDER: readonly [string, CodeReadyFeature][] = [
 export function homeAction({ paidKes, features, hasTeam, steps }: HomeInput): HomeAction {
   const open = new Set(features);
   if (!open.has("join_cohort") && paidKes < 1_000) return { kind: "pay" };
-  if (!hasTeam) return { kind: "team" };
   for (const [key, feature] of STEP_ORDER) {
     const step = steps.find((s) => s.key === key);
     if (!step || step.done) continue;
     return open.has(feature) ? { kind: "step", step } : { kind: "pay" };
   }
-  // With no steps yet there is nothing to call finished.
-  return steps.length ? { kind: "done" } : { kind: "pay" };
+  // With no steps yet there is nothing to call finished. A team is encouraged and never required, so it is
+  // offered once everything else is done and never stands in front of a step.
+  if (!steps.length) return { kind: "pay" };
+  return hasTeam ? { kind: "done" } : { kind: "team" };
 }
 
 export type HomeStage = { label: string; done: boolean; current: boolean };

@@ -226,7 +226,7 @@ export async function joinOrRemember(db: Db, userId: number, code: string): Prom
  */
 export async function creditPayment(
   db: Db,
-  input: { userId: number; amountKes: number; kind: "mpesa" | "bank" | "cash" | "carried_over" | "admin_credit" | "referral_credit"; reference: string; note?: string; recordedByUserId?: number },
+  input: { userId: number; amountKes: number; kind: "mpesa" | "bank" | "cash" | "carried_over" | "admin_credit" | "referral_credit"; reference: string; note?: string; recordedByUserId?: number; paidAt?: Date },
 ) {
   if (!Number.isInteger(input.amountKes) || input.amountKes <= 0) throw new CodeReadyError("bad_request", "Amount must be a whole number of shillings above zero.");
   const result = await db.transaction(async (tx: Db) => {
@@ -238,6 +238,7 @@ export async function creditPayment(
         reference: input.reference,
         note: input.note?.slice(0, 255) ?? null,
         recordedByUserId: input.recordedByUserId ?? null,
+        ...(input.paidAt ? { paidAt: input.paidAt } : {}),
       });
     } catch (e: any) {
       if (isDuplicate(e)) return { credited: false as const, paidKes: await getPaidKes(tx, input.userId), pendingTeamCode: null as string | null };
@@ -277,6 +278,11 @@ export async function creditPayment(
   if (result.credited && (input.kind === "mpesa" || input.kind === "bank" || input.kind === "cash")) {
     const { awardColleagueCredit } = await import("./code-ready-reward");
     await awardColleagueCredit(db, input.userId);
+  }
+  // A bundle with an AHA card is recorded as paid once its whole fee is in.
+  if (result.credited) {
+    const { syncBundleCardOrders } = await import("./code-ready-bundle");
+    await syncBundleCardOrders(db, input.userId);
   }
   return { credited: result.credited, paidKes: result.paidKes, joinedTeamId };
 }

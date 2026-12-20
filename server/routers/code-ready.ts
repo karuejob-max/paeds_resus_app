@@ -45,9 +45,11 @@ import { readFunnel, readReferrals } from "../lib/code-ready-funnel";
 import { hasIerp, hasNerp, oldSignUpsClosed } from "../lib/code-ready-launch";
 import {
   adminHandsOnOverview, canReview, dayVideos, handsOnDayDetail, instructorDays, learnerSteps, liftInstructorHold, markInstructorPaid,
-  myHandsOnDay, recordReview, requestHandsOnDay, reviewQueue, saveAssessment, scheduleHandsOnDay, setDayStatus, signOffLearner,
+  joinScheduledDay, leaveScheduledDay, myHandsOnDay, recordReview, requestHandsOnDay, reviewQueue, saveAssessment, scheduleHandsOnDay, setDayStatus, signOffLearner,
 } from "../lib/code-ready-handson";
-import { canChooseCard, CARD_CHOICE_MESSAGES, movedPayment } from "@shared/code-ready-move";
+import { canChooseCard, CARD_CHOICE_MESSAGES } from "@shared/code-ready-move";
+import { BUNDLE_KEYS, BUNDLE_LABEL, DECEMBER_OFFER_ENDS_AT, DECEMBER_OFFER_LAST_DAY_LABEL, bundleCardKes, bundleCardUsd, choiceOfBundle, quoteBundle } from "@shared/code-ready-bundles";
+import { bundleState, bundleView, nextPaymentWording, paymentRangeOf, setBundle } from "../lib/code-ready-bundle";
 import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
 import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_ROLES, teamRoomScenarios } from "@shared/acls-team-room";
@@ -98,19 +100,31 @@ export const codeReadyRouter = router({
     if (enrolment?.movedAt && (await carryNewMoney(db, ctx.user.id))) enrolment = await read();
     const paidKes = enrolment?.paidKes ?? 0;
     const openedStage = enrolment?.openedStage ?? 0;
-    // Their old deal is intact, so it is priced at the reference rate, never a later dollar rate.
+    const state = await bundleState(db, ctx.user.id);
+    const range = paymentRangeOf(state);
+    // A learner who joined from NERP or IERP: their own deal, deadline and what is left, all from the one ledger.
     const legacy = enrolment?.movedAt
-      ? { from: enrolment.movedFrom, keepsAclsCard: enrolment.keepsAclsCard ?? true, cardBought: !!enrolment.aclsCardBoughtAt, pay: movedPayment({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, openedStage }), ...moveLegacyLearner({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, alreadyOpenedStage: openedStage }) }
+      ? {
+          from: enrolment.movedFrom, keepsAclsCard: state.quote.choice.aclsCard, cardBought: !!enrolment.aclsCardBoughtAt,
+          pay: range ? { ...range, wording: nextPaymentWording(state) ?? "" } : null,
+          owedKes: state.quote.owedKes, paidKes, balanceKes: state.quote.balanceKes, creditKes: Math.max(0, paidKes - state.quote.owedKes),
+          openStage: Math.max(paidStage(paidKes), openedStage),
+        }
       : null;
     const team = await myTeamView(db, ctx.user.id);
-    const features = unlockedFeatures(paidKes, { alreadyOpenedStage: openedStage, cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
+    const day = team ? await myHandsOnDay(db, ctx.user.id).then((d) => d?.day ?? null) : null;
+    // Booking a hands-on day is the learner's own payment; a team's size or a teammate's payment no longer matters.
+    const features = (await codeReadyOpened(db, ctx.user.id)).features;
     return {
       paidKes,
       sponsoredBy,
+      track: state.track,
       stage: Math.max(paidStage(paidKes), openedStage),
       legacy,
       features,
-      nextStep: nextStep(paidKes)?.wording ?? null,
+      bundle: bundleView(state, day),
+      nextStep: nextPaymentWording(state),
+      payRange: range,
       team,
       colleagues: await colleagueView(db, ctx.user.id, !!team, team?.team.id),
       refCode: referralCodeForUser(ctx.user.id),
@@ -120,6 +134,36 @@ export const codeReadyRouter = router({
       handsOn: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)) : null,
     };
   }),
+
+  /** Public: the six bundles at today's prices, the year-end offer, and today's card prices. */
+  bundles: publicProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    const rate = db ? await cardPrices(db) : await cardPrices(null);
+    const now = new Date();
+    const offerOpen = now.getTime() < DECEMBER_OFFER_ENDS_AT.getTime();
+    return {
+      kesPerUsd: rate.kesPerUsd,
+      setAt: rate.setAt,
+      offerOpen,
+      offerEndsAt: DECEMBER_OFFER_ENDS_AT.toISOString(),
+      offerLastDay: DECEMBER_OFFER_LAST_DAY_LABEL,
+      cards: { bls: { usd: bundleCardUsd("bls"), kes: bundleCardKes("bls", rate.kesPerUsd) }, acls: { usd: bundleCardUsd("acls"), kes: bundleCardKes("acls", rate.kesPerUsd) } },
+      signedIn: !!ctx.user,
+      bundles: BUNDLE_KEYS.map((key) => {
+        const q = quoteBundle({ choice: choiceOfBundle(key), kesPerUsd: rate.kesPerUsd, now, entries: [] });
+        return { key, label: BUNDLE_LABEL[key], priceKes: q.owedKes, standardKes: q.standardKes, offer: q.openOffer ? { priceKes: q.openOffer.priceKes } : null, hasCard: q.choice.blsCard || q.choice.aclsCard, track: q.choice.track };
+      }),
+    };
+  }),
+
+  /** The learner picks or changes their bundle. What they have paid always counts; they pay only the difference. */
+  chooseBundle: learnerProcedure
+    .input(z.object({ track: z.enum(["code_ready", "bls_only"]), blsCard: z.boolean(), aclsCard: z.boolean() }))
+    .mutation(async ({ ctx, input }) => guard(async () => setBundle(await requireDb(), ctx.user.id, input))),
+
+  /** Join an upcoming scheduled hands-on day (solo learners, and the BLS station for BLS only learners). */
+  joinHandsOnDay: learnerProcedure.input(z.object({ dayId: z.number().int().positive() })).mutation(async ({ ctx, input }) => guard(async () => joinScheduledDay(await requireDb(), ctx.user.id, input.dayId))),
+  leaveHandsOnDay: learnerProcedure.mutation(async ({ ctx }) => guard(async () => leaveScheduledDay(await requireDb(), ctx.user.id))),
 
   /** A learner moved from NERP or IERP keeps the ACLS card by default and may drop it until it is bought. */
   setCardChoice: learnerProcedure.input(z.object({ keep: z.boolean() })).mutation(async ({ ctx, input }) => {

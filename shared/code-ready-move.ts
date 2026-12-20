@@ -10,7 +10,7 @@ import { CODE_READY_LADDER, CODE_READY_TOTAL_KES, moveLegacyLearner } from "./co
 
 export type LegacyProgramme = "nerp" | "ierp";
 
-export type LegacyPayment = { reference: string; amountKes: number };
+export type LegacyPayment = { reference: string; amountKes: number; /** When it was really paid on the old programme. */ paidAt?: Date | null };
 
 export type LegacyLearner = {
   userId: number;
@@ -25,6 +25,8 @@ export type LegacyLearner = {
   closed?: boolean;
   /** A reference for the old record itself, used for any amount not explained by the payments. */
   recordReference: string;
+  /** When the old record was opened: the date used for money recorded by hand with no payment row. */
+  recordedAt?: Date | null;
 };
 
 export const LEGACY_STANDARD_FEE_KES = 15_000;
@@ -57,6 +59,8 @@ export type MovePlan = {
   openedStage: 0 | 1 | 2 | 3 | 4;
   owedKeepingCardKes: number;
   owedDroppingCardKes: number;
+  /** The learner's own first payment on the old programme (earliest payment, or the record date for hand-recorded money). */
+  firstPaidAt: Date | null;
   flags: MoveFlag[];
   blocked: boolean;
 };
@@ -71,13 +75,13 @@ export function legacyOpenedStage(paidKes: number, feeKes: number): 0 | 3 | 4 {
 }
 
 export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: boolean } = {}): MovePlan {
-  const payments = learner.payments.filter((p) => p.amountKes > 0).map((p) => ({ reference: p.reference, amountKes: Math.round(p.amountKes) }));
+  const payments = learner.payments.filter((p) => p.amountKes > 0).map((p) => ({ reference: p.reference, amountKes: Math.round(p.amountKes), paidAt: p.paidAt ?? null }));
   const fromPayments = payments.reduce((sum, p) => sum + p.amountKes, 0);
   const recorded = Math.max(0, Math.round(learner.recordedPaidKes));
   const entries = [...payments];
   const gap = recorded - fromPayments;
   // The reference includes the target total, so a later correction adds only the new difference.
-  if (gap > 0) entries.push({ reference: `${learner.recordReference}:to${recorded}`, amountKes: gap });
+  if (gap > 0) entries.push({ reference: `${learner.recordReference}:to${recorded}`, amountKes: gap, paidAt: learner.recordedAt ?? null });
   const paidKes = Math.max(recorded, fromPayments);
   const openedStage = legacyOpenedStage(paidKes, learner.feeKes);
   const flags: MoveFlag[] = [];
@@ -86,6 +90,8 @@ export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: b
   if (recorded > 0 && recorded < fromPayments) flags.push("record_below_payments_review");
   if (options.inBothProgrammes) flags.push("in_both_programmes_review");
   if (learner.closed && paidKes > 0) flags.push("withdrawn_with_money_review");
+  const dates = entries.map((e) => e.paidAt).filter((d): d is Date => d instanceof Date && !Number.isNaN(d.getTime()));
+  const firstPaidAt = dates.length ? new Date(Math.min(...dates.map((d) => d.getTime()))) : null;
   const keep = moveLegacyLearner({ paidKes, keepsAclsCard: true, alreadyOpenedStage: openedStage });
   const drop = moveLegacyLearner({ paidKes, keepsAclsCard: false, alreadyOpenedStage: openedStage });
   return {
@@ -96,6 +102,7 @@ export function planMove(learner: LegacyLearner, options: { inBothProgrammes?: b
     openedStage,
     owedKeepingCardKes: keep.owedKes,
     owedDroppingCardKes: drop.owedKes,
+    firstPaidAt,
     flags,
     blocked: flags.some((f) => BLOCKING_FLAGS.includes(f)),
   };

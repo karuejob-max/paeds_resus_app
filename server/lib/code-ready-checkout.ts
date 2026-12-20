@@ -5,15 +5,14 @@ import {
   ierpProgramEnrollments,
   nerpOfferEnrollments,
 } from "../../drizzle/schema";
-import { CODE_READY_TOTAL_KES, nextStep } from "@shared/code-ready-pricing";
-import { movedPayment } from "@shared/code-ready-move";
+import { bundleState, paymentRangeOf } from "./code-ready-bundle";
 import { initiateStkPush, queryStk, validatePhoneNumber } from "../mpesa";
 import { reconcileCardOrder } from "./code-ready-cards";
 import { CodeReadyError, creditPayment } from "./code-ready-teams";
 
 /**
  * Paying a Code Ready step by M-Pesa. The next step by default, or any larger amount the learner chooses,
- * up to the balance of KES 7,000. Money is only credited for a request this server created, for the amount it asked for, and only once
+ * up to the balance of the learner's own bundle (KES 7,000 for Code Ready alone, more with AHA cards). Money is only credited for a request this server created, for the amount it asked for, and only once
  * (the ledger reference is the checkout id, so a repeated callback or status check adds nothing).
  *
  * NERP and IERP learners are not charged here until they switch; after that they pay here, towards their own total.
@@ -32,18 +31,11 @@ async function isUnswitchedLearner(db: Db, userId: number): Promise<boolean> {
   return !!ierp;
 }
 
-function paymentRange(e: any) {
-  const paidKes = e?.paidKes ?? 0;
-  if (e?.movedAt) return movedPayment({ paidKes, keepsAclsCard: e.keepsAclsCard ?? true, openedStage: e.openedStage ?? 0 });
-  const step = nextStep(paidKes);
-  return step ? { minKes: step.amountKes, suggestedKes: step.amountKes, balanceKes: CODE_READY_TOTAL_KES - paidKes } : null;
-}
-
 export async function startCodeReadyPayment(db: Db, userId: number, input: { phoneNumber: string; amountKes?: number }) {
   if (!validatePhoneNumber(input.phoneNumber)) throw new CodeReadyError("bad_request", "Enter a Safaricom number, for example 0712 345 678.");
   const [e] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   if (!e?.movedAt && (await isUnswitchedLearner(db, userId))) throw new CodeReadyError("bad_request", LEGACY_MESSAGE);
-  const range = paymentRange(e);
+  const range = paymentRangeOf(await bundleState(db, userId));
   if (!range) throw new CodeReadyError("bad_request", "You have paid in full.");
   const amountKes = input.amountKes ?? range.suggestedKes;
   if (amountKes < range.minKes || amountKes > range.balanceKes) {

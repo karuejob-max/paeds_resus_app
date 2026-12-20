@@ -206,12 +206,11 @@ export default function AHACourses() {
         {!enrollmentsPending && !(ahaEnrollments ?? []).length && (
           <Card className="mb-4 border-2 border-primary/30 bg-primary/5">
             <CardHeader>
-              <CardTitle>Start here: BLS or ACLS</CardTitle>
-              <CardDescription>Most learners begin with Basic Life Support, then Advanced Cardiovascular Life Support.</CardDescription>
+              <CardTitle>Start here: BLS or Code Ready</CardTitle>
+              <CardDescription>BLS and ACLS, with or without the AHA card, are bundles inside Code Ready. Pay in instalments or all at once.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-3">
-              <Button variant="cta" onClick={() => setLocation("/enroll?courseId=bls")}>Enrol in BLS</Button>
-              <Button variant="outline" onClick={() => setLocation("/enroll?courseId=acls")}>Enrol in ACLS</Button>
+              <Button variant="cta" onClick={() => setLocation("/code-ready")}>Get your AHA card with Code Ready</Button>
             </CardContent>
           </Card>
         )}

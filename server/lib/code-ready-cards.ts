@@ -15,9 +15,10 @@ type Db = any;
 
 export async function startCardOrder(db: Db, userId: number, input: { card: CodeReadyCard; phoneNumber: string }) {
   if (!validatePhoneNumber(input.phoneNumber)) throw new CodeReadyError("bad_request", "Enter a Safaricom number, for example 0712 345 678.");
+  // The AHA BLS and ACLS cards are now part of the Code Ready bundle and are paid in the same ledger as the fee.
+  if (input.card === "bls" || input.card === "acls") throw new CodeReadyError("bad_request", "AHA BLS and ACLS cards are now part of your Code Ready bundle. Choose a bundle with the card on your Code Ready page.");
   const [e] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   if (!e || !(e.paidKes > 0)) throw new CodeReadyError("bad_request", "Pay your first Code Ready step before adding an eCard.");
-  if (input.card === "acls" && e.movedAt && e.keepsAclsCard !== false) throw new CodeReadyError("bad_request", "Your fee already includes the AHA ACLS card.");
   const price = (await cardPrices(db)).cards.find((c) => c.card === input.card);
   if (!price) throw new CodeReadyError("bad_request", "That eCard is not on sale at the moment.");
 

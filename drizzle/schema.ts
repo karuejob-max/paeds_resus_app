@@ -11289,6 +11289,13 @@ export const codeReadyEnrollments = mysqlTable(
     /** NULL until the moved learner chooses; NULL means they keep the ACLS card. */
     keepsAclsCard: boolean("keepsAclsCard"),
     aclsCardBoughtAt: timestamp("aclsCardBoughtAt"),
+    /** Migration 0236 (AHA cards as Code Ready bundles): "code_ready" (BLS and ACLS) or "bls_only". */
+    track: varchar("track", { length: 12 }).default("code_ready").notNull(),
+    /** The AHA BLS card is in this learner's bundle. */
+    wantsBlsCard: boolean("wantsBlsCard").default(false).notNull(),
+    /** The AHA ACLS card is in this learner's bundle. Learners moved from NERP or IERP use `keepsAclsCard` instead. */
+    wantsAclsCard: boolean("wantsAclsCard").default(false).notNull(),
+    bundleChosenAt: timestamp("bundleChosenAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },
@@ -11309,6 +11316,8 @@ export const codeReadyPaymentEntries = mysqlTable(
     reference: varchar("reference", { length: 120 }).notNull(),
     note: varchar("note", { length: 255 }),
     recordedByUserId: int("recordedByUserId"),
+    /** Migration 0236: when the money was really paid, for payments carried over from NERP or IERP. NULL means `createdAt`. */
+    paidAt: timestamp("paidAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => ({
@@ -11479,6 +11488,24 @@ export const codeReadyHandsOnDays = mysqlTable(
   table => ({
     teamIdx: index("cr_days_team_idx").on(table.teamId),
     instructorIdx: index("cr_days_instructor_idx").on(table.instructorUserId),
+  })
+);
+
+/**
+ * Migration 0236: a learner who is not in the day's team (a solo learner, or someone on the BLS only track) joining a
+ * scheduled hands-on day. The learner's results use the same codeReadyHandsOnResults rows as team members.
+ */
+export const codeReadyDayGuests = mysqlTable(
+  "codeReadyDayGuests",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    dayId: int("dayId").notNull(),
+    userId: int("userId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    dayUser: uniqueIndex("cr_day_guests_day_user_uq").on(table.dayId, table.userId),
+    userIdx: index("cr_day_guests_user_idx").on(table.userId),
   })
 );
 

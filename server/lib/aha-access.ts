@@ -502,8 +502,11 @@ export async function getAhaAccessDecision(
   if (ierpBlockMessage && (programType === "bls" || programType === "acls")) {
     return blocked(`${ierpBlockMessage} You may instead choose NERP, ILSP, an administrator grant, or the ${INDEPENDENT_AHA_PATHWAY_LABEL}.${priceMessage}`);
   }
+  if (programType === "acls" && (await codeReadyOpened(db, userId)).track === "bls_only") {
+    return blocked("Your bundle is BLS only. Add ACLS by moving to a Code Ready bundle on your Code Ready page: /code-ready. What you have paid counts.");
+  }
   if (programType === "bls" || programType === "acls") {
-    return blocked(`Choose NERP, IERP, ILSP, or the ${INDEPENDENT_AHA_PATHWAY_LABEL}.${priceMessage}`);
+    return blocked("Join Code Ready to start BLS or ACLS, with or without the AHA card: /code-ready");
   }
   return blocked(`Choose an approved cohort, ILSP route, admin grant, or the ${INDEPENDENT_AHA_PATHWAY_LABEL}.${priceMessage}`);
 }

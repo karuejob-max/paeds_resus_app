@@ -30,18 +30,23 @@ export type SignOffFacts = {
   blsChecklistPassed: boolean;
   aclsChecklistPassed: boolean;
   videoUploaded: boolean;
+  /** BLS only learners are signed off for BLS alone. Defaults to Code Ready (BLS and ACLS). */
+  track?: "code_ready" | "bls_only";
+  /** The training fee that must be in before sign-off. Defaults to KES 7,000. */
+  feeKes?: number;
 };
 
 /** Everything still missing before this learner can be signed off, in plain words. Empty means ready. */
 export function signOffBlocks(f: SignOffFacts): string[] {
+  const acls = f.track !== "bls_only";
   return [
-    !f.paidInFull && "Has not paid KES 7,000 in full",
+    !f.paidInFull && `Has not paid KES ${(f.feeKes ?? 7_000).toLocaleString("en-US")} in full`,
     !f.blsCourseDone && "BLS coursework not finished",
     !f.blsSimulationsDone && "BLS online simulations not finished",
-    !f.aclsCourseDone && "ACLS coursework not finished",
-    !f.aclsSimulationsDone && "ACLS online simulations not finished",
+    acls && !f.aclsCourseDone && "ACLS coursework not finished",
+    acls && !f.aclsSimulationsDone && "ACLS online simulations not finished",
     !f.blsChecklistPassed && "BLS skills checklist not complete",
-    !f.aclsChecklistPassed && "ACLS skills checklist not complete",
+    acls && !f.aclsChecklistPassed && "ACLS skills checklist not complete",
     !f.videoUploaded && "No video uploaded",
   ].filter(Boolean) as string[];
 }

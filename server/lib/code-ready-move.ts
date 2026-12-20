@@ -25,7 +25,7 @@ export async function gatherLegacyLearners(db: Db, userId?: number): Promise<Leg
   const offers = await db.select().from(nerpOfferEnrollments).where(userId ? eq(nerpOfferEnrollments.userId, userId) : undefined);
   for (const offer of offers) {
     const paid = await db
-      .select({ id: payments.id, amount: payments.amount })
+      .select({ id: payments.id, amount: payments.amount, createdAt: payments.createdAt })
       .from(payments)
       .where(and(eq(payments.nerpOfferEnrollmentId, offer.id), eq(payments.status, "completed")));
     const recorded = Number(offer.amountPaidKes ?? 0);
@@ -34,18 +34,19 @@ export async function gatherLegacyLearners(db: Db, userId?: number): Promise<Leg
     out.push({
       userId: offer.userId,
       programme: "nerp",
-      payments: paid.map((p: any) => ({ reference: `nerp-pay:${p.id}`, amountKes: Number(p.amount) })),
+      payments: paid.map((p: any) => ({ reference: `nerp-pay:${p.id}`, amountKes: Number(p.amount), paidAt: p.createdAt ? new Date(p.createdAt) : null })),
       recordedPaidKes: recorded,
       feeKes: Number(offer.totalAmountKes ?? LEGACY_STANDARD_FEE_KES),
       closed,
       recordReference: `nerp-record:${offer.id}`,
+      recordedAt: (offer as any).createdAt ? new Date((offer as any).createdAt) : null,
     });
   }
 
   const interns = await db.select().from(ierpProgramEnrollments).where(userId ? eq(ierpProgramEnrollments.userId, userId) : undefined);
   for (const intern of interns) {
     const paid = await db
-      .select({ id: ierpPayments.id, amount: ierpPayments.amountKsh })
+      .select({ id: ierpPayments.id, amount: ierpPayments.amountKsh, createdAt: ierpPayments.createdAt })
       .from(ierpPayments)
       .where(and(eq(ierpPayments.programEnrollmentId, intern.id), eq(ierpPayments.status, "completed")));
     const recorded = Number(intern.totalPaidAmount ?? 0);
@@ -54,11 +55,12 @@ export async function gatherLegacyLearners(db: Db, userId?: number): Promise<Leg
     out.push({
       userId: intern.userId,
       programme: "ierp",
-      payments: paid.map((p: any) => ({ reference: `ierp-pay:${p.id}`, amountKes: Number(p.amount) })),
+      payments: paid.map((p: any) => ({ reference: `ierp-pay:${p.id}`, amountKes: Number(p.amount), paidAt: p.createdAt ? new Date(p.createdAt) : null })),
       recordedPaidKes: recorded,
       feeKes: intern.paymentStatus === "not_required" ? 0 : Number(intern.effectiveFeeKes ?? LEGACY_STANDARD_FEE_KES),
       closed,
       recordReference: `ierp-record:${intern.id}`,
+      recordedAt: (intern as any).createdAt ? new Date((intern as any).createdAt) : null,
     });
   }
   return out;
@@ -110,7 +112,7 @@ export async function carryMoney(db: Db, plan: MovePlan, recordedByUserId: numbe
   for (const entry of plan.entries) {
     const amountKes = Math.min(entry.amountKes, plan.paidKes - carried);
     if (amountKes <= 0) break;
-    const { credited } = await creditPayment(db, { userId: plan.userId, amountKes, kind: "carried_over", reference: entry.reference, note: `Carried from ${plan.programme.toUpperCase()}`, recordedByUserId });
+    const { credited } = await creditPayment(db, { userId: plan.userId, amountKes, kind: "carried_over", reference: entry.reference, note: `Carried from ${plan.programme.toUpperCase()}`, recordedByUserId, paidAt: entry.paidAt ?? undefined });
     if (credited) carried += amountKes;
   }
 }

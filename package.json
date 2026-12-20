@@ -180,6 +180,7 @@
     "db:apply-0233": "node scripts/apply-0233-code-ready-card-orders.mjs",
     "db:apply-0234": "node scripts/apply-0234-code-ready-referral-credit.mjs",
     "db:apply-0235": "node scripts/apply-0235-bls-done-elsewhere.mjs",
+    "db:apply-0236": "node scripts/apply-0236-code-ready-aha-bundles.mjs",
     "kmhfl:check": "node scripts/check-kmhfl-registry.mjs",
     "report:licences": "node scripts/report-institution-licences.mjs",
     "kmhfl:import": "node scripts/import-kmhfl-csv.mjs",

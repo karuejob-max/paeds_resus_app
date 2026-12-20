@@ -52,13 +52,11 @@ export default function CodeReadyTeam() {
         </div>
       ) : null}
       <CodeReadyStepsCard />
-      {data.team ? <CodeReadyHandsOnCard /> : null}
+      <CodeReadyHandsOnCard />
       <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
-      {data.legacy ? (
-        data.legacy.pay ? <CodeReadyPayCard key={`${data.paidKes}-${data.legacy.keepsAclsCard}`} nextStepText={data.legacy.pay.wording} paidKes={data.paidKes} range={data.legacy.pay} onPaid={refresh} /> : null
-      ) : data.nextStep && !offer.data ? <CodeReadyPayCard key={data.paidKes} nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
+      {data.nextStep && data.payRange && (data.legacy || !offer.data) ? <CodeReadyPayCard key={`${data.paidKes}-${data.bundle.key}`} nextStepText={data.nextStep} paidKes={data.paidKes} range={data.payRange} hasCard={data.bundle.hasCard} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam data={data} onDone={refresh} /> : null}
-      <CodeReadyAddOns canBuy={data.paidKes > 0} />
+      <CodeReadyAddOns canBuy />
     </div>
   );
 }

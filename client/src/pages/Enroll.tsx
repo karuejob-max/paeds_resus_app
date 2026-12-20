@@ -90,8 +90,9 @@ export default function Enroll() {
   }));
   const AHA_FIRST = ["bls", "acls", "pals", "nrp", "heartsaver"];
   // BLS and ACLS are the most used courses: list them first.
+  // AHA BLS and ACLS cards are bundles inside Code Ready now; PALS, NRP, Heartsaver and Instructor are enrolled here as before.
   const ahaEnrollOptions = courses
-    .filter((course) => course.track === "aha_certification")
+    .filter((course) => course.track === "aha_certification" && course.id !== "bls" && course.id !== "acls")
     .sort((a, b) => (AHA_FIRST.indexOf(a.id) === -1 ? 99 : AHA_FIRST.indexOf(a.id)) - (AHA_FIRST.indexOf(b.id) === -1 ? 99 : AHA_FIRST.indexOf(b.id)));
   const paedsResusEnrollOptions = courses.filter((course) => course.track === "paeds_resus");
 
@@ -103,6 +104,11 @@ export default function Enroll() {
       setStep("course-select");
     }
   }, [selectedCourse, courses]);
+
+  // Old links such as /enroll?courseId=bls lead into the Code Ready bundles.
+  useEffect(() => {
+    if (selectedCourse === "bls" || selectedCourse === "acls") setLocation("/code-ready");
+  }, [selectedCourse, setLocation]);
 
   if (!isAuthenticated) {
     return (

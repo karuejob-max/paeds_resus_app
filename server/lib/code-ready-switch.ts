@@ -1,7 +1,9 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { codeReadyEnrollments, codeReadyEvents } from "../../drizzle/schema";
 import { movedPayment } from "@shared/code-ready-move";
-import { moveLegacyLearner } from "@shared/code-ready-pricing";
+import { legacyDealOf, legacyEnrolled, quoteBundle } from "@shared/code-ready-bundles";
+import { bundlesLiveAt } from "./code-ready-bundle";
+import { getCardRate } from "./code-ready-rate";
 import { applyMove, carryMoney, previewMove } from "./code-ready-move";
 import { CodeReadyError } from "./code-ready-teams";
 
@@ -70,14 +72,27 @@ export async function switchOffer(db: Db, user: User) {
   // A sponsored fee, a record that does not add up or two programmes needs a person to look first.
   if (rows.some((r) => r.blocked)) return { status: "check" as const };
   const plan = rows[0];
-  const option = (keepsAclsCard: boolean) => ({
-    ...moveLegacyLearner({ paidKes: plan.paidKes, keepsAclsCard, alreadyOpenedStage: plan.openedStage }),
-    next: movedPayment({ paidKes: plan.paidKes, keepsAclsCard, openedStage: plan.openedStage }),
-  });
+  // Their own deal: kept only with a payment before go-live, and until six months after their own first payment.
+  const liveAt = (await bundlesLiveAt(db)) ?? new Date(8.64e15);
+  const legacy = plan.firstPaidAt && legacyEnrolled(plan.firstPaidAt, liveAt) ? legacyDealOf(plan.firstPaidAt) : null;
+  const kesPerUsd = (await getCardRate(db)).kesPerUsd;
+  const entries = plan.entries.map((e) => ({ amountKes: e.amountKes, at: e.paidAt ?? plan.firstPaidAt ?? new Date() }));
+  const option = (keepsAclsCard: boolean) => {
+    const q = quoteBundle({ choice: { track: "code_ready", blsCard: false, aclsCard: keepsAclsCard }, kesPerUsd, now: new Date(), entries, legacy });
+    const paidKes = plan.paidKes;
+    return {
+      owedKes: q.owedKes, paidKes, balanceKes: Math.max(0, q.owedKes - paidKes), creditKes: Math.max(0, paidKes - q.owedKes),
+      openStage: plan.openedStage, standardKes: q.standardKes, basis: q.basis,
+      next: movedPayment({ paidKes, keepsAclsCard, openedStage: plan.openedStage }),
+    };
+  };
   return {
     status: "available" as const,
     programme: plan.programme,
     paidKes: plan.paidKes,
+    /** Their own deadline for the KES 15,000 price with the AHA ACLS card, or null when they have no such deal. */
+    deadline: legacy ? legacy.deadlineAt.toISOString() : null,
+    standardWithCardKes: option(true).standardKes,
     keep: option(true),
     // Above KES 7,000 the card may already be bought, so dropping it is not offered.
     drop: plan.flags.includes("paid_over_7000_check_card_bought") ? null : option(false),

@@ -33,10 +33,9 @@ export default function CodeReadyHome() {
   const switching = offer.data?.status === "available" || offer.data?.status === "check";
   const input = { paidKes: data.paidKes, features: data.features, hasTeam: !!data.team, steps: list };
   const action = homeAction(input);
-  const legacyPay = data.legacy?.pay ?? null;
-  const payText = data.legacy ? legacyPay?.wording : data.nextStep;
-  const payCard = payText ? (
-    <CodeReadyPayCard key={data.paidKes} nextStepText={payText} paidKes={data.paidKes} range={legacyPay ?? undefined}
+  const payText = data.nextStep;
+  const payCard = payText && data.payRange ? (
+    <CodeReadyPayCard key={`${data.paidKes}-${data.bundle.key}`} nextStepText={payText} paidKes={data.paidKes} range={data.payRange} hasCard={data.bundle.hasCard}
       onPaid={() => { utils.codeReady.me.invalidate(); utils.codeReady.mySteps.invalidate(); }} />
   ) : null;
 
@@ -44,6 +43,9 @@ export default function CodeReadyHome() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Code Ready</h1>
       {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
+
+      {/* A new learner picks their bundle before the first payment. */}
+      {data.paidKes === 0 && !switching ? <CodeReadyAddOns canBuy /> : null}
 
       <section aria-label="Your next step" className="space-y-4">
         {switching ? <CodeReadySwitchCard /> : action.kind === "pay" ? payCard : action.kind === "team" ? (
@@ -65,7 +67,7 @@ export default function CodeReadyHome() {
       </ol>
 
       {/* A switched learner can still owe money after everything they need is open. */}
-      {!switching && action.kind !== "pay" && legacyPay ? payCard : null}
+      {!switching && action.kind !== "pay" && data.payRange ? payCard : null}
 
       {data.team ? (
         <Card>
@@ -86,9 +88,9 @@ export default function CodeReadyHome() {
         <summary className="cursor-pointer text-sm font-medium">All my steps, ResusPass and AHA eCards</summary>
         <div className="mt-3 space-y-4">
           <CodeReadyStepsCard />
-          {data.team && !(action.kind === "step" && action.step.key === "hands-on") ? <CodeReadyHandsOnCard /> : null}
+          {!(action.kind === "step" && action.step.key === "hands-on") ? <CodeReadyHandsOnCard /> : null}
           <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
-          <CodeReadyAddOns canBuy={data.paidKes > 0} />
+          {data.paidKes > 0 ? <CodeReadyAddOns canBuy /> : null}
         </div>
       </details>
     </div>

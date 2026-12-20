@@ -68,6 +68,14 @@ export function CodeReadySwitchCard() {
           {option(true, "Keep the AHA ACLS eCard", data.keep.owedKes)}
           {data.drop ? option(false, "Without the AHA ACLS eCard", data.drop.owedKes) : null}
         </fieldset>
+        {data.deadline ? (
+          <p data-testid="switch-deadline">
+            Your price with the AHA ACLS card is {kes(data.keep.owedKes)} if you pay it in full by <strong>{new Date(data.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" })}</strong> (six months after your first payment). After that date what is left moves to the standard {kes(data.standardWithCardKes)}. There is no monthly minimum.
+          </p>
+        ) : (
+          <p>The AHA ACLS card is {kes(data.keep.owedKes)} in total at today's prices.</p>
+        )}
+        <p>The AHA BLS card was never part of your plan. Your Paeds Resus BLS certificate stays free; if you also want the AHA BLS card, add it for the standard price on your Code Ready page.</p>
         <p>
           {chosen.balanceKes > 0 ? `${kes(chosen.balanceKes)} left to pay, in any amounts.` : "Nothing more to pay."}
           {chosen.creditKes > 0 ? ` ${kes(chosen.creditKes)} stays as credit on your account.` : ""}
