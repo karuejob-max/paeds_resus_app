@@ -74,11 +74,16 @@ const SHOCK_POOR = "The AED said no shock is advised, so it will not deliver one
 const noShock = (b: BlsScenarioDef): BlsScenarioDef => {
   const aed = stageOf(b, "aed");
   const needs = aed.needs.filter((r) => r.id !== "shock").map((r) => (r.id === "analyse" ? { ...r, response: "No one touches the patient. The AED says: “No shock advised. Continue CPR.”", shows: [AED_NO_SHOCK] } : r));
-  const afterStage = patchStage(patchStage(b, "aed", { needs, notNeeded: { deliver_shock: "The AED has not advised a shock, so it will not deliver one. Wait for it to finish analysing." } }), "after", {
+  const withAed = patchStage(patchStage(b, "aed", { needs, notNeeded: { deliver_shock: "The AED has not advised a shock, so it will not deliver one. Wait for it to finish analysing." } }), "after", {
+    title: "After the analysis",
     intro: `The AED says no shock is advised and tells you to carry on with CPR. ${b.who} is still unresponsive.`,
     poor: { deliver_shock: SHOCK_POOR },
   });
-  return afterStage;
+  // The handover must not claim a shock that was never advised.
+  const handover = withAed.stages.find((st) => st.id === "handover");
+  if (!handover) return withAed;
+  const fixed = handover.needs.map((r) => ({ ...r, response: r.response.replace(/one shock/i, "no shock advised") }));
+  return patchStage(withAed, "handover", { needs: fixed });
 };
 const NO_SHOCK_SUMMARY = "The AED analyses and advises NO shock. The shock step is removed; the learner must resume compressions at once, and pressing for a shock is a poor choice (-10, once).";
 const NO_SHOCK_DEBRIEF = "This time the AED advised no shock. The right move was to carry on with compressions at once: a shock was never going to be delivered, and pressing for one only costs seconds.";

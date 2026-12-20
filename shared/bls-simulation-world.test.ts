@@ -212,4 +212,13 @@ describe("BLS twists: the patient is not always the same", () => {
     const s = replayBlsRun("adult-witnessed-collapse", ["scene_safety", "check_responsive", "call_emergency", "send_for_aed", "check_breathing_pulse"]);
     expect(blsReadingChecks(s)).toEqual([]);
   });
+
+  it("a no-shock case never talks about a shock that was not delivered", () => {
+    for (const id of ["adult-witnessed-collapse", "child-two-rescuer-arrest", "infant-lone-rescuer-arrest", "pregnant-woman-arrest"] as const) {
+      const def = getBlsScenario(id, "no-shock");
+      const text = JSON.stringify(def.stages.filter((st) => st.id === "handover" || st.id === "after"));
+      expect(text.toLowerCase()).not.toContain("one shock");
+      expect(def.stages.find((st) => st.id === "after")?.title).toBe("After the analysis");
+    }
+  });
 });

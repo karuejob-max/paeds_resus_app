@@ -9,7 +9,7 @@ export function challengePreview(token: string): { title: string; description: s
   if (!claim) return null;
   return {
     title: `Can you beat ${claim.score}%? Run my code`,
-    description: `A colleague ran this code in ${time(claim.seconds)} and scored ${claim.score}%. Same patient, no signup, about two minutes. Paeds Resus: practical life-support training for Kenyan hospitals.`,
+    description: `A colleague ran this code in ${time(claim.seconds)} and scored ${claim.score}%. Same emergency, no signup, about two minutes. Paeds Resus: practical life-support training for Kenyan hospitals.`,
   };
 }
 
@@ -19,7 +19,7 @@ export function blsChallengePreview(token: string): { title: string; description
   if (!claim) return null;
   return {
     title: `Can you beat ${claim.score}%? BLS challenge`,
-    description: `A colleague scored ${claim.score}% on this life-saving situation. Same patient, no signup, about two minutes. Paeds Resus: practical life-support training for Kenyan hospitals.`,
+    description: `A colleague scored ${claim.score}% on this life-saving situation. Same emergency, no signup, about two minutes. Paeds Resus: practical life-support training for Kenyan hospitals.`,
   };
 }
 

@@ -182,7 +182,7 @@ export function BlsRoom({ scenarioId, initialActions, initialVariant, avoidVaria
                 <p className="font-semibold">Reading the patient</p>
                 <ul className="mt-1 space-y-1">
                   {reading.map((c) => (
-                    <li key={c.label} className="flex gap-2"><span aria-hidden>{c.good ? "✅" : "❌"}</span><span><strong>{c.label}: {c.value}.</strong> <span className="text-slate-600">{c.next}</span></span></li>
+                    <li key={c.label} className="flex gap-2"><span aria-hidden>{c.good ? "✅" : "❌"}</span><span><strong>{c.label}: {c.value.replace(/[.]$/, "")}.</strong> <span className="text-slate-600">{c.next}</span></span></li>
                   ))}
                 </ul>
               </div>
