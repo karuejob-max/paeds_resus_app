@@ -22,6 +22,7 @@ const ALLOWED_PUBLIC = new Set<string>([
   "codeReady.pagesOpen",
   "codeReady.oldProgrammes",
   "codeReady.inviter",
+  "codeReady.publicReadiness",
   "auth.register",
   "auth.requestPasswordReset",
   "auth.resetPassword",
