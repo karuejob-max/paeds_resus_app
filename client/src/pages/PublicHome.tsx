@@ -106,7 +106,7 @@ export default function PublicHome() {
               <div>
                 <div className="flex flex-wrap gap-3">
                   <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
-                    <Link href="/code-ready">Get my ward Code Ready</Link>
+                    <Link href="/code-ready">Get my team Code Ready</Link>
                   </Button>
                 </div>
               </div>

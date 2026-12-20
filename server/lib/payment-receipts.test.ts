@@ -40,7 +40,7 @@ describe("Code Ready receipt", () => {
   it("points at the team page and the next step, without the NERP or IERP invitation", () => {
     const mail = buildThankYouEmail(receipt, { baseUrl: "https://example.test", code: "X", referrals: 0 });
     expect(mail.text).toContain("https://example.test/code-ready/team");
-    expect(mail.html).toContain("Bring a colleague into your cohort");
+    expect(mail.html).toContain("Bring a colleague into your team");
     expect(mail.html).toContain("KES 2,000 opens ACLS");
     expect(mail.text).not.toContain("nerp-acls");
     expect(mail.html).not.toContain("nerp-acls");

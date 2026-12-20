@@ -122,9 +122,9 @@ export type CodeReadyStage = {
 
 export const CODE_READY_LADDER: readonly CodeReadyStage[] = [
   {
-    stage: 1, paymentKes: 1_000, cumulativeKes: 1_000, title: "Join your cohort and start BLS",
+    stage: 1, paymentKes: 1_000, cumulativeKes: 1_000, title: "Join your team and start BLS",
     opens: ["join_cohort", "bls_coursework", "bls_simulations"],
-    nextStepWording: "KES 1,000 starts your BLS and puts you in your cohort.",
+    nextStepWording: "KES 1,000 starts your BLS and puts you in your team.",
   },
   {
     stage: 2, paymentKes: 2_000, cumulativeKes: 3_000, title: "ACLS coursework",
@@ -143,8 +143,8 @@ export const CODE_READY_LADDER: readonly CodeReadyStage[] = [
   },
 ];
 
-export const CODE_READY_PUBLIC_WORDING = "Get your ward Code Ready, starting with KES 1,000. KES 7,000 in total, paid as you go.";
-export const CODE_READY_SHARE_PROMPT = "Bring a colleague into your cohort";
+export const CODE_READY_PUBLIC_WORDING = "Get your team Code Ready, starting with KES 1,000. KES 7,000 in total, paid as you go.";
+export const CODE_READY_SHARE_PROMPT = "Bring a colleague into your team";
 export const CODE_READY_TEAM_REMINDER = "Your team is at the simulations. KES 2,000 lets you join them.";
 
 const money = (kes: number) => `KES ${kes.toLocaleString("en-US")}`;
