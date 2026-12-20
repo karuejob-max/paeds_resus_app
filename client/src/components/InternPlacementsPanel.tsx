@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RevealOnOpen } from "@/components/RevealOnOpen";
 import { toast } from "sonner";
 import { GraduationCap } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -57,11 +58,11 @@ export function InternPlacementsPanel({ institutionId, departmentId, canPlace }:
           ))}
         </ul>
         <div className="flex flex-wrap gap-2">
-          {canPlace ? <Button size="sm" onClick={() => setAdding(open => !open)}>{adding ? "Close" : "Place an intern"}</Button> : null}
+          {canPlace ? <Button size="sm" aria-expanded={adding} onClick={() => setAdding(open => !open)}>{adding ? "Close" : "Place an intern"}</Button> : null}
           <Button size="sm" variant="outline" onClick={() => setShowPast(v => !v)}>{showPast ? "Hide past rotations" : "Show past rotations"}</Button>
         </div>
         {adding ? (
-          <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2">
+          <RevealOnOpen className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2">
             {!departmentId ? (
               <label className="text-sm sm:col-span-2">Department
                 <select className={field} value={form.departmentId} onChange={e => setForm({ ...form, departmentId: e.target.value, supervisorStaffMemberId: "" })}>
@@ -86,9 +87,9 @@ export function InternPlacementsPanel({ institutionId, departmentId, canPlace }:
               </select>
             </label>
             <div className="sm:col-span-2">
-              <Button size="sm" disabled={!ready || create.isPending} onClick={() => create.mutate({ institutionId, staffMemberId: Number(form.staffMemberId), departmentId: Number(pickDept), startDate: form.startDate, endDate: form.endDate, supervisorStaffMemberId: form.supervisorStaffMemberId ? Number(form.supervisorStaffMemberId) : undefined })}>Save placement</Button>
+              <Button size="sm" loading={create.isPending} disabled={!ready} onClick={() => create.mutate({ institutionId, staffMemberId: Number(form.staffMemberId), departmentId: Number(pickDept), startDate: form.startDate, endDate: form.endDate, supervisorStaffMemberId: form.supervisorStaffMemberId ? Number(form.supervisorStaffMemberId) : undefined })}>Save placement</Button>
             </div>
-          </div>
+          </RevealOnOpen>
         ) : null}
       </CardContent>
     </Card>
