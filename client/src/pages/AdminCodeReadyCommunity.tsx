@@ -27,11 +27,29 @@ export default function AdminCodeReadyCommunity() {
   const sessions = trpc.community.adminListSessions.useQuery({ programmeId });
   const registrations = trpc.community.adminListRegistrations.useQuery({});
   const analytics = trpc.community.adminAnalytics.useQuery({});
-  const createProgramme = trpc.community.adminCreateProgramme.useMutation({
-    onSuccess: () => programmes.refetch(),
+  const selectedProgramme = programmes.data?.find(p => p.id === programmeId);
+  const createProgramme = trpc.community.adminCreateActivationDraft.useMutation({
+    onSuccess: result => {
+      setProgrammeId(result.id);
+      programmes.refetch();
+    },
   });
-  const materialize = trpc.community.adminMaterialize.useMutation({
-    onSuccess: () => sessions.refetch(),
+  const readiness = trpc.community.adminProgrammeActivationReadiness.useQuery(
+    { programmeId: programmeId! },
+    { enabled: Boolean(programmeId) && selectedProgramme?.status === "draft" }
+  );
+  const prepareActivation = trpc.community.adminPrepareActivation.useMutation({
+    onSuccess: () => {
+      sessions.refetch();
+      readiness.refetch();
+    },
+  });
+  const publish = trpc.community.adminPublishProgramme.useMutation({
+    onSuccess: async () => {
+      await programmes.refetch();
+      await sessions.refetch();
+      await readiness.refetch();
+    },
   });
   const meet = trpc.community.adminUpdateMeet.useMutation({
     onSuccess: () => sessions.refetch(),
@@ -43,14 +61,7 @@ export default function AdminCodeReadyCommunity() {
     {},
     { enabled: false }
   );
-  const [newProgramme, setNewProgramme] = useState({
-    slug: "code-ready-community-2026",
-    name: "National Code Ready Simulation Community",
-    startsOn: "2026-12-28",
-    endsOn: "2027-01-27",
-  });
   const [meetUrls, setMeetUrls] = useState<Record<number, string>>({});
-  const selectedProgramme = programmes.data?.find(p => p.id === programmeId);
   const download = async () => {
     const result = await exportQuery.refetch();
     if (result.data) {
@@ -168,56 +179,18 @@ export default function AdminCodeReadyCommunity() {
             ))}
             <div className="space-y-3 border-t pt-4">
               <p className="text-sm font-medium">Create programme</p>
-              <Input
-                placeholder="Programme name"
-                value={newProgramme.name}
-                onChange={e =>
-                  setNewProgramme({ ...newProgramme, name: e.target.value })
-                }
-              />
-              <Input
-                placeholder="Stable slug"
-                value={newProgramme.slug}
-                onChange={e =>
-                  setNewProgramme({ ...newProgramme, slug: e.target.value })
-                }
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  type="date"
-                  value={newProgramme.startsOn}
-                  onChange={e =>
-                    setNewProgramme({
-                      ...newProgramme,
-                      startsOn: e.target.value,
-                    })
-                  }
-                />
-                <Input
-                  type="date"
-                  value={newProgramme.endsOn}
-                  onChange={e =>
-                    setNewProgramme({ ...newProgramme, endsOn: e.target.value })
-                  }
-                />
-              </div>
+              <p className="rounded-lg bg-muted/50 p-3 text-sm">
+                The approved programme metadata and 15-session manifest are fixed on the server. This control creates only a private draft.
+              </p>
               <Button
                 className="w-full"
                 disabled={createProgramme.isPending}
                 onClick={() =>
-                  createProgramme.mutate({
-                    ...newProgramme,
-                    status: "published",
-                    recurrenceFrequency: "weekly",
-                    recurrenceWeekday: 1,
-                    recurrenceInterval: 1,
-                    description:
-                      "Free live paediatric emergency simulations for healthcare professionals across Kenya.",
-                  })
+                  createProgramme.mutate()
                 }
               >
                 <Plus className="mr-2 h-4 w-4" />
-                Create and publish
+                Create private draft
               </Button>
             </div>
           </CardContent>
@@ -236,30 +209,17 @@ export default function AdminCodeReadyCommunity() {
                       : "Select a programme"}
                   </CardDescription>
                 </div>
-                {selectedProgramme ? (
+                {selectedProgramme?.status === "draft" ? (
                   <Button
                     size="sm"
                     onClick={async () => {
-                      const range = {
-                        programmeId: selectedProgramme.id,
-                        from: new Date(
-                          `${selectedProgramme.startsOn}T00:00:00`
-                        ),
-                        until: new Date(`${selectedProgramme.endsOn}T23:59:59`),
-                        startsHour: 17,
-                        durationMinutes: 60,
-                      };
-                      await Promise.all(
-                        [1, 2, 3].map(weekday =>
-                          materialize.mutateAsync({ ...range, weekday })
-                        )
-                      );
-                      await sessions.refetch();
+                      await prepareActivation.mutateAsync({ programmeId: selectedProgramme.id });
+                      await readiness.refetch();
                     }}
-                    disabled={materialize.isPending}
+                    disabled={prepareActivation.isPending}
                   >
                     <RefreshCw className="mr-2 h-4 w-4" />
-                    Materialize Mon–Wed
+                    Prepare approved 15 sessions
                   </Button>
                 ) : null}
               </div>
@@ -321,6 +281,39 @@ export default function AdminCodeReadyCommunity() {
               ) : null}
             </CardContent>
           </Card>
+          {selectedProgramme?.status === "draft" ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Publication readiness</CardTitle>
+                <CardDescription>
+                  Server validation is authoritative. Published Meet URLs are publicly visible and are not registration-gated.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {readiness.data?.blockers.length ? (
+                  <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">
+                    {readiness.data.blockers.map(blocker => <li key={blocker}>{blocker}</li>)}
+                  </ul>
+                ) : readiness.data ? (
+                  <p className="text-sm text-emerald-700">All 15 sessions and unique Meet links pass server validation.</p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Prepare the approved sessions, save all Meet links, then run readiness validation.</p>
+                )}
+                <Button
+                  className="w-full"
+                  disabled={!readiness.data?.canPublish || publish.isPending}
+                  onClick={() => {
+                    if (!readiness.data?.canPublish || !readiness.data.fingerprint) return;
+                    if (!window.confirm("I confirm that the approved 15 sessions are complete, each has a unique Meet link, and I authorize public publication. Meet URLs will be publicly visible.")) return;
+                    publish.mutate({ programmeId: selectedProgramme.id, confirmation: true, fingerprint: readiness.data.fingerprint });
+                  }}
+                >
+                  Publish after explicit confirmation
+                </Button>
+                {publish.error ? <p className="text-sm text-destructive">{publish.error.message}</p> : null}
+              </CardContent>
+            </Card>
+          ) : null}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Attendance desk</CardTitle>
