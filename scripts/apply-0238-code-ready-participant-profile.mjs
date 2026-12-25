@@ -102,7 +102,7 @@ try {
       ["facilityNameAtAttendance", "VARCHAR(255) NULL"], ["facilityCodeAtAttendance", "VARCHAR(64) NULL"],
       ["facilityCountyAtAttendance", "VARCHAR(120) NULL"], ["kmhflFacilityIdAtAttendance", "INT NULL"],
       ["affiliationLabelAtAttendance", "VARCHAR(255) NULL"],
-      ["attributionSource", "ENUM('community_registration','unresolved') NOT NULL DEFAULT 'community_registration'"],
+      ["attributionSource", "ENUM('community_registration','unresolved') NOT NULL DEFAULT 'unresolved'"],
       ["attributionSnapshotAvailability", "ENUM('available','legacy_unavailable') NOT NULL DEFAULT 'legacy_unavailable'"],
       ["attributionSourceId", "BIGINT NULL"], ["snapshotVersion", "VARCHAR(32) NOT NULL DEFAULT 'code-ready-profile-v1'"],
       ["attributedAt", "TIMESTAMP NULL"], ["attendanceAttributionKey", "VARCHAR(128) NULL"],
@@ -114,7 +114,7 @@ try {
       if (Number(ambiguous[0]?.n ?? 0) > 0) {
         throw new Error("[0238] Refusing to rewrite paid_enrolment community attendance rows; resolve them explicitly first.");
       }
-      await conn.query("ALTER TABLE codeReadyCommunityAttendance MODIFY attributionSource ENUM('community_registration','unresolved') NOT NULL DEFAULT 'community_registration'");
+      await conn.query("ALTER TABLE codeReadyCommunityAttendance MODIFY attributionSource ENUM('community_registration','unresolved') NOT NULL DEFAULT 'unresolved'");
     }
     await addIndex(conn, "codeReadyCommunityAttendance", "cr_community_attendance_attr_key_uq", "(`attendanceAttributionKey`)", true);
   }

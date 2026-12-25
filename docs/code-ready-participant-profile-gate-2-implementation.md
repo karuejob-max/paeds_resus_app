@@ -47,7 +47,16 @@ Passed checks:
 
 The unit tests cover `not_provided`, `not_affiliated`, `self_declared`, unresolved attribution semantics, contradictory affiliation fields, and required explicit community source references.
 
-The database migration and verifier were not run against production. The verifier is `scripts/verify-0238-code-ready-participant-profile.mjs`; it checks required tables, the community attendance enum restriction, revision immutability triggers, and absence of paid community-attendance attribution rows.
+The database migration and verifier were not run against production. The verifier is `scripts/verify-0238-code-ready-participant-profile.mjs`; it checks required tables, the community attendance enum restriction, deterministic ACLS attribution columns, revision immutability triggers, and absence of paid community-attendance attribution rows.
+
+Disposable MariaDB validation was completed against MariaDB 10.11.14 on port 3307; no production database was touched:
+
+- **Existing-state fixture:** representative legacy community registration/attendance, hands-on result, enrolment, user, and ACLS membership rows were migrated successfully. Existing community attendance and paid activity remained `attributionSource=unresolved`, `attributionSnapshotAvailability=legacy_unavailable`, and had no invented source IDs. The ACLS paid snapshot column was added.
+- **Fresh-state fixture:** a database containing only the representative pre-0238 tables and legacy rows passed `db:apply-0238` and `db:verify-0238`; a second apply and verify also passed. Legacy attendance and paid activity were confirmed as `unresolved`, `legacy_unavailable`, with `NULL` source/snapshot IDs.
+- **Ambiguity refusal:** a disposable database with an old community-attendance enum containing `paid_enrolment` and one such row was refused with `Refusing to rewrite paid_enrolment community attendance rows; resolve them explicitly first.` The row and original enum were unchanged.
+- **Service/database behavior:** the profile service emitted `DB_SERVICE_TEST_PASS` with `idempotentReplay=true`, one revision for the repeated idempotency key, and both direct revision update and delete rejected by database triggers. A forced profile-update failure inside the transaction left the current profile, `users` compatibility projection, and revision count unchanged.
+
+The temporary service harness was terminated after emitting its pass result because the application pool did not close; this affected cleanup only, not the assertions or database results. The temporary MariaDB instance is sandbox-only and must be stopped after review.
 
 ## Data safety and deviations
 

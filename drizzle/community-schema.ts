@@ -200,7 +200,7 @@ export const codeReadyCommunityAttendance = mysqlTable(
     facilityCountyAtAttendance: varchar("facilityCountyAtAttendance", { length: 120 }),
     kmhflFacilityIdAtAttendance: int("kmhflFacilityIdAtAttendance"),
     affiliationLabelAtAttendance: varchar("affiliationLabelAtAttendance", { length: 255 }),
-    attributionSource: mysqlEnum("attributionSource", ["community_registration", "unresolved"]).default("community_registration").notNull(),
+    attributionSource: mysqlEnum("attributionSource", ["community_registration", "unresolved"]).default("unresolved").notNull(),
     attributionSnapshotAvailability: mysqlEnum("attributionSnapshotAvailability", ["available", "legacy_unavailable"]).default("legacy_unavailable").notNull(),
     attributionSourceId: bigint("attributionSourceId", { mode: "number" }),
     snapshotVersion: varchar("snapshotVersion", { length: 32 }).default("code-ready-profile-v1").notNull(),
