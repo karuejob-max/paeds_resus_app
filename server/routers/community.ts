@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -230,6 +230,11 @@ async function activationRows(db: ActivationDb | ActivationTx, programmeId: numb
   return lock ? query.for("update") : query;
 }
 
+async function activationMappings(db: ActivationDb | ActivationTx, sessionIds: number[]) {
+  if (!sessionIds.length) return [];
+  return db.select().from(calendarMappings).where(inArray(calendarMappings.sessionId, sessionIds));
+}
+
 function isApprovedActivationProgramme(programme: any) {
   return programme?.slug === APPROVED_PROGRAMME.slug;
 }
@@ -344,7 +349,7 @@ async function lockSessionProgrammeForCommunityWrite(
   return { programme, session: lockedSession, lockedProgrammes };
 }
 
-export function readinessBlockers(programme: any, rows: any[]) {
+export function readinessBlockers(programme: any, rows: any[], mappings: any[] = []) {
   const blockers: string[] = [];
   if (!programme) return ["Programme not found."];
   if (programme.status !== "draft") blockers.push(`Programme status is ${programme.status}, not draft.`);
@@ -377,6 +382,10 @@ export function readinessBlockers(programme: any, rows: any[]) {
       } catch {
         blockers.push(`Session ${item.occurrenceKey} has an invalid Meet URL.`);
       }
+    }
+    const mapping = mappings.find(candidate => candidate.sessionId === row.id && candidate.isCurrent === 1);
+    if (!mapping || mapping.verificationStatus !== "verified") {
+      blockers.push(`Session ${item.occurrenceKey} is missing a verified Calendar mapping.`);
     }
   }
   const meetUrls = rows.map(row => row.meetUrl).filter(Boolean);
@@ -507,7 +516,8 @@ export const communityRouter = router({
       const correlationId = randomUUID();
       const [programme] = await db.select().from(programmes).where(eq(programmes.id, input.programmeId)).limit(1);
       const rows = programme ? await activationRows(db, input.programmeId) : [];
-      const blockers = readinessBlockers(programme, rows);
+      const mappings = await activationMappings(db, rows.map(row => row.id));
+      const blockers = readinessBlockers(programme, rows, mappings);
       try {
         await recordActivationAudit(db, {
           actorUserId: ctx.user.id,
@@ -540,11 +550,12 @@ export const communityRouter = router({
         const result = await runCommunityWriteTransaction(db, async tx => {
           const [programme] = await tx.select().from(programmes).where(eq(programmes.id, input.programmeId)).limit(1).for("update");
           const rows = programme ? await activationRows(tx, input.programmeId, true) : [];
+          const mappings = await activationMappings(tx, rows.map(row => row.id));
           if (!programme) throw new TRPCError({ code: "NOT_FOUND", message: "Programme not found." });
           if (programme.status !== "draft") throw new TRPCError({ code: "CONFLICT", message: "Programme is no longer a draft." });
           const currentFingerprint = activationFingerprint(programme, rows);
           if (currentFingerprint !== input.fingerprint) throw new TRPCError({ code: "CONFLICT", message: "Programme or session data changed; refresh readiness before publishing." });
-          const blockers = readinessBlockers(programme, rows);
+          const blockers = readinessBlockers(programme, rows, mappings);
           if (blockers.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Publication blocked: ${blockers.join(" ")}` });
           await recordActivationAudit(tx, {
             actorUserId: ctx.user.id,

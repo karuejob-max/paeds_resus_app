@@ -21,6 +21,7 @@ const dt = (value: Date | string | null | undefined) =>
         timeZone: "Africa/Nairobi",
       }).format(new Date(value))
     : "—";
+const APPROVED_CALENDAR_ID = "0f2e5c83a5ca97a24ef90950ced1a6a3fdb7fc3b512dc8c67a8857e415c739bb@group.calendar.google.com";
 export default function AdminCodeReadyCommunity() {
   const programmes = trpc.community.adminListProgrammes.useQuery();
   const [programmeId, setProgrammeId] = useState<number | undefined>();
@@ -69,6 +70,11 @@ export default function AdminCodeReadyCommunity() {
     { enabled: false }
   );
   const [meetUrls, setMeetUrls] = useState<Record<number, string>>({});
+  const [calendarMappings, setCalendarMappings] = useState<Record<number, { eventId: string; meetCode: string }>>({});
+  const setCalendarMapping = trpc.community.adminSetCalendarMapping.useMutation();
+  const verifyCalendarMapping = trpc.community.adminVerifyCalendarMapping.useMutation({
+    onSuccess: () => readiness.refetch(),
+  });
   const download = async () => {
     const result = await exportQuery.refetch();
     if (result.data) {
@@ -278,6 +284,43 @@ export default function AdminCodeReadyCommunity() {
                       <Link2 className="mr-2 h-4 w-4" />
                       Save Meet link
                     </Button>
+                  </div>
+                  <div className="mt-3 rounded-lg border border-dashed p-3">
+                    <Label className="text-xs">Authoritative Google Calendar mapping</Label>
+                    <p className="mb-2 text-xs text-muted-foreground">Enter the exact event ID from Google Calendar and verify it before publication.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Input
+                        className="min-w-[220px] flex-1"
+                        placeholder="Google Calendar event ID"
+                        value={calendarMappings[row.session.id]?.eventId ?? ""}
+                        onChange={e => setCalendarMappings({ ...calendarMappings, [row.session.id]: { eventId: e.target.value, meetCode: calendarMappings[row.session.id]?.meetCode ?? "" } })}
+                      />
+                      <Input
+                        className="min-w-[160px]"
+                        placeholder="Meet code"
+                        value={calendarMappings[row.session.id]?.meetCode ?? ""}
+                        onChange={e => setCalendarMappings({ ...calendarMappings, [row.session.id]: { eventId: calendarMappings[row.session.id]?.eventId ?? "", meetCode: e.target.value } })}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={setCalendarMapping.isPending || verifyCalendarMapping.isPending || !calendarMappings[row.session.id]?.eventId || !calendarMappings[row.session.id]?.meetCode}
+                        onClick={async () => {
+                          const mapping = calendarMappings[row.session.id];
+                          if (!mapping) return;
+                          const created = await setCalendarMapping.mutateAsync({
+                            sessionId: row.session.id,
+                            calendarId: APPROVED_CALENDAR_ID,
+                            calendarEventId: mapping.eventId,
+                            expectedMeetCode: mapping.meetCode,
+                            reason: "Code Ready Community launch mapping",
+                          });
+                          await verifyCalendarMapping.mutateAsync({ mappingId: created.mappingId });
+                        }}
+                      >
+                        Verify Calendar event
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ))}
