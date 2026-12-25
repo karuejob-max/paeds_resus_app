@@ -292,6 +292,7 @@ export function getNavModel(opts: {
     primary: [
       RESUS_ITEM,
       { id: "preparedness", label: "Preparedness", href: "/hospital-preparedness", icon: Landmark },
+      { id: "code-ready-sessions", label: "Free Code Ready sessions", href: "/code-ready-community", icon: Users, description: "BLS and ACLS readiness for individuals and hospital teams" },
       { id: "training", label: "Training", href: "/training", icon: GraduationCap },
       { id: "for-providers", label: "Providers", href: "/for-providers", icon: Stethoscope },
       { id: "for-parents", label: "Parents", href: "/for-parents", icon: Baby },

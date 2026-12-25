@@ -108,6 +108,9 @@ export default function PublicHome() {
                   <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
                     <Link href="/code-ready">Get my team Code Ready</Link>
                   </Button>
+                  <Button asChild size="lg" variant="outline" className="w-full border-white/40 bg-transparent text-white hover:bg-white/10 sm:w-auto">
+                    <Link href="/code-ready-community">Free BLS &amp; ACLS readiness sessions</Link>
+                  </Button>
                 </div>
               </div>
               <div>

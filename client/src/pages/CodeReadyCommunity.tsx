@@ -39,9 +39,9 @@ const fmt = (value: Date | string | null | undefined) =>
 
 export default function CodeReadyCommunity() {
   usePageMeta({
-    title: "Code Ready Community simulations — Paeds Resus",
+    title: "Free BLS & ACLS readiness sessions — Paeds Resus",
     description:
-      "Free live paediatric emergency simulations for healthcare professionals across Kenya.",
+      "Free Code Ready readiness sessions for healthcare professionals and hospital teams across Kenya.",
     path: "/code-ready-community",
   });
   const sessions = trpc.community.listSessions.useQuery({ from: new Date() });
@@ -89,15 +89,16 @@ export default function CodeReadyCommunity() {
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
         <header className="mx-auto max-w-3xl text-center">
           <Badge variant="outline" className="mb-4">
-            National Code Ready Simulation Community
+            Code Ready readiness sessions
           </Badge>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">
-            Practise paediatric emergencies together
+            Build hospital readiness together
           </h1>
           <p className="mt-4 text-base leading-7 text-muted-foreground sm:text-lg">
-            Free, live online clinical simulations for healthcare professionals
-            across Kenya. Join on Monday, Tuesday, or Wednesday evenings. This
-            is a simulation community, not formal BLS/ACLS certification.
+            Free online readiness sessions for individuals and hospital teams
+            across Kenya. Practise BLS and ACLS readiness together on Monday,
+            Tuesday, or Wednesday evenings. PALS and NRP are bonus pathways in
+            Code Ready; these sessions are not formal certification.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Badge variant="secondary">
@@ -113,7 +114,7 @@ export default function CodeReadyCommunity() {
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           <Card>
             <CardHeader>
-              <CardTitle>Upcoming simulations</CardTitle>
+              <CardTitle>Upcoming readiness sessions</CardTitle>
               <CardDescription>
                 Select one session. You can register for more than one.
               </CardDescription>
@@ -211,6 +212,13 @@ export default function CodeReadyCommunity() {
                   >
                     Register for another session
                   </Button>
+                  <Button asChild className="w-full">
+                    <a href="/code-ready?source=community">See how Code Ready works</a>
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Code Ready brings together BLS and ACLS for individual and
+                    hospital team readiness, with PALS and NRP as bonus pathways.
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -307,7 +315,7 @@ export default function CodeReadyCommunity() {
                       >
                         {register.isPending
                           ? "Registering…"
-                          : "Register for this simulation"}
+                          : "Reserve my free session"}
                       </Button>
                       <p className="text-xs text-muted-foreground">
                         Registration is not conditional on marketing consent. We
