@@ -19,15 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import { usePageMeta } from "@/hooks/usePageMeta";
-
-const categories = [
-  "Nurse",
-  "Doctor",
-  "Clinical officer",
-  "Paramedic",
-  "Student",
-  "Other",
-];
+import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
 const fmt = (value: Date | string | null | undefined) =>
   value
     ? new Intl.DateTimeFormat("en-KE", {
@@ -46,13 +38,16 @@ export default function CodeReadyCommunity() {
   });
   const sessions = trpc.community.listSessions.useQuery({ from: new Date() });
   const register = trpc.community.registerGuest.useMutation();
+  const recordInterest = trpc.community.recordInterest.useMutation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [done, setDone] = useState<number | null>(null);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
     email: "",
-    professionalCategory: "Nurse",
+    cadre: "",
+    cadreOther: "",
+    subSpecialty: "",
     county: "",
     institution: "",
     promotionalConsent: false,
@@ -68,9 +63,14 @@ export default function CodeReadyCommunity() {
     register.mutate(
       {
         sessionId: selected.session.id,
-        ...form,
+        fullName: form.fullName,
+        phone: form.phone,
         email: form.email || undefined,
+        professionalCategory: form.cadre,
+        cadreOther: form.cadreOther || form.subSpecialty || undefined,
+        county: form.county,
         institution: form.institution || undefined,
+        promotionalConsent: form.promotionalConsent,
         campaignSource:
           new URLSearchParams(window.location.search).get("utm_source") ??
           undefined,
@@ -80,6 +80,11 @@ export default function CodeReadyCommunity() {
         campaignName:
           new URLSearchParams(window.location.search).get("utm_campaign") ??
           undefined,
+        campaignContent:
+          new URLSearchParams(window.location.search).get("utm_content") ??
+          undefined,
+        referralCode:
+          new URLSearchParams(window.location.search).get("ref") ?? undefined,
       },
       { onSuccess: result => setDone(result.registrationId) }
     );
@@ -215,9 +220,26 @@ export default function CodeReadyCommunity() {
                   <Button asChild className="w-full">
                     <a href="/code-ready?source=community">See how Code Ready works</a>
                   </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={recordInterest.isPending}
+                    onClick={() =>
+                      recordInterest.mutate({
+                        registrationId: done,
+                        interestStatus: "interested",
+                      })
+                    }
+                  >
+                    {recordInterest.isPending
+                      ? "Saving…"
+                      : "I want to learn more about Code Ready"}
+                  </Button>
                   <p className="text-xs text-muted-foreground">
                     Code Ready brings together BLS and ACLS for individual and
                     hospital team readiness, with PALS and NRP as bonus pathways.
+                    Claiming this participation later lets Paeds Resus connect
+                    your community history to your learning journey.
                   </p>
                 </div>
               ) : (
@@ -258,18 +280,15 @@ export default function CodeReadyCommunity() {
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label>Professional category *</Label>
-                          <select
-                            className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                            value={form.professionalCategory}
-                            onChange={e =>
-                              set("professionalCategory", e.target.value)
-                            }
-                          >
-                            {categories.map(c => (
-                              <option key={c}>{c}</option>
-                            ))}
-                          </select>
+                          <Label>Professional cadre *</Label>
+                          <CadreProgressiveSelector
+                            value={form.cadre}
+                            onChange={value => set("cadre", value)}
+                            cadreOtherValue={form.cadreOther}
+                            onCadreOtherChange={value => set("cadreOther", value)}
+                            subSpecialtyValue={form.subSpecialty}
+                            onSubSpecialtyChange={value => set("subSpecialty", value)}
+                          />
                         </div>
                         <div className="space-y-1.5">
                           <Label>County *</Label>
@@ -309,6 +328,7 @@ export default function CodeReadyCommunity() {
                           register.isPending ||
                           !form.fullName ||
                           !form.phone ||
+                          !form.cadre ||
                           !form.county
                         }
                         onClick={submit}

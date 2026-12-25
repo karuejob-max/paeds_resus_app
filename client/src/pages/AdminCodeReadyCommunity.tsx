@@ -26,6 +26,7 @@ export default function AdminCodeReadyCommunity() {
   const [programmeId, setProgrammeId] = useState<number | undefined>();
   const sessions = trpc.community.adminListSessions.useQuery({ programmeId });
   const registrations = trpc.community.adminListRegistrations.useQuery({});
+  const analytics = trpc.community.adminAnalytics.useQuery({});
   const createProgramme = trpc.community.adminCreateProgramme.useMutation({
     onSuccess: () => programmes.refetch(),
   });
@@ -80,6 +81,61 @@ export default function AdminCodeReadyCommunity() {
           Export registrations
         </Button>
       </header>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Participant progression analytics</CardTitle>
+          <CardDescription>
+            Default window: last 90 days. Paid conversion is counted only for
+            explicitly claimed user identities. Unresolved and unlinked records
+            remain visible rather than being counted as zero conversions.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-4">
+            {[
+              ["Linked participants", analytics.data?.coverage.linkedCommunityParticipants ?? 0],
+              ["Unclaimed registrations", analytics.data?.coverage.unclaimedRegistrations ?? 0],
+              ["Unlinked paid learners", analytics.data?.coverage.unlinkedPaidLearners ?? 0],
+              ["Unresolved cadres", analytics.data?.coverage.unresolvedClassifications ?? 0],
+            ].map(([label, value]) => (
+              <div key={String(label)} className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="mt-1 text-xl font-semibold">{value}</p>
+              </div>
+            ))}
+          </div>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="bg-muted/50 text-left">
+                <tr>
+                  <th className="p-3">Canonical cadre</th>
+                  <th className="p-3">Registrations</th>
+                  <th className="p-3">Attendees</th>
+                  <th className="p-3">Interest</th>
+                  <th className="p-3">Paid ≤90d</th>
+                  <th className="p-3">Completed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.data?.rows.map(row => (
+                  <tr key={row.groupLabel} className="border-t">
+                    <td className="p-3 font-medium">
+                      {row.groupLabel === "__unresolved__"
+                        ? "Unresolved legacy classification"
+                        : row.groupLabel}
+                    </td>
+                    <td className="p-3">{row.registrations}</td>
+                    <td className="p-3">{row.uniqueAttendees}</td>
+                    <td className="p-3">{row.interestedParticipants}</td>
+                    <td className="p-3">{row.paidWithin90Days}</td>
+                    <td className="p-3">{row.completedTraining}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
       <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
         <Card>
           <CardHeader>
