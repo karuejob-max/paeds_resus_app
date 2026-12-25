@@ -26,6 +26,14 @@ describe("PALS practice situations", () => {
     expect(new Set(grouped)).toEqual(new Set(Object.keys(PALS_ACTION_LABELS)));
   });
 
+  it("exposes handover in its own group rather than implying post-ROSC care", () => {
+    const handoverGroup = PALS_ACTION_GROUPS.find((g) => g.title === "Handover");
+    const postRoscGroup = PALS_ACTION_GROUPS.find((g) => g.title === "After the pulse returns");
+    expect(handoverGroup?.actions).toEqual(["handover"]);
+    expect(postRoscGroup?.actions).not.toContain("handover");
+    expect(PALS_ACTION_LABELS.handover).toMatch(/Hand over clearly/i);
+  });
+
   it("never marks an action harmful where the same situation requires it", () => {
     for (const def of PALS_SCENARIOS) {
       const required = new Set(def.stages.flatMap((s) => s.needs.flatMap((n) => n.accepts)));
@@ -80,6 +88,28 @@ describe("PALS practice situations", () => {
     for (let i = 0; i < 6; i++) state = waitInPalsSimulation(state);
     expect(state.stageId).toBe("tiring");
     expect(state.visited).toContain("tiring");
+  });
+
+  it("severe asthma reaches a required handover stage and finishes when handover is dispatched", () => {
+    const def = PALS_SCENARIOS.find((s) => s.id === "severe-asthma")!;
+    const handover = def.stages.find((s) => s.id === "handover");
+    expect(handover?.needs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ accepts: ["handover"] }),
+    ]));
+
+    const state = replayPalsRun("severe-asthma", cleanRun("severe-asthma"));
+    expect(state.finished).toBe(true);
+    expect(state.visited).toContain("handover");
+    expect(state.completed).toContain("handover.hand");
+    expect(scorePalsSimulation(state)).toMatchObject({ score: 100, passed: true });
+  });
+
+  it("keeps post-ROSC actions available without putting handover back in that group", () => {
+    const postRoscGroup = PALS_ACTION_GROUPS.find((g) => g.title === "After the pulse returns")!;
+    expect(postRoscGroup.actions).toEqual(expect.arrayContaining([
+      "secure_tube", "titrate_o2", "normal_ventilation", "treat_bp", "temp_control", "cause_and_transfer",
+    ]));
+    expect(postRoscGroup.actions).not.toContain("handover");
   });
 
   it("scores the same on replay as on the live run (the server replays the actions)", () => {
