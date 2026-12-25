@@ -11275,6 +11275,97 @@ export const codeReadyEnrollments = mysqlTable(
 );
 export type CodeReadyEnrollment = typeof codeReadyEnrollments.$inferSelect;
 
+/** Current authenticated and participant-confirmed Code Ready profile; never used as historical attribution. */
+export const codeReadyParticipantProfiles = mysqlTable(
+  "codeReadyParticipantProfiles",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    cadre: varchar("cadre", { length: 128 }),
+    cadreOther: varchar("cadreOther", { length: 128 }),
+    cadreTaxonomyVersion: varchar("cadreTaxonomyVersion", { length: 32 }),
+    county: varchar("county", { length: 120 }),
+    affiliationStatus: mysqlEnum("affiliationStatus", ["not_provided", "not_affiliated", "self_declared"]).default("not_provided").notNull(),
+    kmhflFacilityId: int("kmhflFacilityId"),
+    affiliationLabel: varchar("affiliationLabel", { length: 255 }),
+    profileVersion: int("profileVersion").default(1).notNull(),
+    lastConfirmedAt: timestamp("lastConfirmedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    userUnique: uniqueIndex("cr_participant_profile_user_uq").on(table.userId),
+    countyIdx: index("cr_participant_profile_county_idx").on(table.county, table.updatedAt),
+    cadreIdx: index("cr_participant_profile_cadre_idx").on(table.cadre, table.updatedAt),
+    facilityIdx: index("cr_participant_profile_facility_idx").on(table.kmhflFacilityId, table.updatedAt),
+  })
+);
+export type CodeReadyParticipantProfile = typeof codeReadyParticipantProfiles.$inferSelect;
+
+/** Complete-state append-only profile revisions. */
+export const codeReadyParticipantProfileRevisions = mysqlTable(
+  "codeReadyParticipantProfileRevisions",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    profileId: bigint("profileId", { mode: "number" }).notNull(),
+    userId: int("userId").notNull(),
+    revisionNumber: int("revisionNumber").notNull(),
+    changeSource: mysqlEnum("changeSource", ["community_claim", "paid_enrolment", "profile_edit", "admin_correction"]).notNull(),
+    actorUserId: int("actorUserId"),
+    cadre: varchar("cadre", { length: 128 }),
+    cadreOther: varchar("cadreOther", { length: 128 }),
+    cadreTaxonomyVersion: varchar("cadreTaxonomyVersion", { length: 32 }),
+    county: varchar("county", { length: 120 }),
+    affiliationStatus: mysqlEnum("affiliationStatus", ["not_provided", "not_affiliated", "self_declared"]).default("not_provided").notNull(),
+    kmhflFacilityId: int("kmhflFacilityId"),
+    affiliationLabel: varchar("affiliationLabel", { length: 255 }),
+    previousRevisionId: bigint("previousRevisionId", { mode: "number" }),
+    idempotencyKey: varchar("idempotencyKey", { length: 128 }),
+    changeReason: varchar("changeReason", { length: 500 }),
+    confirmedAt: timestamp("confirmedAt").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    revisionUnique: uniqueIndex("cr_profile_revision_number_uq").on(table.profileId, table.revisionNumber),
+    userIdx: index("cr_profile_revision_user_idx").on(table.userId, table.confirmedAt),
+    idempotencyUnique: uniqueIndex("cr_profile_revision_idempotency_uq").on(table.idempotencyKey),
+  })
+);
+export type CodeReadyParticipantProfileRevision = typeof codeReadyParticipantProfileRevisions.$inferSelect;
+
+/** Immutable paid-entry snapshot used by paid activity attribution. */
+export const codeReadyEnrolmentSnapshots = mysqlTable(
+  "codeReadyEnrolmentSnapshots",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    codeReadyEnrollmentId: int("codeReadyEnrollmentId").notNull(),
+    userId: int("userId").notNull(),
+    snapshotType: mysqlEnum("snapshotType", ["initial_enrolment", "profile_refresh", "admin_correction"]).notNull(),
+    sourceRoute: mysqlEnum("sourceRoute", ["community_claim", "direct_paid", "returning_participant"]).notNull(),
+    sourceCommunityRegistrationId: int("sourceCommunityRegistrationId"),
+    profileRevisionId: bigint("profileRevisionId", { mode: "number" }),
+    cadre: varchar("cadre", { length: 128 }),
+    cadreOther: varchar("cadreOther", { length: 128 }),
+    cadreTaxonomyVersion: varchar("cadreTaxonomyVersion", { length: 32 }),
+    county: varchar("county", { length: 120 }),
+    affiliationStatus: mysqlEnum("affiliationStatus", ["not_provided", "not_affiliated", "self_declared"]).default("not_provided").notNull(),
+    affiliationLabel: varchar("affiliationLabel", { length: 255 }),
+    kmhflFacilityId: int("kmhflFacilityId"),
+    facilityNameSnapshot: varchar("facilityNameSnapshot", { length: 255 }),
+    facilityCodeSnapshot: varchar("facilityCodeSnapshot", { length: 64 }),
+    facilityCountySnapshot: varchar("facilityCountySnapshot", { length: 120 }),
+    confirmedByUserId: int("confirmedByUserId").notNull(),
+    confirmedAt: timestamp("confirmedAt").notNull(),
+    snapshotVersion: varchar("snapshotVersion", { length: 32 }).default("code-ready-profile-v1").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    enrollmentIdx: index("cr_enrolment_snapshot_enrollment_idx").on(table.codeReadyEnrollmentId, table.confirmedAt),
+    userIdx: index("cr_enrolment_snapshot_user_idx").on(table.userId, table.confirmedAt),
+  })
+);
+export type CodeReadyEnrolmentSnapshot = typeof codeReadyEnrolmentSnapshots.$inferSelect;
+
 /** Append-only Code Ready payment ledger. `reference` (an M-Pesa receipt, bank reference or admin note id) makes a credit idempotent. */
 export const codeReadyPaymentEntries = mysqlTable(
   "codeReadyPaymentEntries",
@@ -11473,8 +11564,24 @@ export const codeReadyHandsOnResults = mysqlTable(
     signedOffAt: timestamp("signedOffAt"),
     payoutKes: int("payoutKes"),
     payoutPaidAt: timestamp("payoutPaidAt"),
+    paidEnrolmentSnapshotId: bigint("paidEnrolmentSnapshotId", { mode: "number" }),
+    attributionResolution: mysqlEnum("attributionResolution", ["resolved", "unresolved"]).default("unresolved").notNull(),
+    attributionSource: mysqlEnum("attributionSource", ["paid_enrolment", "unresolved"]).default("unresolved").notNull(),
+    cadreSnapshotAtActivity: varchar("cadreSnapshotAtActivity", { length: 128 }),
+    cadreOtherSnapshotAtActivity: varchar("cadreOtherSnapshotAtActivity", { length: 128 }),
+    cadreTaxonomyVersionAtActivity: varchar("cadreTaxonomyVersionAtActivity", { length: 32 }),
+    countySnapshotAtActivity: varchar("countySnapshotAtActivity", { length: 120 }),
+    affiliationStatusAtActivity: mysqlEnum("affiliationStatusAtActivity", ["not_provided", "not_affiliated", "self_declared"]).default("not_provided").notNull(),
+    facilityNameAtActivity: varchar("facilityNameAtActivity", { length: 255 }),
+    facilityCodeAtActivity: varchar("facilityCodeAtActivity", { length: 64 }),
+    facilityCountyAtActivity: varchar("facilityCountyAtActivity", { length: 120 }),
+    kmhflFacilityIdAtActivity: int("kmhflFacilityIdAtActivity"),
+    affiliationLabelAtActivity: varchar("affiliationLabelAtActivity", { length: 255 }),
+    snapshotVersion: varchar("snapshotVersion", { length: 32 }).default("code-ready-profile-v1").notNull(),
+    attributedAt: timestamp("attributedAt"),
+    activityAttributionKey: varchar("activityAttributionKey", { length: 160 }),
   },
-  table => ({ dayUserUnique: uniqueIndex("cr_results_day_user_uq").on(table.dayId, table.userId) })
+  table => ({ dayUserUnique: uniqueIndex("cr_results_day_user_uq").on(table.dayId, table.userId), activityAttributionKeyUnique: uniqueIndex("cr_handson_activity_attr_key_uq").on(table.activityAttributionKey) })
 );
 
 export const codeReadyDayReviews = mysqlTable(

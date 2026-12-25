@@ -1,4 +1,5 @@
 import {
+  bigint,
   int,
   mysqlEnum,
   mysqlTable,
@@ -116,6 +117,14 @@ export const codeReadyCommunityRegistrations = mysqlTable(
     cadre: varchar("cadre", { length: 128 }),
     cadreOther: varchar("cadreOther", { length: 128 }),
     cadreTaxonomyVersion: varchar("cadreTaxonomyVersion", { length: 32 }),
+    kmhflFacilityId: int("kmhflFacilityId"),
+    facilityNameSnapshot: varchar("facilityNameSnapshot", { length: 255 }),
+    facilityCodeSnapshot: varchar("facilityCodeSnapshot", { length: 64 }),
+    facilityCountySnapshot: varchar("facilityCountySnapshot", { length: 120 }),
+    affiliationStatusSnapshot: mysqlEnum("affiliationStatusSnapshot", ["not_provided", "not_affiliated", "self_declared"]).default("not_provided").notNull(),
+    affiliationLabelSnapshot: varchar("affiliationLabelSnapshot", { length: 255 }),
+    profileSource: mysqlEnum("profileSource", ["guest_registration", "claimed_profile_review"]).default("guest_registration").notNull(),
+    snapshotVersion: varchar("snapshotVersion", { length: 32 }).default("code-ready-profile-v1").notNull(),
     county: varchar("county", { length: 120 }).notNull(),
     institution: varchar("institution", { length: 255 }),
     promotionalConsent: int("promotionalConsent").default(0).notNull(),
@@ -180,6 +189,22 @@ export const codeReadyCommunityAttendance = mysqlTable(
     changedByUserId: int("changedByUserId"),
     note: varchar("note", { length: 500 }),
     changedAt: timestamp("changedAt").defaultNow().notNull(),
+    participantUserIdAtAttendance: int("participantUserIdAtAttendance"),
+    cadreSnapshotAtAttendance: varchar("cadreSnapshotAtAttendance", { length: 128 }),
+    cadreOtherSnapshotAtAttendance: varchar("cadreOtherSnapshotAtAttendance", { length: 128 }),
+    cadreTaxonomyVersionAtAttendance: varchar("cadreTaxonomyVersionAtAttendance", { length: 32 }),
+    countySnapshotAtAttendance: varchar("countySnapshotAtAttendance", { length: 120 }),
+    affiliationStatusAtAttendance: mysqlEnum("affiliationStatusAtAttendance", ["not_provided", "not_affiliated", "self_declared"]).default("not_provided").notNull(),
+    facilityNameAtAttendance: varchar("facilityNameAtAttendance", { length: 255 }),
+    facilityCodeAtAttendance: varchar("facilityCodeAtAttendance", { length: 64 }),
+    facilityCountyAtAttendance: varchar("facilityCountyAtAttendance", { length: 120 }),
+    kmhflFacilityIdAtAttendance: int("kmhflFacilityIdAtAttendance"),
+    affiliationLabelAtAttendance: varchar("affiliationLabelAtAttendance", { length: 255 }),
+    attributionSource: mysqlEnum("attributionSource", ["community_registration", "unresolved"]).default("community_registration").notNull(),
+    attributionSourceId: bigint("attributionSourceId", { mode: "number" }),
+    snapshotVersion: varchar("snapshotVersion", { length: 32 }).default("code-ready-profile-v1").notNull(),
+    attributedAt: timestamp("attributedAt"),
+    attendanceAttributionKey: varchar("attendanceAttributionKey", { length: 128 }),
   },
   t => ({
     registrationUnique: uniqueIndex("cr_community_attendance_reg_uq").on(
@@ -189,6 +214,7 @@ export const codeReadyCommunityAttendance = mysqlTable(
       t.state,
       t.changedAt
     ),
+    attributionKeyUnique: uniqueIndex("cr_community_attendance_attr_key_uq").on(t.attendanceAttributionKey),
   })
 );
 
