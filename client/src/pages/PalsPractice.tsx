@@ -57,6 +57,7 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: PalsScenarioId
   const mainCount = def.stages.filter((s) => !(def.branchStages ?? []).includes(s.id)).length;
   const stepNo = Math.min(state.visited.length, mainCount);
   const score = useMemo(() => scorePalsSimulation(state), [state]);
+  const handoverRequired = !state.finished && stage.needs.some((need) => need.accepts.includes("handover"));
 
   const [openGroup, setOpenGroup] = useState<string | null>(PALS_ACTION_GROUPS[0].title);
   const latestRef = useRef<HTMLDivElement | null>(null);
@@ -82,6 +83,17 @@ function Room({ scenarioId, enrollmentId, onExit }: { scenarioId: PalsScenarioId
           <span className="font-semibold">Step {stepNo} of {mainCount}: {stage.title}.</span>{" "}
           <span className="text-slate-600">Choose what you would do now. You will not be told which button to press.</span>
         </div>
+      )}
+      {handoverRequired && (
+        <Card className="border-indigo-300 bg-indigo-50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base text-indigo-950">Handover required</CardTitle>
+            <CardDescription className="text-indigo-900">Close the case by transferring what you found, what you gave, and the child’s response.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button className="w-full justify-center sm:w-auto" onClick={() => act("handover")}>Save handover and finish</Button>
+          </CardContent>
+        </Card>
       )}
       <div className="space-y-2" aria-live="polite">
         {state.events.length > 4 && <details className="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600"><summary className="cursor-pointer font-medium">Earlier in the case ({state.events.length - 4})</summary><div className="mt-2 space-y-1">{state.events.slice(0, -4).map((e) => <p key={e.index} className="border-l-4 border-slate-200 px-2 py-1">{e.text}</p>)}</div></details>}
