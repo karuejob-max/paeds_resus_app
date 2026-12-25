@@ -13,7 +13,7 @@
  */
 import { makeStepEngine, R, type StepScenarioDef, type StepStage } from "./step-sim-engine";
 
-export const PALS_WORLD_VERSION = "1.0.0";
+export const PALS_WORLD_VERSION = "1.0.1";
 export const PALS_CLINICAL_STATUS = "clinical_review" as const;
 export const PALS_PASS_MARK = 70;
 
@@ -100,7 +100,8 @@ export const PALS_ACTION_GROUPS: readonly { title: string; hint: string; actions
   { title: "Circulation and rhythm", hint: "Access, fluid, drugs and electricity.", actions: ["iv_io", "glucose_check", "dextrose", "fluid_20", "fluid_small", "antibiotics", "epi_infusion", "epinephrine_iv", "atropine", "vagal", "adenosine", "sync_cardioversion"] },
   { title: "Arrest", hint: "When there is no pulse.", actions: ["compressions_15_2", "resume_cpr", "check_rhythm", "shock_2j", "shock_4j", "amiodarone", "reversible_causes", "place_ett", "attach_capnography", "reposition_tube", "coach_cpr", "async_breaths", "pause_check_pulse", "name_vf", "name_pea", "name_asystole", "name_sinus"] },
   { title: "Disability, exposure and reassessment", hint: "Look again after every treatment.", actions: ["check_avpu", "expose_temp", "reassess"] },
-  { title: "After the pulse returns", hint: "Protect the brain and find the cause.", actions: ["secure_tube", "titrate_o2", "normal_ventilation", "treat_bp", "temp_control", "cause_and_transfer", "handover"] },
+  { title: "After the pulse returns", hint: "Protect the brain and find the cause.", actions: ["secure_tube", "titrate_o2", "normal_ventilation", "treat_bp", "temp_control", "cause_and_transfer"] },
+  { title: "Handover", hint: "Close the case by clearly transferring the story, treatment and response.", actions: ["handover"] },
 ];
 
 export type PalsScenarioId =
