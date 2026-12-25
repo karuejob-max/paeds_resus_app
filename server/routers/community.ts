@@ -985,6 +985,14 @@ export const communityRouter = router({
         )
         .orderBy(desc(sessions.startsAt));
     }),
+  adminListCalendarMappings: adminProcedure.query(async () => {
+    const db = dbOrThrow(await getDb());
+    return db
+      .select()
+      .from(calendarMappings)
+      .where(eq(calendarMappings.isCurrent, 1))
+      .orderBy(desc(calendarMappings.updatedAt));
+  }),
   adminListRegistrations: adminProcedure
     .input(
       z.object({ sessionId: z.number().int().positive().optional() }).optional()

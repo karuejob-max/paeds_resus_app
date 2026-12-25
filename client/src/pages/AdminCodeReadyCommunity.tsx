@@ -26,6 +26,7 @@ export default function AdminCodeReadyCommunity() {
   const programmes = trpc.community.adminListProgrammes.useQuery();
   const [programmeId, setProgrammeId] = useState<number | undefined>();
   const sessions = trpc.community.adminListSessions.useQuery({ programmeId });
+  const mappingRows = trpc.community.adminListCalendarMappings.useQuery();
   const registrations = trpc.community.adminListRegistrations.useQuery({});
   const invitations = trpc.community.adminListInvitationDeliveries.useQuery({});
   const analytics = trpc.community.adminAnalytics.useQuery({});
@@ -73,7 +74,10 @@ export default function AdminCodeReadyCommunity() {
   const [calendarMappings, setCalendarMappings] = useState<Record<number, { eventId: string; meetCode: string }>>({});
   const setCalendarMapping = trpc.community.adminSetCalendarMapping.useMutation();
   const verifyCalendarMapping = trpc.community.adminVerifyCalendarMapping.useMutation({
-    onSuccess: () => readiness.refetch(),
+    onSuccess: async () => {
+      await mappingRows.refetch();
+      await readiness.refetch();
+    },
   });
   const download = async () => {
     const result = await exportQuery.refetch();
@@ -240,6 +244,15 @@ export default function AdminCodeReadyCommunity() {
             <CardContent className="space-y-3">
               {sessions.data?.map(row => (
                 <div key={row.session.id} className="rounded-xl border p-4">
+                  {(() => {
+                    const currentMapping = mappingRows.data?.find(
+                      mapping => mapping.sessionId === row.session.id
+                    );
+                    const draftMapping = calendarMappings[row.session.id];
+                    const eventId = draftMapping?.eventId ?? currentMapping?.calendarEventId ?? "";
+                    const meetCode = draftMapping?.meetCode ?? currentMapping?.expectedMeetCode ?? "";
+                    return (
+                      <>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="font-medium">
@@ -292,27 +305,25 @@ export default function AdminCodeReadyCommunity() {
                       <Input
                         className="min-w-[220px] flex-1"
                         placeholder="Google Calendar event ID"
-                        value={calendarMappings[row.session.id]?.eventId ?? ""}
-                        onChange={e => setCalendarMappings({ ...calendarMappings, [row.session.id]: { eventId: e.target.value, meetCode: calendarMappings[row.session.id]?.meetCode ?? "" } })}
+                        value={eventId}
+                        onChange={e => setCalendarMappings({ ...calendarMappings, [row.session.id]: { eventId: e.target.value, meetCode } })}
                       />
                       <Input
                         className="min-w-[160px]"
                         placeholder="Meet code"
-                        value={calendarMappings[row.session.id]?.meetCode ?? ""}
-                        onChange={e => setCalendarMappings({ ...calendarMappings, [row.session.id]: { eventId: calendarMappings[row.session.id]?.eventId ?? "", meetCode: e.target.value } })}
+                        value={meetCode}
+                        onChange={e => setCalendarMappings({ ...calendarMappings, [row.session.id]: { eventId, meetCode: e.target.value } })}
                       />
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={setCalendarMapping.isPending || verifyCalendarMapping.isPending || !calendarMappings[row.session.id]?.eventId || !calendarMappings[row.session.id]?.meetCode}
+                        disabled={setCalendarMapping.isPending || verifyCalendarMapping.isPending || !eventId || !meetCode}
                         onClick={async () => {
-                          const mapping = calendarMappings[row.session.id];
-                          if (!mapping) return;
                           const created = await setCalendarMapping.mutateAsync({
                             sessionId: row.session.id,
                             calendarId: APPROVED_CALENDAR_ID,
-                            calendarEventId: mapping.eventId,
-                            expectedMeetCode: mapping.meetCode,
+                            calendarEventId: eventId,
+                            expectedMeetCode: meetCode,
                             reason: "Code Ready Community launch mapping",
                           });
                           await verifyCalendarMapping.mutateAsync({ mappingId: created.mappingId });
@@ -321,7 +332,21 @@ export default function AdminCodeReadyCommunity() {
                         Verify Calendar event
                       </Button>
                     </div>
+                    {currentMapping ? (
+                      <p className={`mt-2 text-xs ${currentMapping.verificationStatus === "verified" ? "text-emerald-700" : "text-destructive"}`}>
+                        Mapping status: {currentMapping.verificationStatus}
+                        {currentMapping.lastErrorMessageRedacted ? ` — ${currentMapping.lastErrorMessageRedacted}` : ""}
+                      </p>
+                    ) : null}
+                    {verifyCalendarMapping.error ? (
+                      <p className="mt-2 text-xs text-destructive">
+                        Verification failed: {verifyCalendarMapping.error.message}
+                      </p>
+                    ) : null}
                   </div>
+                      </>
+                    );
+                  })()}
                 </div>
               ))}
               {!sessions.data?.length ? (
