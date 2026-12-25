@@ -219,6 +219,14 @@ Per [OBSERVATION_ARCHITECTURE_V1_1.md](./OBSERVATION_ARCHITECTURE_V1_1.md) §5.1
 - **Pathway separation:** Institutional CPD planning is separate from the Paeds Resus Fellowship journey and from standalone AHA BLS, ACLS, and PALS offerings.
 - **Planning actions:** Department detail may generate explainable next actions from the selected window: schedule a baseline session, rotate presenters, review participation support, complete missing teaching details, or review personal goals. These prompts must link to an existing authorized workflow, show the source signal, and never create a hidden learning score or imply competence.
 
+### 8.3 Code Ready Community conversion metrics
+
+Code Ready Community registrations remain accountless by default. `codeReadyCommunityRegistrations.cadre` is the canonical professional-classification snapshot captured at registration, while `professionalCategory` preserves the original submitted label. `cadreTaxonomyVersion` identifies the taxonomy used for the snapshot; legacy rows with no canonical value remain unresolved.
+
+Paid conversion is joined to community participation only through an explicit verified account claim and `userId`. Names, phone similarity, and email similarity are not automatic identity links. Reports show linked community participants, unclaimed registrations, unlinked paid learners, and unresolved classifications separately.
+
+The default conversion window is 90 days from registration. Registration, attendance, explicit Code Ready interest, paid enrolment, payment progression, hands-on completion, and instructor sign-off are separate states. Person-level distinct counts are calculated before grouping by cadre, county, institution, source, or campaign.
+
 ---
 
 ## 9. Course funnel (data meaning)

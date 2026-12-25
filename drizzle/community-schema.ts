@@ -113,6 +113,9 @@ export const codeReadyCommunityRegistrations = mysqlTable(
     professionalCategory: varchar("professionalCategory", {
       length: 120,
     }).notNull(),
+    cadre: varchar("cadre", { length: 128 }),
+    cadreOther: varchar("cadreOther", { length: 128 }),
+    cadreTaxonomyVersion: varchar("cadreTaxonomyVersion", { length: 32 }),
     county: varchar("county", { length: 120 }).notNull(),
     institution: varchar("institution", { length: 255 }),
     promotionalConsent: int("promotionalConsent").default(0).notNull(),
@@ -123,6 +126,17 @@ export const codeReadyCommunityRegistrations = mysqlTable(
     campaignName: varchar("campaignName", { length: 160 }),
     campaignTerm: varchar("campaignTerm", { length: 160 }),
     campaignContent: varchar("campaignContent", { length: 160 }),
+    referralCode: varchar("referralCode", { length: 120 }),
+    interestStatus: mysqlEnum("interestStatus", [
+      "none",
+      "interested",
+      "enquiry",
+      "application",
+    ])
+      .default("none")
+      .notNull(),
+    interestAt: timestamp("interestAt"),
+    interestNote: varchar("interestNote", { length: 500 }),
     status: mysqlEnum("status", ["registered", "cancelled"])
       .default("registered")
       .notNull(),
@@ -141,6 +155,11 @@ export const codeReadyCommunityRegistrations = mysqlTable(
     ),
     userIdx: index("cr_community_reg_user_idx").on(t.userId, t.createdAt),
     sessionIdx: index("cr_community_reg_session_idx").on(t.sessionId, t.status),
+    cadreIdx: index("cr_community_reg_cadre_idx").on(t.cadre, t.createdAt),
+    interestIdx: index("cr_community_reg_interest_idx").on(
+      t.interestStatus,
+      t.interestAt
+    ),
   })
 );
 

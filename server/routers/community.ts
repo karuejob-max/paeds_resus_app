@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { getAllCadreValues } from "../../client/src/lib/cadre-taxonomy";
 import {
   adminProcedure,
   protectedProcedure,
@@ -24,6 +25,17 @@ import {
   codeReadyCommunityAttendanceHistory as attendanceHistory,
   codeReadyCommunityAccountClaims as claims,
 } from "../../drizzle/schema";
+
+const COMMUNITY_CADRE_TAXONOMY_VERSION = "cpd-v1";
+const validCadres = new Set(getAllCadreValues());
+const cadreInput = z
+  .string()
+  .trim()
+  .min(1, "Please select your professional cadre")
+  .max(128)
+  .refine(value => validCadres.has(value), "Select a valid professional cadre");
+const rowsOf = (result: unknown): any[] =>
+  Array.isArray(result) && Array.isArray(result[0]) ? (result[0] as any[]) : [];
 
 const guestHits = new Map<string, number[]>();
 function limitGuest(ip: string) {
@@ -141,7 +153,8 @@ export const communityRouter = router({
         fullName: z.string().trim().min(2).max(255),
         email: z.string().trim().email().optional(),
         phone: z.string().trim().max(32).optional(),
-        professionalCategory: z.string().trim().min(2).max(120),
+        professionalCategory: cadreInput,
+        cadreOther: z.string().trim().max(128).optional(),
         county: z.string().trim().min(2).max(120),
         institution: z.string().trim().max(255).optional(),
         promotionalConsent: z.boolean().default(false),
@@ -150,6 +163,7 @@ export const communityRouter = router({
         campaignName: z.string().max(160).optional(),
         campaignTerm: z.string().max(160).optional(),
         campaignContent: z.string().max(160).optional(),
+        referralCode: z.string().trim().max(120).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -217,6 +231,9 @@ export const communityRouter = router({
           email: input.email ?? null,
           phone: input.phone ?? null,
           professionalCategory: input.professionalCategory,
+          cadre: input.professionalCategory,
+          cadreOther: input.cadreOther ?? null,
+          cadreTaxonomyVersion: COMMUNITY_CADRE_TAXONOMY_VERSION,
           county: input.county,
           institution: input.institution ?? null,
           promotionalConsent: input.promotionalConsent ? 1 : 0,
@@ -227,6 +244,7 @@ export const communityRouter = router({
           campaignName: input.campaignName,
           campaignTerm: input.campaignTerm,
           campaignContent: input.campaignContent,
+          referralCode: input.referralCode,
         })
         .$returningId();
       await db.insert(attendance).values({ registrationId: row.id });
@@ -240,6 +258,45 @@ export const communityRouter = router({
         sessionId: `community:${row.id}`,
       }).catch(() => {});
       return { registrationId: row.id, duplicate: false };
+    }),
+  recordInterest: publicProcedure
+    .input(
+      z.object({
+        registrationId: z.number().int().positive(),
+        interestStatus: z.enum(["interested", "enquiry", "application"]),
+        interestNote: z.string().trim().max(500).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const db = dbOrThrow(await getDb());
+      const result = await db
+        .update(registrations)
+        .set({
+          interestStatus: input.interestStatus,
+          interestAt: new Date(),
+          interestNote: input.interestNote ?? null,
+        })
+        .where(
+          and(
+            eq(registrations.id, input.registrationId),
+            eq(registrations.status, "registered")
+          )
+        );
+      if (Number((result as any).affectedRows ?? 0) === 0)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Registration not found.",
+        });
+      await trackEvent({
+        eventType: "community",
+        eventName: "code_ready_community_interest",
+        eventData: {
+          registrationId: input.registrationId,
+          interestStatus: input.interestStatus,
+        },
+        sessionId: `community:${input.registrationId}`,
+      }).catch(() => {});
+      return { success: true };
     }),
   claimRegistration: protectedProcedure
     .input(
@@ -374,6 +431,116 @@ export const communityRouter = router({
             : undefined
         )
         .orderBy(desc(registrations.createdAt));
+    }),
+  adminAnalytics: adminProcedure
+    .input(
+      z
+        .object({
+          from: z.coerce.date().optional(),
+          to: z.coerce.date().optional(),
+          campaignSource: z.string().trim().max(120).optional(),
+          campaignName: z.string().trim().max(160).optional(),
+          groupBy: z
+            .enum([
+              "cadre",
+              "county",
+              "institution",
+              "campaignSource",
+              "campaignName",
+              "referralCode",
+            ])
+            .default("cadre"),
+        })
+        .optional()
+    )
+    .query(async ({ input }) => {
+      const db = dbOrThrow(await getDb());
+      const from =
+        input?.from ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+      const to = input?.to ?? new Date();
+      const sourceClause = input?.campaignSource
+        ? sql` AND r.campaignSource = ${input.campaignSource}`
+        : sql``;
+      const campaignClause = input?.campaignName
+        ? sql` AND r.campaignName = ${input.campaignName}`
+        : sql``;
+      const groupByColumn = {
+        cadre: "COALESCE(r.cadre, '__unresolved__')",
+        county: "COALESCE(r.county, '__unknown__')",
+        institution: "COALESCE(r.institution, '__unknown__')",
+        campaignSource: "COALESCE(r.campaignSource, '__unknown__')",
+        campaignName: "COALESCE(r.campaignName, '__unknown__')",
+        referralCode: "COALESCE(r.referralCode, '__unknown__')",
+      }[input?.groupBy ?? "cadre"];
+      const groupBySql = sql.raw(groupByColumn);
+      const grouped = rowsOf(
+        await db.execute(sql`
+          SELECT
+            ${groupBySql} AS groupLabel,
+            COUNT(*) AS registrations,
+            COUNT(DISTINCT CASE WHEN r.userId IS NOT NULL THEN r.userId END) AS linkedParticipants,
+            COUNT(DISTINCT CASE WHEN a.state = 'attended' AND r.userId IS NOT NULL THEN r.userId END) AS uniqueAttendees,
+            COUNT(DISTINCT CASE WHEN r.interestStatus <> 'none' AND r.userId IS NOT NULL THEN r.userId END) AS interestedParticipants,
+            COUNT(DISTINCT CASE WHEN e.paidKes > 0 AND r.userId IS NOT NULL THEN r.userId END) AS paidEnrolments,
+            COUNT(DISTINCT CASE WHEN e.paidKes > 0 AND r.userId IS NOT NULL AND e.createdAt >= r.createdAt AND e.createdAt <= DATE_ADD(r.createdAt, INTERVAL 90 DAY) THEN r.userId END) AS paidWithin90Days,
+            COUNT(DISTINCT CASE WHEN e.paidKes > 0 AND r.userId IS NOT NULL AND e.createdAt >= r.createdAt AND e.createdAt <= DATE_ADD(r.createdAt, INTERVAL 90 DAY) AND r.interestStatus <> 'none' THEN r.userId END) AS interestToPaidWithin90Days,
+            COUNT(DISTINCT CASE WHEN e.paidKes > 0 AND a.state = 'attended' AND r.userId IS NOT NULL AND e.createdAt >= r.createdAt AND e.createdAt <= DATE_ADD(r.createdAt, INTERVAL 90 DAY) THEN r.userId END) AS attendanceToPaidWithin90Days,
+            MIN(CASE WHEN e.paidKes > 0 AND r.userId IS NOT NULL AND e.createdAt >= r.createdAt THEN TIMESTAMPDIFF(DAY, r.createdAt, e.createdAt) END) AS timeToFirstPaymentDays,
+            COUNT(DISTINCT CASE WHEN h.status = 'completed' AND hr.signedOffAt IS NOT NULL AND r.userId IS NOT NULL THEN r.userId END) AS completedTraining
+          FROM codeReadyCommunityRegistrations r
+          LEFT JOIN codeReadyCommunityAttendance a ON a.registrationId = r.id
+          LEFT JOIN codeReadyEnrollments e ON e.userId = r.userId
+          LEFT JOIN codeReadyTeamMembers tm ON tm.activeUserId = r.userId AND tm.status = 'active'
+          LEFT JOIN codeReadyHandsOnDays h ON h.teamId = tm.teamId
+          LEFT JOIN codeReadyHandsOnResults hr ON hr.dayId = h.id AND hr.userId = r.userId
+          WHERE r.status = 'registered' AND r.createdAt >= ${from} AND r.createdAt < ${to}${sourceClause}${campaignClause}
+          GROUP BY ${groupBySql}
+          ORDER BY registrations DESC
+        `)
+      );
+      const coverage = rowsOf(
+        await db.execute(sql`
+          SELECT
+            COUNT(DISTINCT CASE WHEN r.userId IS NOT NULL THEN r.userId END) AS linkedCommunityParticipants,
+            COUNT(DISTINCT CASE WHEN r.userId IS NULL THEN r.id END) AS unclaimedRegistrations,
+            (SELECT COUNT(DISTINCT e2.userId) FROM codeReadyEnrollments e2 WHERE e2.paidKes > 0 AND NOT EXISTS (SELECT 1 FROM codeReadyCommunityRegistrations r2 WHERE r2.userId = e2.userId)) AS unlinkedPaidLearners,
+            COUNT(DISTINCT CASE WHEN r.cadre IS NULL THEN r.id END) AS unresolvedClassifications
+          FROM codeReadyCommunityRegistrations r
+          WHERE r.status = 'registered' AND r.createdAt >= ${from} AND r.createdAt < ${to}${sourceClause}${campaignClause}
+        `)
+      );
+      return {
+        window: { from, to, conversionDays: 90 },
+        rows: grouped.map(row => ({
+          groupLabel: row.groupLabel,
+          registrations: Number(row.registrations ?? 0),
+          linkedParticipants: Number(row.linkedParticipants ?? 0),
+          uniqueAttendees: Number(row.uniqueAttendees ?? 0),
+          interestedParticipants: Number(row.interestedParticipants ?? 0),
+          paidEnrolments: Number(row.paidEnrolments ?? 0),
+          paidWithin90Days: Number(row.paidWithin90Days ?? 0),
+          interestToPaidWithin90Days: Number(row.interestToPaidWithin90Days ?? 0),
+          attendanceToPaidWithin90Days: Number(row.attendanceToPaidWithin90Days ?? 0),
+          timeToFirstPaymentDays:
+            row.timeToFirstPaymentDays == null ? null : Number(row.timeToFirstPaymentDays),
+          completedTraining: Number(row.completedTraining ?? 0),
+          paidWithin90DaysRate: Number(row.registrations ?? 0)
+            ? Number(row.paidWithin90Days ?? 0) / Number(row.registrations ?? 0)
+            : 0,
+          interestToPaidWithin90DaysRate: Number(row.interestedParticipants ?? 0)
+            ? Number(row.interestToPaidWithin90Days ?? 0) / Number(row.interestedParticipants ?? 0)
+            : 0,
+          attendanceToPaidWithin90DaysRate: Number(row.uniqueAttendees ?? 0)
+            ? Number(row.attendanceToPaidWithin90Days ?? 0) / Number(row.uniqueAttendees ?? 0)
+            : 0,
+        })),
+        coverage: {
+          linkedCommunityParticipants: Number(coverage[0]?.linkedCommunityParticipants ?? 0),
+          unclaimedRegistrations: Number(coverage[0]?.unclaimedRegistrations ?? 0),
+          unlinkedPaidLearners: Number(coverage[0]?.unlinkedPaidLearners ?? 0),
+          unresolvedClassifications: Number(coverage[0]?.unresolvedClassifications ?? 0),
+        },
+      };
     }),
   adminCreateProgramme: adminProcedure
     .input(programmeInput)
@@ -612,9 +779,13 @@ export const communityRouter = router({
           registrationId: registrations.id,
           sessionId: registrations.sessionId,
           fullName: registrations.fullName,
+          userId: registrations.userId,
           email: registrations.email,
           phone: registrations.phone,
           professionalCategory: registrations.professionalCategory,
+          cadre: registrations.cadre,
+          cadreOther: registrations.cadreOther,
+          cadreTaxonomyVersion: registrations.cadreTaxonomyVersion,
           county: registrations.county,
           institution: registrations.institution,
           promotionalConsent: registrations.promotionalConsent,
@@ -623,6 +794,9 @@ export const communityRouter = router({
           campaignSource: registrations.campaignSource,
           campaignMedium: registrations.campaignMedium,
           campaignName: registrations.campaignName,
+          referralCode: registrations.referralCode,
+          interestStatus: registrations.interestStatus,
+          interestAt: registrations.interestAt,
           createdAt: registrations.createdAt,
         })
         .from(registrations)
