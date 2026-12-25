@@ -17,6 +17,16 @@ import {
   index,
 } from "drizzle-orm/mysql-core";
 
+export {
+  codeReadyCommunityProgrammes,
+  codeReadyCommunitySessions,
+  codeReadyCommunityMeetHistory,
+  codeReadyCommunityRegistrations,
+  codeReadyCommunityAttendance,
+  codeReadyCommunityAttendanceHistory,
+  codeReadyCommunityAccountClaims,
+} from "./community-schema";
+
 /**
  * Core user table backing auth flow.
  * Extend this file with additional tables as your product grows.

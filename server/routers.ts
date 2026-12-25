@@ -185,6 +185,7 @@ import { blsPracticeRouter } from "./routers/bls-practice";
 import { palsPracticeRouter } from "./routers/pals-practice";
 import { nrpPracticeRouter } from "./routers/nrp-practice";
 import { fpkbRouter } from "./routers/fpkb";
+import { communityRouter } from "./routers/community";
 
 export const appRouter = router({
   system: systemRouter,
@@ -658,6 +659,7 @@ export const appRouter = router({
   aclsDrills: aclsDrillsRouter,
   aclsTeam: aclsTeamRouter,
   codeReady: codeReadyRouter,
+  community: communityRouter,
   resusPass: resusPassRouter,
   acquisition: acquisitionRouter,
   aclsReview: aclsReviewRouter,
