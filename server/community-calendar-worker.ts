@@ -1,0 +1,127 @@
+import { google, calendar_v3 } from "googleapis";
+import { mappingMatchesEvent, nextDeliveryAfterProviderResult, type CommunityProviderOutcome } from "./community-option-b";
+
+export type CalendarAttendeeMutation = {
+  calendarId: string;
+  eventId: string;
+  attendeeEmail: string;
+  sendUpdates: "all";
+  idempotencyKey: string;
+};
+
+export type CalendarEventReadback = {
+  calendarId: string;
+  eventId: string;
+  meetCode: string | null;
+  startsAt: Date;
+  attendeeEmails: string[];
+  etag?: string;
+};
+
+export interface CommunityCalendarProvider {
+  readEvent(input: { calendarId: string; eventId: string }): Promise<CalendarEventReadback>;
+  addAttendee(input: CalendarAttendeeMutation): Promise<{ requestId?: string; outcome: Exclude<CommunityProviderOutcome, "submitted"> | "unknown" }>;
+}
+
+function meetCodeFromEvent(event: calendar_v3.Schema$Event): string | null {
+  const uri = event.conferenceData?.entryPoints?.find(entry => entry.entryPointType === "video")?.uri;
+  const match = uri?.match(/meet\.google\.com\/([a-z0-9-]+)/i);
+  return match?.[1] ?? null;
+}
+
+function configuredGoogleCalendarClient() {
+  if (process.env.COMMUNITY_CALENDAR_ENABLED !== "1") return null;
+  const serviceAccount = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
+  if (serviceAccount) {
+    const credentials = JSON.parse(serviceAccount) as { client_email: string; private_key: string };
+    return google.calendar({
+      version: "v3",
+      auth: new google.auth.JWT({
+        email: credentials.client_email,
+        key: credentials.private_key.replace(/\\n/g, "\n"),
+        scopes: ["https://www.googleapis.com/auth/calendar"],
+      }),
+    });
+  }
+  const refreshToken = process.env.GOOGLE_CALENDAR_REFRESH_TOKEN?.trim();
+  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+  if (refreshToken && clientId && clientSecret) {
+    const auth = new google.auth.OAuth2(clientId, clientSecret);
+    auth.setCredentials({ refresh_token: refreshToken });
+    return google.calendar({ version: "v3", auth });
+  }
+  return null;
+}
+
+export class GoogleCommunityCalendarProvider implements CommunityCalendarProvider {
+  private readonly client = configuredGoogleCalendarClient();
+
+  private requireClient() {
+    if (!this.client) throw new Error("Google Calendar provider is not configured or is disabled.");
+    return this.client;
+  }
+
+  async readEvent(input: { calendarId: string; eventId: string }): Promise<CalendarEventReadback> {
+    const event = await this.requireClient().events.get({
+      calendarId: input.calendarId,
+      eventId: input.eventId,
+    }) as { data: calendar_v3.Schema$Event };
+    const data = event.data;
+    const startsAt = data.start?.dateTime ? new Date(data.start.dateTime) : null;
+    if (!startsAt || Number.isNaN(startsAt.getTime())) throw new Error("Calendar event has no usable date-time.");
+    return {
+      calendarId: input.calendarId,
+      eventId: input.eventId,
+      meetCode: meetCodeFromEvent(data),
+      startsAt,
+      attendeeEmails: (data.attendees ?? []).map((attendee: calendar_v3.Schema$EventAttendee) => attendee.email?.toLowerCase()).filter((email: string | undefined): email is string => Boolean(email)),
+      etag: data.etag ?? undefined,
+    };
+  }
+
+  async addAttendee(input: CalendarAttendeeMutation) {
+    const client = this.requireClient();
+    try {
+      const event = await client.events.get({ calendarId: input.calendarId, eventId: input.eventId }) as { data: calendar_v3.Schema$Event };
+      const attendees = event.data.attendees ?? [];
+      if (attendees.some((attendee: calendar_v3.Schema$EventAttendee) => attendee.email?.toLowerCase() === input.attendeeEmail.toLowerCase())) {
+        return { requestId: event.data.etag ?? undefined, outcome: "succeeded" as const };
+      }
+      attendees.push({ email: input.attendeeEmail });
+      const updated = await client.events.patch({
+        calendarId: input.calendarId,
+        eventId: input.eventId,
+        requestBody: { attendees },
+        sendUpdates: "all",
+        conferenceDataVersion: 1,
+      });
+      return { requestId: updated.data.etag ?? undefined, outcome: "succeeded" as const };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/timeout|temporarily|rate|429|5\d\d/i.test(message)) return { outcome: "unknown" as const };
+      return { outcome: "failed" as const };
+    }
+  }
+}
+
+export class UnconfiguredCommunityCalendarProvider implements CommunityCalendarProvider {
+  async readEvent(): Promise<CalendarEventReadback> {
+    throw new Error("COMMUNITY_CALENDAR_PROVIDER is not configured; Increment 0 feasibility is incomplete.");
+  }
+  async addAttendee(): Promise<{ outcome: "unknown" }> {
+    throw new Error("Real Google Calendar delivery is disabled until account/API feasibility is verified.");
+  }
+}
+
+export function getCommunityCalendarProvider(): CommunityCalendarProvider {
+  return configuredGoogleCalendarClient() ? new GoogleCommunityCalendarProvider() : new UnconfiguredCommunityCalendarProvider();
+}
+
+export function assertAuthoritativeMapping(mapping: { calendarId: string; calendarEventId: string; expectedMeetCode: string; expectedStartsAt: Date }, event: CalendarEventReadback) {
+  if (!mappingMatchesEvent(mapping, event)) throw new Error("Calendar mapping mismatch; attendee mutation blocked for manual review.");
+}
+
+export function completeProviderAttempt(args: { eligible: boolean; leaseOwnerMatches: boolean; generationMatches: boolean; outcome: CommunityProviderOutcome }) {
+  return nextDeliveryAfterProviderResult(args);
+}

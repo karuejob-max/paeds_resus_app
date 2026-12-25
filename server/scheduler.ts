@@ -32,6 +32,8 @@ import { runLicenceRotaReminders, runLicenceUpdateReminders } from "./lib/licenc
 import { getIerpPaymentAccess } from "./lib/ierp-program-state";
 import { sendEmail } from "./email-service";
 import { runScheduledInstitutionalPerformanceReports } from "./lib/institution-performance-scheduler";
+import { runCommunityCalendarInvitationWorker } from "./community-calendar-invitation-runner";
+import { runCommunityEmailVerificationOutboxWorker } from "./community-email-outbox";
 
 function useMpesaMock(): boolean {
   const v = process.env.MPESA_USE_MOCK?.trim().toLowerCase();
@@ -63,6 +65,22 @@ function scheduleDarajaTokenWarm() {
  */
 export function initializeScheduler() {
   console.log("[Scheduler] Initializing automated tasks...");
+
+  cron.schedule("* * * * *", async () => {
+    try {
+      await runCommunityCalendarInvitationWorker();
+    } catch (error) {
+      console.warn("[Scheduler] Code Ready Community invitation worker failed:", error instanceof Error ? error.message : error);
+    }
+  });
+
+  cron.schedule("* * * * *", async () => {
+    try {
+      await runCommunityEmailVerificationOutboxWorker();
+    } catch (error) {
+      console.warn("[Scheduler] Code Ready Community email outbox failed:", error instanceof Error ? error.message : error);
+    }
+  });
 
   scheduleDarajaTokenWarm();
 

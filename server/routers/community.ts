@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { getAllCadreValues } from "../../client/src/lib/cadre-taxonomy";
 import {
   adminProcedure,
@@ -12,6 +13,14 @@ import { getDb } from "../db";
 import { trackEvent } from "../services/analytics.service";
 import { normalizeEmailForAuth } from "@shared/normalize-email";
 import { normalizeUserPhone } from "@shared/user-phone";
+import { sendEmail } from "../email-service";
+import {
+  codeReadyCommunityEmailVerificationChallenges as verificationChallenges,
+  codeReadyCommunityEmailIdentities as emailIdentities,
+  codeReadyCommunityEmailIdentityEvents as emailIdentityEvents,
+} from "../../drizzle/schema";
+import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail } from "../community-option-b";
+import { assertAuthoritativeMapping, getCommunityCalendarProvider } from "../community-calendar-worker";
 import {
   codeReadyEnrollments,
   codeReadyPaymentEntries,
@@ -24,6 +33,10 @@ import {
   codeReadyCommunityAttendance as attendance,
   codeReadyCommunityAttendanceHistory as attendanceHistory,
   codeReadyCommunityAccountClaims as claims,
+  codeReadyCommunityCalendarInvitations as calendarInvitations,
+  codeReadyCommunityCalendarMappings as calendarMappings,
+  codeReadyCommunityEmailVerificationOutbox as verificationOutbox,
+  adminAuditLog,
 } from "../../drizzle/schema";
 
 const COMMUNITY_CADRE_TAXONOMY_VERSION = "cpd-v1";
@@ -111,7 +124,456 @@ const sessionInput = z.object({
   facilitatorUserId: z.number().int().positive().nullable().optional(),
 });
 
+export const APPROVED_PROGRAMME = {
+  slug: "code-ready-community-2026-2027",
+  name: "Code Ready Community — BLS & ACLS Readiness Sessions",
+  description:
+    "Free BLS and ACLS readiness simulations for healthcare professionals, students and hospital teams. Build practical confidence, strengthen emergency response skills and become part of a growing community of prepared healthcare providers.",
+  timezone: "Africa/Nairobi",
+  startsOn: "2026-12-28",
+  endsOn: "2027-01-27",
+} as const;
+
+export const APPROVED_SESSION_MANIFEST = [
+  ["2026-12-28", "BLS readiness", "2026-12-28T17:00:00.000Z", "2026-12-28T18:00:00.000Z"],
+  ["2026-12-29", "ACLS readiness", "2026-12-29T17:00:00.000Z", "2026-12-29T18:00:00.000Z"],
+  ["2026-12-30", "BLS & ACLS readiness", "2026-12-30T17:00:00.000Z", "2026-12-30T18:00:00.000Z"],
+  ["2027-01-04", "BLS readiness", "2027-01-04T17:00:00.000Z", "2027-01-04T18:00:00.000Z"],
+  ["2027-01-05", "ACLS readiness", "2027-01-05T17:00:00.000Z", "2027-01-05T18:00:00.000Z"],
+  ["2027-01-06", "BLS & ACLS readiness", "2027-01-06T17:00:00.000Z", "2027-01-06T18:00:00.000Z"],
+  ["2027-01-11", "BLS readiness", "2027-01-11T17:00:00.000Z", "2027-01-11T18:00:00.000Z"],
+  ["2027-01-12", "ACLS readiness", "2027-01-12T17:00:00.000Z", "2027-01-12T18:00:00.000Z"],
+  ["2027-01-13", "BLS & ACLS readiness", "2027-01-13T17:00:00.000Z", "2027-01-13T18:00:00.000Z"],
+  ["2027-01-18", "BLS readiness", "2027-01-18T17:00:00.000Z", "2027-01-18T18:00:00.000Z"],
+  ["2027-01-19", "ACLS readiness", "2027-01-19T17:00:00.000Z", "2027-01-19T18:00:00.000Z"],
+  ["2027-01-20", "BLS & ACLS readiness", "2027-01-20T17:00:00.000Z", "2027-01-20T18:00:00.000Z"],
+  ["2027-01-25", "BLS readiness", "2027-01-25T17:00:00.000Z", "2027-01-25T18:00:00.000Z"],
+  ["2027-01-26", "ACLS readiness", "2027-01-26T17:00:00.000Z", "2027-01-26T18:00:00.000Z"],
+  ["2027-01-27", "BLS & ACLS readiness", "2027-01-27T17:00:00.000Z", "2027-01-27T18:00:00.000Z"],
+] as const;
+
+type ActivationDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+type ActivationTx = Parameters<Parameters<ActivationDb["transaction"]>[0]>[0];
+
+function activationManifestRows() {
+  return APPROVED_SESSION_MANIFEST.map(([occurrenceKey, topic, startsAt, endsAt]) => ({
+    occurrenceKey,
+    topic,
+    startsAt: new Date(startsAt),
+    endsAt: new Date(endsAt),
+  }));
+}
+
+function sameInstant(value: Date | string, expected: Date) {
+  return new Date(value).getTime() === expected.getTime();
+}
+
+function dateOnly(value: Date | string | null | undefined) {
+  return value == null ? null : new Date(value).toISOString().slice(0, 10);
+}
+
+function activationFingerprint(programme: any, rows: any[]) {
+  return JSON.stringify({
+    programme: {
+      slug: programme.slug,
+      name: programme.name,
+      description: programme.description,
+      status: programme.status,
+      timezone: programme.timezone,
+      startsOn: dateOnly(programme.startsOn),
+      endsOn: dateOnly(programme.endsOn),
+      updatedAt: programme.updatedAt ? new Date(programme.updatedAt).toISOString() : null,
+    },
+    sessions: rows.map(row => ({
+      id: row.id,
+      occurrenceKey: row.occurrenceKey,
+      topic: row.topic,
+      startsAt: new Date(row.startsAt).toISOString(),
+      endsAt: row.endsAt ? new Date(row.endsAt).toISOString() : null,
+      status: row.status,
+      capacity: row.capacity,
+      facilitatorUserId: row.facilitatorUserId,
+      meetUrl: row.meetUrl,
+      updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null,
+    })),
+  });
+}
+
+async function recordActivationAudit(
+  db: ActivationDb | ActivationTx,
+  input: {
+    actorUserId: number;
+    operation: string;
+    programmeId: number | null;
+    sessionId?: number;
+    correlationId: string;
+    outcome: "success" | "failure" | "blocked";
+    details?: Record<string, unknown>;
+  }
+) {
+  await db.insert(adminAuditLog).values({
+    adminUserId: input.actorUserId,
+    procedurePath: `community.activation.${input.operation}`,
+    inputSummary: JSON.stringify({
+      programmeId: input.programmeId,
+      sessionId: input.sessionId ?? null,
+      correlationId: input.correlationId,
+      outcome: input.outcome,
+      details: input.details ?? {},
+    }),
+    createdAt: new Date(),
+  });
+}
+
+async function activationRows(db: ActivationDb | ActivationTx, programmeId: number, lock = false) {
+  const query = db.select().from(sessions).where(eq(sessions.programmeId, programmeId)).orderBy(asc(sessions.occurrenceKey));
+  return lock ? query.for("update") : query;
+}
+
+function isApprovedActivationProgramme(programme: any) {
+  return programme?.slug === APPROVED_PROGRAMME.slug;
+}
+
+export function activationWriteBlocker(programme: any) {
+  return isApprovedActivationProgramme(programme) && programme.status === "published"
+    ? "The approved Code Ready Community activation is already published and cannot be modified."
+    : null;
+}
+
+function rejectPublishedActivationWrite(programme: any) {
+  const message = activationWriteBlocker(programme);
+  if (message) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message,
+    });
+  }
+}
+
+class SessionParentChangedError extends Error {
+  constructor() {
+    super("Session programme changed concurrently; retry the operation.");
+    this.name = "SessionParentChangedError";
+  }
+}
+
+function isRetryableCommunityTransactionError(error: unknown) {
+  const candidate = error as { errno?: number; code?: string; sqlState?: string };
+  return (
+    error instanceof SessionParentChangedError ||
+    candidate?.errno === 1213 ||
+    candidate?.errno === 1205 ||
+    candidate?.code === "ER_LOCK_DEADLOCK" ||
+    candidate?.code === "ER_LOCK_WAIT_TIMEOUT" ||
+    candidate?.sqlState === "40001"
+  );
+}
+
+async function runCommunityWriteTransaction<T>(
+  db: ActivationDb,
+  operation: (tx: ActivationTx) => Promise<T>,
+  attempts = 3
+) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await db.transaction(operation);
+    } catch (error) {
+      if (!isRetryableCommunityTransactionError(error) || attempt === attempts) {
+        if (error instanceof SessionParentChangedError) {
+          throw new TRPCError({ code: "CONFLICT", message: error.message });
+        }
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, attempt * 10));
+    }
+  }
+  throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Community write retry failed." });
+}
+
+async function lockProgrammesForCommunityWrite(db: ActivationDb | ActivationTx, programmeIds: number[]) {
+  const locked = new Map<number, any>();
+  for (const programmeId of [...new Set(programmeIds)].sort((a, b) => a - b)) {
+    const [programme] = await db
+      .select()
+      .from(programmes)
+      .where(eq(programmes.id, programmeId))
+      .limit(1)
+      .for("update");
+    if (!programme) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Programme not found." });
+    }
+    rejectPublishedActivationWrite(programme);
+    locked.set(programme.id, programme);
+  }
+  return locked;
+}
+
+async function lockProgrammeForCommunityWrite(db: ActivationDb | ActivationTx, programmeId: number) {
+  const locked = await lockProgrammesForCommunityWrite(db, [programmeId]);
+  return locked.get(programmeId)!;
+}
+
+async function lockSessionProgrammeForCommunityWrite(
+  db: ActivationDb | ActivationTx,
+  sessionId: number,
+  targetProgrammeId?: number
+) {
+  const [session] = await db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+  if (!session) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
+  }
+  const lockedProgrammes = await lockProgrammesForCommunityWrite(
+    db,
+    targetProgrammeId == null ? [session.programmeId] : [session.programmeId, targetProgrammeId]
+  );
+  const [lockedSession] = await db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .limit(1)
+    .for("update");
+  if (!lockedSession) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
+  }
+  const programme = lockedProgrammes.get(lockedSession.programmeId);
+  if (!programme) throw new SessionParentChangedError();
+  return { programme, session: lockedSession, lockedProgrammes };
+}
+
+export function readinessBlockers(programme: any, rows: any[]) {
+  const blockers: string[] = [];
+  if (!programme) return ["Programme not found."];
+  if (programme.status !== "draft") blockers.push(`Programme status is ${programme.status}, not draft.`);
+  if (programme.slug !== APPROVED_PROGRAMME.slug) blockers.push("Programme slug does not match the approved manifest.");
+  if (programme.name !== APPROVED_PROGRAMME.name) blockers.push("Programme name does not match the approved manifest.");
+  if (programme.description !== APPROVED_PROGRAMME.description) blockers.push("Programme description does not match the approved manifest.");
+  if (programme.timezone !== APPROVED_PROGRAMME.timezone) blockers.push("Programme timezone does not match the approved manifest.");
+  if (dateOnly(programme.startsOn) !== APPROVED_PROGRAMME.startsOn) blockers.push("Programme start date does not match the approved manifest.");
+  if (dateOnly(programme.endsOn) !== APPROVED_PROGRAMME.endsOn) blockers.push("Programme end date does not match the approved manifest.");
+  const expected = activationManifestRows();
+  const byKey = new Map(rows.map(row => [row.occurrenceKey, row]));
+  if (rows.length !== expected.length) blockers.push(`Expected ${expected.length} sessions but found ${rows.length}.`);
+  for (const item of expected) {
+    const row = byKey.get(item.occurrenceKey);
+    if (!row) {
+      blockers.push(`Missing session ${item.occurrenceKey}.`);
+      continue;
+    }
+    if (row.topic !== item.topic) blockers.push(`Topic mismatch for ${item.occurrenceKey}.`);
+    if (!sameInstant(row.startsAt, item.startsAt)) blockers.push(`Start time mismatch for ${item.occurrenceKey}.`);
+    if (!row.endsAt || !sameInstant(row.endsAt, item.endsAt)) blockers.push(`End time mismatch for ${item.occurrenceKey}.`);
+    if (row.status !== "scheduled") blockers.push(`Session ${item.occurrenceKey} is not scheduled.`);
+    if (row.capacity !== null) blockers.push(`Session ${item.occurrenceKey} must have unlimited capacity.`);
+    if (row.facilitatorUserId !== null) blockers.push(`Session ${item.occurrenceKey} has an unintended facilitator.`);
+    if (!row.meetUrl) blockers.push(`Session ${item.occurrenceKey} is missing a Meet URL.`);
+    else {
+      try {
+        const url = new URL(row.meetUrl);
+        if (url.protocol !== "https:" || url.hostname !== "meet.google.com") blockers.push(`Session ${item.occurrenceKey} has a disallowed Meet URL.`);
+      } catch {
+        blockers.push(`Session ${item.occurrenceKey} has an invalid Meet URL.`);
+      }
+    }
+  }
+  const meetUrls = rows.map(row => row.meetUrl).filter(Boolean);
+  if (new Set(meetUrls).size !== meetUrls.length) blockers.push("Meet URLs must be unique across the activation.");
+  return blockers;
+}
+
 export const communityRouter = router({
+  adminCreateActivationDraft: adminProcedure.mutation(async ({ ctx }) => {
+    const db = dbOrThrow(await getDb());
+    const correlationId = randomUUID();
+    try {
+      const result = await runCommunityWriteTransaction(db, async tx => {
+        const [existing] = await tx.select().from(programmes).where(eq(programmes.slug, APPROVED_PROGRAMME.slug)).limit(1).for("update");
+        if (existing) {
+          if (existing.status !== "draft") throw new TRPCError({ code: "CONFLICT", message: `Approved programme slug is already ${existing.status}.` });
+          await recordActivationAudit(tx, {
+            actorUserId: ctx.user.id,
+            operation: "draft_resume",
+            programmeId: existing.id,
+            correlationId,
+            outcome: "success",
+            details: { reused: true },
+          });
+          return { id: existing.id, reused: true, correlationId };
+        }
+        const [created] = await tx.insert(programmes).values({
+          slug: APPROVED_PROGRAMME.slug,
+          name: APPROVED_PROGRAMME.name,
+          description: APPROVED_PROGRAMME.description,
+          status: "draft",
+          recurrenceFrequency: "none",
+          recurrenceInterval: 1,
+          recurrenceWeekday: null,
+          recurrenceDayOfMonth: null,
+          timezone: APPROVED_PROGRAMME.timezone,
+          startsOn: new Date(`${APPROVED_PROGRAMME.startsOn}T00:00:00.000Z`),
+          endsOn: new Date(`${APPROVED_PROGRAMME.endsOn}T00:00:00.000Z`),
+          createdByUserId: ctx.user.id,
+        }).$returningId();
+        await recordActivationAudit(tx, {
+          actorUserId: ctx.user.id,
+          operation: "draft_create",
+          programmeId: created.id,
+          correlationId,
+          outcome: "success",
+          details: { reused: false },
+        });
+        return { id: created.id, reused: false, correlationId };
+      });
+      return result;
+    } catch (error) {
+      try {
+        await recordActivationAudit(db, {
+          actorUserId: ctx.user.id,
+          operation: "draft_create",
+          programmeId: 0,
+          correlationId,
+          outcome: "failure",
+          details: { error: error instanceof Error ? error.message.slice(0, 300) : "unknown" },
+        });
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Draft creation failed and failure audit could not be persisted." });
+      }
+      throw error;
+    }
+  }),
+  adminPrepareActivation: adminProcedure
+    .input(z.object({ programmeId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const correlationId = randomUUID();
+      try {
+        const result = await runCommunityWriteTransaction(db, async tx => {
+          const [programme] = await tx.select().from(programmes).where(eq(programmes.id, input.programmeId)).limit(1).for("update");
+          if (!programme) throw new TRPCError({ code: "NOT_FOUND", message: "Programme not found." });
+          if (programme.status !== "draft") throw new TRPCError({ code: "CONFLICT", message: "Only a draft programme can be prepared." });
+          const existing = await activationRows(tx, programme.id);
+          const byKey = new Map(existing.map(row => [row.occurrenceKey, row]));
+          const createdSessionIds: number[] = [];
+          for (const item of activationManifestRows()) {
+            if (!byKey.has(item.occurrenceKey)) {
+              const [created] = await tx.insert(sessions).values({
+                programmeId: programme.id,
+                occurrenceKey: item.occurrenceKey,
+                topic: item.topic,
+                startsAt: item.startsAt,
+                endsAt: item.endsAt,
+                status: "scheduled",
+                capacity: null,
+                facilitatorUserId: null,
+                createdByUserId: ctx.user.id,
+              }).$returningId();
+              createdSessionIds.push(created.id);
+            }
+          }
+          await recordActivationAudit(tx, {
+            actorUserId: ctx.user.id,
+            operation: "prepare",
+            programmeId: programme.id,
+            correlationId,
+            outcome: "success",
+            details: { createdSessionIds, manifestVersion: "code-ready-community-bls-acls-2026-12-25-v1" },
+          });
+          return { createdSessionIds, correlationId };
+        });
+        return result;
+      } catch (error) {
+        try {
+          await recordActivationAudit(db, {
+            actorUserId: ctx.user.id,
+            operation: "prepare",
+            programmeId: input.programmeId,
+            correlationId,
+            outcome: "failure",
+            details: { error: error instanceof Error ? error.message.slice(0, 300) : "unknown" },
+          });
+        } catch {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Preparation and failure audit both failed." });
+        }
+        throw error;
+      }
+    }),
+  adminProgrammeActivationReadiness: adminProcedure
+    .input(z.object({ programmeId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const correlationId = randomUUID();
+      const [programme] = await db.select().from(programmes).where(eq(programmes.id, input.programmeId)).limit(1);
+      const rows = programme ? await activationRows(db, input.programmeId) : [];
+      const blockers = readinessBlockers(programme, rows);
+      try {
+        await recordActivationAudit(db, {
+          actorUserId: ctx.user.id,
+          operation: "readiness",
+          programmeId: input.programmeId,
+          correlationId,
+          outcome: blockers.length ? "blocked" : "success",
+          details: { blockerCount: blockers.length, sessionCount: rows.length },
+        });
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Readiness audit could not be persisted." });
+      }
+      return {
+        programmeId: input.programmeId,
+        manifestVersion: "code-ready-community-bls-acls-2026-12-25-v1",
+        expectedSessionCount: APPROVED_SESSION_MANIFEST.length,
+        actualSessionCount: rows.length,
+        blockers,
+        canPublish: blockers.length === 0,
+        checkedAt: new Date(),
+        fingerprint: programme ? activationFingerprint(programme, rows) : null,
+      };
+    }),
+  adminPublishProgramme: adminProcedure
+    .input(z.object({ programmeId: z.number().int().positive(), confirmation: z.literal(true), fingerprint: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const correlationId = randomUUID();
+      try {
+        const result = await runCommunityWriteTransaction(db, async tx => {
+          const [programme] = await tx.select().from(programmes).where(eq(programmes.id, input.programmeId)).limit(1).for("update");
+          const rows = programme ? await activationRows(tx, input.programmeId, true) : [];
+          if (!programme) throw new TRPCError({ code: "NOT_FOUND", message: "Programme not found." });
+          if (programme.status !== "draft") throw new TRPCError({ code: "CONFLICT", message: "Programme is no longer a draft." });
+          const currentFingerprint = activationFingerprint(programme, rows);
+          if (currentFingerprint !== input.fingerprint) throw new TRPCError({ code: "CONFLICT", message: "Programme or session data changed; refresh readiness before publishing." });
+          const blockers = readinessBlockers(programme, rows);
+          if (blockers.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Publication blocked: ${blockers.join(" ")}` });
+          await recordActivationAudit(tx, {
+            actorUserId: ctx.user.id,
+            operation: "publish",
+            programmeId: programme.id,
+            correlationId,
+            outcome: "success",
+            details: { sessionCount: rows.length, manifestVersion: "code-ready-community-bls-acls-2026-12-25-v1" },
+          });
+          await tx.update(programmes).set({ status: "published" }).where(and(eq(programmes.id, programme.id), eq(programmes.status, "draft")));
+          return { success: true, programmeId: programme.id, correlationId };
+        });
+        return result;
+      } catch (error) {
+        try {
+          await recordActivationAudit(db, {
+            actorUserId: ctx.user.id,
+            operation: "publish",
+            programmeId: input.programmeId,
+            correlationId,
+            outcome: "failure",
+            details: { error: error instanceof Error ? error.message.slice(0, 300) : "unknown" },
+          });
+        } catch {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Publication failed and failure audit could not be persisted." });
+        }
+        throw error;
+      }
+    }),
   listProgrammes: publicProcedure.query(async () => {
     const db = dbOrThrow(await getDb());
     return db
@@ -151,7 +613,7 @@ export const communityRouter = router({
       z.object({
         sessionId: z.number().int().positive(),
         fullName: z.string().trim().min(2).max(255),
-        email: z.string().trim().email().optional(),
+        email: z.string().trim().email(),
         phone: z.string().trim().max(32).optional(),
         professionalCategory: cadreInput,
         cadreOther: z.string().trim().max(128).optional(),
@@ -170,6 +632,10 @@ export const communityRouter = router({
       limitGuest(ip(ctx));
       const db = dbOrThrow(await getDb());
       const c = contact(input);
+      const verificationSecret = process.env.COMMUNITY_VERIFICATION_SECRET;
+      if (!verificationSecret) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Email verification is not configured." });
+      }
       const [session] = await db
         .select()
         .from(sessions)
@@ -248,6 +714,46 @@ export const communityRouter = router({
         })
         .$returningId();
       await db.insert(attendance).values({ registrationId: row.id });
+      const challenge = createEmailVerificationChallenge(input.email, verificationSecret);
+      const [challengeRow] = await db.insert(verificationChallenges).values({
+        registrationId: row.id,
+        emailVersion: 1,
+        emailHmac: challenge.emailHmac,
+        tokenHash: challenge.tokenHash,
+        expiresAt: challenge.expiresAt,
+        status: "pending",
+        requestedIpHmac: null,
+      }).$returningId();
+      await db.update(registrations).set({
+        emailVerificationStatus: "pending",
+        emailVerificationVersion: 1,
+      }).where(eq(registrations.id, row.id));
+      const verifyUrl = `${process.env.PUBLIC_APP_URL ?? "http://localhost:3000"}/code-ready-community/verify-email?token=${encodeURIComponent(challenge.token)}`;
+      await db.insert(verificationOutbox).values({
+        challengeId: challengeRow.id,
+        registrationId: row.id,
+        recipientEmailHmac: challenge.emailHmac,
+        tokenCiphertext: encryptVerificationToken(challenge.token, verificationSecret),
+        templateId: "code-ready-community-email-verification",
+        status: "processing",
+        leaseOwner: `registration:${row.id}`,
+        leaseExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        attemptCount: 1,
+      });
+      const emailResult = await sendEmail(input.email, "code-ready-community-email-verification", {
+        fullName: input.fullName,
+        verifyUrl,
+        expiryMinutes: "30",
+      });
+      await db.update(verificationOutbox).set({
+        status: emailResult.success ? "sent" : "failed_retryable",
+        providerMessageId: emailResult.messageId ?? null,
+        lastErrorRedacted: emailResult.error?.slice(0, 1000) ?? null,
+        sentAt: emailResult.success ? new Date() : null,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        nextAttemptAt: emailResult.success ? null : new Date(Date.now() + 15 * 60 * 1000),
+      }).where(eq(verificationOutbox.challengeId, challengeRow.id));
       await trackEvent({
         eventType: "community",
         eventName: "code_ready_community_guest_registration",
@@ -257,7 +763,60 @@ export const communityRouter = router({
         },
         sessionId: `community:${row.id}`,
       }).catch(() => {});
-      return { registrationId: row.id, duplicate: false };
+      return { registrationId: row.id, duplicate: false, verificationRequired: true };
+    }),
+  verifyEmail: publicProcedure
+    .input(z.object({ token: z.string().trim().min(20).max(200) }))
+    .mutation(async ({ input }) => {
+      const secret = process.env.COMMUNITY_VERIFICATION_SECRET;
+      if (!secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Email verification is not configured." });
+      const db = dbOrThrow(await getDb());
+      const challengeRows = await db.execute(sql`
+        SELECT * FROM codeReadyCommunityEmailVerificationChallenges
+        WHERE tokenHash = SHA2(${input.token}, 256) LIMIT 1
+      `);
+      const challenge = rowsOf(challengeRows)[0];
+      if (!challenge || challenge.status !== "pending" || new Date(challenge.expiresAt).getTime() <= Date.now()) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This verification link is invalid or expired." });
+      }
+      const [registration] = await db.select().from(registrations).where(eq(registrations.id, Number(challenge.registrationId))).limit(1);
+      if (!registration || !registration.normalizedEmail) throw new TRPCError({ code: "NOT_FOUND", message: "Registration not found." });
+      const verifiedAt = new Date();
+      await db.update(verificationChallenges).set({ status: "consumed", consumedAt: verifiedAt }).where(eq(verificationChallenges.id, Number(challenge.id)));
+      const [identity] = await db.insert(emailIdentities).values({
+        registrationId: registration.id,
+        identityVersion: Number(challenge.emailVersion),
+        normalizedEmail: normalizeCommunityEmail(registration.normalizedEmail),
+        emailHmac: String(challenge.emailHmac),
+        verifiedAt,
+        deliveryGeneration: Number(registration.calendarDeliveryGeneration ?? 0) + 1,
+      }).$returningId();
+      await db.insert(emailIdentityEvents).values({
+        emailIdentityId: identity.id,
+        eventType: "verified",
+        occurredAt: verifiedAt,
+        reason: "public_email_verification",
+      });
+      await db.update(registrations).set({
+        emailVerificationStatus: "verified",
+        emailVerifiedAt: verifiedAt,
+        calendarDeliveryGeneration: Number(registration.calendarDeliveryGeneration ?? 0) + 1,
+      }).where(eq(registrations.id, registration.id));
+      const [mapping] = await db.select().from(calendarMappings).where(and(eq(calendarMappings.sessionId, registration.sessionId), eq(calendarMappings.isCurrent, 1), eq(calendarMappings.verificationStatus, "verified"))).limit(1);
+      if (mapping) {
+        await db.insert(calendarInvitations).values({
+          registrationId: registration.id,
+          sessionId: registration.sessionId,
+          deliveryGeneration: Number(registration.calendarDeliveryGeneration ?? 0) + 1,
+          emailIdentityId: identity.id,
+          recipientEmailHmac: String(challenge.emailHmac),
+          calendarId: mapping.calendarId,
+          calendarEventId: mapping.calendarEventId,
+          mappingId: mapping.id,
+          status: "pending",
+        }).onDuplicateKeyUpdate({ set: { status: "pending", mappingId: mapping.id } });
+      }
+      return { verified: true, registrationId: registration.id, calendarInvitationStatus: mapping ? "pending" as const : "pending_configuration" as const };
     }),
   recordInterest: publicProcedure
     .input(
@@ -432,6 +991,30 @@ export const communityRouter = router({
         )
         .orderBy(desc(registrations.createdAt));
     }),
+  adminListInvitationDeliveries: adminProcedure
+    .input(z.object({ sessionId: z.number().int().positive().optional() }).optional())
+    .query(async ({ input }) => {
+      const db = dbOrThrow(await getDb());
+      return db.select().from(calendarInvitations).where(input?.sessionId ? eq(calendarInvitations.sessionId, input.sessionId) : undefined).orderBy(desc(calendarInvitations.updatedAt));
+    }),
+  adminRetryInvitation: adminProcedure
+    .input(z.object({ deliveryId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const result = await db.update(calendarInvitations).set({ status: "pending", nextAttemptAt: new Date(), leaseOwner: null, leaseExpiresAt: null, lastErrorCode: null, lastErrorMessageRedacted: null }).where(and(eq(calendarInvitations.id, input.deliveryId), eq(calendarInvitations.status, "failed_retryable")));
+      if (Number((result as any).affectedRows ?? 0) !== 1) throw new TRPCError({ code: "CONFLICT", message: "Only retryable invitation deliveries can be retried." });
+      await recordActivationAudit(db, { actorUserId: ctx.user.id, operation: "invitation_retry", programmeId: null, correlationId: randomUUID(), outcome: "success", details: { deliveryId: input.deliveryId } });
+      return { success: true };
+    }),
+  adminResolveInvitation: adminProcedure
+    .input(z.object({ deliveryId: z.number().int().positive(), resolution: z.enum(["confirmed_by_readback", "failed_permanent", "cancelled"]), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const result = await db.update(calendarInvitations).set({ status: input.resolution, completionDisposition: input.resolution === "confirmed_by_readback" ? "normal" : "late_external_failure", lastErrorCode: input.resolution === "failed_permanent" ? "manual_resolution" : null, lastErrorMessageRedacted: input.reason }).where(and(eq(calendarInvitations.id, input.deliveryId), eq(calendarInvitations.status, "blocked_manual_review")));
+      if (Number((result as any).affectedRows ?? 0) !== 1) throw new TRPCError({ code: "CONFLICT", message: "Only blocked manual-review deliveries can be resolved here." });
+      await recordActivationAudit(db, { actorUserId: ctx.user.id, operation: "invitation_manual_resolution", programmeId: null, correlationId: randomUUID(), outcome: "success", details: { deliveryId: input.deliveryId, resolution: input.resolution, reason: input.reason } });
+      return { success: true };
+    }),
   adminAnalytics: adminProcedure
     .input(
       z
@@ -546,6 +1129,12 @@ export const communityRouter = router({
     .input(programmeInput)
     .mutation(async ({ ctx, input }) => {
       const db = dbOrThrow(await getDb());
+      if (input.slug === APPROVED_PROGRAMME.slug) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Use the approved Code Ready Community activation workflow for this programme.",
+        });
+      }
       const [row] = await db
         .insert(programmes)
         .values({
@@ -568,60 +1157,78 @@ export const communityRouter = router({
     .input(programmeInput.extend({ id: z.number().int().positive() }))
     .mutation(async ({ input }) => {
       const db = dbOrThrow(await getDb());
-      await db
-        .update(programmes)
-        .set({
-          slug: input.slug,
-          name: input.name,
-          description: input.description ?? null,
-          status: input.status,
-          recurrenceFrequency: input.recurrenceFrequency,
-          recurrenceInterval: input.recurrenceInterval,
-          recurrenceWeekday: input.recurrenceWeekday ?? null,
-          recurrenceDayOfMonth: input.recurrenceDayOfMonth ?? null,
-          startsOn: input.startsOn ? new Date(input.startsOn) : null,
-          endsOn: input.endsOn ? new Date(input.endsOn) : null,
-        })
-        .where(eq(programmes.id, input.id));
+      await runCommunityWriteTransaction(db, async tx => {
+        const existing = await lockProgrammeForCommunityWrite(tx, input.id);
+        if (isApprovedActivationProgramme(existing)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Use the approved Code Ready Community activation workflow for this programme.",
+          });
+        }
+        await tx
+          .update(programmes)
+          .set({
+            slug: input.slug,
+            name: input.name,
+            description: input.description ?? null,
+            status: input.status,
+            recurrenceFrequency: input.recurrenceFrequency,
+            recurrenceInterval: input.recurrenceInterval,
+            recurrenceWeekday: input.recurrenceWeekday ?? null,
+            recurrenceDayOfMonth: input.recurrenceDayOfMonth ?? null,
+            startsOn: input.startsOn ? new Date(input.startsOn) : null,
+            endsOn: input.endsOn ? new Date(input.endsOn) : null,
+          })
+          .where(eq(programmes.id, input.id));
+      });
       return { success: true };
     }),
   adminCreateSession: adminProcedure
     .input(sessionInput)
     .mutation(async ({ ctx, input }) => {
       const db = dbOrThrow(await getDb());
-      const [row] = await db
-        .insert(sessions)
-        .values({
-          ...input,
-          topic: input.topic ?? null,
-          description: input.description ?? null,
-          endsAt: input.endsAt ?? null,
-          status: input.status ?? "scheduled",
-          capacity: input.capacity ?? null,
-          facilitatorUserId: input.facilitatorUserId ?? null,
-          createdByUserId: ctx.user.id,
-        })
-        .$returningId();
-      return { id: row.id };
+      return runCommunityWriteTransaction(db, async tx => {
+        await lockProgrammeForCommunityWrite(tx, input.programmeId);
+        const [row] = await tx
+          .insert(sessions)
+          .values({
+            ...input,
+            topic: input.topic ?? null,
+            description: input.description ?? null,
+            endsAt: input.endsAt ?? null,
+            status: input.status ?? "scheduled",
+            capacity: input.capacity ?? null,
+            facilitatorUserId: input.facilitatorUserId ?? null,
+            createdByUserId: ctx.user.id,
+          })
+          .$returningId();
+        return { id: row.id };
+      });
     }),
   adminUpdateSession: adminProcedure
     .input(sessionInput.extend({ id: z.number().int().positive() }))
     .mutation(async ({ input }) => {
       const db = dbOrThrow(await getDb());
-      await db
-        .update(sessions)
-        .set({
-          ...input,
-          id: undefined,
-          topic: input.topic ?? null,
-          description: input.description ?? null,
-          endsAt: input.endsAt ?? null,
-          status: input.status ?? "scheduled",
-          capacity: input.capacity ?? null,
-          facilitatorUserId: input.facilitatorUserId ?? null,
-        })
-        .where(eq(sessions.id, input.id));
-      return { success: true };
+      return runCommunityWriteTransaction(db, async tx => {
+        const { lockedProgrammes } = await lockSessionProgrammeForCommunityWrite(tx, input.id, input.programmeId);
+        if (!lockedProgrammes.has(input.programmeId)) {
+          throw new SessionParentChangedError();
+        }
+        await tx
+          .update(sessions)
+          .set({
+            ...input,
+            id: undefined,
+            topic: input.topic ?? null,
+            description: input.description ?? null,
+            endsAt: input.endsAt ?? null,
+            status: input.status ?? "scheduled",
+            capacity: input.capacity ?? null,
+            facilitatorUserId: input.facilitatorUserId ?? null,
+          })
+          .where(eq(sessions.id, input.id));
+        return { success: true };
+      });
     }),
   adminMaterialize: adminProcedure
     .input(
@@ -636,65 +1243,58 @@ export const communityRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = dbOrThrow(await getDb());
-      const [p] = await db
-        .select()
-        .from(programmes)
-        .where(eq(programmes.id, input.programmeId))
-        .limit(1);
-      if (!p)
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Programme not found.",
-        });
-      const made: number[] = [];
-      for (
-        let d = new Date(input.from);
-        d <= input.until && made.length < 200;
-        d.setUTCDate(d.getUTCDate() + 1)
-      ) {
-        const ok =
-          p.recurrenceFrequency === "weekly"
-            ? d.getUTCDay() === (input.weekday ?? p.recurrenceWeekday ?? 0)
-            : p.recurrenceFrequency === "monthly"
-              ? d.getUTCDate() === (p.recurrenceDayOfMonth ?? 1)
-              : d.getTime() === input.from.getTime();
-        if (!ok) continue;
-        const startsAt = new Date(
-          Date.UTC(
-            d.getUTCFullYear(),
-            d.getUTCMonth(),
-            d.getUTCDate(),
-            input.startsHour
-          )
-        );
-        const occurrenceKey = startsAt.toISOString().slice(0, 10);
-        const existing = await db
-          .select({ id: sessions.id })
-          .from(sessions)
-          .where(
-            and(
-              eq(sessions.programmeId, p.id),
-              eq(sessions.occurrenceKey, occurrenceKey)
+      return runCommunityWriteTransaction(db, async tx => {
+        const p = await lockProgrammeForCommunityWrite(tx, input.programmeId);
+        const made: number[] = [];
+        for (
+          let d = new Date(input.from);
+          d <= input.until && made.length < 200;
+          d.setUTCDate(d.getUTCDate() + 1)
+        ) {
+          const ok =
+            p.recurrenceFrequency === "weekly"
+              ? d.getUTCDay() === (input.weekday ?? p.recurrenceWeekday ?? 0)
+              : p.recurrenceFrequency === "monthly"
+                ? d.getUTCDate() === (p.recurrenceDayOfMonth ?? 1)
+                : d.getTime() === input.from.getTime();
+          if (!ok) continue;
+          const startsAt = new Date(
+            Date.UTC(
+              d.getUTCFullYear(),
+              d.getUTCMonth(),
+              d.getUTCDate(),
+              input.startsHour
             )
-          )
-          .limit(1);
-        if (!existing[0]) {
-          const [r] = await db
-            .insert(sessions)
-            .values({
-              programmeId: p.id,
-              occurrenceKey,
-              startsAt,
-              endsAt: new Date(
-                startsAt.getTime() + input.durationMinutes * 60000
-              ),
-              createdByUserId: ctx.user.id,
-            })
-            .$returningId();
-          made.push(r.id);
+          );
+          const occurrenceKey = startsAt.toISOString().slice(0, 10);
+          const existing = await tx
+            .select({ id: sessions.id })
+            .from(sessions)
+            .where(
+              and(
+                eq(sessions.programmeId, p.id),
+                eq(sessions.occurrenceKey, occurrenceKey)
+              )
+            )
+            .limit(1);
+          if (!existing[0]) {
+            const [r] = await tx
+              .insert(sessions)
+              .values({
+                programmeId: p.id,
+                occurrenceKey,
+                startsAt,
+                endsAt: new Date(
+                  startsAt.getTime() + input.durationMinutes * 60000
+                ),
+                createdByUserId: ctx.user.id,
+              })
+              .$returningId();
+            made.push(r.id);
+          }
         }
-      }
-      return { createdSessionIds: made };
+        return { createdSessionIds: made };
+      });
     }),
   adminUpdateMeet: adminProcedure
     .input(
@@ -706,21 +1306,53 @@ export const communityRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = dbOrThrow(await getDb());
-      await db
-        .update(sessions)
-        .set({
+      return runCommunityWriteTransaction(db, async tx => {
+        const { session } = await lockSessionProgrammeForCommunityWrite(tx, input.sessionId);
+        await tx
+          .update(sessions)
+          .set({
+            meetUrl: input.meetUrl,
+            meetUpdatedAt: new Date(),
+            meetUpdatedByUserId: ctx.user.id,
+          })
+          .where(eq(sessions.id, session.id));
+        await tx.insert(meetHistory).values({
+          sessionId: session.id,
           meetUrl: input.meetUrl,
-          meetUpdatedAt: new Date(),
-          meetUpdatedByUserId: ctx.user.id,
-        })
-        .where(eq(sessions.id, input.sessionId));
-      await db.insert(meetHistory).values({
-        sessionId: input.sessionId,
-        meetUrl: input.meetUrl,
-        changedByUserId: ctx.user.id,
-        reason: input.reason ?? null,
+          changedByUserId: ctx.user.id,
+          reason: input.reason ?? null,
+        });
+        return { success: true };
       });
-      return { success: true };
+    }),
+  adminSetCalendarMapping: adminProcedure
+    .input(z.object({ sessionId: z.number().int().positive(), calendarId: z.string().trim().min(1).max(255), calendarEventId: z.string().trim().min(1).max(255), expectedMeetCode: z.string().trim().min(5).max(64), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const [session] = await db.select().from(sessions).where(eq(sessions.id, input.sessionId)).limit(1);
+      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
+      const [current] = await db.select({ maxVersion: sql<number>`COALESCE(MAX(${calendarMappings.mappingVersion}), 0)` }).from(calendarMappings).where(eq(calendarMappings.sessionId, input.sessionId));
+      const mappingVersion = Number(current?.maxVersion ?? 0) + 1;
+      await db.update(calendarMappings).set({ isCurrent: 0 }).where(and(eq(calendarMappings.sessionId, input.sessionId), eq(calendarMappings.isCurrent, 1)));
+      const [mapping] = await db.insert(calendarMappings).values({ sessionId: input.sessionId, mappingVersion, isCurrent: 1, calendarId: input.calendarId, calendarEventId: input.calendarEventId, expectedMeetCode: input.expectedMeetCode, expectedStartsAt: session.startsAt, expectedEndsAt: session.endsAt, verificationStatus: "pending", changedByUserId: ctx.user.id, changeReason: input.reason }).$returningId();
+      await recordActivationAudit(db, { actorUserId: ctx.user.id, operation: "calendar_mapping_set", programmeId: session.programmeId, sessionId: session.id, correlationId: randomUUID(), outcome: "success", details: { mappingId: mapping.id, mappingVersion } });
+      return { mappingId: mapping.id, mappingVersion, verificationStatus: "pending" as const };
+    }),
+  adminVerifyCalendarMapping: adminProcedure
+    .input(z.object({ mappingId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const [mapping] = await db.select().from(calendarMappings).where(eq(calendarMappings.id, input.mappingId)).limit(1);
+      if (!mapping) throw new TRPCError({ code: "NOT_FOUND", message: "Calendar mapping not found." });
+      try {
+        const event = await getCommunityCalendarProvider().readEvent({ calendarId: mapping.calendarId, eventId: mapping.calendarEventId });
+        assertAuthoritativeMapping({ calendarId: mapping.calendarId, calendarEventId: mapping.calendarEventId, expectedMeetCode: mapping.expectedMeetCode, expectedStartsAt: new Date(mapping.expectedStartsAt) }, event);
+        await db.update(calendarMappings).set({ verificationStatus: "verified", verifiedAt: new Date(), verifiedByUserId: ctx.user.id, lastVerifiedEventEtag: event.etag ?? null, lastErrorCode: null, lastErrorMessageRedacted: null }).where(eq(calendarMappings.id, mapping.id));
+        return { verified: true, etag: event.etag ?? null };
+      } catch (error) {
+        await db.update(calendarMappings).set({ verificationStatus: "mismatch", lastErrorCode: "mapping_verification_failed", lastErrorMessageRedacted: error instanceof Error ? error.message.slice(0, 1000) : "verification failed" }).where(eq(calendarMappings.id, mapping.id));
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Calendar event identity could not be verified; delivery remains blocked." });
+      }
     }),
   adminSetAttendance: adminProcedure
     .input(

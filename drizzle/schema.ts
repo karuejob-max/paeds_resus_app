@@ -25,6 +25,13 @@ export {
   codeReadyCommunityAttendance,
   codeReadyCommunityAttendanceHistory,
   codeReadyCommunityAccountClaims,
+  codeReadyCommunityEmailIdentities,
+  codeReadyCommunityEmailIdentityEvents,
+  codeReadyCommunityEmailVerificationChallenges,
+  codeReadyCommunityCalendarMappings,
+  codeReadyCommunityCalendarInvitations,
+  codeReadyCommunityProviderSideEffects,
+  codeReadyCommunityEmailVerificationOutbox,
 } from "./community-schema";
 
 /**
