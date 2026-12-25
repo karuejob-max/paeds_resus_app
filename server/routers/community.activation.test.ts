@@ -30,6 +30,14 @@ function sessions() {
   }));
 }
 
+function mappings() {
+  return sessions().map(session => ({
+    sessionId: session.id,
+    isCurrent: 1,
+    verificationStatus: "verified",
+  }));
+}
+
 describe("Code Ready Community activation contract", () => {
   it("owns exactly the approved programme metadata and 15 sessions", () => {
     expect(APPROVED_SESSION_MANIFEST).toHaveLength(15);
@@ -40,7 +48,7 @@ describe("Code Ready Community activation contract", () => {
   });
 
   it("passes a complete draft manifest with unique Google Meet URLs", () => {
-    expect(readinessBlockers(programme(), sessions())).toEqual([]);
+    expect(readinessBlockers(programme(), sessions(), mappings())).toEqual([]);
   });
 
   it("blocks publication for missing, extra, changed and incomplete sessions", () => {
