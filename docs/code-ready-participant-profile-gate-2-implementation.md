@@ -20,9 +20,9 @@ It creates:
 
 It extends `codeReadyCommunityRegistrations` with MFL and facility display snapshots, affiliation status/label snapshot, profile source, and snapshot version.
 
-It extends `codeReadyCommunityAttendance` with participant identity at attendance, immutable cadre/county/affiliation/facility attribution fields, `attributionSource ENUM('community_registration','unresolved')`, source ID, snapshot version, attributed timestamp, and a unique idempotent attendance attribution key. Paid enrolment is deliberately not a permitted community-attendance attribution source.
+It extends `codeReadyCommunityAttendance` with participant identity at attendance, immutable cadre/county/affiliation/facility attribution fields, `attributionSource ENUM('community_registration','unresolved')`, source ID, snapshot version, explicit `attributionSnapshotAvailability` (`available` or `legacy_unavailable`), attributed timestamp, and a unique idempotent attendance attribution key. Existing attendance rows receive `legacy_unavailable`; Gate 3 writes `available` only when a complete snapshot is captured. Paid enrolment is deliberately not a permitted community-attendance attribution source.
 
-It extends `codeReadyHandsOnResults` with paid enrolment snapshot reference, resolved/unresolved attribution state, paid/unresolved source, activity-level classification/county/affiliation/facility snapshots, snapshot version, timestamp, and unique activity attribution key. If `acls_team_members` exists when the migration runs, the same paid attribution linkage fields are added there because it is the participant-to-room activity record; `codeReadyTeamMembers` is not changed into attendance.
+It extends `codeReadyHandsOnResults` with paid enrolment snapshot reference, resolved/unresolved attribution state, paid/unresolved source, activity-level classification/county/affiliation/facility snapshots, snapshot version, explicit `attributionSnapshotAvailability`, timestamp, and unique activity attribution key. Existing activity rows receive `legacy_unavailable` and are never guessed into a historical snapshot. The migration creates `acls_team_members` with its current shape when absent and then adds the paid attribution linkage fields deterministically; `codeReadyTeamMembers` is not changed into attendance.
 
 The migration creates database triggers rejecting update and delete operations on profile revisions. The application service also exposes inserts only for revisions. A database-role restriction remains a deployment hardening step where supported.
 
@@ -51,6 +51,6 @@ The database migration and verifier were not run against production. The verifie
 
 ## Data safety and deviations
 
-No historical participant records are guessed or automatically matched. Existing payment ledgers and Code Ready enrolments remain authoritative for payment. Current profile edits cannot rewrite registration, attendance, enrolment, or activity snapshots. `unresolved` remains distinct from `not_affiliated`.
+No historical participant records are guessed or automatically matched. Existing payment ledgers and Code Ready enrolments remain authoritative for payment. Current profile edits cannot rewrite registration, attendance, enrolment, or activity snapshots. `unresolved` remains distinct from `not_affiliated`; `legacy_unavailable` means the historical record predates the snapshot fields or lacks a captured snapshot and is not an attribution conclusion.
 
 The only small implementation addition beyond the Gate 1 schema wording is an optional revision `idempotencyKey`, required to make duplicate profile-update retries safe without inventing a second revision. Gate 3 is still required to wire community claim and direct-paid UI/API journeys to these services and to populate activity attribution at the actual event write points.

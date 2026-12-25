@@ -11567,6 +11567,7 @@ export const codeReadyHandsOnResults = mysqlTable(
     paidEnrolmentSnapshotId: bigint("paidEnrolmentSnapshotId", { mode: "number" }),
     attributionResolution: mysqlEnum("attributionResolution", ["resolved", "unresolved"]).default("unresolved").notNull(),
     attributionSource: mysqlEnum("attributionSource", ["paid_enrolment", "unresolved"]).default("unresolved").notNull(),
+    attributionSnapshotAvailability: mysqlEnum("attributionSnapshotAvailability", ["available", "legacy_unavailable"]).default("legacy_unavailable").notNull(),
     cadreSnapshotAtActivity: varchar("cadreSnapshotAtActivity", { length: 128 }),
     cadreOtherSnapshotAtActivity: varchar("cadreOtherSnapshotAtActivity", { length: 128 }),
     cadreTaxonomyVersionAtActivity: varchar("cadreTaxonomyVersionAtActivity", { length: 32 }),
