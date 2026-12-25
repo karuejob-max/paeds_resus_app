@@ -13,6 +13,14 @@ import { getDb } from "../db";
 import { trackEvent } from "../services/analytics.service";
 import { normalizeEmailForAuth } from "@shared/normalize-email";
 import { normalizeUserPhone } from "@shared/user-phone";
+import { sendEmail } from "../email-service";
+import {
+  codeReadyCommunityEmailVerificationChallenges as verificationChallenges,
+  codeReadyCommunityEmailIdentities as emailIdentities,
+  codeReadyCommunityEmailIdentityEvents as emailIdentityEvents,
+} from "../../drizzle/schema";
+import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail } from "../community-option-b";
+import { assertAuthoritativeMapping, getCommunityCalendarProvider } from "../community-calendar-worker";
 import {
   codeReadyEnrollments,
   codeReadyPaymentEntries,
@@ -25,6 +33,9 @@ import {
   codeReadyCommunityAttendance as attendance,
   codeReadyCommunityAttendanceHistory as attendanceHistory,
   codeReadyCommunityAccountClaims as claims,
+  codeReadyCommunityCalendarInvitations as calendarInvitations,
+  codeReadyCommunityCalendarMappings as calendarMappings,
+  codeReadyCommunityEmailVerificationOutbox as verificationOutbox,
   adminAuditLog,
 } from "../../drizzle/schema";
 
@@ -193,7 +204,7 @@ async function recordActivationAudit(
   input: {
     actorUserId: number;
     operation: string;
-    programmeId: number;
+    programmeId: number | null;
     sessionId?: number;
     correlationId: string;
     outcome: "success" | "failure" | "blocked";
@@ -602,7 +613,7 @@ export const communityRouter = router({
       z.object({
         sessionId: z.number().int().positive(),
         fullName: z.string().trim().min(2).max(255),
-        email: z.string().trim().email().optional(),
+        email: z.string().trim().email(),
         phone: z.string().trim().max(32).optional(),
         professionalCategory: cadreInput,
         cadreOther: z.string().trim().max(128).optional(),
@@ -621,6 +632,10 @@ export const communityRouter = router({
       limitGuest(ip(ctx));
       const db = dbOrThrow(await getDb());
       const c = contact(input);
+      const verificationSecret = process.env.COMMUNITY_VERIFICATION_SECRET;
+      if (!verificationSecret) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Email verification is not configured." });
+      }
       const [session] = await db
         .select()
         .from(sessions)
@@ -699,6 +714,46 @@ export const communityRouter = router({
         })
         .$returningId();
       await db.insert(attendance).values({ registrationId: row.id });
+      const challenge = createEmailVerificationChallenge(input.email, verificationSecret);
+      const [challengeRow] = await db.insert(verificationChallenges).values({
+        registrationId: row.id,
+        emailVersion: 1,
+        emailHmac: challenge.emailHmac,
+        tokenHash: challenge.tokenHash,
+        expiresAt: challenge.expiresAt,
+        status: "pending",
+        requestedIpHmac: null,
+      }).$returningId();
+      await db.update(registrations).set({
+        emailVerificationStatus: "pending",
+        emailVerificationVersion: 1,
+      }).where(eq(registrations.id, row.id));
+      const verifyUrl = `${process.env.PUBLIC_APP_URL ?? "http://localhost:3000"}/code-ready-community/verify-email?token=${encodeURIComponent(challenge.token)}`;
+      await db.insert(verificationOutbox).values({
+        challengeId: challengeRow.id,
+        registrationId: row.id,
+        recipientEmailHmac: challenge.emailHmac,
+        tokenCiphertext: encryptVerificationToken(challenge.token, verificationSecret),
+        templateId: "code-ready-community-email-verification",
+        status: "processing",
+        leaseOwner: `registration:${row.id}`,
+        leaseExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        attemptCount: 1,
+      });
+      const emailResult = await sendEmail(input.email, "code-ready-community-email-verification", {
+        fullName: input.fullName,
+        verifyUrl,
+        expiryMinutes: "30",
+      });
+      await db.update(verificationOutbox).set({
+        status: emailResult.success ? "sent" : "failed_retryable",
+        providerMessageId: emailResult.messageId ?? null,
+        lastErrorRedacted: emailResult.error?.slice(0, 1000) ?? null,
+        sentAt: emailResult.success ? new Date() : null,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        nextAttemptAt: emailResult.success ? null : new Date(Date.now() + 15 * 60 * 1000),
+      }).where(eq(verificationOutbox.challengeId, challengeRow.id));
       await trackEvent({
         eventType: "community",
         eventName: "code_ready_community_guest_registration",
@@ -708,7 +763,60 @@ export const communityRouter = router({
         },
         sessionId: `community:${row.id}`,
       }).catch(() => {});
-      return { registrationId: row.id, duplicate: false };
+      return { registrationId: row.id, duplicate: false, verificationRequired: true };
+    }),
+  verifyEmail: publicProcedure
+    .input(z.object({ token: z.string().trim().min(20).max(200) }))
+    .mutation(async ({ input }) => {
+      const secret = process.env.COMMUNITY_VERIFICATION_SECRET;
+      if (!secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Email verification is not configured." });
+      const db = dbOrThrow(await getDb());
+      const challengeRows = await db.execute(sql`
+        SELECT * FROM codeReadyCommunityEmailVerificationChallenges
+        WHERE tokenHash = SHA2(${input.token}, 256) LIMIT 1
+      `);
+      const challenge = rowsOf(challengeRows)[0];
+      if (!challenge || challenge.status !== "pending" || new Date(challenge.expiresAt).getTime() <= Date.now()) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This verification link is invalid or expired." });
+      }
+      const [registration] = await db.select().from(registrations).where(eq(registrations.id, Number(challenge.registrationId))).limit(1);
+      if (!registration || !registration.normalizedEmail) throw new TRPCError({ code: "NOT_FOUND", message: "Registration not found." });
+      const verifiedAt = new Date();
+      await db.update(verificationChallenges).set({ status: "consumed", consumedAt: verifiedAt }).where(eq(verificationChallenges.id, Number(challenge.id)));
+      const [identity] = await db.insert(emailIdentities).values({
+        registrationId: registration.id,
+        identityVersion: Number(challenge.emailVersion),
+        normalizedEmail: normalizeCommunityEmail(registration.normalizedEmail),
+        emailHmac: String(challenge.emailHmac),
+        verifiedAt,
+        deliveryGeneration: Number(registration.calendarDeliveryGeneration ?? 0) + 1,
+      }).$returningId();
+      await db.insert(emailIdentityEvents).values({
+        emailIdentityId: identity.id,
+        eventType: "verified",
+        occurredAt: verifiedAt,
+        reason: "public_email_verification",
+      });
+      await db.update(registrations).set({
+        emailVerificationStatus: "verified",
+        emailVerifiedAt: verifiedAt,
+        calendarDeliveryGeneration: Number(registration.calendarDeliveryGeneration ?? 0) + 1,
+      }).where(eq(registrations.id, registration.id));
+      const [mapping] = await db.select().from(calendarMappings).where(and(eq(calendarMappings.sessionId, registration.sessionId), eq(calendarMappings.isCurrent, 1), eq(calendarMappings.verificationStatus, "verified"))).limit(1);
+      if (mapping) {
+        await db.insert(calendarInvitations).values({
+          registrationId: registration.id,
+          sessionId: registration.sessionId,
+          deliveryGeneration: Number(registration.calendarDeliveryGeneration ?? 0) + 1,
+          emailIdentityId: identity.id,
+          recipientEmailHmac: String(challenge.emailHmac),
+          calendarId: mapping.calendarId,
+          calendarEventId: mapping.calendarEventId,
+          mappingId: mapping.id,
+          status: "pending",
+        }).onDuplicateKeyUpdate({ set: { status: "pending", mappingId: mapping.id } });
+      }
+      return { verified: true, registrationId: registration.id, calendarInvitationStatus: mapping ? "pending" as const : "pending_configuration" as const };
     }),
   recordInterest: publicProcedure
     .input(
@@ -882,6 +990,30 @@ export const communityRouter = router({
             : undefined
         )
         .orderBy(desc(registrations.createdAt));
+    }),
+  adminListInvitationDeliveries: adminProcedure
+    .input(z.object({ sessionId: z.number().int().positive().optional() }).optional())
+    .query(async ({ input }) => {
+      const db = dbOrThrow(await getDb());
+      return db.select().from(calendarInvitations).where(input?.sessionId ? eq(calendarInvitations.sessionId, input.sessionId) : undefined).orderBy(desc(calendarInvitations.updatedAt));
+    }),
+  adminRetryInvitation: adminProcedure
+    .input(z.object({ deliveryId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const result = await db.update(calendarInvitations).set({ status: "pending", nextAttemptAt: new Date(), leaseOwner: null, leaseExpiresAt: null, lastErrorCode: null, lastErrorMessageRedacted: null }).where(and(eq(calendarInvitations.id, input.deliveryId), eq(calendarInvitations.status, "failed_retryable")));
+      if (Number((result as any).affectedRows ?? 0) !== 1) throw new TRPCError({ code: "CONFLICT", message: "Only retryable invitation deliveries can be retried." });
+      await recordActivationAudit(db, { actorUserId: ctx.user.id, operation: "invitation_retry", programmeId: null, correlationId: randomUUID(), outcome: "success", details: { deliveryId: input.deliveryId } });
+      return { success: true };
+    }),
+  adminResolveInvitation: adminProcedure
+    .input(z.object({ deliveryId: z.number().int().positive(), resolution: z.enum(["confirmed_by_readback", "failed_permanent", "cancelled"]), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const result = await db.update(calendarInvitations).set({ status: input.resolution, completionDisposition: input.resolution === "confirmed_by_readback" ? "normal" : "late_external_failure", lastErrorCode: input.resolution === "failed_permanent" ? "manual_resolution" : null, lastErrorMessageRedacted: input.reason }).where(and(eq(calendarInvitations.id, input.deliveryId), eq(calendarInvitations.status, "blocked_manual_review")));
+      if (Number((result as any).affectedRows ?? 0) !== 1) throw new TRPCError({ code: "CONFLICT", message: "Only blocked manual-review deliveries can be resolved here." });
+      await recordActivationAudit(db, { actorUserId: ctx.user.id, operation: "invitation_manual_resolution", programmeId: null, correlationId: randomUUID(), outcome: "success", details: { deliveryId: input.deliveryId, resolution: input.resolution, reason: input.reason } });
+      return { success: true };
     }),
   adminAnalytics: adminProcedure
     .input(
@@ -1192,6 +1324,35 @@ export const communityRouter = router({
         });
         return { success: true };
       });
+    }),
+  adminSetCalendarMapping: adminProcedure
+    .input(z.object({ sessionId: z.number().int().positive(), calendarId: z.string().trim().min(1).max(255), calendarEventId: z.string().trim().min(1).max(255), expectedMeetCode: z.string().trim().min(5).max(64), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const [session] = await db.select().from(sessions).where(eq(sessions.id, input.sessionId)).limit(1);
+      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
+      const [current] = await db.select({ maxVersion: sql<number>`COALESCE(MAX(${calendarMappings.mappingVersion}), 0)` }).from(calendarMappings).where(eq(calendarMappings.sessionId, input.sessionId));
+      const mappingVersion = Number(current?.maxVersion ?? 0) + 1;
+      await db.update(calendarMappings).set({ isCurrent: 0 }).where(and(eq(calendarMappings.sessionId, input.sessionId), eq(calendarMappings.isCurrent, 1)));
+      const [mapping] = await db.insert(calendarMappings).values({ sessionId: input.sessionId, mappingVersion, isCurrent: 1, calendarId: input.calendarId, calendarEventId: input.calendarEventId, expectedMeetCode: input.expectedMeetCode, expectedStartsAt: session.startsAt, expectedEndsAt: session.endsAt, verificationStatus: "pending", changedByUserId: ctx.user.id, changeReason: input.reason }).$returningId();
+      await recordActivationAudit(db, { actorUserId: ctx.user.id, operation: "calendar_mapping_set", programmeId: session.programmeId, sessionId: session.id, correlationId: randomUUID(), outcome: "success", details: { mappingId: mapping.id, mappingVersion } });
+      return { mappingId: mapping.id, mappingVersion, verificationStatus: "pending" as const };
+    }),
+  adminVerifyCalendarMapping: adminProcedure
+    .input(z.object({ mappingId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const [mapping] = await db.select().from(calendarMappings).where(eq(calendarMappings.id, input.mappingId)).limit(1);
+      if (!mapping) throw new TRPCError({ code: "NOT_FOUND", message: "Calendar mapping not found." });
+      try {
+        const event = await getCommunityCalendarProvider().readEvent({ calendarId: mapping.calendarId, eventId: mapping.calendarEventId });
+        assertAuthoritativeMapping({ calendarId: mapping.calendarId, calendarEventId: mapping.calendarEventId, expectedMeetCode: mapping.expectedMeetCode, expectedStartsAt: new Date(mapping.expectedStartsAt) }, event);
+        await db.update(calendarMappings).set({ verificationStatus: "verified", verifiedAt: new Date(), verifiedByUserId: ctx.user.id, lastVerifiedEventEtag: event.etag ?? null, lastErrorCode: null, lastErrorMessageRedacted: null }).where(eq(calendarMappings.id, mapping.id));
+        return { verified: true, etag: event.etag ?? null };
+      } catch (error) {
+        await db.update(calendarMappings).set({ verificationStatus: "mismatch", lastErrorCode: "mapping_verification_failed", lastErrorMessageRedacted: error instanceof Error ? error.message.slice(0, 1000) : "verification failed" }).where(eq(calendarMappings.id, mapping.id));
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Calendar event identity could not be verified; delivery remains blocked." });
+      }
     }),
   adminSetAttendance: adminProcedure
     .input(

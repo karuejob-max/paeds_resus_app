@@ -26,6 +26,7 @@ export default function AdminCodeReadyCommunity() {
   const [programmeId, setProgrammeId] = useState<number | undefined>();
   const sessions = trpc.community.adminListSessions.useQuery({ programmeId });
   const registrations = trpc.community.adminListRegistrations.useQuery({});
+  const invitations = trpc.community.adminListInvitationDeliveries.useQuery({});
   const analytics = trpc.community.adminAnalytics.useQuery({});
   const selectedProgramme = programmes.data?.find(p => p.id === programmeId);
   const createProgramme = trpc.community.adminCreateActivationDraft.useMutation({
@@ -56,6 +57,12 @@ export default function AdminCodeReadyCommunity() {
   });
   const attendance = trpc.community.adminSetAttendance.useMutation({
     onSuccess: () => registrations.refetch(),
+  });
+  const retryInvitation = trpc.community.adminRetryInvitation.useMutation({
+    onSuccess: () => invitations.refetch(),
+  });
+  const resolveInvitation = trpc.community.adminResolveInvitation.useMutation({
+    onSuccess: () => invitations.refetch(),
   });
   const exportQuery = trpc.community.adminExport.useQuery(
     {},
@@ -364,6 +371,33 @@ export default function AdminCodeReadyCommunity() {
                   No registrations yet.
                 </p>
               ) : null}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Calendar invitation delivery</CardTitle>
+              <CardDescription>
+                Calendar acceptance is tracked separately from attendance. Ambiguous provider outcomes are blocked for manual review and are never blindly retried.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {invitations.data?.map(delivery => (
+                <div key={delivery.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                  <div>
+                    <p className="font-medium">Registration #{delivery.registrationId} · session #{delivery.sessionId}</p>
+                    <p className="text-xs text-muted-foreground">Generation {delivery.deliveryGeneration} · updated {dt(delivery.updatedAt)}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={delivery.status === "invited" || delivery.status === "confirmed_by_readback" ? "default" : delivery.status === "blocked_manual_review" ? "destructive" : "outline"}>{delivery.status}</Badge>
+                    {delivery.status === "failed_retryable" ? <Button size="sm" variant="outline" onClick={() => retryInvitation.mutate({ deliveryId: delivery.id })}>Retry</Button> : null}
+                    {delivery.status === "blocked_manual_review" ? <>
+                      <Button size="sm" variant="outline" onClick={() => resolveInvitation.mutate({ deliveryId: delivery.id, resolution: "confirmed_by_readback", reason: "Admin confirmed provider readback." })}>Confirm readback</Button>
+                      <Button size="sm" variant="outline" onClick={() => resolveInvitation.mutate({ deliveryId: delivery.id, resolution: "failed_permanent", reason: "Admin marked provider operation permanently failed." })}>Mark failed</Button>
+                    </> : null}
+                  </div>
+                </div>
+              ))}
+              {!invitations.data?.length ? <p className="text-sm text-muted-foreground">No invitation deliveries recorded.</p> : null}
             </CardContent>
           </Card>
         </div>

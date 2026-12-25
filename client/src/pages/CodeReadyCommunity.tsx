@@ -3,7 +3,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
-  ExternalLink,
   Users,
 } from "lucide-react";
 import {
@@ -65,7 +64,7 @@ export default function CodeReadyCommunity() {
         sessionId: selected.session.id,
         fullName: form.fullName,
         phone: form.phone,
-        email: form.email || undefined,
+        email: form.email,
         professionalCategory: form.cadre,
         cadreOther: form.cadreOther || form.subSpecialty || undefined,
         county: form.county,
@@ -189,24 +188,9 @@ export default function CodeReadyCommunity() {
                 <div className="space-y-4">
                   <div className="rounded-xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
                     <CheckCircle2 className="mb-2 h-6 w-6" />
-                    <p className="font-medium">Registration accepted</p>
+                    <p className="font-medium">Registration received — verify your email</p>
                     <p className="mt-1 text-sm">Confirmation ID: {done}</p>
-                    {selected?.session.meetUrl ? (
-                      <a
-                        className="mt-3 inline-flex items-center text-sm underline"
-                        href={selected.session.meetUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Open Google Meet{" "}
-                        <ExternalLink className="ml-1 h-4 w-4" />
-                      </a>
-                    ) : (
-                      <p className="mt-2 text-sm">
-                        The facilitator will publish the session link when it is
-                        ready.
-                      </p>
-                    )}
+                    <p className="mt-2 text-sm">Check the email address you entered and use the single-use verification link. Calendar joining instructions and the session link will be provided only after verification and successful delivery checks.</p>
                   </div>
                   <Button
                     variant="outline"
@@ -272,7 +256,7 @@ export default function CodeReadyCommunity() {
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label>Email (optional)</Label>
+                          <Label>Email / Google account for joining *</Label>
                           <Input
                             type="email"
                             value={form.email}
@@ -328,6 +312,7 @@ export default function CodeReadyCommunity() {
                           register.isPending ||
                           !form.fullName ||
                           !form.phone ||
+                          !form.email ||
                           !form.cadre ||
                           !form.county
                         }
@@ -339,7 +324,7 @@ export default function CodeReadyCommunity() {
                       </Button>
                       <p className="text-xs text-muted-foreground">
                         Registration is not conditional on marketing consent. We
-                        do not auto-create an account.
+                        do not auto-create an account. Register with the Google account you will use to join the session.
                       </p>
                     </>
                   )}

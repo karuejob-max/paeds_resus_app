@@ -357,7 +357,8 @@
     "db:reconcile-ierp-sponsored-access": "node scripts/reconcile-ierp-sponsored-access.mjs",
     "db:housekeeping-2026-12": "node scripts/housekeeping-2026-12.mjs",
     "db:apply-0238": "node scripts/apply-0238-code-ready-participant-profile.mjs",
-    "db:verify-0238": "node scripts/verify-0238-code-ready-participant-profile.mjs"
+    "db:verify-0238": "node scripts/verify-0238-code-ready-participant-profile.mjs",
+    "db:apply-0239": "node scripts/apply-0239-code-ready-community-option-b.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",
@@ -413,6 +414,7 @@
     "embla-carousel-react": "^8.6.0",
     "express": "^4.22.3",
     "framer-motion": "^12.23.22",
+    "googleapis": "^144.0.0",
     "input-otp": "^1.4.2",
     "jose": "6.1.0",
     "lucide-react": "^0.453.0",

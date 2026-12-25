@@ -26,6 +26,7 @@ const ALLOWED_PUBLIC = new Set<string>([
   "community.listProgrammes",
   "community.listSessions",
   "community.registerGuest",
+  "community.verifyEmail", // single-use, expiring email verification for community admission
   "community.recordInterest", // post-registration Code Ready conversion signal; accepts only the returned registration id
   "auth.register",
   "auth.requestPasswordReset",
