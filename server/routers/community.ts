@@ -20,7 +20,7 @@ import {
   codeReadyCommunityEmailIdentityEvents as emailIdentityEvents,
 } from "../../drizzle/schema";
 import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail } from "../community-option-b";
-import { assertAuthoritativeMapping, getCommunityCalendarProvider } from "../community-calendar-worker";
+import { assertAuthoritativeMapping, getCommunityCalendarProvider, redactCalendarProviderError } from "../community-calendar-worker";
 import {
   codeReadyEnrollments,
   codeReadyPaymentEntries,
@@ -1369,7 +1369,7 @@ export const communityRouter = router({
         await db.update(calendarMappings).set({ verificationStatus: "verified", verifiedAt: new Date(), verifiedByUserId: ctx.user.id, lastVerifiedEventEtag: event.etag ?? null, lastErrorCode: null, lastErrorMessageRedacted: null }).where(eq(calendarMappings.id, mapping.id));
         return { verified: true, etag: event.etag ?? null };
       } catch (error) {
-        await db.update(calendarMappings).set({ verificationStatus: "mismatch", lastErrorCode: "mapping_verification_failed", lastErrorMessageRedacted: error instanceof Error ? error.message.slice(0, 1000) : "verification failed" }).where(eq(calendarMappings.id, mapping.id));
+        await db.update(calendarMappings).set({ verificationStatus: "mismatch", lastErrorCode: "mapping_verification_failed", lastErrorMessageRedacted: redactCalendarProviderError(error) }).where(eq(calendarMappings.id, mapping.id));
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Calendar event identity could not be verified; delivery remains blocked." });
       }
     }),

@@ -29,6 +29,38 @@ function meetCodeFromEvent(event: calendar_v3.Schema$Event): string | null {
   return match?.[1] ?? null;
 }
 
+function safeProviderToken(value: unknown) {
+  return String(value ?? "unknown")
+    .replace(/[^a-zA-Z0-9_.-]/g, "")
+    .slice(0, 64) || "unknown";
+}
+
+export function redactCalendarProviderError(error: unknown) {
+  if (error instanceof Error && error.message === "Calendar mapping mismatch; attendee mutation blocked for manual review.") {
+    return error.message;
+  }
+  const candidate = error as {
+    code?: number | string;
+    response?: {
+      status?: number;
+      data?: {
+        error?: {
+          status?: string;
+          errors?: Array<{ reason?: string }>;
+        };
+      };
+    };
+  };
+  const status = candidate.response?.status ?? (typeof candidate.code === "number" ? candidate.code : undefined);
+  const reason = candidate.response?.data?.error?.errors?.[0]?.reason
+    ?? candidate.response?.data?.error?.status;
+  const details = [
+    status == null ? null : `HTTP ${status}`,
+    `reason=${safeProviderToken(reason)}`,
+  ].filter(Boolean).join("; ");
+  return `Google Calendar provider read failed (${details}).`;
+}
+
 function configuredGoogleCalendarClient() {
   if (process.env.COMMUNITY_CALENDAR_ENABLED !== "1") return null;
   const serviceAccount = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
