@@ -128,6 +128,14 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
         risk: "operational",
         badge: "Preview",
       },
+      {
+        label: "Simulation Community",
+        href: "/admin/code-ready-community",
+        description: "Operate public programmes, recurring sessions, Meet links, attendance and Code Ready acquisition data.",
+        icon: Users,
+        risk: "operational",
+        badge: "New",
+      },
     ],
   },
   {

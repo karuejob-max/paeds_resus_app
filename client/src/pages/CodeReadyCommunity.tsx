@@ -1,0 +1,331 @@
+import { useMemo, useState } from "react";
+import {
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  ExternalLink,
+  Users,
+} from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { trpc } from "@/lib/trpc";
+import { usePageMeta } from "@/hooks/usePageMeta";
+
+const categories = [
+  "Nurse",
+  "Doctor",
+  "Clinical officer",
+  "Paramedic",
+  "Student",
+  "Other",
+];
+const fmt = (value: Date | string | null | undefined) =>
+  value
+    ? new Intl.DateTimeFormat("en-KE", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "Africa/Nairobi",
+      }).format(new Date(value))
+    : "Time to be confirmed";
+
+export default function CodeReadyCommunity() {
+  usePageMeta({
+    title: "Code Ready Community simulations — Paeds Resus",
+    description:
+      "Free live paediatric emergency simulations for healthcare professionals across Kenya.",
+    path: "/code-ready-community",
+  });
+  const sessions = trpc.community.listSessions.useQuery({ from: new Date() });
+  const register = trpc.community.registerGuest.useMutation();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [done, setDone] = useState<number | null>(null);
+  const [form, setForm] = useState({
+    fullName: "",
+    phone: "",
+    email: "",
+    professionalCategory: "Nurse",
+    county: "",
+    institution: "",
+    promotionalConsent: false,
+  });
+  const selected = useMemo(
+    () => sessions.data?.find(row => row.session.id === selectedId),
+    [sessions.data, selectedId]
+  );
+  const set = (key: keyof typeof form, value: string | boolean) =>
+    setForm(previous => ({ ...previous, [key]: value }));
+  const submit = () => {
+    if (!selected) return;
+    register.mutate(
+      {
+        sessionId: selected.session.id,
+        ...form,
+        email: form.email || undefined,
+        institution: form.institution || undefined,
+        campaignSource:
+          new URLSearchParams(window.location.search).get("utm_source") ??
+          undefined,
+        campaignMedium:
+          new URLSearchParams(window.location.search).get("utm_medium") ??
+          undefined,
+        campaignName:
+          new URLSearchParams(window.location.search).get("utm_campaign") ??
+          undefined,
+      },
+      { onSuccess: result => setDone(result.registrationId) }
+    );
+  };
+  return (
+    <main className="min-h-screen bg-slate-50/70 dark:bg-slate-950/30">
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+        <header className="mx-auto max-w-3xl text-center">
+          <Badge variant="outline" className="mb-4">
+            National Code Ready Simulation Community
+          </Badge>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">
+            Practise paediatric emergencies together
+          </h1>
+          <p className="mt-4 text-base leading-7 text-muted-foreground sm:text-lg">
+            Free, live online clinical simulations for healthcare professionals
+            across Kenya. Join on Monday, Tuesday, or Wednesday evenings. This
+            is a simulation community, not formal BLS/ACLS certification.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Badge variant="secondary">
+              <Clock3 className="mr-1 h-3.5 w-3.5" />
+              8:00–9:00 PM EAT
+            </Badge>
+            <Badge variant="secondary">
+              <Users className="mr-1 h-3.5 w-3.5" />
+              Free to attend
+            </Badge>
+          </div>
+        </header>
+        <div className="mt-10 grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+          <Card>
+            <CardHeader>
+              <CardTitle>Upcoming simulations</CardTitle>
+              <CardDescription>
+                Select one session. You can register for more than one.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {sessions.isLoading ? (
+                <p className="text-sm text-muted-foreground">
+                  Loading sessions…
+                </p>
+              ) : sessions.error ? (
+                <p className="text-sm text-destructive">
+                  Sessions are temporarily unavailable. Please try again.
+                </p>
+              ) : sessions.data?.length ? (
+                sessions.data.map(row => (
+                  <button
+                    type="button"
+                    key={row.session.id}
+                    onClick={() => {
+                      setSelectedId(row.session.id);
+                      setDone(null);
+                    }}
+                    className={`w-full rounded-xl border p-4 text-left transition ${selectedId === row.session.id ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-primary/50"}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium">
+                          {row.session.topic || row.programmeName}
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          <CalendarDays className="mr-1 inline h-4 w-4" />
+                          {fmt(row.session.startsAt)}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          selectedId === row.session.id ? "default" : "outline"
+                        }
+                      >
+                        {row.session.meetUrl
+                          ? "Link ready"
+                          : "Registration open"}
+                      </Badge>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No published sessions are currently open.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                {done ? "You are registered" : "Register without an account"}
+              </CardTitle>
+              <CardDescription>
+                {done
+                  ? "Keep this confirmation number for your records."
+                  : "Your details are used for this session and programme operations. Marketing consent is optional."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {done ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
+                    <CheckCircle2 className="mb-2 h-6 w-6" />
+                    <p className="font-medium">Registration accepted</p>
+                    <p className="mt-1 text-sm">Confirmation ID: {done}</p>
+                    {selected?.session.meetUrl ? (
+                      <a
+                        className="mt-3 inline-flex items-center text-sm underline"
+                        href={selected.session.meetUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open Google Meet{" "}
+                        <ExternalLink className="ml-1 h-4 w-4" />
+                      </a>
+                    ) : (
+                      <p className="mt-2 text-sm">
+                        The facilitator will publish the session link when it is
+                        ready.
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDone(null);
+                      setSelectedId(null);
+                    }}
+                  >
+                    Register for another session
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {!selected ? (
+                    <p className="text-sm text-muted-foreground">
+                      Choose a session first.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="rounded-lg bg-muted p-3 text-sm">
+                        <span className="font-medium">Selected:</span>{" "}
+                        {selected.session.topic || selected.programmeName} ·{" "}
+                        {fmt(selected.session.startsAt)}
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5 sm:col-span-2">
+                          <Label>Full name *</Label>
+                          <Input
+                            value={form.fullName}
+                            onChange={e => set("fullName", e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Phone / WhatsApp *</Label>
+                          <Input
+                            value={form.phone}
+                            onChange={e => set("phone", e.target.value)}
+                            placeholder="+254…"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Email (optional)</Label>
+                          <Input
+                            type="email"
+                            value={form.email}
+                            onChange={e => set("email", e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Professional category *</Label>
+                          <select
+                            className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                            value={form.professionalCategory}
+                            onChange={e =>
+                              set("professionalCategory", e.target.value)
+                            }
+                          >
+                            {categories.map(c => (
+                              <option key={c}>{c}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>County *</Label>
+                          <Input
+                            value={form.county}
+                            onChange={e => set("county", e.target.value)}
+                            placeholder="e.g. Nairobi"
+                          />
+                        </div>
+                        <div className="space-y-1.5 sm:col-span-2">
+                          <Label>Institution (optional)</Label>
+                          <Input
+                            value={form.institution}
+                            onChange={e => set("institution", e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <label className="flex gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={form.promotionalConsent}
+                          onChange={e =>
+                            set("promotionalConsent", e.target.checked)
+                          }
+                        />
+                        I agree to receive optional Paeds Resus programme
+                        updates by WhatsApp/email.
+                      </label>
+                      {register.error ? (
+                        <p className="text-sm text-destructive" role="alert">
+                          {register.error.message}
+                        </p>
+                      ) : null}
+                      <Button
+                        className="w-full"
+                        disabled={
+                          register.isPending ||
+                          !form.fullName ||
+                          !form.phone ||
+                          !form.county
+                        }
+                        onClick={submit}
+                      >
+                        {register.isPending
+                          ? "Registering…"
+                          : "Register for this simulation"}
+                      </Button>
+                      <p className="text-xs text-muted-foreground">
+                        Registration is not conditional on marketing consent. We
+                        do not auto-create an account.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+        <p className="mx-auto mt-8 max-w-3xl text-center text-xs text-muted-foreground">
+          Sessions are educational simulations and do not replace local
+          emergency policy, clinical judgement, formal certification, or
+          patient-specific advice.
+        </p>
+      </div>
+    </main>
+  );
+}
