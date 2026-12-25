@@ -85,6 +85,7 @@ const ANONYMOUS_SPA_ROUTES = new Set([
   "/for-institutions",
   "/for-parents",
   "/code-ready",
+  "/code-ready-community",
   "/programs/nerp-acls",
   "/programs/ierp",
   "/fellowship",
