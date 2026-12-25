@@ -1,6 +1,6 @@
 # Code Ready Community professional classification and conversion analytics audit
 
-**Audit status:** Complete. No application code or database schema was modified during this audit.
+**Audit status:** Complete for professional classification and first-phase conversion analytics. The approved extension covering one evolving participant profile, immutable historical snapshots, direct-paid parity, optional MFL affiliation, and meaningful-engagement intelligence is documented in [the unified participant-profile investigation](./code-ready-community-unified-participant-profile-investigation.md). No application code or database schema was modified during that investigation.
 
 **Decision:** Keep the existing community registration and explicit account-claim design. Do not create a second professional taxonomy. Before building cadre-level conversion analytics, add a historical, taxonomy-compatible classification snapshot to community registrations and connect claimed registrations to the existing user-based Code Ready records.
 
