@@ -64,10 +64,13 @@ export function redactCalendarProviderError(error: unknown, operation = "read") 
   return `Google Calendar provider ${operation} failed (${details}).`;
 }
 
-function configuredGoogleCalendarClient() {
+function configuredGoogleCalendarClients() {
   if (process.env.COMMUNITY_CALENDAR_ENABLED !== "1") return null;
   const serviceAccount = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
-  if (serviceAccount) {
+  const refreshToken = process.env.GOOGLE_CALENDAR_REFRESH_TOKEN?.trim();
+  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+  const serviceAccountClient = serviceAccount ? (() => {
     const credentials = JSON.parse(serviceAccount) as { client_email: string; private_key: string };
     return google.calendar({
       version: "v3",
@@ -77,28 +80,34 @@ function configuredGoogleCalendarClient() {
         scopes: ["https://www.googleapis.com/auth/calendar"],
       }),
     });
-  }
-  const refreshToken = process.env.GOOGLE_CALENDAR_REFRESH_TOKEN?.trim();
-  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
-  if (refreshToken && clientId && clientSecret) {
+  })() : null;
+  const oauthClient = refreshToken && clientId && clientSecret ? (() => {
     const auth = new google.auth.OAuth2(clientId, clientSecret);
     auth.setCredentials({ refresh_token: refreshToken });
     return google.calendar({ version: "v3", auth });
-  }
-  return null;
+  })() : null;
+  if (!serviceAccountClient && !oauthClient) return null;
+  return {
+    readClient: serviceAccountClient ?? oauthClient,
+    attendeeClient: oauthClient ?? serviceAccountClient,
+  };
 }
 
 export class GoogleCommunityCalendarProvider implements CommunityCalendarProvider {
-  private readonly client = configuredGoogleCalendarClient();
+  private readonly clients = configuredGoogleCalendarClients();
 
-  private requireClient() {
-    if (!this.client) throw new Error("Google Calendar provider is not configured or is disabled.");
-    return this.client;
+  private requireReadClient() {
+    if (!this.clients?.readClient) throw new Error("Google Calendar provider is not configured or is disabled.");
+    return this.clients.readClient;
+  }
+
+  private requireAttendeeClient() {
+    if (!this.clients?.attendeeClient) throw new Error("Google Calendar provider is not configured or is disabled.");
+    return this.clients.attendeeClient;
   }
 
   async readEvent(input: { calendarId: string; eventId: string }): Promise<CalendarEventReadback> {
-    const event = await this.requireClient().events.get({
+    const event = await this.requireReadClient().events.get({
       calendarId: input.calendarId,
       eventId: input.eventId,
     }) as { data: calendar_v3.Schema$Event };
@@ -116,7 +125,7 @@ export class GoogleCommunityCalendarProvider implements CommunityCalendarProvide
   }
 
   async addAttendee(input: CalendarAttendeeMutation) {
-    const client = this.requireClient();
+    const client = this.requireAttendeeClient();
     try {
       const event = await client.events.get({ calendarId: input.calendarId, eventId: input.eventId }) as { data: calendar_v3.Schema$Event };
       const attendees = event.data.attendees ?? [];
@@ -151,7 +160,7 @@ export class UnconfiguredCommunityCalendarProvider implements CommunityCalendarP
 }
 
 export function getCommunityCalendarProvider(): CommunityCalendarProvider {
-  return configuredGoogleCalendarClient() ? new GoogleCommunityCalendarProvider() : new UnconfiguredCommunityCalendarProvider();
+  return configuredGoogleCalendarClients() ? new GoogleCommunityCalendarProvider() : new UnconfiguredCommunityCalendarProvider();
 }
 
 export function assertAuthoritativeMapping(mapping: { calendarId: string; calendarEventId: string; expectedMeetCode: string; expectedStartsAt: Date }, event: CalendarEventReadback) {
