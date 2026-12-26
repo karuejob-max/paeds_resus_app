@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Link2, Plus, RefreshCw, Users } from "lucide-react";
 import {
   Card,
@@ -30,6 +30,14 @@ export default function AdminCodeReadyCommunity() {
   const registrations = trpc.community.adminListRegistrations.useQuery({});
   const invitations = trpc.community.adminListInvitationDeliveries.useQuery({});
   const analytics = trpc.community.adminAnalytics.useQuery({});
+  useEffect(() => {
+    if (programmeId != null || !programmes.data?.length) return;
+    const preferred =
+      programmes.data.find(p => p.slug === "code-ready-community-2026-2027") ??
+      programmes.data.find(p => p.status === "draft") ??
+      programmes.data[0];
+    setProgrammeId(preferred.id);
+  }, [programmeId, programmes.data]);
   const selectedProgramme = programmes.data?.find(p => p.id === programmeId);
   const createProgramme = trpc.community.adminCreateActivationDraft.useMutation({
     onSuccess: result => {
