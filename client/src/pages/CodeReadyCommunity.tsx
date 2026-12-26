@@ -35,7 +35,10 @@ export default function CodeReadyCommunity() {
       "Free Code Ready readiness sessions for healthcare professionals and hospital teams across Kenya.",
     path: "/code-ready-community",
   });
-  const sessions = trpc.community.listSessions.useQuery({ from: new Date() });
+  const sessionQueryFrom = useMemo(() => new Date(), []);
+  const sessions = trpc.community.listSessions.useQuery({
+    from: sessionQueryFrom,
+  });
   const register = trpc.community.registerGuest.useMutation();
   const recordInterest = trpc.community.recordInterest.useMutation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
