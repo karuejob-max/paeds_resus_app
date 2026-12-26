@@ -1,0 +1,34 @@
+Code Ready Community — Calendar mapping progress
+Timestamp: 2026-12-26T00:19:15+03:00
+Environment: production admin page, authenticated administrator session
+Programme status: draft/unpublished
+
+Completed before this checkpoint:
+28 Dec 2026 — BLS — Meet linked; provider verification previously completed.
+29 Dec 2026 — ACLS — Meet linked; provider verification previously completed.
+30 Dec 2026 — BLS & ACLS — Meet linked; provider verification previously completed.
+04 Jan 2027 — BLS — Meet linked; provider verification previously completed.
+05 Jan 2027 — ACLS — Meet linked; provider verification previously completed.
+06 Jan 2027 — BLS & ACLS — Meet linked; provider verification previously completed.
+11 Jan 2027 — BLS — Meet linked; authoritative Meet code jxk-dkym-qvt used; provider verification previously completed.
+12 Jan 2027 — ACLS — Meet linked; provider verification previously completed.
+13 Jan 2027 — BLS & ACLS — Meet linked; provider verification completed in current session.
+18 Jan 2027 — BLS — URL/event ID/Meet code entered and saved; card showed Meet linked; provider verification completed in current session. Event f6bgnr2i9g1lma92vbfanmufq8; Meet code eus-ebiv-pxt.
+19 Jan 2027 — ACLS — URL/event ID/Meet code entered and saved; card showed Meet linked; provider verification completed in current session. Event fbh6diqt4gf4b6fhahhfimrgio; Meet code omp-etne-yjj.
+
+Remaining mapping work at checkpoint:
+20 Jan 2027 — BLS & ACLS — event d9g08e9s46eujro31helb58lo8; Meet vfa-eduo-evi.
+25 Jan 2027 — BLS — event 8su64ld3opdlj2ecncjl4hbigo; Meet ukm-xqea-aiq.
+26 Jan 2027 — ACLS — event lbq41kqnac4aepmk8vtjni5hgg; Meet eyo-gpwd-zwy.
+27 Jan 2027 — BLS & ACLS — event ctmnum2n9ukbtj3drftvpjgjnc; Meet myf-hvzi-xcc.
+
+Safety state before recheck:
+No publication performed. No migration 0238 executed. No participant-profile activation, test registration, attendance, payment, or Gate 3–5 work performed. Provider verification must be completed for every mapping before readiness/publication review.
+
+Updated checkpoint: 2026-12-26T00:24:10+03:00
+Since the prior checkpoint, 20 January was saved and displayed Meet linked, with provider verification still outstanding at that time. 25, 26, and 27 January were saved, displayed Meet linked, and appeared provider-verified through the authenticated admin workflow. The programme remained draft/unpublished.
+
+Authoritative readiness recheck: 2026-12-26T00:26:49+03:00
+After refreshing the admin page, selecting the existing draft programme, and allowing the server readiness query to run, the publication-readiness report returned a blocker for every approved session: each date from 2026-12-28 through 2027-01-27 was reported as “missing a verified Calendar mapping,” including 2027-01-20. Therefore the earlier card-level “Meet linked” labels and verification clicks are not sufficient evidence of durable production mapping verification. The programme remains draft/unpublished. No publication, invitation, registration, attendance, payment, migration, or participant-profile operation was performed.
+
+Decision: NO-GO for mapping completion/publication until the durable mapping records and provider verification path are diagnosed and revalidated through the authoritative readiness procedure.

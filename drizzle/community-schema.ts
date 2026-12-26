@@ -54,6 +54,7 @@ export const codeReadyCommunitySessions = mysqlTable(
     occurrenceKey: varchar("occurrenceKey", { length: 80 }).notNull(),
     topic: varchar("topic", { length: 255 }),
     description: text("description"),
+    learningObjectives: text("learningObjectives"),
     startsAt: timestamp("startsAt").notNull(),
     endsAt: timestamp("endsAt"),
     status: mysqlEnum("status", ["scheduled", "cancelled", "completed"])
@@ -126,6 +127,8 @@ export const codeReadyCommunityRegistrations = mysqlTable(
     profileSource: mysqlEnum("profileSource", ["guest_registration", "claimed_profile_review"]).default("guest_registration").notNull(),
     snapshotVersion: varchar("snapshotVersion", { length: 32 }).default("code-ready-profile-v1").notNull(),
     county: varchar("county", { length: 120 }).notNull(),
+    locationType: mysqlEnum("locationType", ["kenya", "international"]).default("kenya").notNull(),
+    country: varchar("country", { length: 120 }).default("Kenya").notNull(),
     institution: varchar("institution", { length: 255 }),
     promotionalConsent: int("promotionalConsent").default(0).notNull(),
     normalizedEmail: varchar("normalizedEmail", { length: 320 }),
@@ -241,6 +244,32 @@ export const codeReadyCommunityAttendanceHistory = mysqlTable(
       t.registrationId,
       t.changedAt
     ),
+  })
+);
+
+/** Attendance-gated community certificate and platform CPD record. */
+export const codeReadyCommunityCertificates = mysqlTable(
+  "codeReadyCommunityCertificates",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    registrationId: int("registrationId").notNull(),
+    sessionId: int("sessionId").notNull(),
+    certificateNumber: varchar("certificateNumber", { length: 120 }).notNull(),
+    verificationCode: varchar("verificationCode", { length: 128 }).notNull(),
+    downloadTokenHash: varchar("downloadTokenHash", { length: 128 }).notNull(),
+    cpdPoints: varchar("cpdPoints", { length: 16 }).notNull().default("1.0"),
+    issuedAt: timestamp("issuedAt").defaultNow().notNull(),
+    emailedAt: timestamp("emailedAt"),
+    revokedAt: timestamp("revokedAt"),
+    revokedReason: varchar("revokedReason", { length: 500 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  t => ({
+    registrationUnique: uniqueIndex("cr_community_certificate_registration_uq").on(t.registrationId),
+    certificateNumberUnique: uniqueIndex("cr_community_certificate_number_uq").on(t.certificateNumber),
+    verificationUnique: uniqueIndex("cr_community_certificate_verification_uq").on(t.verificationCode),
+    tokenUnique: uniqueIndex("cr_community_certificate_token_uq").on(t.downloadTokenHash),
+    sessionIdx: index("cr_community_certificate_session_idx").on(t.sessionId, t.issuedAt),
   })
 );
 

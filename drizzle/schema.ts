@@ -24,6 +24,7 @@ export {
   codeReadyCommunityRegistrations,
   codeReadyCommunityAttendance,
   codeReadyCommunityAttendanceHistory,
+  codeReadyCommunityCertificates,
   codeReadyCommunityAccountClaims,
   codeReadyCommunityEmailIdentities,
   codeReadyCommunityEmailIdentityEvents,

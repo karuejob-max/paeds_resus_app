@@ -31,6 +31,7 @@ import { initializeDatabase, runMigrations } from "./initialize";
 import { registerCanonicalDomainRedirect } from "./canonical-domain";
 import { registerLegacyRedirects } from "./legacy-redirects";
 import { registerCpdRoutes } from "../cpd/routes";
+import { registerCommunityCertificateRoutes } from "../community-certificate-routes";
 import { registerInstitutionalReadinessRoutes } from "../routers/institutional-readiness-download";
 import { registerNerpCampaignRoutes } from "../nerp-campaign-routes";
 import { registerPromotionalCampaignRoutes } from "../promotional-campaign-routes";
@@ -154,6 +155,7 @@ async function startServer() {
   // CPD certificate downloads (single PDF + bulk ZIP) — streamed binary responses
   // that tRPC's JSON transport can't handle. Registered before the tRPC middleware.
   registerCpdRoutes(app);
+  registerCommunityCertificateRoutes(app);
   // INST-20 cohort readiness summary PDF — same streamed-binary reasoning as CPD certs above.
   registerInstitutionalReadinessRoutes(app);
   // Signed professional progress report PDFs — streamed owner-authenticated downloads.

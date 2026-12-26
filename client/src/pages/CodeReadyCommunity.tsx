@@ -14,7 +14,9 @@ import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
-import { KENYA_COUNTIES } from "@shared/kenya-counties";
+import { COMMON_FACILITY_COUNTRIES, KENYA_COUNTIES } from "@shared/kenya-counties";
+
+type CommunityLocationType = "kenya" | "international";
 const fmt = (value: Date | string | null | undefined) =>
   value
     ? new Intl.DateTimeFormat("en-KE", {
@@ -48,6 +50,8 @@ export default function CodeReadyCommunity() {
     cadre: "",
     cadreOther: "",
     subSpecialty: "",
+    locationType: "kenya" as CommunityLocationType,
+    country: "Kenya",
     county: "",
     institution: "",
     promotionalConsent: false,
@@ -70,7 +74,7 @@ export default function CodeReadyCommunity() {
     }, 80);
     return () => window.clearTimeout(timer);
   }, [selectedId, selected]);
-  const set = (key: keyof typeof form, value: string | boolean) =>
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm(previous => ({ ...previous, [key]: value }));
   const submit = () => {
     if (!selected) return;
@@ -82,7 +86,9 @@ export default function CodeReadyCommunity() {
         email: form.email,
         professionalCategory: form.cadre,
         cadreOther: form.cadreOther || form.subSpecialty || undefined,
-        county: form.county,
+        locationType: form.locationType,
+        country: form.country,
+        county: form.county || undefined,
         institution: form.institution || undefined,
         promotionalConsent: form.promotionalConsent,
         campaignSource:
@@ -149,9 +155,9 @@ export default function CodeReadyCommunity() {
                 </p>
               ) : sessions.data?.length ? (
                 sessions.data.map(row => (
+                  <div key={row.session.id} className="space-y-2">
                   <button
                     type="button"
-                    key={row.session.id}
                     aria-pressed={selectedId === row.session.id}
                     onClick={() => {
                       setSelectedId(row.session.id);
@@ -168,6 +174,11 @@ export default function CodeReadyCommunity() {
                           <CalendarDays className="mr-1 inline h-4 w-4" />
                           {fmt(row.session.startsAt)}
                         </p>
+                        {row.session.description ? (
+                          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                            {row.session.description}
+                          </p>
+                        ) : null}
                       </div>
                       <Badge
                         variant={
@@ -188,6 +199,10 @@ export default function CodeReadyCommunity() {
                       </p>
                     ) : null}
                   </button>
+                  <a className="block px-4 text-sm font-medium text-primary underline" href="/code-ready?source=community-session">
+                    Explore paid Code Ready for your individual or hospital team
+                  </a>
+                  </div>
                 ))
               ) : (
                 <p className="text-sm text-muted-foreground">
@@ -331,18 +346,25 @@ export default function CodeReadyCommunity() {
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label>County *</Label>
-                          <Input
-                            value={form.county}
-                            onChange={e => set("county", e.target.value)}
-                            placeholder="Start typing a county"
-                            list="kenya-counties"
-                          />
-                          <datalist id="kenya-counties">
-                            {KENYA_COUNTIES.map(county => (
-                              <option key={county} value={county} />
-                            ))}
-                          </datalist>
+                          <Label>Location *</Label>
+                          <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.locationType} onChange={e => { const type = e.target.value as CommunityLocationType; set("locationType", type); set("country", type === "kenya" ? "Kenya" : ""); set("county", ""); }}>
+                            <option value="kenya">Kenya</option>
+                            <option value="international">Outside Kenya</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>{form.locationType === "kenya" ? "County *" : "Country *"}</Label>
+                          {form.locationType === "kenya" ? (
+                            <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.county} onChange={e => set("county", e.target.value)}>
+                              <option value="">Select your county</option>
+                              {KENYA_COUNTIES.map(county => <option key={county} value={county}>{county}</option>)}
+                            </select>
+                          ) : (
+                            <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.country} onChange={e => set("country", e.target.value)}>
+                              <option value="">Select your country</option>
+                              {COMMON_FACILITY_COUNTRIES.filter(country => country !== "Kenya").map(country => <option key={country} value={country}>{country}</option>)}
+                            </select>
+                          )}
                         </div>
                         <div className="space-y-1.5 sm:col-span-2">
                           <Label>Institution (optional)</Label>
@@ -421,7 +443,7 @@ export default function CodeReadyCommunity() {
                           !form.phone ||
                           !form.email ||
                           !form.cadre ||
-                          !form.county
+                          (form.locationType === "kenya" ? !form.county : !form.country)
                         }
                         onClick={submit}
                       >

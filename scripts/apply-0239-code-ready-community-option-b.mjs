@@ -15,11 +15,14 @@ const O = "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 const conn = await createMysqlConnection(databaseUrl, mysql);
 
 const columns = [
+  ["locationType", "ENUM('kenya','international') NOT NULL DEFAULT 'kenya'"],
+  ["country", "VARCHAR(120) NOT NULL DEFAULT 'Kenya'"],
   ["emailVerificationStatus", "ENUM('pending','verified','superseded','legacy_unverified') NOT NULL DEFAULT 'legacy_unverified'"],
   ["emailVerifiedAt", "TIMESTAMP NULL"],
   ["emailVerificationVersion", "INT NOT NULL DEFAULT 1"],
   ["calendarDeliveryGeneration", "INT NOT NULL DEFAULT 0"],
 ];
+const sessionColumns = [["learningObjectives", "TEXT NULL"]];
 
 const tables = {
   codeReadyCommunityEmailIdentities: `CREATE TABLE IF NOT EXISTS codeReadyCommunityEmailIdentities (
@@ -97,10 +100,29 @@ const tables = {
     PRIMARY KEY (id), UNIQUE KEY cr_community_email_outbox_challenge_uq (challengeId),
     KEY cr_community_email_outbox_status_idx (status, nextAttemptAt), KEY cr_community_email_outbox_lease_idx (status, leaseExpiresAt)
   ) ${O}`,
+  codeReadyCommunityCertificates: `CREATE TABLE IF NOT EXISTS codeReadyCommunityCertificates (
+    id BIGINT NOT NULL AUTO_INCREMENT, registrationId INT NOT NULL, sessionId INT NOT NULL,
+    certificateNumber VARCHAR(120) NOT NULL, verificationCode VARCHAR(128) NOT NULL,
+    downloadTokenHash VARCHAR(128) NOT NULL, cpdPoints VARCHAR(16) NOT NULL DEFAULT '1.0',
+    issuedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, emailedAt TIMESTAMP NULL,
+    revokedAt TIMESTAMP NULL, revokedReason VARCHAR(500) NULL,
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id), UNIQUE KEY cr_community_certificate_registration_uq (registrationId),
+    UNIQUE KEY cr_community_certificate_number_uq (certificateNumber),
+    UNIQUE KEY cr_community_certificate_verification_uq (verificationCode),
+    UNIQUE KEY cr_community_certificate_token_uq (downloadTokenHash),
+    KEY cr_community_certificate_session_idx (sessionId, issuedAt)
+  ) ${O}`,
 };
 
 try {
   for (const [name, ddl] of Object.entries(tables)) await conn.query(ddl);
+  for (const [name, ddl] of sessionColumns) {
+    const [rows] = await conn.query("SHOW COLUMNS FROM codeReadyCommunitySessions LIKE ?", [name]);
+    if (!Array.isArray(rows) || rows.length === 0) {
+      await conn.query(`ALTER TABLE codeReadyCommunitySessions ADD COLUMN \`${name}\` ${ddl}`);
+    }
+  }
   for (const [name, ddl] of columns) {
     const [rows] = await conn.query("SHOW COLUMNS FROM codeReadyCommunityRegistrations LIKE ?", [name]);
     if (!Array.isArray(rows) || rows.length === 0) {

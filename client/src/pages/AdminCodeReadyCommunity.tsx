@@ -68,6 +68,9 @@ export default function AdminCodeReadyCommunity() {
   const attendance = trpc.community.adminSetAttendance.useMutation({
     onSuccess: () => registrations.refetch(),
   });
+  const issueCertificates = trpc.community.adminIssueAttendanceCertificates.useMutation({
+    onSuccess: () => registrations.refetch(),
+  });
   const retryInvitation = trpc.community.adminRetryInvitation.useMutation({
     onSuccess: () => invitations.refetch(),
   });
@@ -405,6 +408,19 @@ export default function AdminCodeReadyCommunity() {
                 Mark checked-in, attended, no-show, or cancelled. Attendance is
                 separate from registration.
               </CardDescription>
+              {selectedProgramme && sessions.data?.some(row => row.session.status === "completed") ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={issueCertificates.isPending}
+                  onClick={() => {
+                    const completed = sessions.data?.find(row => row.session.status === "completed");
+                    if (completed) issueCertificates.mutate({ sessionId: completed.session.id, cpdPoints: "1.0" });
+                  }}
+                >
+                  {issueCertificates.isPending ? "Issuing…" : "Issue certificates for completed session"}
+                </Button>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-2">
               {registrations.data?.slice(0, 20).map(row => (
@@ -448,6 +464,12 @@ export default function AdminCodeReadyCommunity() {
                 </p>
               ) : null}
             </CardContent>
+            {issueCertificates.data ? (
+              <p className="px-6 pb-4 text-sm text-emerald-700">
+                Issued {issueCertificates.data.issued} certificate(s); emailed {issueCertificates.data.emailed} participant(s). Platform CPD points: 1.0 per attended session.
+              </p>
+            ) : null}
+            {issueCertificates.error ? <p className="px-6 pb-4 text-sm text-destructive">{issueCertificates.error.message}</p> : null}
           </Card>
           <Card>
             <CardHeader>

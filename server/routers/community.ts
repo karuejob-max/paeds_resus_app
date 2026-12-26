@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getAllCadreValues } from "../../client/src/lib/cadre-taxonomy";
 import {
   adminProcedure,
@@ -13,7 +13,9 @@ import { getDb } from "../db";
 import { trackEvent } from "../services/analytics.service";
 import { normalizeEmailForAuth } from "@shared/normalize-email";
 import { normalizeUserPhone } from "@shared/user-phone";
+import { KENYA_COUNTIES, COMMON_FACILITY_COUNTRIES } from "@shared/kenya-counties";
 import { sendEmail } from "../email-service";
+import { hashCommunityCertificateToken, isEligibleCommunityCertificate } from "../community-certificate";
 import {
   codeReadyCommunityEmailVerificationChallenges as verificationChallenges,
   codeReadyCommunityEmailIdentities as emailIdentities,
@@ -32,6 +34,7 @@ import {
   codeReadyCommunityRegistrations as registrations,
   codeReadyCommunityAttendance as attendance,
   codeReadyCommunityAttendanceHistory as attendanceHistory,
+  codeReadyCommunityCertificates as communityCertificates,
   codeReadyCommunityAccountClaims as claims,
   codeReadyCommunityCalendarInvitations as calendarInvitations,
   codeReadyCommunityCalendarMappings as calendarMappings,
@@ -41,6 +44,7 @@ import {
 
 const COMMUNITY_CADRE_TAXONOMY_VERSION = "cpd-v1";
 const validCadres = new Set(getAllCadreValues());
+const validKenyaCounties = new Set<string>(KENYA_COUNTIES);
 const cadreInput = z
   .string()
   .trim()
@@ -135,30 +139,40 @@ export const APPROVED_PROGRAMME = {
 } as const;
 
 export const APPROVED_SESSION_MANIFEST = [
-  ["2026-12-28", "BLS readiness", "2026-12-28T17:00:00.000Z", "2026-12-28T18:00:00.000Z"],
-  ["2026-12-29", "ACLS readiness", "2026-12-29T17:00:00.000Z", "2026-12-29T18:00:00.000Z"],
-  ["2026-12-30", "BLS & ACLS readiness", "2026-12-30T17:00:00.000Z", "2026-12-30T18:00:00.000Z"],
-  ["2027-01-04", "BLS readiness", "2027-01-04T17:00:00.000Z", "2027-01-04T18:00:00.000Z"],
-  ["2027-01-05", "ACLS readiness", "2027-01-05T17:00:00.000Z", "2027-01-05T18:00:00.000Z"],
-  ["2027-01-06", "BLS & ACLS readiness", "2027-01-06T17:00:00.000Z", "2027-01-06T18:00:00.000Z"],
-  ["2027-01-11", "BLS readiness", "2027-01-11T17:00:00.000Z", "2027-01-11T18:00:00.000Z"],
-  ["2027-01-12", "ACLS readiness", "2027-01-12T17:00:00.000Z", "2027-01-12T18:00:00.000Z"],
-  ["2027-01-13", "BLS & ACLS readiness", "2027-01-13T17:00:00.000Z", "2027-01-13T18:00:00.000Z"],
-  ["2027-01-18", "BLS readiness", "2027-01-18T17:00:00.000Z", "2027-01-18T18:00:00.000Z"],
-  ["2027-01-19", "ACLS readiness", "2027-01-19T17:00:00.000Z", "2027-01-19T18:00:00.000Z"],
-  ["2027-01-20", "BLS & ACLS readiness", "2027-01-20T17:00:00.000Z", "2027-01-20T18:00:00.000Z"],
-  ["2027-01-25", "BLS readiness", "2027-01-25T17:00:00.000Z", "2027-01-25T18:00:00.000Z"],
-  ["2027-01-26", "ACLS readiness", "2027-01-26T17:00:00.000Z", "2027-01-26T18:00:00.000Z"],
-  ["2027-01-27", "BLS & ACLS readiness", "2027-01-27T17:00:00.000Z", "2027-01-27T18:00:00.000Z"],
+  ["2026-12-28", "Foundations: High-quality CPR and team dynamics", "2026-12-28T17:00:00.000Z", "2026-12-28T18:00:00.000Z", "Why it matters: the first minutes determine whether a team creates a chance of survival. Learn high-quality CPR, recognition and closed-loop team roles."],
+  ["2026-12-29", "Shockable rhythms: VF and pulseless VT", "2026-12-29T17:00:00.000Z", "2026-12-29T18:00:00.000Z", "Why it matters: recognise shockable arrest quickly and practise the sequence from rhythm recognition to defibrillation and immediate CPR."],
+  ["2026-12-30", "Non-shockable rhythms: PEA and asystole", "2026-12-30T17:00:00.000Z", "2026-12-30T18:00:00.000Z", "Why it matters: practise disciplined PEA/asystole management, high-quality CPR and the search for reversible causes."],
+  ["2027-01-04", "Tachycardia with a pulse", "2027-01-04T17:00:00.000Z", "2027-01-04T18:00:00.000Z", "Why it matters: separate stable from unstable tachycardia and choose the next safe action under pressure."],
+  ["2027-01-05", "Bradycardia and symptomatic bradycardia", "2027-01-05T17:00:00.000Z", "2027-01-05T18:00:00.000Z", "Why it matters: build confidence recognising dangerous bradycardia and escalating treatment before deterioration."],
+  ["2027-01-06", "Rhythm interpretation and decision-making", "2027-01-06T17:00:00.000Z", "2027-01-06T18:00:00.000Z", "Why it matters: turn rhythm findings into clear team decisions using short, evolving scenarios."],
+  ["2027-01-11", "Acute coronary syndromes", "2027-01-11T17:00:00.000Z", "2027-01-11T18:00:00.000Z", "Why it matters: connect early recognition, risk assessment and escalation in suspected acute coronary syndromes."],
+  ["2027-01-12", "ROSC and post-cardiac-arrest care", "2027-01-12T17:00:00.000Z", "2027-01-12T18:00:00.000Z", "Why it matters: winning the arrest is not the end. Practise the first priorities after return of spontaneous circulation."],
+  ["2027-01-13", "Reversible causes and clinical deterioration", "2027-01-13T17:00:00.000Z", "2027-01-13T18:00:00.000Z", "Why it matters: use a structured search for reversible causes while recognising deterioration before arrest."],
+  ["2027-01-18", "Difficult and refractory resuscitation", "2027-01-18T17:00:00.000Z", "2027-01-18T18:00:00.000Z", "Why it matters: practise staying organised when the first interventions do not work and the team is under strain."],
+  ["2027-01-19", "Special circumstances in resuscitation", "2027-01-19T17:00:00.000Z", "2027-01-19T18:00:00.000Z", "Why it matters: apply adaptable thinking to special circumstances relevant to your clinical setting."],
+  ["2027-01-20", "Communication, leadership and role allocation", "2027-01-20T17:00:00.000Z", "2027-01-20T18:00:00.000Z", "Why it matters: learn how clear leadership and role allocation reduce delay, duplication and confusion."],
+  ["2027-01-25", "Integrated ACLS scenarios", "2027-01-25T17:00:00.000Z", "2027-01-25T18:00:00.000Z", "Why it matters: bring the algorithms together in a realistic, evolving team scenario."],
+  ["2027-01-26", "Complex Mega Code simulation", "2027-01-26T17:00:00.000Z", "2027-01-26T18:00:00.000Z", "Why it matters: test prioritisation, communication and adaptation in a complex Mega Code."],
+  ["2027-01-27", "Final team challenge and feedback", "2027-01-27T17:00:00.000Z", "2027-01-27T18:00:00.000Z", "Why it matters: finish with a team challenge, structured feedback and a practical next-step plan."],
 ] as const;
+
+export function learningObjectivesFor(topic: string) {
+  return JSON.stringify([
+    `Recognise the key clinical pattern in ${topic}.`,
+    "Apply the relevant AHA-aligned algorithm or escalation sequence safely.",
+    "Practise clear role allocation, closed-loop communication and structured debriefing.",
+  ]);
+}
 
 type ActivationDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type ActivationTx = Parameters<Parameters<ActivationDb["transaction"]>[0]>[0];
 
 function activationManifestRows() {
-  return APPROVED_SESSION_MANIFEST.map(([occurrenceKey, topic, startsAt, endsAt]) => ({
+  return APPROVED_SESSION_MANIFEST.map(([occurrenceKey, topic, startsAt, endsAt, description]) => ({
     occurrenceKey,
     topic,
+    description,
+    learningObjectives: learningObjectivesFor(topic),
     startsAt: new Date(startsAt),
     endsAt: new Date(endsAt),
   }));
@@ -369,6 +383,8 @@ export function readinessBlockers(programme: any, rows: any[], mappings: any[] =
       continue;
     }
     if (row.topic !== item.topic) blockers.push(`Topic mismatch for ${item.occurrenceKey}.`);
+    if (row.description !== item.description) blockers.push(`Brief mismatch for ${item.occurrenceKey}.`);
+    if (row.learningObjectives !== item.learningObjectives) blockers.push(`Learning objectives mismatch for ${item.occurrenceKey}.`);
     if (!sameInstant(row.startsAt, item.startsAt)) blockers.push(`Start time mismatch for ${item.occurrenceKey}.`);
     if (!row.endsAt || !sameInstant(row.endsAt, item.endsAt)) blockers.push(`End time mismatch for ${item.occurrenceKey}.`);
     if (row.status !== "scheduled") blockers.push(`Session ${item.occurrenceKey} is not scheduled.`);
@@ -472,6 +488,8 @@ export const communityRouter = router({
                 programmeId: programme.id,
                 occurrenceKey: item.occurrenceKey,
                 topic: item.topic,
+                description: item.description,
+                learningObjectives: item.learningObjectives,
                 startsAt: item.startsAt,
                 endsAt: item.endsAt,
                 status: "scheduled",
@@ -628,7 +646,9 @@ export const communityRouter = router({
         phone: z.string().trim().max(32).optional(),
         professionalCategory: cadreInput,
         cadreOther: z.string().trim().max(128).optional(),
-        county: z.string().trim().min(2).max(120),
+        locationType: z.enum(["kenya", "international"]).default("kenya"),
+        country: z.string().trim().min(2).max(120).default("Kenya"),
+        county: z.string().trim().max(120).optional(),
         institution: z.string().trim().max(255).optional(),
         promotionalConsent: z.boolean().default(false),
         campaignSource: z.string().max(120).optional(),
@@ -637,6 +657,10 @@ export const communityRouter = router({
         campaignTerm: z.string().max(160).optional(),
         campaignContent: z.string().max(160).optional(),
         referralCode: z.string().trim().max(120).optional(),
+      })
+      .superRefine((input, ctx) => {
+        if (input.locationType === "kenya" && (!input.county || !validKenyaCounties.has(input.county))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["county"], message: "Select one of Kenya’s 47 counties." });
+        if (input.locationType === "international" && input.country === "Kenya") ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["country"], message: "Choose the participant’s country." });
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -711,7 +735,9 @@ export const communityRouter = router({
           cadre: input.professionalCategory,
           cadreOther: input.cadreOther ?? null,
           cadreTaxonomyVersion: COMMUNITY_CADRE_TAXONOMY_VERSION,
-          county: input.county,
+          county: input.county ?? "International",
+          locationType: input.locationType,
+          country: input.country,
           institution: input.institution ?? null,
           promotionalConsent: input.promotionalConsent ? 1 : 0,
           normalizedEmail: c.email,
@@ -1423,6 +1449,64 @@ export const communityRouter = router({
           },
         });
       return { success: true };
+    }),
+  adminIssueAttendanceCertificates: adminProcedure
+    .input(z.object({ sessionId: z.number().int().positive(), cpdPoints: z.string().regex(/^\d+(\.\d)?$/).default("1.0") }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const [session] = await db.select().from(sessions).where(eq(sessions.id, input.sessionId)).limit(1);
+      if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
+      if (session.status !== "completed") {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Mark the session completed before issuing certificates." });
+      }
+      const rows = await db.select({ registration: registrations, attendance: attendance })
+        .from(registrations)
+        .innerJoin(attendance, eq(attendance.registrationId, registrations.id))
+        .where(and(eq(registrations.sessionId, input.sessionId), eq(attendance.state, "attended")));
+      const eligibleRows = rows.filter(row => isEligibleCommunityCertificate({ sessionStatus: session.status, attendanceState: row.attendance.state }));
+      let issued = 0;
+      let emailed = 0;
+      const baseUrl = process.env.PUBLIC_APP_URL ?? process.env.APP_BASE_URL ?? "http://localhost:3000";
+      for (const row of eligibleRows) {
+        const [existing] = await db.select().from(communityCertificates).where(eq(communityCertificates.registrationId, row.registration.id)).limit(1);
+        if (existing) continue;
+        const token = randomUUID() + randomUUID();
+        const tokenHash = hashCommunityCertificateToken(token);
+        const certificateNumber = `PR-CRC-${new Date().getUTCFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+        const verificationCode = `CRC-${randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
+        const [created] = await db.insert(communityCertificates).values({
+          registrationId: row.registration.id,
+          sessionId: input.sessionId,
+          certificateNumber,
+          verificationCode,
+          downloadTokenHash: tokenHash,
+          cpdPoints: input.cpdPoints,
+        }).$returningId();
+        issued += 1;
+        const certificateUrl = `${baseUrl}/api/code-ready-community/certificate/${token}`;
+        if (row.registration.email) {
+          const result = await sendEmail(row.registration.email, "code-ready-community-attendance-certificate", {
+            fullName: row.registration.fullName,
+            sessionTitle: session.topic ?? "Code Ready Community session",
+            cpdPoints: input.cpdPoints,
+            certificateUrl,
+          });
+          if (result.success) {
+            emailed += 1;
+            await db.update(communityCertificates).set({ emailedAt: new Date() }).where(eq(communityCertificates.id, created.id));
+          }
+        }
+      }
+      await recordActivationAudit(db, {
+        actorUserId: ctx.user.id,
+        operation: "attendance_certificates_issue",
+        programmeId: session.programmeId,
+        sessionId: session.id,
+        correlationId: randomUUID(),
+        outcome: "success",
+        details: { attended: eligibleRows.length, issued, emailed, cpdPoints: input.cpdPoints },
+      });
+      return { success: true, attended: eligibleRows.length, issued, emailed };
     }),
   adminExport: adminProcedure
     .input(

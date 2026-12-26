@@ -227,3 +227,59 @@ The command must run only with the approved production `DATABASE_URL`, during th
 ## 9. Final operational conclusion
 
 The Code Ready Community MVP is implemented and the public legacy journey is live. Increment 0 personal-Gmail admission behavior passed. The next action is to resolve and evidence the production Calendar invitation worker, mapping, and 15-meeting admission configuration. Until that evidence passes, do not claim automatic Calendar/Meet access for registered participants.
+
+## 10. Implementation addendum — 26 December 2026
+
+The community increment was extended without activating migration 0238 or the unified participant-profile architecture.
+
+### 10.1 Completed community-only changes
+
+- Kenya registration now uses the authoritative 47-county selector.
+- International participants have an explicit country path.
+- The approved 15-session manifest owns distinct titles, briefs, dates, times and learning objectives.
+- Session preparation persists the server-owned learning objectives.
+- Readiness validation blocks publication when managed briefs or learning objectives do not match the approved manifest.
+- Completed sessions can issue attendance certificates only for registrations whose attendance state is `attended`.
+- Certificate issuance is idempotent by registration.
+- Certificates contain platform CPD participation points, defaulting to `1.0` for a 60-minute session.
+- Certificate wording distinguishes platform participation from formal AHA provider certification.
+- Private certificate download tokens are hashed, revoked certificates are rejected, and downloads use `private, no-store` headers.
+- Certificate email failure does not remove an already-issued certificate; `emailedAt` remains null for later operational review.
+
+### 10.2 Migration numbering correction
+
+Two files had previously used the 0239 number. They have been reconciled into the single canonical `scripts/apply-0239-code-ready-community-option-b.mjs` migration. It now contains the Option B foundation, community content/location fields and certificate ledger. The duplicate content/location migration was removed. Migration 0238 remains unapplied and out of scope.
+
+### 10.3 Validation after the certificate increment
+
+```text
+TypeScript: PASS
+Focused community tests: 15/15 PASS
+Certificate policy tests: PASS
+Protected CI gate with `NODE_OPTIONS=--max-old-space-size=8192`: PASS
+Production build and prerender checks: PASS
+Migration 0239 JavaScript syntax: PASS
+git diff --check: PASS
+Duplicate 0239 script: absent
+Production database writes: none
+Migration 0238: not applied
+```
+
+Disposable MariaDB rehearsal completed against a fresh legacy 0235/0237 schema:
+
+```text
+Legacy registration preserved: 1
+Certificate table created: 1
+Session learningObjectives column: 1
+Registration locationType column: 1
+Registration country column: 1
+Certificate indexes verified: 5
+Second 0239 application: PASS (idempotent)
+Temporary server/datadir cleanup: PASS
+```
+
+The first rehearsal exposed a migration ownership defect: `learningObjectives` had initially been placed in the registration-only column loop. The canonical 0239 migration was corrected to add it to `codeReadyCommunitySessions`, and the fresh rehearsal then passed.
+
+### 10.4 Remaining release gates
+
+The certificate implementation is code-validated and migration-rehearsed but is not yet production-active. Before applying 0239, confirm backup/recovery readiness and obtain separate production migration authorization. Calendar invitation delivery and the 15 production event mappings remain independent launch gates.

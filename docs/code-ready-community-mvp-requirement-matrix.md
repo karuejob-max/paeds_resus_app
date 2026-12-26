@@ -25,6 +25,14 @@
 | Lease expiry cannot bypass manual review | PASS | Runner state-transition rules and focused tests |
 | External side-effect race recording | PASS | Late-success outcome enums and provider side-effect journal |
 | Separate attendance from invitation state | PASS | Existing attendance model remains independent of Calendar delivery state |
+| Distinct approved session titles and briefs | PASS | Server-owned 15-session manifest and activation readiness checks |
+| Server-owned learning objectives | PASS | `learningObjectives` session field, preparation path and readiness validation |
+| Kenya 47-county registration selector | PASS | `shared/kenya-counties.ts`, public selector and server-side validation |
+| Explicit international participant path | PASS | `locationType` and `country` validation and registration persistence |
+| Attendance-gated downloadable certificate | PASS (code-validated) | `adminIssueAttendanceCertificates`, community certificate ledger and private download route |
+| Platform CPD points distinct from AHA certification | PASS (code-validated) | Configurable platform CPD value and certificate/email wording |
+| Certificate issuance idempotency | PASS (code-validated) | Unique registration certificate key and skip-existing logic |
+| Certificate email failure preserves issuance | PASS (implementation) | Certificate row is created before email result; `emailedAt` is only set on success |
 | Admin invitation monitoring | PASS | `client/src/pages/AdminCodeReadyCommunity.tsx` and admin router procedures |
 | Retry of safe retryable failures | PASS | Admin retry route and runner state transitions |
 | Manual resolution of ambiguous delivery | PASS | Admin manual-review route and audit path |
@@ -41,7 +49,7 @@
 | Delivery uniqueness constraint | PASS | MariaDB rehearsal verified `(registrationId, deliveryGeneration)` unique index |
 | Verification outbox uniqueness constraint | PASS | MariaDB rehearsal verified challenge uniqueness index |
 | Provider operation uniqueness constraint | PASS | MariaDB rehearsal verified operation-key uniqueness index |
-| Production migration 0239 | BLOCKED | Not applied in this launch; migration 0238 and unified participant profiles are also excluded |
+| Production migration 0239 | BLOCKED | Canonical migration reconciled and syntax-validated, but not applied in this launch; migration 0238 and unified participant profiles are also excluded |
 | Production Calendar mapping | BLOCKED | Pilot verification queued delivery, but no provider acceptance or Calendar readback was captured |
 | Production invitation delivery | BLOCKED | Verification email succeeded; session invitation was not observed in the pilot Gmail account |
 | Production public page/deployment | PASS | Public page and 15 sessions are live; PRs #1822, #1823, #1824 and #1825 passed protected CI where applicable |
@@ -58,7 +66,11 @@
 - Public API surface test: PASS.
 - Migration JavaScript syntax check: PASS.
 - `git diff --check`: PASS.
-- Disposable MariaDB migration rehearsal: PASS.
+- Certificate increment TypeScript validation: PASS.
+- Certificate/community focused tests: 15/15 PASS.
+- Canonical 0239 migration syntax and duplicate-number reconciliation: PASS.
+- Certificate policy tests: PASS.
+- Disposable MariaDB migration rehearsal: PASS — legacy registration preserved, certificate table and five indexes verified, session learning-objectives/location fields verified, and second application idempotent.
 - Disposable MariaDB cleanup: PASS.
 
 ### Increment 0 browser evidence — 25 December 2026
