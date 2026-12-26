@@ -739,7 +739,7 @@ export const communityRouter = router({
         emailVerificationStatus: "pending",
         emailVerificationVersion: 1,
       }).where(eq(registrations.id, row.id));
-      const verifyUrl = `${process.env.PUBLIC_APP_URL ?? "http://localhost:3000"}/code-ready-community/verify-email?token=${encodeURIComponent(challenge.token)}`;
+      const verifyUrl = `${process.env.PUBLIC_APP_URL ?? process.env.APP_BASE_URL ?? "http://localhost:3000"}/code-ready-community/verify-email?token=${encodeURIComponent(challenge.token)}`;
       await db.insert(verificationOutbox).values({
         challengeId: challengeRow.id,
         registrationId: row.id,
