@@ -23,6 +23,7 @@ import {
 } from "../../drizzle/schema";
 import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail } from "../community-option-b";
 import { assertAuthoritativeMapping, getCommunityCalendarProvider, redactCalendarProviderError } from "../community-calendar-worker";
+import { updateParticipantProfileOnDb } from "../lib/code-ready-participant-profile";
 import {
   codeReadyEnrollments,
   codeReadyPaymentEntries,
@@ -39,6 +40,7 @@ import {
   codeReadyCommunityCalendarInvitations as calendarInvitations,
   codeReadyCommunityCalendarMappings as calendarMappings,
   codeReadyCommunityEmailVerificationOutbox as verificationOutbox,
+  codeReadyParticipantProfiles,
   adminAuditLog,
 } from "../../drizzle/schema";
 
@@ -903,44 +905,52 @@ export const communityRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = dbOrThrow(await getDb());
-      const [r] = await db
-        .select()
-        .from(registrations)
-        .where(eq(registrations.id, input.registrationId))
-        .limit(1);
-      if (!r || r.status !== "registered")
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Registration not found.",
-        });
       const value =
         input.evidenceType === "email"
           ? normalizeEmailForAuth(ctx.user.email ?? "")
           : normalizeUserPhone({ mode: "intl", value: ctx.user.phone ?? "" });
-      const expected =
-        input.evidenceType === "email" ? r.normalizedEmail : r.normalizedPhone;
-      if (!value || !expected || value !== expected)
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message:
-            "The signed-in account does not match the registration contact.",
+      if (!value) throw new TRPCError({ code: "FORBIDDEN", message: "The signed-in account has no usable contact for this claim." });
+
+      try {
+        return await db.transaction(async tx => {
+          const [r] = await tx.select().from(registrations).where(eq(registrations.id, input.registrationId)).limit(1);
+          if (!r || r.status !== "registered") throw new TRPCError({ code: "NOT_FOUND", message: "Registration not found." });
+          const expected = input.evidenceType === "email" ? r.normalizedEmail : r.normalizedPhone;
+          if (!expected || value !== expected) throw new TRPCError({ code: "FORBIDDEN", message: "The signed-in account does not match the registration contact." });
+
+          const [currentProfile] = await tx.select().from(codeReadyParticipantProfiles).where(eq(codeReadyParticipantProfiles.userId, ctx.user.id)).limit(1);
+          const affiliationStatus = (r.affiliationStatusSnapshot ?? currentProfile?.affiliationStatus ?? "not_provided") as "not_provided" | "not_affiliated" | "self_declared";
+          const rawFacilityId = r.kmhflFacilityId ?? currentProfile?.kmhflFacilityId ?? null;
+          const rawAffiliationLabel = r.affiliationLabelSnapshot ?? r.institution ?? currentProfile?.affiliationLabel ?? null;
+          const facilityId = affiliationStatus === "self_declared" ? rawFacilityId : null;
+          const affiliationLabel = affiliationStatus === "self_declared" ? rawAffiliationLabel : null;
+          const safeAffiliationStatus = affiliationStatus === "self_declared" && !facilityId && !affiliationLabel ? "not_provided" : affiliationStatus;
+
+          const result = await tx.update(registrations).set({ userId: ctx.user.id, claimedAt: new Date() }).where(and(eq(registrations.id, r.id), isNull(registrations.userId)));
+          if (Number((result as any).affectedRows ?? 0) === 0) throw new TRPCError({ code: "CONFLICT", message: "Registration has already been claimed." });
+
+          const profile = await updateParticipantProfileOnDb(tx, {
+            userId: ctx.user.id,
+            actorUserId: ctx.user.id,
+            changeSource: "community_claim",
+            changeReason: `Verified community registration claim ${r.id}; existing profile values were retained where present.`,
+            idempotencyKey: `community-claim-profile:${r.id}:${ctx.user.id}`,
+            cadre: currentProfile?.cadre ?? r.cadre,
+            cadreOther: currentProfile?.cadreOther ?? r.cadreOther,
+            cadreTaxonomyVersion: currentProfile?.cadreTaxonomyVersion ?? r.cadreTaxonomyVersion,
+            county: currentProfile?.county ?? r.county,
+            affiliationStatus: safeAffiliationStatus,
+            kmhflFacilityId: facilityId,
+            affiliationLabel,
+          });
+
+          await tx.insert(claims).values({ registrationId: r.id, userId: ctx.user.id, evidenceType: input.evidenceType, evidenceValue: value });
+          return { success: true, registrationId: r.id, userId: ctx.user.id, profileRevisionId: profile.revision?.id ?? null };
         });
-      const result = await db
-        .update(registrations)
-        .set({ userId: ctx.user.id, claimedAt: new Date() })
-        .where(and(eq(registrations.id, r.id), isNull(registrations.userId)));
-      if (Number((result as any).affectedRows ?? 1) === 0)
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "Registration has already been claimed.",
-        });
-      await db.insert(claims).values({
-        registrationId: r.id,
-        userId: ctx.user.id,
-        evidenceType: input.evidenceType,
-        evidenceValue: value,
-      });
-      return { success: true, registrationId: r.id, userId: ctx.user.id };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The registration could not be linked to the account. No claim was saved." });
+      }
     }),
   myConversions: protectedProcedure.query(async ({ ctx }) => {
     const db = dbOrThrow(await getDb());

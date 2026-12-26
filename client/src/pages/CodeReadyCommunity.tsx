@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { getLoginUrl } from "@/const";
 import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
 import { COMMON_FACILITY_COUNTRIES, KENYA_COUNTIES } from "@shared/kenya-counties";
 
@@ -37,10 +39,14 @@ export default function CodeReadyCommunity() {
   const sessions = trpc.community.listSessions.useQuery({
     from: sessionQueryFrom,
   });
+  const { user, isAuthenticated } = useAuth();
   const register = trpc.community.registerGuest.useMutation();
   const recordInterest = trpc.community.recordInterest.useMutation();
+  const claimRegistration = trpc.community.claimRegistration.useMutation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [done, setDone] = useState<number | null>(null);
+  const [claimId, setClaimId] = useState("");
+  const [claimEvidence, setClaimEvidence] = useState<"email" | "phone">("email");
   const [facilityQuery, setFacilityQuery] = useState("");
   const formCardRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
@@ -136,6 +142,62 @@ export default function CodeReadyCommunity() {
             </Badge>
           </div>
         </header>
+        <Card className="mx-auto mt-8 max-w-3xl">
+          <CardHeader>
+            <CardTitle>Connect a previous community registration</CardTitle>
+            <CardDescription>
+              Already have a Paeds Resus account? Sign in and connect your registration so your verified community history can follow your learning journey. Your original registration record is not rewritten.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isAuthenticated ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Signed in as {user?.email || user?.phone || user?.name || "your Paeds Resus account"}.
+                </p>
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+                  <Input
+                    inputMode="numeric"
+                    placeholder="Confirmation ID"
+                    value={claimId}
+                    onChange={event => setClaimId(event.target.value.replace(/\D/g, ""))}
+                    aria-label="Community registration confirmation ID"
+                  />
+                  <select
+                    className="flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={claimEvidence}
+                    onChange={event => setClaimEvidence(event.target.value as "email" | "phone")}
+                    aria-label="Claim verification method"
+                  >
+                    <option value="email">Verify by email</option>
+                    <option value="phone">Verify by phone</option>
+                  </select>
+                  <Button
+                    disabled={claimRegistration.isPending || !claimId}
+                    onClick={() => claimRegistration.mutate({ registrationId: Number(claimId), evidenceType: claimEvidence })}
+                  >
+                    {claimRegistration.isPending ? "Connecting…" : "Connect registration"}
+                  </Button>
+                </div>
+                {claimRegistration.isSuccess ? (
+                  <p className="text-sm text-emerald-700" role="status">
+                    Connected. Your verified community details were added to your participant profile without changing the historical registration.
+                  </p>
+                ) : null}
+                {claimRegistration.error ? (
+                  <p className="text-sm text-destructive" role="alert">{claimRegistration.error.message}</p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">Sign in first, then enter the confirmation ID from your registration email.</p>
+                <Button asChild variant="outline">
+                  <a href={getLoginUrl(`${window.location.pathname}?claim=1`)}>Sign in to connect</a>
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           <Card>
             <CardHeader>
