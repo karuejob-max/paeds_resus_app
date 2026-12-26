@@ -37,6 +37,14 @@ export const emailTemplates: Record<string, EmailTemplate> = {
     text: `Confirm your Code Ready Community email\n\nHello {{fullName}},\n\nVerify your email to receive session-specific joining information and Calendar invitations: {{verifyUrl}}\n\nThis link expires in {{expiryMinutes}} minutes and can be used once.\n\nIf you did not register, ignore this message.`,
     variables: ["fullName", "verifyUrl", "expiryMinutes"],
   },
+  "code-ready-community-attendance-certificate": {
+    id: "code-ready-community-attendance-certificate",
+    name: "Code Ready Community attendance certificate",
+    subject: "Your Code Ready Community attendance certificate",
+    html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><h2>Your attendance certificate is ready</h2><p>Hello {{fullName}},</p><p>Thank you for attending <strong>{{sessionTitle}}</strong>.</p><p>Your attendance certificate records {{cpdPoints}} platform CPD point. It confirms participation only and is not an AHA provider certification.</p><p><a href="{{certificateUrl}}">Download your certificate</a></p><p>Keep this private download link for your records.</p></div>`,
+    text: `Your Code Ready Community attendance certificate is ready\n\nHello {{fullName}},\n\nSession: {{sessionTitle}}\nPlatform CPD points: {{cpdPoints}}\n\nDownload: {{certificateUrl}}\n\nThis confirms participation only and is not an AHA provider certification.`,
+    variables: ["fullName", "sessionTitle", "cpdPoints", "certificateUrl"],
+  },
   credentialReviewDecision: {
     id: "credential-review-decision",
     name: "Professional Credential Review Decision",

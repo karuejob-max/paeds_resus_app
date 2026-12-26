@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   APPROVED_PROGRAMME,
   APPROVED_SESSION_MANIFEST,
+  learningObjectivesFor,
   activationWriteBlocker,
   readinessBlockers,
 } from "./community";
@@ -16,10 +17,12 @@ function programme(status: "draft" | "published" = "draft") {
 }
 
 function sessions() {
-  return APPROVED_SESSION_MANIFEST.map(([occurrenceKey, topic, startsAt, endsAt], id) => ({
+  return APPROVED_SESSION_MANIFEST.map(([occurrenceKey, topic, startsAt, endsAt, description], id) => ({
     id: id + 1,
     occurrenceKey,
     topic,
+    description,
+    learningObjectives: learningObjectivesFor(topic),
     startsAt: new Date(startsAt),
     endsAt: new Date(endsAt),
     status: "scheduled",

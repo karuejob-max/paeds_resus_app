@@ -1,0 +1,12 @@
+
+Additional exact event IDs from authenticated DOM readback
+- 2027-01-18 BLS: f6bgnr2i9g1lma92vbfanmufq8; Meet eus-ebiv-pxt
+- 2027-01-19 ACLS: fbh6diqt4gf4b6fhahhfimrgio; Meet omp-etne-yjj
+- 2027-01-20 BLS & ACLS: d9g08e9s46eujro31helb58lo8; Meet vfa-eduo-evi
+- 2027-01-25 BLS: 8su64ld3opdlj2ecncjl4hbigo; Meet ukm-xqea-aiq
+- 2027-01-26 ACLS: lbq41kqnac4aepmk8vtjni5hgg; Meet eyo-gpwd-zwy
+- 2027-01-27 BLS & ACLS: ctmnum2n9ukbtj3drftvpjgjnc; Meet myf-hvzi-xcc
+
+Calendar week DOM captures:
+- /home/ubuntu/upload/calendar.google.com_calendar_u_0_r_week_2027_1_17_1798232472680.html
+- /home/ubuntu/upload/calendar.google.com_calendar_u_0_r_week_2027_1_24_1798232515235.html

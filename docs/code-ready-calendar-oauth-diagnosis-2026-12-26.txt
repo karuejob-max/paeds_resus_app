@@ -1,0 +1,39 @@
+Code Ready Calendar invitation diagnosis — 2026-12-26
+
+Production evidence:
+- Pilot registration #1 / session #1 remains failed_retryable after bounded retries.
+- Live admin diagnostic after PR #1828 deployment at 14:58 EAT: "Google Calendar provider attendee update failed (HTTP 403; reason=forbiddenForServiceAccounts)."
+- All 15 authoritative mappings show verified; service-account readback works.
+- Render production service: srv-dc63ktuc6qcc73b065dg; deployment dep-dcnql9nb9u1s73e7n390; merged commit a00ef1e03b59b8e91c2a9bd6601e748077451451 (PR #1828), live.
+
+Authoritative sources:
+- Google Calendar API errors: https://developers.google.com/workspace/calendar/api/guides/errors
+  Google documents 403 errors and recommends OAuth for user authorization; service-account-specific setup is separate.
+- Google Calendar API auth/scopes: https://developers.google.com/workspace/calendar/api/auth
+  Relevant scopes include https://www.googleapis.com/auth/calendar and https://www.googleapis.com/auth/calendar.events.
+- Events update reference: https://developers.google.com/workspace/calendar/api/v3/reference/events/update
+  Attendees are writable; the reference explicitly states service accounts need domain-wide delegation to populate attendee lists. sendUpdates=all requests guest notifications but does not prove email delivery.
+
+Google Cloud state:
+- Project: gen-lang-client-0792787054.
+- Existing web OAuth client: Paeds Resus Code Ready Community Calendar; client ID begins 937659051754-eja1..., redirect URI currently http://localhost:8787/oauth2callback.
+- A new Desktop OAuth client was created in the authenticated Google Cloud console named "Paeds Resus Code Ready Calendar Organiser". Google displayed its client ID and secret in a one-time dialog; secret must be captured securely before closing. OAuth access is restricted to test users listed on the consent screen.
+- Render env currently has GOOGLE_SERVICE_ACCOUNT_JSON but does not have GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, or GOOGLE_CALENDAR_REFRESH_TOKEN.
+
+Required next action:
+- Capture the new Desktop OAuth client ID/secret securely, authorize the organiser Google account (calendar owner) for the Calendar scope, obtain a refresh token via localhost callback, then set the three OAuth env vars in Render (without removing the service-account var) and deploy.
+- Do not retry the pilot until OAuth is configured; service-account attendee mutation cannot succeed for external invitations.
+
+Final production resolution and participant-access evidence — 2026-12-26T18:14+03:00
+
+- Root cause: Google rejected external attendee updates made by the service account with HTTP 403, reason `forbiddenForServiceAccounts`. The service account remains the authoritative Calendar read/mapping client; organiser OAuth is used for attendee reads and patches.
+- Remediation: organiser OAuth credentials were configured in Render as `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and `GOOGLE_CALENDAR_REFRESH_TOKEN`; the service-account credential was retained for read/mapping verification.
+- Code change: PR #1829, merged as commit `f880dda039b9d32aaf33b2e673a559dc24c97a46`. Protected CI passed. Render deployment `dep-dcnsq5k9v7es73coa0hg` is live.
+- Pilot registration #1/session #1 is shown in the production admin panel as `invited`.
+- Gmail evidence: the pilot mailbox `paedsresus254@gmail.com` received the Calendar invitation for the 28 December 2026 BLS readiness session. The message contains `Join with Google Meet` and the Meet URL `https://meet.google.com/fdu-gfwy-mpz`.
+- Calendar evidence: the event exists for Monday 28 December 2026, 20:00–21:00 EAT; Google Calendar showed one guest and one awaiting RSVP, and the event details showed Meet code `fdu-gfwy-mpz`.
+- Participant access test: the browser switched to `paedsresus254@gmail.com`, opened `https://meet.google.com/fdu-gfwy-mpz`, displayed the scheduled Code Ready event, and the participant clicked `Join now`. Meet reported: `You have joined the call. You are the first one here.` No facilitator admission prompt appeared. The temporary call was then exited by navigating away.
+- This confirms the invited pilot account can open and join the delivered Meet link without facilitator admission. It does not claim that an RSVP was accepted, because Google Calendar still displayed `Needs RSVP`, and it does not claim a live-session admission test with a second participant.
+- The public programme page is reachable and lists the 15 published sessions. Selecting the 28 December session exposes the registration form; no new registration was submitted during this check. A separate authenticated in-app `Join Session` control was not independently exercised because the public page is the registration route; the delivered Calendar/Meet participant path was tested directly.
+
+Launch decision for the bounded issue: GO for Calendar invitation delivery and pilot participant Meet access. Do not retry the invitation unless a new failure appears. Remaining operational limitation: RSVP acceptance and real-time multi-participant admission behaviour remain unverified and should not be represented as tested evidence.
