@@ -1369,7 +1369,12 @@ export const communityRouter = router({
         await db.update(calendarMappings).set({ verificationStatus: "verified", verifiedAt: new Date(), verifiedByUserId: ctx.user.id, lastVerifiedEventEtag: event.etag ?? null, lastErrorCode: null, lastErrorMessageRedacted: null }).where(eq(calendarMappings.id, mapping.id));
         return { verified: true, etag: event.etag ?? null };
       } catch (error) {
-        await db.update(calendarMappings).set({ verificationStatus: "mismatch", lastErrorCode: "mapping_verification_failed", lastErrorMessageRedacted: redactCalendarProviderError(error) }).where(eq(calendarMappings.id, mapping.id));
+        const redactedError = redactCalendarProviderError(error);
+        console.warn("[Code Ready Calendar] mapping verification failed", {
+          mappingId: mapping.id,
+          diagnostic: redactedError,
+        });
+        await db.update(calendarMappings).set({ verificationStatus: "mismatch", lastErrorCode: "mapping_verification_failed", lastErrorMessageRedacted: redactedError }).where(eq(calendarMappings.id, mapping.id));
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Calendar event identity could not be verified; delivery remains blocked." });
       }
     }),
