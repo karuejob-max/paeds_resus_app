@@ -53,6 +53,7 @@ const AdminAccessGrants = lazy(() => import("./pages/AdminAccessGrants"));
 const AdminPricing = lazy(() => import("./pages/AdminPricing"));
 const AdminCodeReady = lazy(() => import("./pages/AdminCodeReady"));
 const CodeReadyCommunity = lazy(() => import("./pages/CodeReadyCommunity"));
+const CodeReadyCommunityVerifyEmail = lazy(() => import("./pages/CodeReadyCommunityVerifyEmail"));
 const AdminCodeReadyCommunity = lazy(() => import("./pages/AdminCodeReadyCommunity"));
 const CodeReadyLanding = lazy(() => import("./pages/CodeReadyLanding"));
 const CodeReadyTeamCheck = lazy(() => import("./pages/CodeReadyTeamCheck"));
@@ -873,6 +874,7 @@ function Router() {
           <Route path="/resuspass/:code">{() => <ResusPassCheck />}</Route>
           <Route path="/code-ready" component={CodeReadyLanding} />
           <Route path="/code-ready-community" component={CodeReadyCommunity} />
+          <Route path="/code-ready-community/verify-email" component={CodeReadyCommunityVerifyEmail} />
           <Route path="/code-ready/home">{() => (
             <RoleGate allowed={["provider"]} preferredRole="provider">
               <CodeReadyHome />
