@@ -781,6 +781,7 @@ export const communityRouter = router({
       });
       const emailResult = await sendEmail(input.email, "code-ready-community-email-verification", {
         fullName: input.fullName,
+        confirmationId: String(row.id),
         verifyUrl,
         expiryMinutes: "30",
       });

@@ -28,7 +28,7 @@ export async function runCommunityEmailVerificationOutboxWorker(): Promise<{ att
     if (!secret) continue;
     const token = decryptVerificationToken(String(row.tokenCiphertext), secret);
     const verifyUrl = `${process.env.PUBLIC_APP_URL ?? process.env.APP_BASE_URL ?? "http://localhost:3000"}/code-ready-community/verify-email?token=${encodeURIComponent(token)}`;
-    const result = await sendEmail(String(row.email), "code-ready-community-email-verification", { fullName: String(row.fullName), verifyUrl, expiryMinutes: "30" });
+    const result = await sendEmail(String(row.email), "code-ready-community-email-verification", { fullName: String(row.fullName), confirmationId: String(row.registrationId), verifyUrl, expiryMinutes: "30" });
     await db.execute(sql`UPDATE codeReadyCommunityEmailVerificationOutbox SET status = ${result.success ? "sent" : "failed_retryable"}, providerMessageId = ${result.messageId ?? null}, lastErrorRedacted = ${result.error?.slice(0, 1000) ?? null}, sentAt = IF(${result.success}, NOW(), sentAt), nextAttemptAt = IF(${result.success}, NULL, DATE_ADD(NOW(), INTERVAL 15 MINUTE)), leaseOwner = NULL, leaseExpiresAt = NULL WHERE id = ${Number(row.id)} AND leaseOwner = ${owner}`);
     if (result.success) sent++;
   }
