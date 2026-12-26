@@ -1,6 +1,6 @@
 # Code Ready Community MVP — Requirement-to-Test Evidence Matrix
 
-**Status:** Implementation complete for the approved Option B foundation; production launch remains gated.
+**Status:** Legacy public page is live. The authorised no-payment pilot registered and verified successfully; Calendar invitation delivery remains unverified.
 
 **Repository:** `/tmp/paeds_resus_app_assessment`
 
@@ -41,10 +41,10 @@
 | Delivery uniqueness constraint | PASS | MariaDB rehearsal verified `(registrationId, deliveryGeneration)` unique index |
 | Verification outbox uniqueness constraint | PASS | MariaDB rehearsal verified challenge uniqueness index |
 | Provider operation uniqueness constraint | PASS | MariaDB rehearsal verified operation-key uniqueness index |
-| Production migration | BLOCKED | Requires separate explicit production authorization |
-| Production Calendar mutations | BLOCKED | Requires separate explicit authorization and verified credentials |
-| Production invitations/emails | BLOCKED | No real participant delivery authorized |
-| Production deployment/publication | BLOCKED | Requires separate deployment/publication approval |
+| Production migration 0239 | BLOCKED | Not applied in this launch; migration 0238 and unified participant profiles are also excluded |
+| Production Calendar mapping | BLOCKED | Pilot verification queued delivery, but no provider acceptance or Calendar readback was captured |
+| Production invitation delivery | BLOCKED | Verification email succeeded; session invitation was not observed in the pilot Gmail account |
+| Production public page/deployment | PASS | Public page and 15 sessions are live; PRs #1822, #1823, #1824 and #1825 passed protected CI where applicable |
 | Unified participant profiles and migration 0238 | OUT OF SCOPE | Explicitly excluded from this MVP increment |
 | Gate 3, Gate 4, and Gate 5 | OUT OF SCOPE | Explicitly excluded from this MVP increment |
 
@@ -72,8 +72,18 @@
 - Disposable event deletion: **PASS**. Calendar showed “Event deleted” and the event disappeared from the organiser’s week view. No production Code Ready event was changed.
 - Temporary synthetic-account credential artifact: securely deleted; it was not used for this test.
 
+### Production pilot evidence — 26 December 2026
+
+- Pilot registration: confirmation ID `1`, session 28 December 2026 BLS readiness, Nairobi county, no payment.
+- Registration UX: PASS. Session selection, mobile form reveal, county entry, cadre selection, and KMHFL facility lookup were exercised.
+- Verification email receipt: PASS. The email was delivered to `paedsresus254@gmail.com`.
+- Original verification link: FAIL. Its provider-tracked destination pointed to `localhost:3000`.
+- Verification route: PASS after PR #1824. The live route consumed the single-use token and displayed “Email verified successfully.”
+- Future verification-link generation: fixed by PR #1825 to use configured `APP_BASE_URL`; the deployment is live as `dep-dcnov3m1egvs73an7sh0`.
+- Calendar invitation: UNVERIFIED. No invitation email, provider acceptance, Calendar readback, or participant join link was captured for registration `1`.
+
 ## Launch decision
 
-**NO-GO for production activation at this point.** Increment 0 is **PASS for the tested personal-Gmail disposable event**: invited direct entry and uninvited host-controlled admission were demonstrated. Production Google configuration/API permissions, guest-list visibility, production migration, real delivery, and deployment authorization remain outstanding.
+**GO for the live public legacy page and the bounded no-payment pilot. NO-GO for claiming automatic Calendar/Meet access.** Increment 0 is **PASS for the tested personal-Gmail disposable event**: invited direct entry and uninvited host-controlled admission were demonstrated. Production Calendar delivery and 15-meeting guest-list verification remain outstanding.
 
 The next controlled evidence step is production-readiness review: verify the 15 production meetings’ guest-list/admission configuration and API authorization separately, then obtain explicit approval for any production migration, mapping, invitation, deployment, or publication operation.

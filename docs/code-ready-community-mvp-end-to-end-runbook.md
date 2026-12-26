@@ -1,10 +1,10 @@
 # Code Ready Community MVP — End-to-End Execution Runbook
 
-**Date:** 25 December 2026
+**Date:** 26 December 2026
 
 **Repository:** `/tmp/paeds_resus_app_assessment`
 
-**Decision:** Option B implementation is complete for the approved non-production increment. Production launch is **NO-GO** until the explicit gates below are satisfied.
+**Decision:** The legacy Code Ready Community is live and the authorised no-payment participant pilot reached successful production email verification. Calendar invitation delivery remains **UNVERIFIED**, so public marketing must wait for that provider boundary to pass.
 
 ## 1. Completed procedure
 
@@ -93,21 +93,43 @@ Increment 0 disposable test evidence:
 
 **Increment 0 result: PASS for the tested personal-Gmail disposable event.** This is evidence of the tested invited/uninvited Meet behavior, not proof that every Google account type or edition supports the same behavior.
 
-## 3. Current launch decision
+## 3. Final pilot evidence — 26 December 2026
 
-**NO-GO for production activation.**
+### 3.1 Production registration and verification
+
+- Production URL: `https://paeds-resus-sg.onrender.com`.
+- Pilot identity: `Paeds Resus Pilot Test`.
+- Pilot email: `paedsresus254@gmail.com`.
+- Pilot session: 28 December 2026, BLS readiness.
+- Pilot confirmation ID: `1`.
+- No payment was made.
+- The registration page showed the selected-session state, scrolled to the form, accepted Nairobi, completed the full cadre path, and created the registration.
+- The verification email was delivered by Paeds Resus, but its original tracking destination incorrectly pointed to `localhost:3000`.
+- PR #1824 added the missing public `/code-ready-community/verify-email` route. Merge commit: `852832025f0733d85c93bde643c3385799ea21e5`. Render deployment: `dep-dcnooju1egvs73an0dtg` — live.
+- PR #1825 changed verification-link construction to use `APP_BASE_URL` when `PUBLIC_APP_URL` is absent. Merge commit: `7881604e968710e4cb5d4fb39acafb00ea2f8193`. Render deployment: `dep-dcnov3m1egvs73an7sh0` — live.
+- The original pilot token was opened against the live route after PR #1824 and returned **Email verified successfully**. The backend returned the verified registration state and queued Calendar delivery.
+
+### 3.2 Calendar delivery result
+
+- The pilot Gmail account had no session invitation after the scheduled worker run.
+- No provider acceptance, Calendar readback, invitation email, or participant join link was captured for registration `1`.
+- Render confirms that `COMMUNITY_CALENDAR_ENABLED` and the required Google credential variable names are present. Their secret values were not exposed.
+- Calendar delivery is therefore **UNVERIFIED**, not passed. The earlier Sentry evidence for a Calendar event-identity failure remains relevant to the provider boundary.
+
+## 4. Current launch decision
+
+**GO for the live public legacy page and bounded no-payment pilot. NO-GO for marketing claims that registered participants automatically receive Calendar/Meet access.**
 
 The code and disposable database foundation are ready for review, but these required conditions remain unresolved:
 
-1. Production Google credential/API-permission confirmation.
+1. Calendar worker/provider result for the pilot registration.
 2. Guest-list visibility and admission configuration verification for the 15 production meetings.
-3. Production migration authorization and execution.
-4. Production Google credential configuration.
-5. Production Calendar mapping verification.
-6. Real participant invitation authorization.
-7. Production deployment/publication authorization.
+3. Production Calendar mapping verification for the pilot session.
+4. A participant-facing Join Session link after successful invitation delivery.
 
-## 4. Exact next evidence procedure
+Migration 0238, unified participant profiles, and Gates 3–5 remain excluded from this launch.
+
+## 5. Exact next evidence procedure
 
 ### Step A — Additional testing only if account/edition scope changes
 
@@ -155,7 +177,7 @@ Record the result as one of:
 - `FAIL`: invited account must knock, or uninvited account enters automatically.
 - `BLOCKED`: capability or test cannot be completed.
 
-## 5. Production activation procedure — not authorized or executed
+## 6. Production activation procedure — not authorized or executed
 
 The following is the safe order for a future approved rollout:
 
@@ -185,7 +207,7 @@ The command must run only with the approved production `DATABASE_URL`, during th
 12. Expand delivery only after pilot evidence passes.
 13. Publish/promote the programme only after the admission and delivery evidence is accepted.
 
-## 6. Recovery and failure rules
+## 7. Recovery and failure rules
 
 - Stop immediately if migration or verification fails.
 - Do not manually rewrite historical attribution or repair tables by hand.
@@ -196,12 +218,12 @@ The command must run only with the approved production `DATABASE_URL`, during th
 - Keep attendance independent from invitation status.
 - Roll back through the approved database recovery procedure if migration safety is compromised; do not improvise destructive SQL.
 
-## 7. Evidence files
+## 8. Evidence files
 
 - [Option B design](/tmp/paeds_resus_app_assessment/docs/code-ready-community-option-b-registration-calendar-meet-design.md)
 - [MVP requirement matrix](/tmp/paeds_resus_app_assessment/docs/code-ready-community-mvp-requirement-matrix.md)
 - [Migration 0239](/tmp/paeds_resus_app_assessment/scripts/apply-0239-code-ready-community-option-b.mjs)
 
-## 8. Final operational conclusion
+## 9. Final operational conclusion
 
 The Code Ready Community MVP is implemented and disposable-validated. The responsible next action is not a blind production rollout. It is the controlled disposable Google admission test described in Section 4. Until that test passes, production automatic-admission claims and production participant invitations remain blocked.
