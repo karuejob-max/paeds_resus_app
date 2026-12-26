@@ -80,11 +80,19 @@ export function createTrpcHttpLink(
     true: httpLink(sharedHttpOptions),
     false: splitLink<AppRouter>({
       condition: (op) => op.type === "query",
-      true: httpBatchStreamLink({
-        url,
-        transformer: superjson,
-        fetch: streamingFetch,
-        maxURLLength: 2048,
+      true: splitLink<AppRouter>({
+        // The public community page must use the buffered response path. Some
+        // browser/runtime combinations leave the streaming response pending,
+        // which strands the public session selector in "Loading sessions…"
+        // even though the procedure itself returns successfully.
+        condition: (op) => op.path === "community.listSessions",
+        true: httpLink(sharedHttpOptions),
+        false: httpBatchStreamLink({
+          url,
+          transformer: superjson,
+          fetch: streamingFetch,
+          maxURLLength: 2048,
+        }),
       }),
       false: httpBatchLink({
         ...sharedHttpOptions,

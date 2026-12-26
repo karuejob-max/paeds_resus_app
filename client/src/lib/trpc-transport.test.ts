@@ -128,3 +128,23 @@ describe("payment link routing", () => {
     expect(String(telemetryCall?.[0])).toContain("batch=1");
   });
 });
+
+describe("public community session routing", () => {
+  it("uses the buffered HTTP link instead of the streaming query link", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ result: { data: superjson.serialize([]) } }), {
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const client = createTRPCUntypedClient<AnyRouter>({
+      links: [createTrpcHttpLink("https://www.paedsresus.com/api/trpc", createTrpcFetch(fetch))],
+    });
+
+    await client.query("community.listSessions", { from: new Date("2026-12-26T07:49:00.000Z") });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const requestUrl = String(fetch.mock.calls[0]?.[0]);
+    expect(requestUrl).toContain("community.listSessions");
+    expect(requestUrl).not.toContain("batch=1");
+  });
+});
