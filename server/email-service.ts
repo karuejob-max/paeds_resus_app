@@ -33,9 +33,9 @@ export const emailTemplates: Record<string, EmailTemplate> = {
     id: "code-ready-community-email-verification",
     name: "Code Ready Community email verification",
     subject: "Verify your Code Ready Community registration",
-    html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><h2>Confirm your Code Ready Community email</h2><p>Hello {{fullName}},</p><p>Confirm this email address to receive session-specific joining information and Calendar invitations for Code Ready Community.</p><p><a href="{{verifyUrl}}">Verify my email</a></p><p>This link expires in {{expiryMinutes}} minutes and can be used once.</p><p>If you did not register, you can ignore this message.</p></div>`,
-    text: `Confirm your Code Ready Community email\n\nHello {{fullName}},\n\nVerify your email to receive session-specific joining information and Calendar invitations: {{verifyUrl}}\n\nThis link expires in {{expiryMinutes}} minutes and can be used once.\n\nIf you did not register, ignore this message.`,
-    variables: ["fullName", "verifyUrl", "expiryMinutes"],
+    html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><h2>Confirm your Code Ready Community email</h2><p>Hello {{fullName}},</p><p>Your community registration confirmation ID is <strong>{{confirmationId}}</strong>. Keep it for connecting this registration to your Paeds Resus account later.</p><p>Confirm this email address to receive session-specific joining information and Calendar invitations for Code Ready Community.</p><p><a href="{{verifyUrl}}">Verify my email</a></p><p>This link expires in {{expiryMinutes}} minutes and can be used once.</p><p>If you did not register, you can ignore this message.</p></div>`,
+    text: `Confirm your Code Ready Community email\n\nHello {{fullName}},\n\nYour community registration confirmation ID is {{confirmationId}}. Keep it for connecting this registration to your Paeds Resus account later.\n\nVerify your email to receive session-specific joining information and Calendar invitations: {{verifyUrl}}\n\nThis link expires in {{expiryMinutes}} minutes and can be used once.\n\nIf you did not register, ignore this message.`,
+    variables: ["fullName", "confirmationId", "verifyUrl", "expiryMinutes"],
   },
   "code-ready-community-attendance-certificate": {
     id: "code-ready-community-attendance-certificate",
