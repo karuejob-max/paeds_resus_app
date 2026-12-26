@@ -49,7 +49,7 @@
 | Delivery uniqueness constraint | PASS | MariaDB rehearsal verified `(registrationId, deliveryGeneration)` unique index |
 | Verification outbox uniqueness constraint | PASS | MariaDB rehearsal verified challenge uniqueness index |
 | Provider operation uniqueness constraint | PASS | MariaDB rehearsal verified operation-key uniqueness index |
-| Production migration 0239 | BLOCKED | Canonical migration reconciled and syntax-validated, but not applied in this launch; migration 0238 and unified participant profiles are also excluded |
+| Production migration 0239 | PASS | Applied through authenticated Render service SSH with `pnpm run db:apply-0239`; read-only verifier confirmed certificate table, session learning objectives, registration location fields and five certificate indexes |
 | Production Calendar mapping | BLOCKED | Pilot verification queued delivery, but no provider acceptance or Calendar readback was captured |
 | Production invitation delivery | BLOCKED | Verification email succeeded; session invitation was not observed in the pilot Gmail account |
 | Production public page/deployment | PASS | Public page and 15 sessions are live; PRs #1822, #1823, #1824 and #1825 passed protected CI where applicable |
@@ -72,6 +72,8 @@
 - Certificate policy tests: PASS.
 - Disposable MariaDB migration rehearsal: PASS — legacy registration preserved, certificate table and five indexes verified, session learning-objectives/location fields verified, and second application idempotent.
 - Disposable MariaDB cleanup: PASS.
+- Production migration 0239 execution: PASS — Render SSH command completed successfully.
+- Production migration 0239 verification: PASS — certificate table, `learningObjectives`, `locationType`, `country`, five certificate indexes and current legacy registration count `1` verified.
 
 ### Increment 0 browser evidence — 25 December 2026
 
@@ -90,8 +92,8 @@
 - Production merge commit: `dc52c5eaee823fe4c78de76c87b779d9df961707`.
 - Render deploy `dep-dcnvacp5efls73e7tjfg` for service `paeds-resus-sg`: **LIVE**.
 - Public community route returned HTTP 200 after deployment.
-- No Render cron job or dedicated migration runner exists in the confirmed workspace; no production migration command was executed.
-- Migration 0239: **BLOCKED/PENDING** pending an authorized execution path and verified recovery evidence.
+- No Render cron job or dedicated migration runner exists in the confirmed workspace; migration 0239 was executed through the authenticated Render service SSH path.
+- Migration 0239: **PASS / APPLIED AND VERIFIED**.
 - Migration 0238: **OUT OF SCOPE / NOT APPLIED**.
 
 ### Production pilot evidence — 26 December 2026
