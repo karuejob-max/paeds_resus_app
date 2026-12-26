@@ -20,7 +20,7 @@ export type CalendarEventReadback = {
 
 export interface CommunityCalendarProvider {
   readEvent(input: { calendarId: string; eventId: string }): Promise<CalendarEventReadback>;
-  addAttendee(input: CalendarAttendeeMutation): Promise<{ requestId?: string; outcome: Exclude<CommunityProviderOutcome, "submitted"> | "unknown" }>;
+  addAttendee(input: CalendarAttendeeMutation): Promise<{ requestId?: string; outcome: Exclude<CommunityProviderOutcome, "submitted"> | "unknown"; errorMessageRedacted?: string }>;
 }
 
 function meetCodeFromEvent(event: calendar_v3.Schema$Event): string | null {
@@ -35,7 +35,7 @@ function safeProviderToken(value: unknown) {
     .slice(0, 64) || "unknown";
 }
 
-export function redactCalendarProviderError(error: unknown) {
+export function redactCalendarProviderError(error: unknown, operation = "read") {
   if (error instanceof Error && error.message === "Calendar mapping mismatch; attendee mutation blocked for manual review.") {
     return error.message;
   }
@@ -61,7 +61,7 @@ export function redactCalendarProviderError(error: unknown) {
     status == null ? null : `HTTP ${status}`,
     `reason=${safeProviderToken(reason)}`,
   ].filter(Boolean).join("; ");
-  return `Google Calendar provider read failed (${details}).`;
+  return `Google Calendar provider ${operation} failed (${details}).`;
 }
 
 function configuredGoogleCalendarClient() {
@@ -134,8 +134,9 @@ export class GoogleCommunityCalendarProvider implements CommunityCalendarProvide
       return { requestId: updated.data.etag ?? undefined, outcome: "succeeded" as const };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (/timeout|temporarily|rate|429|5\d\d/i.test(message)) return { outcome: "unknown" as const };
-      return { outcome: "failed" as const };
+      const diagnostic = redactCalendarProviderError(error, "attendee update");
+      if (/timeout|temporarily|rate|429|5\d\d/i.test(message)) return { outcome: "unknown" as const, errorMessageRedacted: diagnostic };
+      return { outcome: "failed" as const, errorMessageRedacted: diagnostic };
     }
   }
 }

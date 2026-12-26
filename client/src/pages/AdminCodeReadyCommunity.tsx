@@ -462,6 +462,7 @@ export default function AdminCodeReadyCommunity() {
                   <div>
                     <p className="font-medium">Registration #{delivery.registrationId} · session #{delivery.sessionId}</p>
                     <p className="text-xs text-muted-foreground">Generation {delivery.deliveryGeneration} · updated {dt(delivery.updatedAt)}</p>
+                    {delivery.lastErrorMessageRedacted ? <p className="text-xs text-destructive">{delivery.lastErrorMessageRedacted}</p> : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={delivery.status === "invited" || delivery.status === "confirmed_by_readback" ? "default" : delivery.status === "blocked_manual_review" ? "destructive" : "outline"}>{delivery.status}</Badge>
