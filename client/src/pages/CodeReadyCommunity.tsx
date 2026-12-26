@@ -1,10 +1,5 @@
-import { useMemo, useState } from "react";
-import {
-  CalendarDays,
-  CheckCircle2,
-  Clock3,
-  Users,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, CheckCircle2, Clock3, Users } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -19,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
+import { KENYA_COUNTIES } from "@shared/kenya-counties";
 const fmt = (value: Date | string | null | undefined) =>
   value
     ? new Intl.DateTimeFormat("en-KE", {
@@ -43,6 +39,8 @@ export default function CodeReadyCommunity() {
   const recordInterest = trpc.community.recordInterest.useMutation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [done, setDone] = useState<number | null>(null);
+  const [facilityQuery, setFacilityQuery] = useState("");
+  const formCardRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
@@ -58,6 +56,20 @@ export default function CodeReadyCommunity() {
     () => sessions.data?.find(row => row.session.id === selectedId),
     [sessions.data, selectedId]
   );
+  const facilitySearch = trpc.institution.searchKmhflFacilities.useQuery(
+    { query: facilityQuery.trim(), limit: 8 },
+    { enabled: facilityQuery.trim().length >= 2, staleTime: 5 * 60 * 1000 }
+  );
+  useEffect(() => {
+    if (!selected) return;
+    const timer = window.setTimeout(() => {
+      formCardRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [selectedId, selected]);
   const set = (key: keyof typeof form, value: string | boolean) =>
     setForm(previous => ({ ...previous, [key]: value }));
   const submit = () => {
@@ -140,6 +152,7 @@ export default function CodeReadyCommunity() {
                   <button
                     type="button"
                     key={row.session.id}
+                    aria-pressed={selectedId === row.session.id}
                     onClick={() => {
                       setSelectedId(row.session.id);
                       setDone(null);
@@ -166,6 +179,14 @@ export default function CodeReadyCommunity() {
                           : "Registration open"}
                       </Badge>
                     </div>
+                    {selectedId === row.session.id ? (
+                      <p
+                        className="mt-2 text-xs font-medium text-primary"
+                        role="status"
+                      >
+                        Session selected — complete your details below.
+                      </p>
+                    ) : null}
                   </button>
                 ))
               ) : (
@@ -173,9 +194,28 @@ export default function CodeReadyCommunity() {
                   No published sessions are currently open.
                 </p>
               )}
+              {selected ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() =>
+                    formCardRef.current?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    })
+                  }
+                >
+                  Continue to registration
+                </Button>
+              ) : null}
             </CardContent>
           </Card>
-          <Card>
+          <Card
+            ref={formCardRef}
+            id="community-registration-form"
+            className="scroll-mt-6"
+          >
             <CardHeader>
               <CardTitle>
                 {done ? "You are registered" : "Register without an account"}
@@ -191,9 +231,16 @@ export default function CodeReadyCommunity() {
                 <div className="space-y-4">
                   <div className="rounded-xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
                     <CheckCircle2 className="mb-2 h-6 w-6" />
-                    <p className="font-medium">Registration received — verify your email</p>
+                    <p className="font-medium">
+                      Registration received — verify your email
+                    </p>
                     <p className="mt-1 text-sm">Confirmation ID: {done}</p>
-                    <p className="mt-2 text-sm">Check the email address you entered and use the single-use verification link. Calendar joining instructions and the session link will be provided only after verification and successful delivery checks.</p>
+                    <p className="mt-2 text-sm">
+                      Check the email address you entered and use the single-use
+                      verification link. Calendar joining instructions and the
+                      session link will be provided only after verification and
+                      successful delivery checks.
+                    </p>
                   </div>
                   <Button
                     variant="outline"
@@ -205,7 +252,9 @@ export default function CodeReadyCommunity() {
                     Register for another session
                   </Button>
                   <Button asChild className="w-full">
-                    <a href="/code-ready?source=community">See how Code Ready works</a>
+                    <a href="/code-ready?source=community">
+                      See how Code Ready works
+                    </a>
                   </Button>
                   <Button
                     variant="outline"
@@ -224,9 +273,9 @@ export default function CodeReadyCommunity() {
                   </Button>
                   <p className="text-xs text-muted-foreground">
                     Code Ready brings together BLS and ACLS for individual and
-                    hospital team readiness, with PALS and NRP as bonus pathways.
-                    Claiming this participation later lets Paeds Resus connect
-                    your community history to your learning journey.
+                    hospital team readiness, with PALS and NRP as bonus
+                    pathways. Claiming this participation later lets Paeds Resus
+                    connect your community history to your learning journey.
                   </p>
                 </div>
               ) : (
@@ -272,9 +321,13 @@ export default function CodeReadyCommunity() {
                             value={form.cadre}
                             onChange={value => set("cadre", value)}
                             cadreOtherValue={form.cadreOther}
-                            onCadreOtherChange={value => set("cadreOther", value)}
+                            onCadreOtherChange={value =>
+                              set("cadreOther", value)
+                            }
                             subSpecialtyValue={form.subSpecialty}
-                            onSubSpecialtyChange={value => set("subSpecialty", value)}
+                            onSubSpecialtyChange={value =>
+                              set("subSpecialty", value)
+                            }
                           />
                         </div>
                         <div className="space-y-1.5">
@@ -282,15 +335,63 @@ export default function CodeReadyCommunity() {
                           <Input
                             value={form.county}
                             onChange={e => set("county", e.target.value)}
-                            placeholder="e.g. Nairobi"
+                            placeholder="Start typing a county"
+                            list="kenya-counties"
                           />
+                          <datalist id="kenya-counties">
+                            {KENYA_COUNTIES.map(county => (
+                              <option key={county} value={county} />
+                            ))}
+                          </datalist>
                         </div>
                         <div className="space-y-1.5 sm:col-span-2">
                           <Label>Institution (optional)</Label>
-                          <Input
-                            value={form.institution}
-                            onChange={e => set("institution", e.target.value)}
-                          />
+                          <div className="relative">
+                            <Input
+                              value={form.institution}
+                              onChange={e => {
+                                set("institution", e.target.value);
+                                setFacilityQuery(e.target.value);
+                              }}
+                              placeholder="Start typing, e.g. Consolata"
+                              autoComplete="organization"
+                            />
+                            {facilityQuery.trim().length >= 2 &&
+                            facilitySearch.data?.length ? (
+                              <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border bg-background shadow-lg">
+                                <p className="border-b px-3 py-2 text-xs text-muted-foreground">
+                                  Choose the matching facility from the Kenya
+                                  facility registry
+                                </p>
+                                {facilitySearch.data.map(facility => (
+                                  <button
+                                    key={facility.id}
+                                    type="button"
+                                    className="w-full px-3 py-2 text-left hover:bg-muted"
+                                    onClick={() => {
+                                      set("institution", facility.name);
+                                      setFacilityQuery("");
+                                      if (facility.county)
+                                        set("county", facility.county);
+                                    }}
+                                  >
+                                    <span className="block text-sm font-medium">
+                                      {facility.name}
+                                    </span>
+                                    <span className="block text-xs text-muted-foreground">
+                                      {[facility.county, facility.code]
+                                        .filter(Boolean)
+                                        .join(" • ")}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Start typing a hospital name. Selecting a registry
+                            match also fills its county.
+                          </p>
                         </div>
                       </div>
                       <label className="flex gap-2 text-sm">
@@ -306,7 +407,10 @@ export default function CodeReadyCommunity() {
                       </label>
                       {register.error ? (
                         <p className="text-sm text-destructive" role="alert">
-                          {register.error.message}
+                          {register.error.message ===
+                          "Email verification is not configured."
+                            ? "Registration is temporarily unavailable while email delivery is being completed. Please try again shortly."
+                            : register.error.message}
                         </p>
                       ) : null}
                       <Button
@@ -327,7 +431,8 @@ export default function CodeReadyCommunity() {
                       </Button>
                       <p className="text-xs text-muted-foreground">
                         Registration is not conditional on marketing consent. We
-                        do not auto-create an account. Register with the Google account you will use to join the session.
+                        do not auto-create an account. Register with the Google
+                        account you will use to join the session.
                       </p>
                     </>
                   )}
