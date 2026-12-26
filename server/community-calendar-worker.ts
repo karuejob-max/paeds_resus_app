@@ -41,19 +41,22 @@ export function redactCalendarProviderError(error: unknown) {
   }
   const candidate = error as {
     code?: number | string;
+    status?: number | string;
+    errors?: Array<{ reason?: string }>;
     response?: {
-      status?: number;
+      status?: number | string;
       data?: {
         error?: {
           status?: string;
           errors?: Array<{ reason?: string }>;
-        };
+        } | string;
       };
     };
   };
-  const status = candidate.response?.status ?? (typeof candidate.code === "number" ? candidate.code : undefined);
-  const reason = candidate.response?.data?.error?.errors?.[0]?.reason
-    ?? candidate.response?.data?.error?.status;
+  const providerError = candidate.response?.data?.error;
+  const status = candidate.response?.status ?? candidate.status ?? candidate.code;
+  const reason = (typeof providerError === "object" ? providerError.errors?.[0]?.reason ?? providerError.status : providerError)
+    ?? candidate.errors?.[0]?.reason;
   const details = [
     status == null ? null : `HTTP ${status}`,
     `reason=${safeProviderToken(reason)}`,
