@@ -283,3 +283,14 @@ The first rehearsal exposed a migration ownership defect: `learningObjectives` h
 ### 10.4 Remaining release gates
 
 The certificate implementation is code-validated and migration-rehearsed but is not yet production-active. Before applying 0239, confirm backup/recovery readiness and obtain separate production migration authorization. Calendar invitation delivery and the 15 production event mappings remain independent launch gates.
+
+### 10.5 Production release evidence — 26 December 2026
+
+- Release commit: `dc52c5eaee823fe4c78de76c87b779d9df961707` (`main`), merged through PR #1830 after the protected `CI/gate` passed.
+- Render service: `paeds-resus-sg` (`srv-dc63ktuc6qcc73b065dg`).
+- Render deploy: `dep-dcnvacp5efls73e7tjfg`; status `live`.
+- Public community route: `https://paeds-resus-sg.onrender.com/code-ready-community` returned HTTP 200 after deployment.
+- The service does not expose `/health`; that probe returned HTTP 404 and is not treated as a health success or failure.
+- Render workspace inspection found no cron job or other dedicated migration runner; only the production and suspended web services were listed.
+- No production database migration, registration, attendance, certificate, payment, Calendar or Meet write was performed during this release.
+- Migration 0239 remains pending because no authorized production execution path with verified backup/recovery evidence was available through the inspected Render services. Migration 0238 remains unapplied and excluded.
