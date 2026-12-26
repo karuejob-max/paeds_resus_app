@@ -67,9 +67,12 @@ try {
     viewport: { width: 1280, height: 900 },
   });
   async function prerender(page, route) {
-    // /for-providers has optional live-pricing queries with a built-in static
-    // fallback. Do not hold the production build hostage to that request.
-    const waitUntil = route === "/for-providers" ? "domcontentloaded" : "networkidle";
+    // These routes have optional live queries with built-in static fallbacks.
+    // Do not hold the production build hostage to those requests.
+    const waitUntil =
+      route === "/for-providers" || route === "/hospital-preparedness"
+        ? "domcontentloaded"
+        : "networkidle";
     await page.goto(`http://127.0.0.1:${port}${route}`, {
       waitUntil,
     });
