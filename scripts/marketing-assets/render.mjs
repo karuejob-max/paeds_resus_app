@@ -1,9 +1,10 @@
 // Renders the share image and WhatsApp posters from HTML. Run: node scripts/marketing-assets/render.mjs [outDir]
+import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { resolve } from "node:path";
 import { mkdir, readFile } from "node:fs/promises";
 
-const root = resolve(new URL("../..", import.meta.url).pathname);
+const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const out = resolve(process.argv[2] ?? `${root}/dist/marketing`);
 await mkdir(out, { recursive: true });
 const logo = `data:image/png;base64,${(await readFile(`${root}/client/public/paeds-resus-logo-brand.png`)).toString("base64")}`;

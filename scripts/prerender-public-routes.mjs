@@ -1,9 +1,10 @@
+import { fileURLToPath } from "node:url";
 import { mkdir, writeFile, copyFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 
-const root = resolve(new URL("..", import.meta.url).pathname);
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const routes = [
   "/",
   "/for-institutions",
