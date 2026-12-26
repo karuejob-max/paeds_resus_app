@@ -226,4 +226,4 @@ The command must run only with the approved production `DATABASE_URL`, during th
 
 ## 9. Final operational conclusion
 
-The Code Ready Community MVP is implemented and disposable-validated. The responsible next action is not a blind production rollout. It is the controlled disposable Google admission test described in Section 4. Until that test passes, production automatic-admission claims and production participant invitations remain blocked.
+The Code Ready Community MVP is implemented and the public legacy journey is live. Increment 0 personal-Gmail admission behavior passed. The next action is to resolve and evidence the production Calendar invitation worker, mapping, and 15-meeting admission configuration. Until that evidence passes, do not claim automatic Calendar/Meet access for registered participants.
