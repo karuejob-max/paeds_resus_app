@@ -5,6 +5,7 @@ import {
   users,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
+import type { DbClient } from "../db";
 
 export type AffiliationStatus = "not_provided" | "not_affiliated" | "self_declared";
 export type ProfileChangeSource = "community_claim" | "paid_enrolment" | "profile_edit" | "admin_correction";
@@ -28,6 +29,8 @@ export type UpdateParticipantProfileInput = ParticipantProfileInput & {
   idempotencyKey?: string | null;
   confirmedAt?: Date;
 };
+
+type ProfileQueryDb = Pick<DbClient, "select" | "insert" | "update">;
 
 function clean(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -64,11 +67,16 @@ export async function getParticipantProfile(userId: number) {
 export async function updateParticipantProfile(input: UpdateParticipantProfileInput) {
   const database = await getDb();
   if (!database) throw new Error("Database unavailable");
+  return database.transaction(tx => updateParticipantProfileOnDb(tx, input));
+}
+
+/** Transaction-safe implementation for routes that must atomically link another record. */
+export async function updateParticipantProfileOnDb(database: ProfileQueryDb, input: UpdateParticipantProfileInput) {
   const next = validateParticipantProfileInput(input);
   const confirmedAt = input.confirmedAt ?? new Date();
+  const tx = database;
 
-  return database.transaction(async tx => {
-    if (input.idempotencyKey) {
+  if (input.idempotencyKey) {
       const [existing] = await tx.select().from(codeReadyParticipantProfileRevisions)
         .where(eq(codeReadyParticipantProfileRevisions.idempotencyKey, input.idempotencyKey)).limit(1);
       if (existing) return { profileId: existing.profileId, revision: existing, idempotentReplay: true };
@@ -115,6 +123,5 @@ export async function updateParticipantProfile(input: UpdateParticipantProfileIn
     await tx.update(users).set({ cadre: clean(next.cadre), cadreOther: clean(next.cadreOther) }).where(eq(users.id, input.userId));
     const revisionId = Number((insertedRevision as any)[0]?.insertId);
     const [revision] = await tx.select().from(codeReadyParticipantProfileRevisions).where(eq(codeReadyParticipantProfileRevisions.id, revisionId)).limit(1);
-    return { profileId, revision, idempotentReplay: false };
-  });
+  return { profileId, revision, idempotentReplay: false };
 }
