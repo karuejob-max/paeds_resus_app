@@ -84,6 +84,16 @@
 - Disposable event deletion: **PASS**. Calendar showed “Event deleted” and the event disappeared from the organiser’s week view. No production Code Ready event was changed.
 - Temporary synthetic-account credential artifact: securely deleted; it was not used for this test.
 
+### Production release evidence — 26 December 2026
+
+- Protected PR #1830: merged after `CI/gate` passed.
+- Production merge commit: `dc52c5eaee823fe4c78de76c87b779d9df961707`.
+- Render deploy `dep-dcnvacp5efls73e7tjfg` for service `paeds-resus-sg`: **LIVE**.
+- Public community route returned HTTP 200 after deployment.
+- No Render cron job or dedicated migration runner exists in the confirmed workspace; no production migration command was executed.
+- Migration 0239: **BLOCKED/PENDING** pending an authorized execution path and verified recovery evidence.
+- Migration 0238: **OUT OF SCOPE / NOT APPLIED**.
+
 ### Production pilot evidence — 26 December 2026
 
 - Pilot registration: confirmation ID `1`, session 28 December 2026 BLS readiness, Nairobi county, no payment.
