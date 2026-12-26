@@ -70,7 +70,9 @@ try {
     // These routes have optional live queries with built-in static fallbacks.
     // Do not hold the production build hostage to those requests.
     const waitUntil =
-      route === "/for-providers" || route === "/hospital-preparedness"
+      route === "/for-providers" ||
+      route === "/hospital-preparedness" ||
+      route.startsWith("/resources/")
         ? "domcontentloaded"
         : "networkidle";
     await page.goto(`http://127.0.0.1:${port}${route}`, {
