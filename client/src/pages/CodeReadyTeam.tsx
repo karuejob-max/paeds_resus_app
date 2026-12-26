@@ -13,6 +13,8 @@ import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { CodeReadySwitchCard } from "@/components/CodeReadySwitchCard";
 import { CodeReadyPayCard } from "@/components/CodeReadyPayCard";
 import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
+import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
+import { KENYA_COUNTIES } from "@shared/kenya-counties";
 import { founderLink, founderShareMessage, whatsappShareUrl } from "@shared/code-ready-teams";
 import { TEAM_ROOM_ROLES } from "@shared/acls-team-room";
 
@@ -40,6 +42,7 @@ export default function CodeReadyTeam() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
+      {data.paidKes > 0 ? <ParticipantProfileCard /> : null}
       {!data.team && !linkCode ? <ColleaguesCard colleagues={data.colleagues} /> : null}
       {data.team ? <ReadinessCard code={data.team.team.code} /> : null}
       <RewardsCard rewards={data.rewards} />
@@ -61,6 +64,37 @@ export default function CodeReadyTeam() {
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam data={data} onDone={refresh} /> : null}
       <CodeReadyAddOns canBuy={data.paidKes > 0} />
     </div>
+  );
+}
+
+function ParticipantProfileCard() {
+  const confirm = trpc.codeReady.confirmParticipantProfile.useMutation();
+  const [cadre, setCadre] = useState("");
+  const [cadreOther, setCadreOther] = useState("");
+  const [subSpecialty, setSubSpecialty] = useState("");
+  const [county, setCounty] = useState("");
+  const [affiliationStatus, setAffiliationStatus] = useState<"not_provided" | "not_affiliated" | "self_declared">("not_provided");
+  const [affiliationLabel, setAffiliationLabel] = useState("");
+  const submit = () => confirm.mutate({ cadre, cadreOther: cadreOther || undefined, county: county || undefined, affiliationStatus, affiliationLabel: affiliationLabel || undefined });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Confirm your participant profile</CardTitle>
+        <CardDescription>These details prefill your paid Code Ready journey. Your confirmed enrolment snapshot is retained for historical reporting.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <CadreProgressiveSelector value={cadre} onChange={setCadre} cadreOtherValue={cadreOther} onCadreOtherChange={setCadreOther} subSpecialtyValue={subSpecialty} onSubSpecialtyChange={setSubSpecialty} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>County (optional)</Label><select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={county} onChange={event => setCounty(event.target.value)}><option value="">Select county</option>{KENYA_COUNTIES.map(item => <option key={item} value={item}>{item}</option>)}</select></div>
+          <div className="space-y-1.5"><Label>Hospital affiliation</Label><select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={affiliationStatus} onChange={event => setAffiliationStatus(event.target.value as typeof affiliationStatus)}><option value="not_provided">Prefer not to say</option><option value="not_affiliated">Not affiliated with a hospital</option><option value="self_declared">I am affiliated with a hospital</option></select></div>
+        </div>
+        {affiliationStatus === "self_declared" ? <div className="space-y-1.5"><Label>Hospital or facility name</Label><Input value={affiliationLabel} onChange={event => setAffiliationLabel(event.target.value)} placeholder="Start typing your hospital name" /></div> : null}
+        <Button disabled={confirm.isPending || !cadre || (affiliationStatus === "self_declared" && !affiliationLabel.trim())} onClick={submit}>{confirm.isPending ? "Saving…" : "Save participant profile"}</Button>
+        {confirm.isSuccess ? <p className="text-sm text-emerald-700" role="status">Profile confirmed and paid enrolment snapshot recorded.</p> : null}
+        {confirm.error ? <p className="text-sm text-destructive" role="alert">{confirm.error.message}</p> : null}
+      </CardContent>
+    </Card>
   );
 }
 
