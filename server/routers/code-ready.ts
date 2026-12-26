@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { and, asc, eq, gte, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, like, sql } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
-import { codeReadyEnrollments, codeReadyPaymentEntries, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, institutionalAccounts, users } from "../../drizzle/schema";
+import { codeReadyEnrollments, codeReadyPaymentEntries, codeReadyEnrolmentSnapshots, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, institutionalAccounts, users } from "../../drizzle/schema";
 import { SPONSOR_REFERENCE_PREFIX, sponsorInstitutionId, sponsoredByLabel } from "@shared/code-ready-sponsor";
 import {
   CodeReadyError,
@@ -38,6 +38,8 @@ import { applyGrandfather, previewGrandfather } from "../lib/code-ready-grandfat
 import { pendingGrandfatherNotes, sendGrandfatherNotes } from "../lib/code-ready-grandfather-note";
 import { backfillColleagueCredits, firstNameOf, rewardSummary } from "../lib/code-ready-reward";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
+import { updateParticipantProfile } from "../lib/code-ready-participant-profile";
+import { createPaidEnrolmentSnapshot } from "../lib/code-ready-enrolment-snapshots";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
 import { adminCardOrders, cardOrderStatus, markCardIssued, myCardOrders, startCardOrder } from "../lib/code-ready-cards";
 import { referralCodeForUser, userIdFromReferralCode } from "../lib/complete-four-referrals";
@@ -184,6 +186,56 @@ export const codeReadyRouter = router({
   paymentStatus: learnerProcedure
     .input(z.object({ paymentId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => guard(async () => codeReadyPaymentStatus(await requireDb(), ctx.user.id, input.paymentId))),
+
+  /** Confirms the paid learner's current profile and records an immutable paid-entry snapshot. */
+  confirmParticipantProfile: learnerProcedure
+    .input(z.object({
+      cadre: z.string().trim().min(1).max(128),
+      cadreOther: z.string().trim().max(128).optional(),
+      county: z.string().trim().max(120).optional(),
+      affiliationStatus: z.enum(["not_provided", "not_affiliated", "self_declared"]),
+      affiliationLabel: z.string().trim().max(255).optional(),
+      kmhflFacilityId: z.number().int().positive().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => guard(async () => {
+      const db = await requireDb();
+      const [enrolment] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1);
+      if (!enrolment || enrolment.paidKes <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Make your first Code Ready payment before confirming your paid participant profile." });
+      const profile = await updateParticipantProfile({
+        userId: ctx.user.id,
+        actorUserId: ctx.user.id,
+        changeSource: "paid_enrolment",
+        changeReason: "Participant confirmed profile for paid Code Ready enrolment.",
+        cadre: input.cadre,
+        cadreOther: input.cadreOther,
+        cadreTaxonomyVersion: "cpd-v1",
+        county: input.county,
+        affiliationStatus: input.affiliationStatus,
+        affiliationLabel: input.affiliationLabel,
+        kmhflFacilityId: input.kmhflFacilityId,
+      });
+      const [previousSnapshot] = await db.select({ id: codeReadyEnrolmentSnapshots.id })
+        .from(codeReadyEnrolmentSnapshots)
+        .where(eq(codeReadyEnrolmentSnapshots.codeReadyEnrollmentId, enrolment.id))
+        .orderBy(desc(codeReadyEnrolmentSnapshots.confirmedAt)).limit(1);
+      const snapshotId = await createPaidEnrolmentSnapshot({
+        userId: ctx.user.id,
+        codeReadyEnrollmentId: enrolment.id,
+        snapshotType: previousSnapshot ? "profile_refresh" : "initial_enrolment",
+        sourceRoute: "direct_paid",
+        profileRevisionId: profile.revision?.id ?? null,
+        cadre: input.cadre,
+        cadreOther: input.cadreOther,
+        cadreTaxonomyVersion: "cpd-v1",
+        county: input.county,
+        affiliationStatus: input.affiliationStatus,
+        affiliationLabel: input.affiliationLabel,
+        kmhflFacilityId: input.kmhflFacilityId,
+        facilityNameSnapshot: input.affiliationLabel,
+        confirmedByUserId: ctx.user.id,
+      });
+      return { profileRevisionId: profile.revision?.id ?? null, snapshotId };
+    })),
 
   /** What anyone holding a link may see about a team. */
   preview: learnerProcedure.input(z.object({ code })).query(async ({ input }) => guard(async () => teamPreview(await requireDb(), input.code))),
