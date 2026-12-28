@@ -43,6 +43,7 @@ export default function CodeReadyCommunity() {
   const register = trpc.community.registerGuest.useMutation();
   const recordInterest = trpc.community.recordInterest.useMutation();
   const claimRegistration = trpc.community.claimRegistration.useMutation();
+  const recoverConfirmationId = trpc.community.recoverConfirmationId.useMutation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [done, setDone] = useState<number | null>(null);
   const [claimId, setClaimId] = useState("");
@@ -179,6 +180,27 @@ export default function CodeReadyCommunity() {
                     {claimRegistration.isPending ? "Connecting…" : "Connect registration"}
                   </Button>
                 </div>
+                <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted-foreground">
+                    Don’t have your confirmation ID? We can send it to the email on this signed-in account.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={recoverConfirmationId.isPending}
+                    onClick={() => recoverConfirmationId.mutate()}
+                  >
+                    {recoverConfirmationId.isPending ? "Sending…" : "Send my confirmation ID"}
+                  </Button>
+                </div>
+                {recoverConfirmationId.isSuccess ? (
+                  <p className="text-sm text-emerald-700" role="status">
+                    Check the email address on this account, including its spam or junk folder.
+                  </p>
+                ) : null}
+                {recoverConfirmationId.error ? (
+                  <p className="text-sm text-destructive" role="alert">{recoverConfirmationId.error.message}</p>
+                ) : null}
                 {claimRegistration.isSuccess ? (
                   <p className="text-sm text-emerald-700" role="status">
                     Connected. Your verified community details were added to your participant profile without changing the historical registration.

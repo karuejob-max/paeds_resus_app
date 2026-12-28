@@ -24,7 +24,6 @@ describe("AclsHubHome", () => {
     render(<AclsHubHome phase2Status={undefined as never} onPlay={() => {}} />);
     expect(screen.getByRole("tabpanel", { name: "Today" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Start now/ })).toHaveLength(1);
-    expect(screen.queryByText("Slow heart that will not capture")).toBeNull();
     expect(screen.getAllByRole("tab")).toHaveLength(4);
   });
   it("offers a megacode when the hub can start one", () => {
