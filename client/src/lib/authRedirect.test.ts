@@ -40,6 +40,14 @@ describe("buildLoginUrl", () => {
       "/login?next=%2Fresus%3Ffrom%3D%2Fhome",
     );
   });
+
+  it("preserves a selected community session through login", () => {
+    const next = "/code-ready-community?claim=1&sessionId=42";
+    expect(buildLoginUrl(next)).toBe(
+      "/login?next=%2Fcode-ready-community%3Fclaim%3D1%26sessionId%3D42",
+    );
+    expect(readSafeNextPathFromSearch(`?next=${encodeURIComponent(next)}`)).toBe(next);
+  });
 });
 
 describe("readSafeNextPathFromSearch", () => {
@@ -55,4 +63,3 @@ describe("readSafeNextPathFromSearch", () => {
     ).toBe("/home");
   });
 });
-
