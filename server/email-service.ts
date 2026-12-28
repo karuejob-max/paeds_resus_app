@@ -53,6 +53,14 @@ export const emailTemplates: Record<string, EmailTemplate> = {
     text: `Your Code Ready Community session is confirmed\n\nHello {{fullName}},\n\nYour email has been verified for {{sessionTitle}}.\nSession time: {{startsAt}}\n\nJoin the session: {{meetUrl}}\n\nUse the same Google account you registered with. Keep this email for the session. Calendar invitation delivery is handled separately and may arrive later.\n\nYour confirmation ID is {{confirmationId}}.`,
     variables: ["fullName", "sessionTitle", "startsAt", "meetUrl", "confirmationId"],
   },
+  "code-ready-community-session-reminder": {
+    id: "code-ready-community-session-reminder",
+    name: "Code Ready Community session reminder",
+    subject: "Code Ready Community reminder — {{sessionTitle}} starts {{reminderLabel}}",
+    html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><h2>Your Code Ready Community session starts {{reminderLabel}}</h2><p>Hello {{fullName}},</p><p><strong>{{sessionTitle}}</strong></p><p><strong>Session time:</strong> {{startsAt}} EAT</p><p style="text-align: center; margin: 28px 0;"><a href="{{meetUrl}}" style="background: #0f766e; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Join the session</a></p><p>Use the Google account you registered with. Registration confirms your place; attendance is recorded separately and determines any future attendance certificate or platform CPD record.</p><p>You are receiving this because you joined the remaining Code Ready Community simulations. To manage your sessions, visit <a href="{{manageUrl}}">your community sessions</a>.</p></div>`,
+    text: `Your Code Ready Community session starts {{reminderLabel}}\n\nHello {{fullName}},\n\n{{sessionTitle}}\nSession time: {{startsAt}} EAT\n\nJoin the session: {{meetUrl}}\n\nUse the Google account you registered with. Registration confirms your place; attendance is recorded separately and determines any future attendance certificate or platform CPD record.`,
+    variables: ["fullName", "reminderLabel", "sessionTitle", "startsAt", "meetUrl", "manageUrl", "sessionId"],
+  },
   "code-ready-community-attendance-certificate": {
     id: "code-ready-community-attendance-certificate",
     name: "Code Ready Community attendance certificate",

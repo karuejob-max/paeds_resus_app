@@ -47,6 +47,8 @@ export default function CodeReadyCommunity() {
   const recordInterest = trpc.community.recordInterest.useMutation();
   const claimRegistration = trpc.community.claimRegistration.useMutation();
   const unclaimedRegistrations = trpc.community.myUnclaimedRegistrations.useQuery(undefined, { enabled: isAuthenticated, retry: false });
+  const programmeEnrollments = trpc.community.myProgrammeEnrollments.useQuery(undefined, { enabled: isAuthenticated, retry: false });
+  const cancelProgrammeEnrollment = trpc.community.cancelProgrammeEnrollment.useMutation({ onSuccess: () => void programmeEnrollments.refetch() });
   const recoverConfirmationId = trpc.community.recoverConfirmationId.useMutation();
   const [selectedId, setSelectedId] = useState<number | null>(() => {
     if (typeof window === "undefined") return null;
@@ -71,6 +73,7 @@ export default function CodeReadyCommunity() {
     county: "",
     institution: "",
     promotionalConsent: false,
+    joinAllRemaining: false,
   });
   const [confirmedDetails, setConfirmedDetails] = useState(false);
   const selected = useMemo(
@@ -107,7 +110,7 @@ export default function CodeReadyCommunity() {
   });
   const submit = () => {
     if (!selected) return;
-    const common = { sessionId: selected.session.id, fullName: form.fullName, phone: form.phone || undefined, professionalCategory: form.cadre, cadreOther: form.cadreOther || form.subSpecialty || undefined, locationType: form.locationType, country: form.country, county: form.county || undefined, institution: form.institution || undefined, promotionalConsent: form.promotionalConsent, ...campaign() };
+    const common = { sessionId: selected.session.id, fullName: form.fullName, phone: form.phone || undefined, professionalCategory: form.cadre, cadreOther: form.cadreOther || form.subSpecialty || undefined, locationType: form.locationType, country: form.country, county: form.county || undefined, institution: form.institution || undefined, promotionalConsent: form.promotionalConsent, joinAllRemaining: form.joinAllRemaining, ...campaign() };
     if (isAuthenticated) {
       if (!confirmedDetails) return;
       registerSignedIn.mutate({ ...common, confirmation: true }, { onSuccess: result => { setDone(result.registrationId); setJoinUrl(result.joinUrl); } });
@@ -171,6 +174,15 @@ export default function CodeReadyCommunity() {
                     </div>
                   </div>
                 ) : null}
+                {programmeEnrollments.data?.filter(row => ["active", "paused"].includes(row.status)).map(row => (
+                  <div key={row.id} className="rounded-lg border border-emerald-300/50 bg-emerald-50/50 p-3 dark:bg-emerald-950/20">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm"><strong>Series enrolment active:</strong> {row.programmeName}</p>
+                      <Button type="button" size="sm" variant="outline" disabled={cancelProgrammeEnrollment.isPending} onClick={() => cancelProgrammeEnrollment.mutate({ enrollmentId: row.id })}>Cancel remaining sessions</Button>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">Future reminders will stop after cancellation. Historical registrations and attendance records remain unchanged.</p>
+                  </div>
+                ))}
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
                   <Input
                     inputMode="numeric"
@@ -536,6 +548,19 @@ export default function CodeReadyCommunity() {
                         />
                         I agree to receive optional Paeds Resus programme
                         updates by WhatsApp/email.
+                      </label>
+                      <label className="flex gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={form.joinAllRemaining}
+                          onChange={e => set("joinAllRemaining", e.target.checked)}
+                        />
+                        <span>
+                          <strong>Join all remaining simulations</strong>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            Register me for every future session in this programme and send reminders 24 hours, 1 hour, 30 minutes, and at the start. I can cancel individual sessions or the full series later.
+                          </span>
+                        </span>
                       </label>
                       {isAuthenticated ? (
                         <label className="flex gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">

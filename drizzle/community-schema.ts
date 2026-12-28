@@ -108,6 +108,7 @@ export const codeReadyCommunityRegistrations = mysqlTable(
   {
     id: int("id").autoincrement().primaryKey(),
     sessionId: int("sessionId").notNull(),
+    programmeEnrollmentId: bigint("programmeEnrollmentId", { mode: "number" }),
     userId: int("userId"),
     fullName: varchar("fullName", { length: 255 }).notNull(),
     email: varchar("email", { length: 320 }),
@@ -180,6 +181,47 @@ export const codeReadyCommunityRegistrations = mysqlTable(
     ),
   })
 );
+
+export const codeReadyCommunityProgrammeEnrollments = mysqlTable("codeReadyCommunityProgrammeEnrollments", {
+  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+  programmeId: int("programmeId").notNull(),
+  sourceRegistrationId: int("sourceRegistrationId").notNull(),
+  userId: int("userId"),
+  normalizedEmail: varchar("normalizedEmail", { length: 320 }),
+  timezone: varchar("timezone", { length: 64 }).default("Africa/Nairobi").notNull(),
+  consentVersion: varchar("consentVersion", { length: 32 }).notNull(),
+  consentedAt: timestamp("consentedAt").notNull(),
+  status: mysqlEnum("status", ["pending_verification", "active", "paused", "cancelled", "completed"]).default("pending_verification").notNull(),
+  cancelledAt: timestamp("cancelledAt"),
+  cancellationReason: varchar("cancellationReason", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, t => ({
+  sourceUnique: uniqueIndex("cr_community_programme_enrolment_source_uq").on(t.sourceRegistrationId),
+  userProgrammeIdx: index("cr_community_programme_enrolment_user_idx").on(t.userId, t.programmeId, t.status),
+  emailProgrammeIdx: index("cr_community_programme_enrolment_email_idx").on(t.normalizedEmail, t.programmeId, t.status),
+}));
+
+export const codeReadyCommunityReminderDeliveries = mysqlTable("codeReadyCommunityReminderDeliveries", {
+  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+  registrationId: int("registrationId").notNull(),
+  sessionId: int("sessionId").notNull(),
+  reminderType: mysqlEnum("reminderType", ["24h", "1h", "30m", "start"]).notNull(),
+  scheduledAt: timestamp("scheduledAt").notNull(),
+  status: mysqlEnum("status", ["pending", "processing", "sent", "failed_retryable", "failed_permanent", "cancelled"]).default("pending").notNull(),
+  leaseOwner: varchar("leaseOwner", { length: 128 }),
+  leaseExpiresAt: timestamp("leaseExpiresAt"),
+  attemptCount: int("attemptCount").default(0).notNull(),
+  providerMessageId: varchar("providerMessageId", { length: 255 }),
+  lastErrorRedacted: varchar("lastErrorRedacted", { length: 1000 }),
+  sentAt: timestamp("sentAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, t => ({
+  reminderUnique: uniqueIndex("cr_community_reminder_registration_type_uq").on(t.registrationId, t.reminderType),
+  dueIdx: index("cr_community_reminder_due_idx").on(t.status, t.scheduledAt),
+  leaseIdx: index("cr_community_reminder_lease_idx").on(t.status, t.leaseExpiresAt),
+}));
 
 export const codeReadyCommunityAttendance = mysqlTable(
   "codeReadyCommunityAttendance",
