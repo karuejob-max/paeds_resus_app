@@ -37,6 +37,14 @@ export const emailTemplates: Record<string, EmailTemplate> = {
     text: `Confirm your Code Ready Community email\n\nHello {{fullName}},\n\nYour community registration confirmation ID is {{confirmationId}}. Keep it for connecting this registration to your Paeds Resus account later.\n\nVerify your email to receive session-specific joining information and Calendar invitations: {{verifyUrl}}\n\nThis link expires in {{expiryMinutes}} minutes and can be used once.\n\nIf you did not register, ignore this message.`,
     variables: ["fullName", "confirmationId", "verifyUrl", "expiryMinutes"],
   },
+  "code-ready-community-confirmation-recovery": {
+    id: "code-ready-community-confirmation-recovery",
+    name: "Code Ready Community confirmation ID recovery",
+    subject: "Your Code Ready Community confirmation ID",
+    html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><h2>Your Code Ready Community confirmation ID</h2><p>Hello {{fullName}},</p><p>You requested the confirmation ID for your Code Ready Community registration. Keep the ID below and enter it on the Connect a previous community registration page:</p><p style="font-size: 20px;"><strong>{{confirmationIds}}</strong></p><p>This message was sent only to the verified email address on your Paeds Resus account. If you did not request it, you can ignore this message.</p></div>`,
+    text: `Your Code Ready Community confirmation ID\n\nHello {{fullName}},\n\nYour Code Ready Community confirmation ID(s): {{confirmationIds}}\n\nEnter the ID on the Connect a previous community registration page to connect your verified registration to your Paeds Resus account.\n\nThis message was sent only to the verified email address on your Paeds Resus account. If you did not request it, ignore this message.`,
+    variables: ["fullName", "confirmationIds"],
+  },
   "code-ready-community-attendance-certificate": {
     id: "code-ready-community-attendance-certificate",
     name: "Code Ready Community attendance certificate",

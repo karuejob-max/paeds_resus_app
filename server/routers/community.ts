@@ -68,6 +68,18 @@ function limitGuest(ip: string) {
   rows.push(now);
   guestHits.set(ip, rows);
 }
+function limitConfirmationRecovery(userId: number) {
+  const key = `confirmation-recovery:${userId}`;
+  const now = Date.now();
+  const rows = (guestHits.get(key) ?? []).filter(x => now - x < 60_000);
+  if (rows.length >= 3)
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many recovery requests. Please check your email or try again shortly.",
+    });
+  rows.push(now);
+  guestHits.set(key, rows);
+}
 function dbOrThrow(db: Awaited<ReturnType<typeof getDb>>) {
   if (!db)
     throw new TRPCError({
@@ -953,6 +965,32 @@ export const communityRouter = router({
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The registration could not be linked to the account. No claim was saved." });
       }
     }),
+  recoverConfirmationId: protectedProcedure.mutation(async ({ ctx }) => {
+    limitConfirmationRecovery(ctx.user.id);
+    const email = normalizeEmailForAuth(ctx.user.email ?? "");
+    if (!email) {
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Your account needs a verified email address before we can recover a confirmation ID.",
+      });
+    }
+    const db = dbOrThrow(await getDb());
+    const rows = await db
+      .select({ id: registrations.id })
+      .from(registrations)
+      .where(and(eq(registrations.normalizedEmail, email), eq(registrations.status, "registered")))
+      .orderBy(desc(registrations.id));
+    if (rows.length) {
+      await sendEmail(ctx.user.email!, "code-ready-community-confirmation-recovery", {
+        fullName: ctx.user.name ?? "there",
+        confirmationIds: rows.map(row => String(row.id)).join(", "),
+      });
+    }
+    return {
+      success: true,
+      message: "If a community registration matches your account email, its confirmation ID has been sent there.",
+    };
+  }),
   myConversions: protectedProcedure.query(async ({ ctx }) => {
     const db = dbOrThrow(await getDb());
     const [cr] = await db
