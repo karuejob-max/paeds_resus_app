@@ -19,6 +19,13 @@ import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
 import { COMMON_FACILITY_COUNTRIES, KENYA_COUNTIES } from "@shared/kenya-counties";
 
 type CommunityLocationType = "kenya" | "international";
+const sessionColorClasses = [
+  "border-sky-200 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/20",
+  "border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/20",
+  "border-violet-200 bg-violet-50/70 dark:border-violet-900 dark:bg-violet-950/20",
+  "border-rose-200 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/20",
+  "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/20",
+];
 const fmt = (value: Date | string | null | undefined) =>
   value
     ? new Intl.DateTimeFormat("en-KE", {
@@ -61,6 +68,7 @@ export default function CodeReadyCommunity() {
   const [claimEvidence, setClaimEvidence] = useState<"email" | "phone">("email");
   const [facilityQuery, setFacilityQuery] = useState("");
   const [editDetails, setEditDetails] = useState(false);
+  const [showLegacyClaim, setShowLegacyClaim] = useState(false);
   const formCardRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
     fullName: "",
@@ -193,51 +201,48 @@ export default function CodeReadyCommunity() {
                     <p className="mt-1 text-xs text-muted-foreground">Future reminders will stop after cancellation. Historical registrations and attendance records remain unchanged.</p>
                   </div>
                 ))}
-                <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
-                  <Input
-                    inputMode="numeric"
-                    placeholder="Confirmation ID"
-                    value={claimId}
-                    onChange={event => setClaimId(event.target.value.replace(/\D/g, ""))}
-                    aria-label="Community registration confirmation ID"
-                  />
-                  <select
-                    className="flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={claimEvidence}
-                    onChange={event => setClaimEvidence(event.target.value as "email" | "phone")}
-                    aria-label="Claim verification method"
-                  >
-                    <option value="email">Verify by email</option>
-                    <option value="phone">Verify by phone</option>
-                  </select>
-                  <Button
-                    disabled={claimRegistration.isPending || !claimId}
-                    onClick={() => claimRegistration.mutate({ registrationId: Number(claimId), evidenceType: claimEvidence })}
-                  >
-                    {claimRegistration.isPending ? "Connecting…" : "Connect registration"}
+                <div className="border-t pt-3">
+                  <Button type="button" variant="ghost" className="px-0 text-sm" onClick={() => setShowLegacyClaim(value => !value)}>
+                    {showLegacyClaim ? "Hide older-registration tools" : "Connect an older community registration"}
                   </Button>
+                  {showLegacyClaim ? (
+                    <div className="mt-3 space-y-3 rounded-lg border border-dashed p-3">
+                      <p className="text-sm text-muted-foreground">Use this only if you registered before creating or signing in to your Paeds Resus account. It is not needed for a new registration on this page.</p>
+                      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+                        <Input
+                          inputMode="numeric"
+                          placeholder="Confirmation ID"
+                          value={claimId}
+                          onChange={event => setClaimId(event.target.value.replace(/\D/g, ""))}
+                          aria-label="Community registration confirmation ID"
+                        />
+                        <select
+                          className="flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          value={claimEvidence}
+                          onChange={event => setClaimEvidence(event.target.value as "email" | "phone")}
+                          aria-label="Claim verification method"
+                        >
+                          <option value="email">Verify by email</option>
+                          <option value="phone">Verify by phone</option>
+                        </select>
+                        <Button
+                          disabled={claimRegistration.isPending || !claimId}
+                          onClick={() => claimRegistration.mutate({ registrationId: Number(claimId), evidenceType: claimEvidence })}
+                        >
+                          {claimRegistration.isPending ? "Connecting…" : "Connect registration"}
+                        </Button>
+                      </div>
+                      <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-sm text-muted-foreground">Did not receive the old confirmation ID?</p>
+                        <Button type="button" variant="outline" disabled={recoverConfirmationId.isPending} onClick={() => recoverConfirmationId.mutate()}>
+                          {recoverConfirmationId.isPending ? "Sending…" : "Send my confirmation ID"}
+                        </Button>
+                      </div>
+                      {recoverConfirmationId.isSuccess ? <p className="text-sm text-emerald-700" role="status">If delivery is configured, check this account email and its spam or junk folder.</p> : null}
+                      {recoverConfirmationId.error ? <p className="text-sm text-destructive" role="alert">{recoverConfirmationId.error.message}</p> : null}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-muted-foreground">
-                    Don’t have your confirmation ID? We can send it to the email on this signed-in account.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={recoverConfirmationId.isPending}
-                    onClick={() => recoverConfirmationId.mutate()}
-                  >
-                    {recoverConfirmationId.isPending ? "Sending…" : "Send my confirmation ID"}
-                  </Button>
-                </div>
-                {recoverConfirmationId.isSuccess ? (
-                  <p className="text-sm text-emerald-700" role="status">
-                    Check the email address on this account, including its spam or junk folder.
-                  </p>
-                ) : null}
-                {recoverConfirmationId.error ? (
-                  <p className="text-sm text-destructive" role="alert">{recoverConfirmationId.error.message}</p>
-                ) : null}
                 {claimRegistration.isSuccess ? (
                   <p className="text-sm text-emerald-700" role="status">
                     Connected. Your verified community details were added to your participant profile without changing the historical registration.
@@ -276,7 +281,7 @@ export default function CodeReadyCommunity() {
                   Sessions are temporarily unavailable. Please try again.
                 </p>
               ) : sessions.data?.length ? (
-                sessions.data.map(row => (
+                sessions.data.map((row, index) => (
                   <div key={row.session.id} className="space-y-2">
                   <button
                     type="button"
@@ -288,11 +293,12 @@ export default function CodeReadyCommunity() {
                       params.set("sessionId", String(row.session.id));
                       window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
                     }}
-                    className={`w-full rounded-xl border p-4 text-left transition ${selectedId === row.session.id ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-primary/50"}`}
+                    className={`w-full rounded-xl border p-4 text-left transition ${sessionColorClasses[index % sessionColorClasses.length]} ${selectedId === row.session.id ? "border-primary ring-2 ring-primary/30" : "hover:-translate-y-0.5 hover:shadow-sm"}`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-medium">
+                          {index === 0 ? <Badge className="mr-2 bg-primary text-primary-foreground">Next session</Badge> : null}
                           {row.session.topic || row.programmeName}
                         </p>
                         <p className="mt-1 text-sm text-muted-foreground">
@@ -324,9 +330,7 @@ export default function CodeReadyCommunity() {
                       </p>
                     ) : null}
                   </button>
-                  <a className="block px-4 text-sm font-medium text-primary underline" href="/code-ready?source=community-session">
-                    Explore paid Code Ready for your individual or hospital team
-                  </a>
+                  {index === 0 ? <a className="block px-4 text-sm font-medium text-primary underline" href="/code-ready?source=community-next-session">Explore paid Code Ready for your individual or hospital team</a> : null}
                   </div>
                 ))
               ) : (
