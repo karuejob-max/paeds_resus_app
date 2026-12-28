@@ -47,11 +47,11 @@ describe("Code Ready pages", () => {
     expect(document.body.textContent).not.toContain("7,000");
   });
 
-  it("keeps free community sessions visible for an account without paid Code Ready", () => {
+  it("keeps a standalone free community entry visible for an account without paid Code Ready", () => {
     set(trpc.codeReady.me.useQuery, undefined);
     render(<CodeReadyHome />);
-    expect(screen.getByText("Free Code Ready Community sessions")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Browse free community sessions" }).getAttribute("href")).toBe("/code-ready-community");
+    expect(screen.getByText(/free public simulations/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open Code Ready Community" }).getAttribute("href")).toBe("/code-ready-community");
   });
 
   it("offers the switch, not a payment, to a NERP or IERP learner who has not switched", () => {

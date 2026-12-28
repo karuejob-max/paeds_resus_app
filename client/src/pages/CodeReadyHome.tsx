@@ -29,16 +29,8 @@ export default function CodeReadyHome() {
     return (
       <div className="mx-auto max-w-2xl space-y-4 p-4">
         <h1 className="text-2xl font-semibold">Code Ready</h1>
-        <Card className="border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20">
-          <CardHeader>
-            <CardTitle className="text-base">Free Code Ready Community sessions</CardTitle>
-            <CardDescription>Join upcoming BLS and ACLS readiness simulations without first enrolling in paid Code Ready.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline"><a href="/code-ready-community">Browse free community sessions</a></Button>
-          </CardContent>
-        </Card>
-        <p className="text-center text-sm text-muted-foreground">Paid Code Ready steps will appear here when your account is enrolled.</p>
+        <p className="text-sm text-muted-foreground">Paid Code Ready steps will appear here when your account is enrolled.</p>
+        <p className="text-sm">Looking for the free public simulations? <a className="font-semibold underline" href="/code-ready-community">Open Code Ready Community</a>.</p>
       </div>
     );
   }
@@ -60,16 +52,6 @@ export default function CodeReadyHome() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Code Ready</h1>
       {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
-
-      <Card className="border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20">
-        <CardHeader>
-          <CardTitle className="text-base">Free Code Ready Community sessions</CardTitle>
-          <CardDescription>See upcoming sessions, register with your saved participant details, and keep your community learning separate from paid Code Ready progress.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant="outline"><a href="/code-ready-community">Browse community sessions</a></Button>
-        </CardContent>
-      </Card>
 
       <section aria-label="Your next step" className="space-y-4">
         {switching ? <CodeReadySwitchCard /> : action.kind === "pay" ? payCard : action.kind === "team" ? (

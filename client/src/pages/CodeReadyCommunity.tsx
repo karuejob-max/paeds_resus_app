@@ -60,6 +60,7 @@ export default function CodeReadyCommunity() {
   const [claimId, setClaimId] = useState("");
   const [claimEvidence, setClaimEvidence] = useState<"email" | "phone">("email");
   const [facilityQuery, setFacilityQuery] = useState("");
+  const [editDetails, setEditDetails] = useState(false);
   const formCardRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
     fullName: "",
@@ -75,7 +76,6 @@ export default function CodeReadyCommunity() {
     promotionalConsent: false,
     joinAllRemaining: false,
   });
-  const [confirmedDetails, setConfirmedDetails] = useState(false);
   const selected = useMemo(
     () => sessions.data?.find(row => row.session.id === selectedId),
     [sessions.data, selectedId]
@@ -112,7 +112,6 @@ export default function CodeReadyCommunity() {
     if (!selected) return;
     const common = { sessionId: selected.session.id, fullName: form.fullName, phone: form.phone || undefined, professionalCategory: form.cadre, cadreOther: form.cadreOther || form.subSpecialty || undefined, locationType: form.locationType, country: form.country, county: form.county || undefined, institution: form.institution || undefined, promotionalConsent: form.promotionalConsent, joinAllRemaining: form.joinAllRemaining, ...campaign() };
     if (isAuthenticated) {
-      if (!confirmedDetails) return;
       registerSignedIn.mutate({ ...common, confirmation: true }, { onSuccess: result => { setDone(result.registrationId); setJoinUrl(result.joinUrl); } });
       return;
     }
@@ -147,20 +146,31 @@ export default function CodeReadyCommunity() {
               Free to attend
             </Badge>
           </div>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Choose the next session below. On the day, return to this page and use
+            <span className="font-medium text-foreground"> Join the session</span>;
+            registered participants also receive the joining instructions and reminders.
+          </p>
         </header>
         <Card className="mx-auto mt-8 max-w-3xl">
           <CardHeader>
-              <CardTitle>{isAuthenticated ? "Register with your Paeds Resus account" : "Connect a previous community registration"}</CardTitle>
+              <CardTitle>{isAuthenticated ? "Your Paeds Resus details" : "Connect a previous community registration"}</CardTitle>
             <CardDescription>
-              {isAuthenticated ? "Your saved details are prefilled. Review them once, change anything that is out of date, and register for the selected session without repeating this form next time." : "Already have a Paeds Resus account? Sign in and connect your registration so your verified community history can follow your learning journey. Your original registration record is not rewritten."}
+              {isAuthenticated ? "We will use the verified details already on your account. Edit them only if something has changed." : "Already have a Paeds Resus account? Sign in and connect your registration so your verified community history can follow your learning journey. Your original registration record is not rewritten."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {isAuthenticated ? (
               <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">
-                  Signed in as {user?.email || user?.phone || user?.name || "your Paeds Resus account"}.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                  <div>
+                    <p><span className="font-medium">Using your saved account details:</span> {user?.email || user?.phone || user?.name || "your Paeds Resus account"}.</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {[form.fullName, form.cadre, form.county || form.country, form.institution].filter(Boolean).join(" · ") || "Your saved participant profile"}
+                    </p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditDetails(value => !value)}>{editDetails ? "Use saved details" : "Edit my details"}</Button>
+                </div>
                 {unclaimedRegistrations.data?.length ? (
                   <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
                     <p className="text-sm font-medium">Verified registrations ready to connect</p>
@@ -252,7 +262,8 @@ export default function CodeReadyCommunity() {
             <CardHeader>
               <CardTitle>Upcoming readiness sessions</CardTitle>
               <CardDescription>
-                Select one session. You can register for more than one.
+                The next available session is listed first. Select it to see the
+                Nairobi time, short session brief, and registration action.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -309,7 +320,7 @@ export default function CodeReadyCommunity() {
                         className="mt-2 text-xs font-medium text-primary"
                         role="status"
                       >
-                        Session selected — complete your details below.
+                        Session selected — your next step is below.
                       </p>
                     ) : null}
                   </button>
@@ -335,7 +346,7 @@ export default function CodeReadyCommunity() {
                     })
                   }
                 >
-                  Continue to registration
+                  Register for the selected session
                 </Button>
               ) : null}
             </CardContent>
@@ -347,12 +358,12 @@ export default function CodeReadyCommunity() {
           >
             <CardHeader>
               <CardTitle>
-                {done ? "You are registered" : isAuthenticated ? "Register for this session" : "Register without an account"}
+                {done ? "You are registered" : isAuthenticated ? "Join this session" : "Register without an account"}
               </CardTitle>
               <CardDescription>
                 {done
                   ? "Keep this confirmation number for your records."
-                  : isAuthenticated ? "Your account details are shown below for review. Registration creates a separate record for this session and does not overwrite earlier registrations." : "Your details are used for this session and programme operations. Marketing consent is optional."}
+                  : isAuthenticated ? "Tap register to use your saved details. Each session gets its own registration and attendance record; your previous history is not rewritten." : "Your details are used for this session and programme operations. Marketing consent is optional."}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -427,7 +438,8 @@ export default function CodeReadyCommunity() {
                         {selected.session.topic || selected.programmeName} ·{" "}
                         {fmt(selected.session.startsAt)}
                       </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      {isAuthenticated ? <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">{editDetails ? "Update anything that has changed, then register. Your updated information will be saved to your account while this session keeps its own historical snapshot." : "We will use the information already saved to your account. You do not need to complete these fields again."}</p> : null}
+                      <div className={`${isAuthenticated && !editDetails ? "hidden" : "grid"} gap-3 sm:grid-cols-2`}>
                         <div className="space-y-1.5 sm:col-span-2">
                           <Label>Full name *</Label>
                           <Input
@@ -562,12 +574,6 @@ export default function CodeReadyCommunity() {
                           </span>
                         </span>
                       </label>
-                      {isAuthenticated ? (
-                        <label className="flex gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-                          <input type="checkbox" checked={confirmedDetails} onChange={e => setConfirmedDetails(e.target.checked)} />
-                          I have reviewed these details and confirm they are accurate for this session.
-                        </label>
-                      ) : null}
                       {register.error || registerSignedIn.error ? (
                         <p className="text-sm text-destructive" role="alert">
                           {(register.error ?? registerSignedIn.error)?.message ===
@@ -584,14 +590,13 @@ export default function CodeReadyCommunity() {
                           (!isAuthenticated && !form.phone) ||
                           (!isAuthenticated && !form.email) ||
                           !form.cadre ||
-                          (form.locationType === "kenya" ? !form.county : !form.country) ||
-                          (isAuthenticated && !confirmedDetails)
+                          (form.locationType === "kenya" ? !form.county : !form.country)
                         }
                         onClick={submit}
                       >
                         {register.isPending || registerSignedIn.isPending
                           ? "Registering…"
-                          : isAuthenticated ? "Confirm and reserve my free session" : "Reserve my free session"}
+                          : isAuthenticated ? "Register me for this session" : "Reserve my free session"}
                       </Button>
                       <p className="text-xs text-muted-foreground">
                         Registration is not conditional on marketing consent. We
