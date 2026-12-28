@@ -868,7 +868,29 @@ export const communityRouter = router({
           status: "pending",
         }).onDuplicateKeyUpdate({ set: { status: "pending", mappingId: mapping.id } });
       }
-      return { verified: true, registrationId: registration.id, calendarInvitationStatus: mapping ? "pending" as const : "pending_configuration" as const };
+      const [session] = await db
+        .select({ topic: sessions.topic, startsAt: sessions.startsAt, meetUrl: sessions.meetUrl })
+        .from(sessions)
+        .where(eq(sessions.id, registration.sessionId))
+        .limit(1);
+      let joinEmailSent = false;
+      if (registration.email && session?.meetUrl) {
+        const joinEmail = await sendEmail(registration.email, "code-ready-community-session-link", {
+          fullName: registration.fullName,
+          sessionTitle: session.topic ?? "Code Ready Community readiness session",
+          startsAt: new Intl.DateTimeFormat("en-KE", { dateStyle: "full", timeStyle: "short", timeZone: "Africa/Nairobi" }).format(new Date(session.startsAt)),
+          meetUrl: session.meetUrl,
+          confirmationId: String(registration.id),
+        });
+        joinEmailSent = joinEmail.success;
+      }
+      return {
+        verified: true,
+        registrationId: registration.id,
+        calendarInvitationStatus: mapping ? "pending" as const : "pending_configuration" as const,
+        joinUrl: session?.meetUrl ?? null,
+        joinEmailSent,
+      };
     }),
   recordInterest: publicProcedure
     .input(
