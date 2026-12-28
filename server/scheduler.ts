@@ -34,6 +34,7 @@ import { sendEmail } from "./email-service";
 import { runScheduledInstitutionalPerformanceReports } from "./lib/institution-performance-scheduler";
 import { runCommunityCalendarInvitationWorker } from "./community-calendar-invitation-runner";
 import { runCommunityEmailVerificationOutboxWorker } from "./community-email-outbox";
+import { runCommunityReminderWorker } from "./community-reminder-worker";
 
 function useMpesaMock(): boolean {
   const v = process.env.MPESA_USE_MOCK?.trim().toLowerCase();
@@ -79,6 +80,17 @@ export function initializeScheduler() {
       await runCommunityEmailVerificationOutboxWorker();
     } catch (error) {
       console.warn("[Scheduler] Code Ready Community email outbox failed:", error instanceof Error ? error.message : error);
+    }
+  });
+
+  cron.schedule("* * * * *", async () => {
+    try {
+      const result = await runCommunityReminderWorker();
+      if (result.sent > 0 || result.failed > 0 || result.cancelled > 0) {
+        console.log(`[Scheduler] Code Ready Community reminders: claimed=${result.claimed} sent=${result.sent} failed=${result.failed} cancelled=${result.cancelled}`);
+      }
+    } catch (error) {
+      console.warn("[Scheduler] Code Ready Community reminder worker failed:", error instanceof Error ? error.message : error);
     }
   });
 

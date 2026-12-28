@@ -24,6 +24,7 @@ import {
 import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail, protectCommunityValue } from "../community-option-b";
 import { assertAuthoritativeMapping, getCommunityCalendarProvider, redactCalendarProviderError } from "../community-calendar-worker";
 import { updateParticipantProfileOnDb } from "../lib/code-ready-participant-profile";
+import { activateCommunityProgrammeEnrollment, cancelCommunityProgrammeEnrollment, createCommunityProgrammeEnrollment } from "../community-programme-enrollment";
 import {
   codeReadyEnrollments,
   codeReadyPaymentEntries,
@@ -40,6 +41,7 @@ import {
   codeReadyCommunityCalendarInvitations as calendarInvitations,
   codeReadyCommunityCalendarMappings as calendarMappings,
   codeReadyCommunityEmailVerificationOutbox as verificationOutbox,
+  codeReadyCommunityProgrammeEnrollments as programmeEnrollments,
   codeReadyParticipantProfiles,
   adminAuditLog,
   users,
@@ -687,6 +689,39 @@ export const communityRouter = router({
       .orderBy(desc(registrations.createdAt))
       .limit(20);
   }),
+  myProgrammeEnrollments: protectedProcedure.query(async ({ ctx }) => {
+    const db = dbOrThrow(await getDb());
+    return db.select({
+      id: programmeEnrollments.id,
+      programmeId: programmeEnrollments.programmeId,
+      status: programmeEnrollments.status,
+      timezone: programmeEnrollments.timezone,
+      consentedAt: programmeEnrollments.consentedAt,
+      programmeName: programmes.name,
+    }).from(programmeEnrollments)
+      .innerJoin(programmes, eq(programmes.id, programmeEnrollments.programmeId))
+      .where(eq(programmeEnrollments.userId, ctx.user.id))
+      .orderBy(desc(programmeEnrollments.consentedAt));
+  }),
+  cancelProgrammeEnrollment: protectedProcedure
+    .input(z.object({ enrollmentId: z.number().int().positive(), reason: z.string().trim().max(500).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      return db.transaction(async tx => {
+        const [enrollment] = await tx.select().from(programmeEnrollments).where(and(eq(programmeEnrollments.id, input.enrollmentId), eq(programmeEnrollments.userId, ctx.user.id))).limit(1).for("update");
+        if (!enrollment) throw new TRPCError({ code: "NOT_FOUND", message: "Programme enrolment not found." });
+        return cancelCommunityProgrammeEnrollment(tx, Number(enrollment.id), input.reason ?? "Participant cancelled the series");
+      });
+    }),
+  cancelMySession: protectedProcedure
+    .input(z.object({ registrationId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const result = await db.update(registrations).set({ status: "cancelled" }).where(and(eq(registrations.id, input.registrationId), eq(registrations.userId, ctx.user.id), eq(registrations.status, "registered")));
+      if (Number((result as any).affectedRows ?? 0) !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Session registration not found." });
+      await db.execute(sql`UPDATE codeReadyCommunityReminderDeliveries SET status = 'cancelled', leaseOwner = NULL, leaseExpiresAt = NULL WHERE registrationId = ${input.registrationId} AND status IN ('pending','failed_retryable')`);
+      return { success: true };
+    }),
   registerForSession: protectedProcedure
     .input(z.object({
       sessionId: z.number().int().positive(),
@@ -699,6 +734,7 @@ export const communityRouter = router({
       county: z.string().trim().max(120).optional(),
       institution: z.string().trim().max(255).optional(),
       promotionalConsent: z.boolean().default(false),
+      joinAllRemaining: z.boolean().default(false),
       confirmation: z.literal(true),
       campaignSource: z.string().max(120).optional(),
       campaignMedium: z.string().max(120).optional(),
@@ -742,6 +778,18 @@ export const communityRouter = router({
         await tx.insert(emailIdentityEvents).values({ emailIdentityId: identity.id, eventType: "verified", occurredAt: new Date(), reason: "signed_in_account_confirmation" });
         const [mapping] = await tx.select().from(calendarMappings).where(and(eq(calendarMappings.sessionId, input.sessionId), eq(calendarMappings.isCurrent, 1), eq(calendarMappings.verificationStatus, "verified"))).limit(1);
         if (mapping) await tx.insert(calendarInvitations).values({ registrationId: created.id, sessionId: input.sessionId, deliveryGeneration: 1, emailIdentityId: identity.id, recipientEmailHmac: identityHmac, calendarId: mapping.calendarId, calendarEventId: mapping.calendarEventId, mappingId: mapping.id, status: "pending" });
+        let series = null;
+        if (input.joinAllRemaining) {
+          const enrollmentId = await createCommunityProgrammeEnrollment(tx, {
+            programmeId: session.programmeId,
+            sourceRegistrationId: created.id,
+            userId: ctx.user.id,
+            normalizedEmail: accountEmail,
+            active: true,
+          });
+          await tx.update(registrations).set({ programmeEnrollmentId: enrollmentId }).where(eq(registrations.id, created.id));
+          series = await activateCommunityProgrammeEnrollment(tx, enrollmentId);
+        }
         await updateParticipantProfileOnDb(tx, {
           userId: ctx.user.id, actorUserId: ctx.user.id, changeSource: "profile_edit",
           changeReason: `Confirmed participant details while registering for community session ${input.sessionId}. Historical registration snapshots remain unchanged.`,
@@ -749,7 +797,7 @@ export const communityRouter = router({
           county: input.county ?? null, affiliationStatus: profileStatus, affiliationLabel: input.institution ?? null,
         });
         await tx.update(users).set({ name: input.fullName, phone: input.phone ?? ctx.user.phone ?? null, cadre: input.professionalCategory, cadreOther: input.cadreOther ?? null }).where(eq(users.id, ctx.user.id));
-        return { registrationId: created.id, duplicate: false, joinUrl: session.meetUrl ?? null, calendarInvitationStatus: mapping ? "pending" : "pending_configuration" };
+        return { registrationId: created.id, duplicate: false, joinUrl: session.meetUrl ?? null, calendarInvitationStatus: mapping ? "pending" : "pending_configuration", series };
       });
       await trackEvent({ eventType: "community", eventName: "code_ready_community_signed_in_registration", eventData: { sessionId: input.sessionId }, sessionId: `community:${result.registrationId}` }).catch(() => {});
       return result;
@@ -768,6 +816,7 @@ export const communityRouter = router({
         county: z.string().trim().max(120).optional(),
         institution: z.string().trim().max(255).optional(),
         promotionalConsent: z.boolean().default(false),
+        joinAllRemaining: z.boolean().default(false),
         campaignSource: z.string().max(120).optional(),
         campaignMedium: z.string().max(120).optional(),
         campaignName: z.string().max(160).optional(),
@@ -868,6 +917,15 @@ export const communityRouter = router({
         })
         .$returningId();
       await db.insert(attendance).values({ registrationId: row.id });
+      if (input.joinAllRemaining) {
+        const enrollmentId = await createCommunityProgrammeEnrollment(db, {
+          programmeId: session.programmeId,
+          sourceRegistrationId: row.id,
+          normalizedEmail: c.email,
+          active: false,
+        });
+        await db.update(registrations).set({ programmeEnrollmentId: enrollmentId }).where(eq(registrations.id, row.id));
+      }
       const challenge = createEmailVerificationChallenge(input.email, verificationSecret);
       const [challengeRow] = await db.insert(verificationChallenges).values({
         registrationId: row.id,
@@ -987,12 +1045,15 @@ export const communityRouter = router({
         });
         joinEmailSent = joinEmail.success;
       }
+      const [seriesEnrollment] = await db.select().from(programmeEnrollments).where(eq(programmeEnrollments.sourceRegistrationId, registration.id)).limit(1);
+      const series = seriesEnrollment ? await activateCommunityProgrammeEnrollment(db, Number(seriesEnrollment.id)) : null;
       return {
         verified: true,
         registrationId: registration.id,
         calendarInvitationStatus: mapping ? "pending" as const : "pending_configuration" as const,
         joinUrl: session?.meetUrl ?? null,
         joinEmailSent,
+        series,
       };
     }),
   recordInterest: publicProcedure

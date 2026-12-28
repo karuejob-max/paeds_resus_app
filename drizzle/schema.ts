@@ -33,6 +33,8 @@ export {
   codeReadyCommunityCalendarInvitations,
   codeReadyCommunityProviderSideEffects,
   codeReadyCommunityEmailVerificationOutbox,
+  codeReadyCommunityProgrammeEnrollments,
+  codeReadyCommunityReminderDeliveries,
 } from "./community-schema";
 
 /**
