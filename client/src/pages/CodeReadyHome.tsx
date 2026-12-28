@@ -25,7 +25,23 @@ export default function CodeReadyHome() {
   if (gate.isLoading) return <Spinner />;
   if (!open) return <NotFound />;
   if (me.isLoading || steps.isLoading || offer.isLoading) return <Spinner />;
-  if (!me.data) return <p className="p-6 text-center text-muted-foreground">Code Ready is not open to this account yet.</p>;
+  if (!me.data) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 p-4">
+        <h1 className="text-2xl font-semibold">Code Ready</h1>
+        <Card className="border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20">
+          <CardHeader>
+            <CardTitle className="text-base">Free Code Ready Community sessions</CardTitle>
+            <CardDescription>Join upcoming BLS and ACLS readiness simulations without first enrolling in paid Code Ready.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline"><a href="/code-ready-community">Browse free community sessions</a></Button>
+          </CardContent>
+        </Card>
+        <p className="text-center text-sm text-muted-foreground">Paid Code Ready steps will appear here when your account is enrolled.</p>
+      </div>
+    );
+  }
 
   const data = me.data;
   const list = steps.data ?? [];

@@ -473,10 +473,13 @@ export default function ProviderToday() {
         <ProviderInstitutionRoleAssignmentsCard pendingOnly />
 
         <div className="grid gap-3 sm:grid-cols-2" data-testid="today-front-door">
-          <button type="button" onClick={() => setLocation("/code-ready/home")} className="block w-full rounded-xl border-2 border-teal-300 bg-white p-4 text-left shadow-sm transition hover:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
-            <p className="text-sm font-semibold text-slate-900">Code Ready</p>
-            <p className="mt-1 text-xs text-slate-500">BLS and ACLS with your team. See your next step.</p>
-          </button>
+          <div className="rounded-xl border-2 border-teal-300 bg-white p-4 text-left shadow-sm">
+            <button type="button" onClick={() => setLocation("/code-ready/home")} className="block w-full text-left transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+              <p className="text-sm font-semibold text-slate-900">Code Ready</p>
+              <p className="mt-1 text-xs text-slate-500">BLS and ACLS with your team. See your next step.</p>
+            </button>
+            <a href="/code-ready-community" className="mt-3 inline-flex min-h-10 items-center rounded-md border border-teal-300 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">Free community simulations</a>
+          </div>
           <button type="button" onClick={() => setLocation("/aha-courses")} className="block w-full rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">
             <p className="text-sm font-semibold text-slate-900">AHA Direct</p>
             <p className="mt-1 text-xs text-slate-500">Take an AHA BLS, ACLS, PALS or NRP course directly.</p>
