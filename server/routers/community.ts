@@ -426,6 +426,44 @@ export function readinessBlockers(programme: any, rows: any[], mappings: any[] =
   return blockers;
 }
 
+function duplicateReadinessBlockers(programme: any, rows: any[], mappings: any[] = []) {
+  const blockers: string[] = [];
+  if (!programme) return ["Programme not found."];
+  if (programme.status !== "draft") blockers.push(`Programme status is ${programme.status}, not draft.`);
+  if (!rows.length) blockers.push("The draft has no sessions.");
+  const meetUrls: string[] = [];
+  for (const row of rows) {
+    if (!row.topic) blockers.push(`Session ${row.occurrenceKey} is missing a topic.`);
+    if (!row.startsAt || !row.endsAt || new Date(row.endsAt).getTime() <= new Date(row.startsAt).getTime()) blockers.push(`Session ${row.occurrenceKey} has invalid times.`);
+    if (row.status !== "scheduled") blockers.push(`Session ${row.occurrenceKey} is not scheduled.`);
+    if (!row.meetUrl) blockers.push(`Session ${row.occurrenceKey} is missing a Meet URL.`);
+    else {
+      meetUrls.push(row.meetUrl);
+      try {
+        const url = new URL(row.meetUrl);
+        if (url.protocol !== "https:" || url.hostname !== "meet.google.com") blockers.push(`Session ${row.occurrenceKey} has a disallowed Meet URL.`);
+      } catch {
+        blockers.push(`Session ${row.occurrenceKey} has an invalid Meet URL.`);
+      }
+    }
+    const mapping = mappings.find(candidate => candidate.sessionId === row.id && candidate.isCurrent === 1);
+    if (!mapping || mapping.verificationStatus !== "verified") blockers.push(`Session ${row.occurrenceKey} is missing a verified Calendar mapping.`);
+  }
+  if (new Set(meetUrls).size !== meetUrls.length) blockers.push("Meet URLs must be unique across the draft cycle.");
+  return blockers;
+}
+
+function readinessForProgramme(programme: any, rows: any[], mappings: any[] = []) {
+  return isApprovedActivationProgramme(programme)
+    ? readinessBlockers(programme, rows, mappings)
+    : duplicateReadinessBlockers(programme, rows, mappings);
+}
+
+function shiftDateOnly(value: Date | string | null | undefined, deltaMs: number) {
+  if (value == null) return null;
+  return new Date(new Date(`${dateOnly(value)}T00:00:00.000Z`).getTime() + deltaMs);
+}
+
 export const communityRouter = router({
   adminCreateActivationDraft: adminProcedure.mutation(async ({ ctx }) => {
     const db = dbOrThrow(await getDb());
@@ -486,6 +524,75 @@ export const communityRouter = router({
       throw error;
     }
   }),
+  adminDuplicateProgrammeDraft: adminProcedure
+    .input(z.object({
+      sourceProgrammeId: z.number().int().positive(),
+      startsOn: z.string().date(),
+      name: z.string().trim().min(2).max(255).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const correlationId = randomUUID();
+      try {
+        return await runCommunityWriteTransaction(db, async tx => {
+          const [source] = await tx.select().from(programmes).where(eq(programmes.id, input.sourceProgrammeId)).limit(1).for("update");
+          if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Source programme not found." });
+          const sourceRows = await activationRows(tx, source.id, true);
+          if (!sourceRows.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The source programme has no sessions to duplicate." });
+          const sourceStartDate = dateOnly(source.startsOn) ?? dateOnly(sourceRows[0].startsAt);
+          if (!sourceStartDate) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The source programme has no start date." });
+          const deltaMs = new Date(`${input.startsOn}T00:00:00.000Z`).getTime() - new Date(`${sourceStartDate}T00:00:00.000Z`).getTime();
+          const slug = `${source.slug}-cycle-${input.startsOn}`.slice(0, 120);
+          const [existing] = await tx.select().from(programmes).where(eq(programmes.slug, slug)).limit(1).for("update");
+          if (existing) {
+            if (existing.status !== "draft") throw new TRPCError({ code: "CONFLICT", message: `A programme with this cycle date is already ${existing.status}.` });
+            await recordActivationAudit(tx, { actorUserId: ctx.user.id, operation: "duplicate_resume", programmeId: existing.id, correlationId, outcome: "success", details: { sourceProgrammeId: source.id, reused: true } });
+            return { id: existing.id, reused: true, createdSessionIds: [], correlationId };
+          }
+          const [createdProgramme] = await tx.insert(programmes).values({
+            slug,
+            name: input.name ?? `${source.name} — ${input.startsOn}`,
+            description: source.description,
+            status: "draft",
+            recurrenceFrequency: "none",
+            recurrenceInterval: 1,
+            recurrenceWeekday: null,
+            recurrenceDayOfMonth: null,
+            timezone: source.timezone,
+            startsOn: new Date(`${input.startsOn}T00:00:00.000Z`),
+            endsOn: shiftDateOnly(source.endsOn, deltaMs),
+            createdByUserId: ctx.user.id,
+          }).$returningId();
+          const createdSessionIds: number[] = [];
+          for (const row of sourceRows) {
+            const [created] = await tx.insert(sessions).values({
+              programmeId: createdProgramme.id,
+              occurrenceKey: row.occurrenceKey,
+              topic: row.topic,
+              description: row.description,
+              learningObjectives: row.learningObjectives,
+              startsAt: new Date(new Date(row.startsAt).getTime() + deltaMs),
+              endsAt: row.endsAt ? new Date(new Date(row.endsAt).getTime() + deltaMs) : null,
+              status: "scheduled",
+              capacity: row.capacity,
+              facilitatorUserId: null,
+              meetUrl: null,
+              createdByUserId: ctx.user.id,
+            }).$returningId();
+            createdSessionIds.push(created.id);
+          }
+          await recordActivationAudit(tx, { actorUserId: ctx.user.id, operation: "duplicate_create", programmeId: createdProgramme.id, correlationId, outcome: "success", details: { sourceProgrammeId: source.id, sourceSessionCount: sourceRows.length, createdSessionIds, startsOn: input.startsOn } });
+          return { id: createdProgramme.id, reused: false, createdSessionIds, correlationId };
+        });
+      } catch (error) {
+        try {
+          await recordActivationAudit(db, { actorUserId: ctx.user.id, operation: "duplicate_create", programmeId: null, correlationId, outcome: "failure", details: { sourceProgrammeId: input.sourceProgrammeId, error: error instanceof Error ? error.message.slice(0, 300) : "unknown" } });
+        } catch {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Cycle duplication failed and failure audit could not be persisted." });
+        }
+        throw error;
+      }
+    }),
   adminPrepareActivation: adminProcedure
     .input(z.object({ programmeId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
@@ -552,7 +659,7 @@ export const communityRouter = router({
       const [programme] = await db.select().from(programmes).where(eq(programmes.id, input.programmeId)).limit(1);
       const rows = programme ? await activationRows(db, input.programmeId) : [];
       const mappings = await activationMappings(db, rows.map(row => row.id));
-      const blockers = readinessBlockers(programme, rows, mappings);
+      const blockers = readinessForProgramme(programme, rows, mappings);
       try {
         await recordActivationAudit(db, {
           actorUserId: ctx.user.id,
@@ -567,8 +674,8 @@ export const communityRouter = router({
       }
       return {
         programmeId: input.programmeId,
-        manifestVersion: "code-ready-community-bls-acls-2026-12-25-v1",
-        expectedSessionCount: APPROVED_SESSION_MANIFEST.length,
+        manifestVersion: isApprovedActivationProgramme(programme) ? "code-ready-community-bls-acls-2026-12-25-v1" : "duplicated-cycle-v1",
+        expectedSessionCount: isApprovedActivationProgramme(programme) ? APPROVED_SESSION_MANIFEST.length : rows.length,
         actualSessionCount: rows.length,
         blockers,
         canPublish: blockers.length === 0,
@@ -590,7 +697,7 @@ export const communityRouter = router({
           if (programme.status !== "draft") throw new TRPCError({ code: "CONFLICT", message: "Programme is no longer a draft." });
           const currentFingerprint = activationFingerprint(programme, rows);
           if (currentFingerprint !== input.fingerprint) throw new TRPCError({ code: "CONFLICT", message: "Programme or session data changed; refresh readiness before publishing." });
-          const blockers = readinessBlockers(programme, rows, mappings);
+          const blockers = readinessForProgramme(programme, rows, mappings);
           if (blockers.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Publication blocked: ${blockers.join(" ")}` });
           await recordActivationAudit(tx, {
             actorUserId: ctx.user.id,

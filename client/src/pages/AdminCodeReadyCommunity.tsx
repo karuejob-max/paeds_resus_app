@@ -45,6 +45,14 @@ export default function AdminCodeReadyCommunity() {
       programmes.refetch();
     },
   });
+  const duplicateProgramme = trpc.community.adminDuplicateProgrammeDraft.useMutation({
+    onSuccess: result => {
+      setProgrammeId(result.id);
+      void programmes.refetch();
+      void sessions.refetch();
+      void readiness.refetch();
+    },
+  });
   const readiness = trpc.community.adminProgrammeActivationReadiness.useQuery(
     { programmeId: programmeId! },
     { enabled: Boolean(programmeId) && selectedProgramme?.status === "draft" }
@@ -82,6 +90,8 @@ export default function AdminCodeReadyCommunity() {
     { enabled: false }
   );
   const [meetUrls, setMeetUrls] = useState<Record<number, string>>({});
+  const [duplicateStartsOn, setDuplicateStartsOn] = useState("");
+  const [duplicateName, setDuplicateName] = useState("");
   const [calendarMappings, setCalendarMappings] = useState<Record<number, { eventId: string; meetCode: string }>>({});
   const setCalendarMapping = trpc.community.adminSetCalendarMapping.useMutation();
   const verifyCalendarMapping = trpc.community.adminVerifyCalendarMapping.useMutation({
@@ -221,6 +231,27 @@ export default function AdminCodeReadyCommunity() {
                 Create private draft
               </Button>
             </div>
+            <div className="space-y-3 border-t pt-4">
+              <p className="text-sm font-medium">Start the next cycle</p>
+              <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950 dark:bg-sky-950/20 dark:text-sky-100">
+                Duplicate the selected programme into a private draft with the same topics and spacing. Meet links and Calendar mappings are intentionally not copied.
+              </p>
+              <Label htmlFor="duplicate-starts-on">New cycle start date</Label>
+              <Input id="duplicate-starts-on" type="date" value={duplicateStartsOn} onChange={event => setDuplicateStartsOn(event.target.value)} />
+              <Input placeholder="Optional cycle name" value={duplicateName} onChange={event => setDuplicateName(event.target.value)} />
+              <Button
+                className="w-full"
+                variant="outline"
+                disabled={!selectedProgramme || !duplicateStartsOn || duplicateProgramme.isPending}
+                onClick={() => {
+                  if (!selectedProgramme || !duplicateStartsOn) return;
+                  duplicateProgramme.mutate({ sourceProgrammeId: selectedProgramme.id, startsOn: duplicateStartsOn, name: duplicateName.trim() || undefined });
+                }}
+              >
+                {duplicateProgramme.isPending ? "Creating draft…" : "Duplicate selected cycle"}
+              </Button>
+              {duplicateProgramme.error ? <p className="text-sm text-destructive">{duplicateProgramme.error.message}</p> : null}
+            </div>
           </CardContent>
         </Card>
         <div className="space-y-6">
@@ -237,7 +268,7 @@ export default function AdminCodeReadyCommunity() {
                       : "Select a programme"}
                   </CardDescription>
                 </div>
-                {selectedProgramme?.status === "draft" ? (
+                {selectedProgramme?.status === "draft" && selectedProgramme.slug === "code-ready-community-2026-2027" ? (
                   <Button
                     size="sm"
                     onClick={async () => {
@@ -247,7 +278,7 @@ export default function AdminCodeReadyCommunity() {
                     disabled={prepareActivation.isPending}
                   >
                     <RefreshCw className="mr-2 h-4 w-4" />
-                    Prepare approved 15 sessions
+                    Prepare approved sessions
                   </Button>
                 ) : null}
               </div>
@@ -381,7 +412,7 @@ export default function AdminCodeReadyCommunity() {
                     {readiness.data.blockers.map(blocker => <li key={blocker}>{blocker}</li>)}
                   </ul>
                 ) : readiness.data ? (
-                  <p className="text-sm text-emerald-700">All 15 sessions and unique Meet links pass server validation.</p>
+                  <p className="text-sm text-emerald-700">All {readiness.data.actualSessionCount} sessions and unique Meet links pass server validation.</p>
                 ) : (
                   <p className="text-sm text-muted-foreground">Prepare the approved sessions, save all Meet links, then run readiness validation.</p>
                 )}
@@ -390,7 +421,7 @@ export default function AdminCodeReadyCommunity() {
                   disabled={!readiness.data?.canPublish || publish.isPending}
                   onClick={() => {
                     if (!readiness.data?.canPublish || !readiness.data.fingerprint) return;
-                    if (!window.confirm("I confirm that the approved 15 sessions are complete, each has a unique Meet link, and I authorize public publication. Meet URLs will be publicly visible.")) return;
+                    if (!window.confirm(`I confirm that all ${readiness.data.actualSessionCount} sessions are complete, each has a unique Meet link, and I authorize public publication. Meet URLs will be publicly visible.`)) return;
                     publish.mutate({ programmeId: selectedProgramme.id, confirmation: true, fingerprint: readiness.data.fingerprint });
                   }}
                 >
