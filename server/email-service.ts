@@ -45,6 +45,14 @@ export const emailTemplates: Record<string, EmailTemplate> = {
     text: `Your Code Ready Community confirmation ID\n\nHello {{fullName}},\n\nYour Code Ready Community confirmation ID(s): {{confirmationIds}}\n\nEnter the ID on the Connect a previous community registration page to connect your verified registration to your Paeds Resus account.\n\nThis message was sent only to the verified email address on your Paeds Resus account. If you did not request it, ignore this message.`,
     variables: ["fullName", "confirmationIds"],
   },
+  "code-ready-community-session-link": {
+    id: "code-ready-community-session-link",
+    name: "Code Ready Community session link",
+    subject: "Your Code Ready Community session link",
+    html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><h2>Your Code Ready Community session is confirmed</h2><p>Hello {{fullName}},</p><p>Your email has been verified for <strong>{{sessionTitle}}</strong>.</p><p><strong>Session time:</strong> {{startsAt}}</p><p style="text-align: center; margin: 28px 0;"><a href="{{meetUrl}}" style="background: #0f766e; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold;">Join the session</a></p><p>Use the same Google account you registered with. Keep this email for the session. Calendar invitation delivery is handled separately and may arrive later.</p><p>Your confirmation ID is {{confirmationId}}.</p></div>`,
+    text: `Your Code Ready Community session is confirmed\n\nHello {{fullName}},\n\nYour email has been verified for {{sessionTitle}}.\nSession time: {{startsAt}}\n\nJoin the session: {{meetUrl}}\n\nUse the same Google account you registered with. Keep this email for the session. Calendar invitation delivery is handled separately and may arrive later.\n\nYour confirmation ID is {{confirmationId}}.`,
+    variables: ["fullName", "sessionTitle", "startsAt", "meetUrl", "confirmationId"],
+  },
   "code-ready-community-attendance-certificate": {
     id: "code-ready-community-attendance-certificate",
     name: "Code Ready Community attendance certificate",

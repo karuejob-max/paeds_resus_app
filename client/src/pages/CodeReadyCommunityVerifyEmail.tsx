@@ -8,6 +8,7 @@ export default function CodeReadyCommunityVerifyEmail() {
   const verifyEmail = trpc.community.verifyEmail.useMutation();
   const started = useRef(false);
   const [state, setState] = useState<"loading" | "success" | "error">("loading");
+  const [joinUrl, setJoinUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (started.current) return;
@@ -20,7 +21,10 @@ export default function CodeReadyCommunityVerifyEmail() {
     verifyEmail.mutate(
       { token },
       {
-        onSuccess: () => setState("success"),
+        onSuccess: result => {
+          setJoinUrl(result.joinUrl);
+          setState("success");
+        },
         onError: () => setState("error"),
       },
     );
@@ -44,8 +48,17 @@ export default function CodeReadyCommunityVerifyEmail() {
                 <CheckCircle2 className="mb-2 h-6 w-6" />
                 <p className="font-medium">Email verified successfully.</p>
                 <p className="mt-1 text-sm">
-                  Your registration is confirmed. Calendar joining information is now being prepared for this session.
+                  Your registration is confirmed. Use the session link below and keep the email we send you for your records.
                 </p>
+                {joinUrl ? (
+                  <Button asChild className="w-full">
+                    <a href={joinUrl} target="_blank" rel="noreferrer">
+                      Join the session <ExternalLink className="ml-2 h-4 w-4" />
+                    </a>
+                  </Button>
+                ) : (
+                  <p className="text-sm">Your session link will be sent when the session mapping is ready.</p>
+                )}
               </div>
               <Button asChild className="w-full">
                 <a href="/code-ready-community">
