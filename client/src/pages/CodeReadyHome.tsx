@@ -45,6 +45,16 @@ export default function CodeReadyHome() {
       <h1 className="text-2xl font-semibold">Code Ready</h1>
       {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
 
+      <Card className="border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20">
+        <CardHeader>
+          <CardTitle className="text-base">Free Code Ready Community sessions</CardTitle>
+          <CardDescription>See upcoming sessions, register with your saved participant details, and keep your community learning separate from paid Code Ready progress.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline"><a href="/code-ready-community">Browse community sessions</a></Button>
+        </CardContent>
+      </Card>
+
       <section aria-label="Your next step" className="space-y-4">
         {switching ? <CodeReadySwitchCard /> : action.kind === "pay" ? payCard : action.kind === "team" ? (
           <Next title="Share your link" detail="Everyone who joins through your link is in your team. Send it to your colleagues." href="/code-ready/team" cta="Open your team" />

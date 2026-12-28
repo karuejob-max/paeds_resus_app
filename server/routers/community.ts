@@ -21,7 +21,7 @@ import {
   codeReadyCommunityEmailIdentities as emailIdentities,
   codeReadyCommunityEmailIdentityEvents as emailIdentityEvents,
 } from "../../drizzle/schema";
-import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail } from "../community-option-b";
+import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail, protectCommunityValue } from "../community-option-b";
 import { assertAuthoritativeMapping, getCommunityCalendarProvider, redactCalendarProviderError } from "../community-calendar-worker";
 import { updateParticipantProfileOnDb } from "../lib/code-ready-participant-profile";
 import {
@@ -42,6 +42,7 @@ import {
   codeReadyCommunityEmailVerificationOutbox as verificationOutbox,
   codeReadyParticipantProfiles,
   adminAuditLog,
+  users,
 } from "../../drizzle/schema";
 
 const COMMUNITY_CADRE_TAXONOMY_VERSION = "cpd-v1";
@@ -650,6 +651,108 @@ export const communityRouter = router({
         .innerJoin(programmes, eq(programmes.id, sessions.programmeId))
         .where(and(...where, eq(programmes.status, "published")))
         .orderBy(asc(sessions.startsAt));
+    }),
+  getRegistrationProfile: protectedProcedure.query(async ({ ctx }) => {
+    const db = dbOrThrow(await getDb());
+    const [user] = await db.select({ id: users.id, name: users.name, email: users.email, phone: users.phone, cadre: users.cadre, cadreOther: users.cadreOther }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+    if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
+    const [profile] = await db.select().from(codeReadyParticipantProfiles).where(eq(codeReadyParticipantProfiles.userId, ctx.user.id)).limit(1);
+    return {
+      fullName: user.name ?? "",
+      email: user.email ?? "",
+      phone: user.phone ?? "",
+      cadre: profile?.cadre ?? user.cadre ?? "",
+      cadreOther: profile?.cadreOther ?? user.cadreOther ?? "",
+      county: profile?.county ?? "",
+      institution: profile?.affiliationLabel ?? "",
+      affiliationStatus: profile?.affiliationStatus ?? "not_provided",
+      kmhflFacilityId: profile?.kmhflFacilityId ?? null,
+      profileVersion: profile?.profileVersion ?? 0,
+    };
+  }),
+  myUnclaimedRegistrations: protectedProcedure.query(async ({ ctx }) => {
+    const db = dbOrThrow(await getDb());
+    const email = normalizeEmailForAuth(ctx.user.email ?? "");
+    if (!email) return [];
+    return db.select({
+      id: registrations.id,
+      sessionId: registrations.sessionId,
+      fullName: registrations.fullName,
+      emailVerifiedAt: registrations.emailVerifiedAt,
+      topic: sessions.topic,
+      startsAt: sessions.startsAt,
+    }).from(registrations)
+      .innerJoin(sessions, eq(sessions.id, registrations.sessionId))
+      .where(and(eq(registrations.normalizedEmail, email), isNull(registrations.userId), eq(registrations.status, "registered"), eq(registrations.emailVerificationStatus, "verified")))
+      .orderBy(desc(registrations.createdAt))
+      .limit(20);
+  }),
+  registerForSession: protectedProcedure
+    .input(z.object({
+      sessionId: z.number().int().positive(),
+      fullName: z.string().trim().min(2).max(255),
+      phone: z.string().trim().max(32).optional(),
+      professionalCategory: cadreInput,
+      cadreOther: z.string().trim().max(128).optional(),
+      locationType: z.enum(["kenya", "international"]).default("kenya"),
+      country: z.string().trim().min(2).max(120).default("Kenya"),
+      county: z.string().trim().max(120).optional(),
+      institution: z.string().trim().max(255).optional(),
+      promotionalConsent: z.boolean().default(false),
+      confirmation: z.literal(true),
+      campaignSource: z.string().max(120).optional(),
+      campaignMedium: z.string().max(120).optional(),
+      campaignName: z.string().max(160).optional(),
+      campaignTerm: z.string().max(160).optional(),
+      campaignContent: z.string().max(160).optional(),
+      referralCode: z.string().trim().max(120).optional(),
+    }).superRefine((input, issue) => {
+      if (input.locationType === "kenya" && (!input.county || !validKenyaCounties.has(input.county))) issue.addIssue({ code: z.ZodIssueCode.custom, path: ["county"], message: "Select one of Kenya’s 47 counties." });
+      if (input.locationType === "international" && input.country === "Kenya") issue.addIssue({ code: z.ZodIssueCode.custom, path: ["country"], message: "Choose the participant’s country." });
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = dbOrThrow(await getDb());
+      const accountEmail = normalizeEmailForAuth(ctx.user.email ?? "");
+      if (!accountEmail) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Add and verify an email address to your account before registering." });
+      const result = await db.transaction(async tx => {
+        const [rowWithSession] = await tx.select().from(sessions).innerJoin(programmes, eq(programmes.id, sessions.programmeId)).where(and(eq(sessions.id, input.sessionId), eq(sessions.status, "scheduled"), eq(programmes.status, "published"))).limit(1);
+        if (!rowWithSession) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found or no longer open." });
+        const session = rowWithSession.codeReadyCommunitySessions;
+        const [existing] = await tx.select({ id: registrations.id }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), eq(registrations.userId, ctx.user.id), eq(registrations.status, "registered"))).limit(1);
+        if (existing) return { registrationId: existing.id, duplicate: true, joinUrl: session.meetUrl ?? null };
+        const [emailDuplicate] = await tx.select({ id: registrations.id }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), eq(registrations.normalizedEmail, accountEmail), eq(registrations.status, "registered"))).limit(1);
+        if (emailDuplicate) throw new TRPCError({ code: "CONFLICT", message: "This account email is already registered for this session." });
+        const profileStatus = input.institution ? "self_declared" : "not_provided";
+        const [created] = await tx.insert(registrations).values({
+          sessionId: input.sessionId, userId: ctx.user.id, fullName: input.fullName, email: ctx.user.email ?? accountEmail,
+          phone: input.phone ?? null, professionalCategory: input.professionalCategory, cadre: input.professionalCategory,
+          cadreOther: input.cadreOther ?? null, cadreTaxonomyVersion: COMMUNITY_CADRE_TAXONOMY_VERSION,
+          kmhflFacilityId: null, facilityNameSnapshot: input.institution ?? null, facilityCountySnapshot: input.county ?? null,
+          affiliationStatusSnapshot: profileStatus, affiliationLabelSnapshot: input.institution ?? null, profileSource: "claimed_profile_review",
+          county: input.county ?? "International", locationType: input.locationType, country: input.country, institution: input.institution ?? null,
+          promotionalConsent: input.promotionalConsent ? 1 : 0, normalizedEmail: accountEmail,
+          normalizedPhone: input.phone ? normalizeUserPhone({ mode: "intl", value: input.phone }) : null,
+          campaignSource: input.campaignSource, campaignMedium: input.campaignMedium, campaignName: input.campaignName,
+          campaignTerm: input.campaignTerm, campaignContent: input.campaignContent, referralCode: input.referralCode,
+          emailVerificationStatus: "verified", emailVerifiedAt: new Date(), emailVerificationVersion: 1, calendarDeliveryGeneration: 1,
+        }).$returningId();
+        await tx.insert(attendance).values({ registrationId: created.id });
+        const identityHmac = protectCommunityValue(accountEmail, process.env.COMMUNITY_VERIFICATION_SECRET ?? "account-email");
+        const [identity] = await tx.insert(emailIdentities).values({ registrationId: created.id, identityVersion: 1, normalizedEmail: accountEmail, emailHmac: identityHmac, verifiedAt: new Date(), deliveryGeneration: 1 }).$returningId();
+        await tx.insert(emailIdentityEvents).values({ emailIdentityId: identity.id, eventType: "verified", occurredAt: new Date(), reason: "signed_in_account_confirmation" });
+        const [mapping] = await tx.select().from(calendarMappings).where(and(eq(calendarMappings.sessionId, input.sessionId), eq(calendarMappings.isCurrent, 1), eq(calendarMappings.verificationStatus, "verified"))).limit(1);
+        if (mapping) await tx.insert(calendarInvitations).values({ registrationId: created.id, sessionId: input.sessionId, deliveryGeneration: 1, emailIdentityId: identity.id, recipientEmailHmac: identityHmac, calendarId: mapping.calendarId, calendarEventId: mapping.calendarEventId, mappingId: mapping.id, status: "pending" });
+        await updateParticipantProfileOnDb(tx, {
+          userId: ctx.user.id, actorUserId: ctx.user.id, changeSource: "profile_edit",
+          changeReason: `Confirmed participant details while registering for community session ${input.sessionId}. Historical registration snapshots remain unchanged.`,
+          cadre: input.professionalCategory, cadreOther: input.cadreOther ?? null, cadreTaxonomyVersion: COMMUNITY_CADRE_TAXONOMY_VERSION,
+          county: input.county ?? null, affiliationStatus: profileStatus, affiliationLabel: input.institution ?? null,
+        });
+        await tx.update(users).set({ name: input.fullName, phone: input.phone ?? ctx.user.phone ?? null, cadre: input.professionalCategory, cadreOther: input.cadreOther ?? null }).where(eq(users.id, ctx.user.id));
+        return { registrationId: created.id, duplicate: false, joinUrl: session.meetUrl ?? null, calendarInvitationStatus: mapping ? "pending" : "pending_configuration" };
+      });
+      await trackEvent({ eventType: "community", eventName: "code_ready_community_signed_in_registration", eventData: { sessionId: input.sessionId }, sessionId: `community:${result.registrationId}` }).catch(() => {});
+      return result;
     }),
   registerGuest: publicProcedure
     .input(

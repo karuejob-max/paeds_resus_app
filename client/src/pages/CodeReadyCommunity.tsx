@@ -40,12 +40,21 @@ export default function CodeReadyCommunity() {
     from: sessionQueryFrom,
   });
   const { user, isAuthenticated } = useAuth();
+  const utils = trpc.useUtils();
   const register = trpc.community.registerGuest.useMutation();
+  const registerSignedIn = trpc.community.registerForSession.useMutation();
+  const registrationProfile = trpc.community.getRegistrationProfile.useQuery(undefined, { enabled: isAuthenticated, retry: false, staleTime: 5 * 60 * 1000 });
   const recordInterest = trpc.community.recordInterest.useMutation();
   const claimRegistration = trpc.community.claimRegistration.useMutation();
+  const unclaimedRegistrations = trpc.community.myUnclaimedRegistrations.useQuery(undefined, { enabled: isAuthenticated, retry: false });
   const recoverConfirmationId = trpc.community.recoverConfirmationId.useMutation();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    const value = Number(new URLSearchParams(window.location.search).get("sessionId"));
+    return Number.isInteger(value) && value > 0 ? value : null;
+  });
   const [done, setDone] = useState<number | null>(null);
+  const [joinUrl, setJoinUrl] = useState<string | null>(null);
   const [claimId, setClaimId] = useState("");
   const [claimEvidence, setClaimEvidence] = useState<"email" | "phone">("email");
   const [facilityQuery, setFacilityQuery] = useState("");
@@ -63,6 +72,7 @@ export default function CodeReadyCommunity() {
     institution: "",
     promotionalConsent: false,
   });
+  const [confirmedDetails, setConfirmedDetails] = useState(false);
   const selected = useMemo(
     () => sessions.data?.find(row => row.session.id === selectedId),
     [sessions.data, selectedId]
@@ -81,39 +91,31 @@ export default function CodeReadyCommunity() {
     }, 80);
     return () => window.clearTimeout(timer);
   }, [selectedId, selected]);
+  useEffect(() => {
+    const profile = registrationProfile.data;
+    if (!profile) return;
+    setForm(previous => ({ ...previous, fullName: profile.fullName || previous.fullName, email: profile.email || previous.email, phone: profile.phone || previous.phone, cadre: profile.cadre || previous.cadre, cadreOther: profile.cadreOther || previous.cadreOther, county: profile.county || previous.county, institution: profile.institution || previous.institution, country: profile.county ? "Kenya" : previous.country }));
+  }, [registrationProfile.data]);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm(previous => ({ ...previous, [key]: value }));
+  const campaign = () => ({
+    campaignSource: new URLSearchParams(window.location.search).get("utm_source") ?? undefined,
+    campaignMedium: new URLSearchParams(window.location.search).get("utm_medium") ?? undefined,
+    campaignName: new URLSearchParams(window.location.search).get("utm_campaign") ?? undefined,
+    campaignContent: new URLSearchParams(window.location.search).get("utm_content") ?? undefined,
+    referralCode: new URLSearchParams(window.location.search).get("ref") ?? undefined,
+  });
   const submit = () => {
     if (!selected) return;
+    const common = { sessionId: selected.session.id, fullName: form.fullName, phone: form.phone || undefined, professionalCategory: form.cadre, cadreOther: form.cadreOther || form.subSpecialty || undefined, locationType: form.locationType, country: form.country, county: form.county || undefined, institution: form.institution || undefined, promotionalConsent: form.promotionalConsent, ...campaign() };
+    if (isAuthenticated) {
+      if (!confirmedDetails) return;
+      registerSignedIn.mutate({ ...common, confirmation: true }, { onSuccess: result => { setDone(result.registrationId); setJoinUrl(result.joinUrl); } });
+      return;
+    }
     register.mutate(
-      {
-        sessionId: selected.session.id,
-        fullName: form.fullName,
-        phone: form.phone,
-        email: form.email,
-        professionalCategory: form.cadre,
-        cadreOther: form.cadreOther || form.subSpecialty || undefined,
-        locationType: form.locationType,
-        country: form.country,
-        county: form.county || undefined,
-        institution: form.institution || undefined,
-        promotionalConsent: form.promotionalConsent,
-        campaignSource:
-          new URLSearchParams(window.location.search).get("utm_source") ??
-          undefined,
-        campaignMedium:
-          new URLSearchParams(window.location.search).get("utm_medium") ??
-          undefined,
-        campaignName:
-          new URLSearchParams(window.location.search).get("utm_campaign") ??
-          undefined,
-        campaignContent:
-          new URLSearchParams(window.location.search).get("utm_content") ??
-          undefined,
-        referralCode:
-          new URLSearchParams(window.location.search).get("ref") ?? undefined,
-      },
-      { onSuccess: result => setDone(result.registrationId) }
+      { ...common, email: form.email },
+      { onSuccess: result => { setDone(result.registrationId); setJoinUrl(null); } }
     );
   };
   return (
@@ -145,9 +147,9 @@ export default function CodeReadyCommunity() {
         </header>
         <Card className="mx-auto mt-8 max-w-3xl">
           <CardHeader>
-            <CardTitle>Connect a previous community registration</CardTitle>
+              <CardTitle>{isAuthenticated ? "Register with your Paeds Resus account" : "Connect a previous community registration"}</CardTitle>
             <CardDescription>
-              Already have a Paeds Resus account? Sign in and connect your registration so your verified community history can follow your learning journey. Your original registration record is not rewritten.
+              {isAuthenticated ? "Your saved details are prefilled. Review them once, change anything that is out of date, and register for the selected session without repeating this form next time." : "Already have a Paeds Resus account? Sign in and connect your registration so your verified community history can follow your learning journey. Your original registration record is not rewritten."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -156,6 +158,19 @@ export default function CodeReadyCommunity() {
                 <p className="text-sm text-muted-foreground">
                   Signed in as {user?.email || user?.phone || user?.name || "your Paeds Resus account"}.
                 </p>
+                {unclaimedRegistrations.data?.length ? (
+                  <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+                    <p className="text-sm font-medium">Verified registrations ready to connect</p>
+                    <div className="mt-2 space-y-2">
+                      {unclaimedRegistrations.data.map(row => (
+                        <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span>{row.topic || "Community session"} · {fmt(row.startsAt)}</span>
+                          <Button type="button" size="sm" variant="outline" disabled={claimRegistration.isPending} onClick={() => claimRegistration.mutate({ registrationId: row.id, evidenceType: "email" }, { onSuccess: () => { void utils.community.myUnclaimedRegistrations.invalidate(); void utils.community.getRegistrationProfile.invalidate(); } })}>Connect</Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
                   <Input
                     inputMode="numeric"
@@ -214,7 +229,7 @@ export default function CodeReadyCommunity() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-muted-foreground">Sign in first, then enter the confirmation ID from your registration email.</p>
                 <Button asChild variant="outline">
-                  <a href={getLoginUrl(`${window.location.pathname}?claim=1`)}>Sign in to connect</a>
+                  <a href={getLoginUrl(`${window.location.pathname}?claim=1${selectedId ? `&sessionId=${selectedId}` : ""}`)}>Sign in to connect</a>
                 </Button>
               </div>
             )}
@@ -246,6 +261,9 @@ export default function CodeReadyCommunity() {
                     onClick={() => {
                       setSelectedId(row.session.id);
                       setDone(null);
+                      const params = new URLSearchParams(window.location.search);
+                      params.set("sessionId", String(row.session.id));
+                      window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
                     }}
                     className={`w-full rounded-xl border p-4 text-left transition ${selectedId === row.session.id ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-primary/50"}`}
                   >
@@ -317,12 +335,12 @@ export default function CodeReadyCommunity() {
           >
             <CardHeader>
               <CardTitle>
-                {done ? "You are registered" : "Register without an account"}
+                {done ? "You are registered" : isAuthenticated ? "Register for this session" : "Register without an account"}
               </CardTitle>
               <CardDescription>
                 {done
                   ? "Keep this confirmation number for your records."
-                  : "Your details are used for this session and programme operations. Marketing consent is optional."}
+                  : isAuthenticated ? "Your account details are shown below for review. Registration creates a separate record for this session and does not overwrite earlier registrations." : "Your details are used for this session and programme operations. Marketing consent is optional."}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -331,21 +349,21 @@ export default function CodeReadyCommunity() {
                   <div className="rounded-xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
                     <CheckCircle2 className="mb-2 h-6 w-6" />
                     <p className="font-medium">
-                      Registration received — verify your email
+                      {isAuthenticated ? "Registration confirmed" : "Registration received — verify your email"}
                     </p>
                     <p className="mt-1 text-sm">Confirmation ID: {done}</p>
                     <p className="mt-2 text-sm">
-                      Check the email address you entered and use the single-use
-                      verification link. Calendar joining instructions and the
-                      session link will be provided only after verification and
-                      successful delivery checks.
+                      {isAuthenticated ? "Your account is connected to this session registration. Keep the confirmation number for your records." : "Check the email address you entered and use the single-use verification link. Calendar joining instructions and the session link will be provided only after verification and successful delivery checks."}
                     </p>
+                    {joinUrl ? <Button asChild className="mt-3"><a href={joinUrl} target="_blank" rel="noreferrer">Join the session</a></Button> : null}
+                    {isAuthenticated ? <p className="mt-2 text-xs">Your Calendar invitation is being prepared. A successful Calendar update means Google accepted the attendee update; it does not by itself prove mailbox delivery.</p> : null}
                   </div>
                   <Button
                     variant="outline"
                     onClick={() => {
                       setDone(null);
                       setSelectedId(null);
+                      setJoinUrl(null);
                     }}
                   >
                     Register for another session
@@ -355,6 +373,13 @@ export default function CodeReadyCommunity() {
                       See how Code Ready works
                     </a>
                   </Button>
+                  {!isAuthenticated ? (
+                    <Button asChild variant="outline" className="w-full">
+                      <a href={`/register?next=${encodeURIComponent(`/code-ready-community?claim=1&sessionId=${selectedId ?? ""}`)}`}>
+                        Create an account and connect this history
+                      </a>
+                    </Button>
+                  ) : null}
                   <Button
                     variant="outline"
                     className="w-full"
@@ -399,7 +424,7 @@ export default function CodeReadyCommunity() {
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label>Phone / WhatsApp *</Label>
+                          <Label>Phone / WhatsApp {isAuthenticated ? "(optional)" : "*"}</Label>
                           <Input
                             value={form.phone}
                             onChange={e => set("phone", e.target.value)}
@@ -408,10 +433,11 @@ export default function CodeReadyCommunity() {
                         </div>
                         <div className="space-y-1.5">
                           <Label>Email / Google account for joining *</Label>
-                          <Input
-                            type="email"
-                            value={form.email}
-                            onChange={e => set("email", e.target.value)}
+                            <Input
+                              type="email"
+                              value={form.email}
+                              onChange={e => set("email", e.target.value)}
+                              disabled={isAuthenticated}
                           />
                         </div>
                         <div className="space-y-1.5">
@@ -511,34 +537,43 @@ export default function CodeReadyCommunity() {
                         I agree to receive optional Paeds Resus programme
                         updates by WhatsApp/email.
                       </label>
-                      {register.error ? (
+                      {isAuthenticated ? (
+                        <label className="flex gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+                          <input type="checkbox" checked={confirmedDetails} onChange={e => setConfirmedDetails(e.target.checked)} />
+                          I have reviewed these details and confirm they are accurate for this session.
+                        </label>
+                      ) : null}
+                      {register.error || registerSignedIn.error ? (
                         <p className="text-sm text-destructive" role="alert">
-                          {register.error.message ===
+                          {(register.error ?? registerSignedIn.error)?.message ===
                           "Email verification is not configured."
                             ? "Registration is temporarily unavailable while email delivery is being completed. Please try again shortly."
-                            : register.error.message}
+                            : (register.error ?? registerSignedIn.error)?.message}
                         </p>
                       ) : null}
                       <Button
                         className="w-full"
                         disabled={
-                          register.isPending ||
+                          register.isPending || registerSignedIn.isPending ||
                           !form.fullName ||
-                          !form.phone ||
-                          !form.email ||
+                          (!isAuthenticated && !form.phone) ||
+                          (!isAuthenticated && !form.email) ||
                           !form.cadre ||
-                          (form.locationType === "kenya" ? !form.county : !form.country)
+                          (form.locationType === "kenya" ? !form.county : !form.country) ||
+                          (isAuthenticated && !confirmedDetails)
                         }
                         onClick={submit}
                       >
-                        {register.isPending
+                        {register.isPending || registerSignedIn.isPending
                           ? "Registering…"
-                          : "Reserve my free session"}
+                          : isAuthenticated ? "Confirm and reserve my free session" : "Reserve my free session"}
                       </Button>
                       <p className="text-xs text-muted-foreground">
                         Registration is not conditional on marketing consent. We
                         do not auto-create an account. Register with the Google
-                        account you will use to join the session.
+                        account you will use to join the session. Your attendance
+                        remains separate from registration and controls any future
+                        attendance certificate or CPD record.
                       </p>
                     </>
                   )}
