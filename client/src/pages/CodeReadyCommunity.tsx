@@ -69,6 +69,7 @@ export default function CodeReadyCommunity() {
   const [facilityQuery, setFacilityQuery] = useState("");
   const [editDetails, setEditDetails] = useState(false);
   const [showLegacyClaim, setShowLegacyClaim] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const formCardRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
     fullName: "",
@@ -106,9 +107,13 @@ export default function CodeReadyCommunity() {
     const profile = registrationProfile.data;
     if (!profile) return;
     setForm(previous => ({ ...previous, fullName: profile.fullName || previous.fullName, email: profile.email || previous.email, phone: profile.phone || previous.phone, cadre: profile.cadre || previous.cadre, cadreOther: profile.cadreOther || previous.cadreOther, county: profile.county || previous.county, institution: profile.institution || previous.institution, country: profile.county ? "Kenya" : previous.country }));
+    if (isAuthenticated && (!profile.fullName || !profile.cadre || !profile.county)) {
+      setEditDetails(true);
+      setFormError("Your saved profile is missing a required detail. Complete the highlighted fields once, then register.");
+    }
   }, [registrationProfile.data]);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
-    setForm(previous => ({ ...previous, [key]: value }));
+    (setFormError(null), setForm(previous => ({ ...previous, [key]: value })));
   const campaign = () => ({
     campaignSource: new URLSearchParams(window.location.search).get("utm_source") ?? undefined,
     campaignMedium: new URLSearchParams(window.location.search).get("utm_medium") ?? undefined,
@@ -118,6 +123,18 @@ export default function CodeReadyCommunity() {
   });
   const submit = () => {
     if (!selected) return;
+    const missing: string[] = [];
+    if (!form.fullName.trim()) missing.push("full name");
+    if (!form.cadre) missing.push("professional cadre");
+    if (form.locationType === "kenya" && !form.county) missing.push("county");
+    if (form.locationType === "international" && !form.country) missing.push("country");
+    if (!isAuthenticated && !form.phone) missing.push("phone / WhatsApp number");
+    if (!isAuthenticated && !form.email) missing.push("email address");
+    if (missing.length) {
+      if (isAuthenticated) setEditDetails(true);
+      setFormError(`Please add your ${missing.join(", ")} before registering.`);
+      return;
+    }
     const common = { sessionId: selected.session.id, fullName: form.fullName, phone: form.phone || undefined, professionalCategory: form.cadre, cadreOther: form.cadreOther || form.subSpecialty || undefined, locationType: form.locationType, country: form.country, county: form.county || undefined, institution: form.institution || undefined, promotionalConsent: form.promotionalConsent, joinAllRemaining: form.joinAllRemaining, ...campaign() };
     if (isAuthenticated) {
       registerSignedIn.mutate({ ...common, confirmation: true }, { onSuccess: result => { setDone(result.registrationId); setJoinUrl(result.joinUrl); } });
@@ -578,6 +595,7 @@ export default function CodeReadyCommunity() {
                           </span>
                         </span>
                       </label>
+                      {formError ? <p className="text-sm text-destructive" role="alert">{formError}</p> : null}
                       {register.error || registerSignedIn.error ? (
                         <p className="text-sm text-destructive" role="alert">
                           {(register.error ?? registerSignedIn.error)?.message ===
@@ -589,12 +607,7 @@ export default function CodeReadyCommunity() {
                       <Button
                         className="w-full"
                         disabled={
-                          register.isPending || registerSignedIn.isPending ||
-                          !form.fullName ||
-                          (!isAuthenticated && !form.phone) ||
-                          (!isAuthenticated && !form.email) ||
-                          !form.cadre ||
-                          (form.locationType === "kenya" ? !form.county : !form.country)
+                          register.isPending || registerSignedIn.isPending
                         }
                         onClick={submit}
                       >
