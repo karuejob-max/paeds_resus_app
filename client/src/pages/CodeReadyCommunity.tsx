@@ -460,7 +460,14 @@ export default function CodeReadyCommunity() {
                         {selected.session.topic || selected.programmeName} ·{" "}
                         {fmt(selected.session.startsAt)}
                       </div>
-                      {isAuthenticated ? <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">{editDetails ? "Update anything that has changed, then register. Your updated information will be saved to your account while this session keeps its own historical snapshot." : "We will use the information already saved to your account. You do not need to complete these fields again."}</p> : null}
+                      {isAuthenticated ? <>
+                        <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">{editDetails ? "Update anything that has changed, then register. Your updated information will be saved to your account while this session keeps its own historical snapshot." : "We will use the information already saved to your account. You do not need to complete these fields again."}</p>
+                        {!editDetails ? <div className="rounded-lg border bg-background p-3 text-sm">
+                          <div className="font-medium">Email / Google account for joining</div>
+                          <div className="mt-1 break-all text-muted-foreground">{form.email || "No email is saved on this Paeds Resus account"}</div>
+                          <div className="mt-1 text-xs text-muted-foreground">This is the account email used for Calendar and Meet joining instructions. It cannot be changed here.</div>
+                        </div> : null}
+                      </> : null}
                       <div className={`${isAuthenticated && !editDetails ? "hidden" : "grid"} gap-3 sm:grid-cols-2`}>
                         <div className="space-y-1.5 sm:col-span-2">
                           <Label>Full name *</Label>
