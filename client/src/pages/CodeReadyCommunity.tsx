@@ -106,8 +106,9 @@ export default function CodeReadyCommunity() {
   useEffect(() => {
     const profile = registrationProfile.data;
     if (!profile) return;
-    setForm(previous => ({ ...previous, fullName: profile.fullName || previous.fullName, email: profile.email || previous.email, phone: profile.phone || previous.phone, cadre: profile.cadre || previous.cadre, cadreOther: profile.cadreOther || previous.cadreOther, county: profile.county || previous.county, institution: profile.institution || previous.institution, country: profile.county ? "Kenya" : previous.country }));
-    if (isAuthenticated && (!profile.fullName || !profile.cadre || !profile.county)) {
+    const isKenya = !profile.country || profile.country === "Kenya";
+    setForm(previous => ({ ...previous, fullName: profile.fullName || previous.fullName, email: profile.email || previous.email, phone: profile.phone || previous.phone, cadre: profile.cadre || previous.cadre, cadreOther: profile.cadreOther || previous.cadreOther, county: profile.county || previous.county, institution: profile.institution || previous.institution, country: profile.country || previous.country, locationType: isKenya ? "kenya" : "international" }));
+    if (isAuthenticated && (!profile.fullName || !profile.cadre || (isKenya && !profile.county) || (!isKenya && !profile.country))) {
       setEditDetails(true);
       setFormError("Your saved profile is missing a required detail. Complete the highlighted fields once, then register.");
     }

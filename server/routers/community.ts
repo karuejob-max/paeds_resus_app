@@ -24,6 +24,7 @@ import {
 import { createEmailVerificationChallenge, encryptVerificationToken, normalizeCommunityEmail, protectCommunityValue } from "../community-option-b";
 import { assertAuthoritativeMapping, getCommunityCalendarProvider, redactCalendarProviderError } from "../community-calendar-worker";
 import { updateParticipantProfileOnDb } from "../lib/code-ready-participant-profile";
+import { resolveCommunityRegistrationPrefill, staffRoleCadre } from "../lib/community-registration-profile";
 import { activateCommunityProgrammeEnrollment, cancelCommunityProgrammeEnrollment, createCommunityProgrammeEnrollment } from "../community-programme-enrollment";
 import {
   codeReadyEnrollments,
@@ -43,6 +44,12 @@ import {
   codeReadyCommunityEmailVerificationOutbox as verificationOutbox,
   codeReadyCommunityProgrammeEnrollments as programmeEnrollments,
   codeReadyParticipantProfiles,
+  providerProfiles,
+  institutionalStaffMembers,
+  facilityMembershipRequests,
+  institutionalAccounts,
+  careFacilities,
+  kmhflFacilities,
   adminAuditLog,
   users,
 } from "../../drizzle/schema";
@@ -766,18 +773,73 @@ export const communityRouter = router({
     const [user] = await db.select({ id: users.id, name: users.name, email: users.email, phone: users.phone, cadre: users.cadre, cadreOther: users.cadreOther }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
     if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
     const [profile] = await db.select().from(codeReadyParticipantProfiles).where(eq(codeReadyParticipantProfiles.userId, ctx.user.id)).limit(1);
-    return {
-      fullName: user.name ?? "",
-      email: user.email ?? "",
-      phone: user.phone ?? "",
-      cadre: profile?.cadre ?? user.cadre ?? "",
-      cadreOther: profile?.cadreOther ?? user.cadreOther ?? "",
-      county: profile?.county ?? "",
-      institution: profile?.affiliationLabel ?? "",
-      affiliationStatus: profile?.affiliationStatus ?? "not_provided",
-      kmhflFacilityId: profile?.kmhflFacilityId ?? null,
-      profileVersion: profile?.profileVersion ?? 0,
-    };
+    const [provider, staff, membership, institution] = await Promise.all([
+      db.select().from(providerProfiles).where(eq(providerProfiles.userId, ctx.user.id)).limit(1),
+      db.select().from(institutionalStaffMembers).where(and(eq(institutionalStaffMembers.userId, ctx.user.id), isNull(institutionalStaffMembers.removedAt))).orderBy(desc(institutionalStaffMembers.updatedAt)).limit(1),
+      db.select({ request: facilityMembershipRequests, facility: careFacilities })
+        .from(facilityMembershipRequests)
+        .innerJoin(careFacilities, eq(careFacilities.id, facilityMembershipRequests.careFacilityId))
+        .where(and(eq(facilityMembershipRequests.userId, ctx.user.id), eq(facilityMembershipRequests.status, "approved")))
+        .orderBy(desc(facilityMembershipRequests.updatedAt)).limit(1),
+      db.select().from(institutionalAccounts).where(eq(institutionalAccounts.userId, ctx.user.id)).orderBy(desc(institutionalAccounts.updatedAt)).limit(1),
+    ]);
+    const providerRow = provider[0];
+    const staffRow = staff[0];
+    const membershipRow = membership[0];
+    const institutionRow = institution[0] ?? (staffRow?.institutionalAccountId
+      ? (await db.select().from(institutionalAccounts).where(eq(institutionalAccounts.id, staffRow.institutionalAccountId)).limit(1))[0]
+      : undefined);
+    const [providerFacility, institutionFacility] = await Promise.all([
+      providerRow?.facilityId
+        ? db.select().from(careFacilities).where(eq(careFacilities.id, providerRow.facilityId)).limit(1)
+        : Promise.resolve([]),
+      institutionRow?.kmhflFacilityId
+        ? db.select().from(kmhflFacilities).where(eq(kmhflFacilities.id, institutionRow.kmhflFacilityId)).limit(1)
+        : Promise.resolve([]),
+    ]);
+    const providerFacilityRow = providerFacility[0];
+    const institutionFacilityRow = institutionFacility[0];
+    const staffCadre = staffRoleCadre(staffRow?.staffRole);
+    const resolved = resolveCommunityRegistrationPrefill({
+      account: user,
+      participant: profile,
+      provider: providerRow ? {
+        source: "provider_profile",
+        cadre: undefined,
+        institution: providerFacilityRow?.name ?? providerRow.facilityName,
+        county: providerFacilityRow?.county ?? providerRow.facilityRegion,
+        country: providerFacilityRow?.country ?? providerRow.facilityCountry,
+        affiliationStatus: providerRow.facilityId || providerRow.facilityName ? "self_declared" : null,
+        facilityId: providerFacilityRow?.id ?? providerRow.facilityId,
+        facilityCode: providerFacilityRow?.mflCode,
+      } : null,
+      membership: membershipRow ? {
+        source: "approved_membership",
+        cadre: staffCadre.cadre,
+        cadreOther: staffCadre.cadreOther,
+        institution: membershipRow.facility.name,
+        county: membershipRow.facility.county,
+        country: membershipRow.facility.country,
+        affiliationStatus: "self_declared",
+        facilityId: membershipRow.facility.id,
+        facilityCode: membershipRow.facility.mflCode,
+      } : staffRow ? {
+        source: "approved_membership",
+        cadre: staffCadre.cadre,
+        cadreOther: staffCadre.cadreOther,
+        affiliationStatus: null,
+      } : null,
+      institution: institutionRow ? {
+        source: "institution_account",
+        institution: institutionFacilityRow?.name ?? institutionRow.companyName,
+        county: institutionFacilityRow?.county,
+        country: institutionFacilityRow ? "Kenya" : null,
+        affiliationStatus: "self_declared",
+        kmhflFacilityId: institutionRow.kmhflFacilityId,
+        facilityCode: institutionFacilityRow?.code,
+      } : null,
+    });
+    return resolved;
   }),
   myUnclaimedRegistrations: protectedProcedure.query(async ({ ctx }) => {
     const db = dbOrThrow(await getDb());
