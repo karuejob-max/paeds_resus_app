@@ -919,44 +919,55 @@ export const communityRouter = router({
       const db = dbOrThrow(await getDb());
       const accountEmail = normalizeEmailForAuth(ctx.user.email ?? "");
       if (!accountEmail) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Add and verify an email address to your account before registering." });
-      const result = await db.transaction(async tx => {
+      const normalizedPhone = input.phone ? normalizeUserPhone({ mode: "intl", value: input.phone }) : null;
+      try {
+        const result = await db.transaction(async tx => {
         const [rowWithSession] = await tx.select().from(sessions).innerJoin(programmes, eq(programmes.id, sessions.programmeId)).where(and(eq(sessions.id, input.sessionId), eq(sessions.status, "scheduled"), eq(programmes.status, "published"))).limit(1);
         if (!rowWithSession) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found or no longer open." });
         const session = rowWithSession.codeReadyCommunitySessions;
-        const [existing] = await tx.select({ id: registrations.id }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), eq(registrations.userId, ctx.user.id), eq(registrations.status, "registered"))).limit(1);
-        if (existing) return { registrationId: existing.id, duplicate: true, joinUrl: session.meetUrl ?? null };
-        const [emailDuplicate] = await tx.select({ id: registrations.id }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), eq(registrations.normalizedEmail, accountEmail), eq(registrations.status, "registered"))).limit(1);
-        if (emailDuplicate) throw new TRPCError({ code: "CONFLICT", message: "This account email is already registered for this session." });
-        const profileStatus = input.institution ? "self_declared" : "not_provided";
-        const [created] = await tx.insert(registrations).values({
-          sessionId: input.sessionId, userId: ctx.user.id, fullName: input.fullName, email: ctx.user.email ?? accountEmail,
-          phone: input.phone ?? null, professionalCategory: input.professionalCategory, cadre: input.professionalCategory,
+        const [existing] = await tx.select({ id: registrations.id, status: registrations.status, calendarDeliveryGeneration: registrations.calendarDeliveryGeneration, programmeEnrollmentId: registrations.programmeEnrollmentId }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), eq(registrations.userId, ctx.user.id))).limit(1);
+        if (existing?.status === "registered") return { registrationId: existing.id, duplicate: true, joinUrl: session.meetUrl ?? null };
+        const identityConditions = [eq(registrations.normalizedEmail, accountEmail)];
+        if (normalizedPhone) identityConditions.push(eq(registrations.normalizedPhone, normalizedPhone));
+        const [identityDuplicate] = await tx.select({ id: registrations.id, userId: registrations.userId, status: registrations.status }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), or(...identityConditions))).limit(1);
+        if (identityDuplicate && identityDuplicate.userId !== ctx.user.id) throw new TRPCError({ code: "CONFLICT", message: "This email or phone number is already registered for this session." });
+        const profileStatus: "self_declared" | "not_provided" = input.institution ? "self_declared" : "not_provided";
+        const generation = Number(existing?.calendarDeliveryGeneration ?? 0) + 1;
+        const registrationValues = {
+          fullName: input.fullName, email: ctx.user.email ?? accountEmail, phone: input.phone ?? null,
+          professionalCategory: input.professionalCategory, cadre: input.professionalCategory,
           cadreOther: input.cadreOther ?? null, cadreTaxonomyVersion: COMMUNITY_CADRE_TAXONOMY_VERSION,
           kmhflFacilityId: null, facilityNameSnapshot: input.institution ?? null, facilityCountySnapshot: input.county ?? null,
-          affiliationStatusSnapshot: profileStatus, affiliationLabelSnapshot: input.institution ?? null, profileSource: "claimed_profile_review",
+          affiliationStatusSnapshot: profileStatus, affiliationLabelSnapshot: input.institution ?? null, profileSource: "claimed_profile_review" as const,
           county: input.county ?? "International", locationType: input.locationType, country: input.country, institution: input.institution ?? null,
-          promotionalConsent: input.promotionalConsent ? 1 : 0, normalizedEmail: accountEmail,
-          normalizedPhone: input.phone ? normalizeUserPhone({ mode: "intl", value: input.phone }) : null,
+          promotionalConsent: input.promotionalConsent ? 1 : 0, normalizedEmail: accountEmail, normalizedPhone,
           campaignSource: input.campaignSource, campaignMedium: input.campaignMedium, campaignName: input.campaignName,
           campaignTerm: input.campaignTerm, campaignContent: input.campaignContent, referralCode: input.referralCode,
-          emailVerificationStatus: "verified", emailVerifiedAt: new Date(), emailVerificationVersion: 1, calendarDeliveryGeneration: 1,
-        }).$returningId();
-        await tx.insert(attendance).values({ registrationId: created.id });
+          emailVerificationStatus: "verified" as const, emailVerifiedAt: new Date(), emailVerificationVersion: generation, calendarDeliveryGeneration: generation,
+        };
+        const [created] = existing ? [{ id: existing.id }] : await tx.insert(registrations).values({ sessionId: input.sessionId, userId: ctx.user.id, ...registrationValues }).$returningId();
+        const registrationId = created.id;
+        if (existing) {
+          await tx.update(registrations).set({ ...registrationValues, status: "registered" }).where(eq(registrations.id, existing.id));
+          await tx.update(attendance).set({ state: "registered" }).where(eq(attendance.registrationId, existing.id));
+        } else {
+          await tx.insert(attendance).values({ registrationId });
+        }
         const identityHmac = protectCommunityValue(accountEmail, process.env.COMMUNITY_VERIFICATION_SECRET ?? "account-email");
-        const [identity] = await tx.insert(emailIdentities).values({ registrationId: created.id, identityVersion: 1, normalizedEmail: accountEmail, emailHmac: identityHmac, verifiedAt: new Date(), deliveryGeneration: 1 }).$returningId();
+        const [identity] = await tx.insert(emailIdentities).values({ registrationId, identityVersion: generation, normalizedEmail: accountEmail, emailHmac: identityHmac, verifiedAt: new Date(), deliveryGeneration: generation }).$returningId();
         await tx.insert(emailIdentityEvents).values({ emailIdentityId: identity.id, eventType: "verified", occurredAt: new Date(), reason: "signed_in_account_confirmation" });
         const [mapping] = await tx.select().from(calendarMappings).where(and(eq(calendarMappings.sessionId, input.sessionId), eq(calendarMappings.isCurrent, 1), eq(calendarMappings.verificationStatus, "verified"))).limit(1);
-        if (mapping) await tx.insert(calendarInvitations).values({ registrationId: created.id, sessionId: input.sessionId, deliveryGeneration: 1, emailIdentityId: identity.id, recipientEmailHmac: identityHmac, calendarId: mapping.calendarId, calendarEventId: mapping.calendarEventId, mappingId: mapping.id, status: "pending" });
+        if (mapping) await tx.insert(calendarInvitations).values({ registrationId, sessionId: input.sessionId, deliveryGeneration: generation, emailIdentityId: identity.id, recipientEmailHmac: identityHmac, calendarId: mapping.calendarId, calendarEventId: mapping.calendarEventId, mappingId: mapping.id, status: "pending" });
         let series = null;
-        if (input.joinAllRemaining) {
+        if (input.joinAllRemaining && !existing?.programmeEnrollmentId) {
           const enrollmentId = await createCommunityProgrammeEnrollment(tx, {
             programmeId: session.programmeId,
-            sourceRegistrationId: created.id,
+            sourceRegistrationId: registrationId,
             userId: ctx.user.id,
             normalizedEmail: accountEmail,
             active: true,
           });
-          await tx.update(registrations).set({ programmeEnrollmentId: enrollmentId }).where(eq(registrations.id, created.id));
+          await tx.update(registrations).set({ programmeEnrollmentId: enrollmentId }).where(eq(registrations.id, registrationId));
           series = await activateCommunityProgrammeEnrollment(tx, enrollmentId);
         }
         await updateParticipantProfileOnDb(tx, {
@@ -966,10 +977,14 @@ export const communityRouter = router({
           county: input.county ?? null, affiliationStatus: profileStatus, affiliationLabel: input.institution ?? null,
         });
         await tx.update(users).set({ name: input.fullName, phone: input.phone ?? ctx.user.phone ?? null, cadre: input.professionalCategory, cadreOther: input.cadreOther ?? null }).where(eq(users.id, ctx.user.id));
-        return { registrationId: created.id, duplicate: false, joinUrl: session.meetUrl ?? null, calendarInvitationStatus: mapping ? "pending" : "pending_configuration", series };
-      });
+        return { registrationId, duplicate: false, reactivated: !!existing, joinUrl: session.meetUrl ?? null, calendarInvitationStatus: mapping ? "pending" : "pending_configuration", series };
+        });
       await trackEvent({ eventType: "community", eventName: "code_ready_community_signed_in_registration", eventData: { sessionId: input.sessionId }, sessionId: `community:${result.registrationId}` }).catch(() => {});
       return result;
+      } catch (error: any) {
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) throw new TRPCError({ code: "CONFLICT", message: "This account is already registered for this session. Refresh the page to see your registration." });
+        throw error;
+      }
     }),
   registerGuest: publicProcedure
     .input(
