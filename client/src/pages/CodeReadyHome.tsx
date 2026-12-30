@@ -22,36 +22,46 @@ export default function CodeReadyHome() {
   const me = trpc.codeReady.me.useQuery(undefined, { retry: false, enabled: open });
   const steps = trpc.codeReady.mySteps.useQuery(undefined, { retry: false, enabled: open });
   const offer = trpc.codeReady.switchOffer.useQuery(undefined, { retry: false, enabled: open });
+  const choose = trpc.codeReady.choosePathway.useMutation({ onSuccess: () => { void utils.codeReady.me.invalidate(); void utils.codeReady.mySteps.invalidate(); } });
 
   if (gate.isLoading) return <Spinner />;
   if (!open) return <NotFound />;
   if (me.isLoading || steps.isLoading || offer.isLoading) return <Spinner />;
-  if (!me.data) {
+  const data = me.data;
+  if (!data) return <Spinner />;
+  if (!data.enrolled) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 p-4">
         <h1 className="text-2xl font-semibold">Code Ready</h1>
-        <p className="text-sm text-muted-foreground">Paid Code Ready steps will appear here when your account is enrolled.</p>
+        <p className="text-sm text-muted-foreground">Choose one starting point. You keep one Paeds Resus account and one dashboard, and BLS-only can be upgraded to Code Ready later.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Card className="border-primary"><CardHeader><CardTitle className="text-base">Code Ready — recommended</CardTitle><CardDescription>BLS + ACLS training for KES 7,000, paid as you progress. Optional AHA BLS and ACLS eCards are selected later.</CardDescription></CardHeader><CardContent><Button disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Start Code Ready</Button></CardContent></Card>
+          <Card><CardHeader><CardTitle className="text-base">BLS only</CardTitle><CardDescription>BLS training plus AHA BLS eCard processing for KES 7,500 in three KES 2,500 payments.</CardDescription></CardHeader><CardContent><Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "bls_only" })}>Start BLS only</Button></CardContent></Card>
+        </div>
+        {choose.error ? <p className="text-sm text-destructive" role="alert">{choose.error.message}</p> : null}
         <p className="text-sm">Looking for the free public simulations? <a className="font-semibold underline" href="/code-ready-community">Open Code Ready Community</a>.</p>
       </div>
     );
   }
 
-  const data = me.data;
   const list = steps.data ?? [];
   // A NERP or IERP learner who has not switched cannot pay here, so the switch comes first.
   const switching = offer.data?.status === "available" || offer.data?.status === "check";
-  const input = { paidKes: data.paidKes, features: data.features, hasTeam: !!data.team, steps: list };
+  const input = { paidKes: data.paidKes, features: data.features, hasTeam: !!data.team, steps: list, pathway: data.pathway };
   const action = homeAction(input);
   const legacyPay = data.legacy?.pay ?? null;
   const payText = data.legacy ? legacyPay?.wording : data.nextStep;
+  const nextAmount = data.pathway === "bls_only" ? (data.paidKes < 7500 ? Math.min(2500, 7500 - data.paidKes) : 0) : undefined;
+  const payRange = legacyPay ?? (nextAmount ? { minKes: nextAmount, suggestedKes: nextAmount, balanceKes: data.totalKes - data.paidKes } : undefined);
   const payCard = payText ? (
-    <CodeReadyPayCard key={data.paidKes} nextStepText={payText} paidKes={data.paidKes} range={legacyPay ?? undefined}
+    <CodeReadyPayCard key={data.paidKes} nextStepText={payText} paidKes={data.paidKes} range={payRange}
       onPaid={() => { utils.codeReady.me.invalidate(); utils.codeReady.mySteps.invalidate(); }} />
   ) : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Code Ready</h1>
+      {data.pathway === "bls_only" ? <Card className="border-amber-300 bg-amber-50/50"><CardHeader><CardTitle className="text-base">BLS-only pathway</CardTitle><CardDescription>Three KES 2,500 payments cover BLS training and AHA BLS eCard processing. You can upgrade this same account to the recommended Code Ready BLS + ACLS pathway at any time.</CardDescription></CardHeader><CardContent><Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Upgrade to Code Ready</Button></CardContent></Card> : null}
       {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
 
       <section aria-label="Your next step" className="space-y-4">

@@ -2,10 +2,11 @@ import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   codeReadyEnrollments,
   codeReadyMpesaPayments,
+  codeReadyCardOrders,
   ierpProgramEnrollments,
   nerpOfferEnrollments,
 } from "../../drizzle/schema";
-import { CODE_READY_TOTAL_KES, nextStep } from "@shared/code-ready-pricing";
+import { BLS_ONLY_TOTAL_KES, CODE_READY_CARD_USD, CODE_READY_TOTAL_KES, nextBlsOnlyStep, nextStep } from "@shared/code-ready-pricing";
 import { movedPayment } from "@shared/code-ready-move";
 import { initiateStkPush, queryStk, validatePhoneNumber } from "../mpesa";
 import { reconcileCardOrder } from "./code-ready-cards";
@@ -32,11 +33,22 @@ async function isUnswitchedLearner(db: Db, userId: number): Promise<boolean> {
   return !!ierp;
 }
 
+async function ensureIncludedBlsCardProcessing(db: Db, userId: number) {
+  const [enrolment] = await db.select({ paidKes: codeReadyEnrollments.paidKes, pathway: codeReadyEnrollments.pathway })
+    .from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
+  if (!enrolment || enrolment.pathway !== "bls_only" || enrolment.paidKes < BLS_ONLY_TOTAL_KES) return;
+  const [existing] = await db.select({ id: codeReadyCardOrders.id }).from(codeReadyCardOrders)
+    .where(and(eq(codeReadyCardOrders.userId, userId), eq(codeReadyCardOrders.card, "bls"), eq(codeReadyCardOrders.amountKes, 0))).limit(1);
+  if (existing) return;
+  await db.insert(codeReadyCardOrders).values({ userId, card: "bls", usd: CODE_READY_CARD_USD.bls, amountKes: 0, status: "completed" });
+}
+
 function paymentRange(e: any) {
   const paidKes = e?.paidKes ?? 0;
   if (e?.movedAt) return movedPayment({ paidKes, keepsAclsCard: e.keepsAclsCard ?? true, openedStage: e.openedStage ?? 0 });
-  const step = nextStep(paidKes);
-  return step ? { minKes: step.amountKes, suggestedKes: step.amountKes, balanceKes: CODE_READY_TOTAL_KES - paidKes } : null;
+  const step = e?.pathway === "bls_only" ? nextBlsOnlyStep(paidKes) : nextStep(paidKes);
+  const total = e?.pathway === "bls_only" ? BLS_ONLY_TOTAL_KES : CODE_READY_TOTAL_KES;
+  return step ? { minKes: step.amountKes, suggestedKes: step.amountKes, balanceKes: total - paidKes } : null;
 }
 
 export async function startCodeReadyPayment(db: Db, userId: number, input: { phoneNumber: string; amountKes?: number }) {
@@ -62,7 +74,7 @@ export async function startCodeReadyPayment(db: Db, userId: number, input: { pho
     phoneNumber: input.phoneNumber,
     amount: amountKes,
     accountReference: `CODEREADY-${id}`,
-    transactionDesc: "Paeds Resus Code Ready",
+    transactionDesc: e?.pathway === "bls_only" ? "Paeds Resus BLS pathway" : "Paeds Resus Code Ready",
     orderId: `code-ready-${id}`,
   });
   if (!response.success || !response.checkoutRequestID) {
@@ -107,6 +119,7 @@ export async function reconcileCodeReadyMpesaPayment(
   }
   // A success can arrive after an earlier timeout marked the request failed: the money was taken, so credit it.
   await creditPayment(db, { userId: payment.userId, amountKes: payment.amountKes, kind: "mpesa", reference: `mpesa:${input.checkoutRequestId}`, note: input.mpesaReceiptNumber ?? undefined });
+  await ensureIncludedBlsCardProcessing(db, payment.userId);
   await db.update(codeReadyMpesaPayments).set({ status: "completed", mpesaReceiptNumber: input.mpesaReceiptNumber, failureReason: null }).where(eq(codeReadyMpesaPayments.id, payment.id));
   return { status: "completed" as const, duplicate: false, paymentId: payment.id as number };
 }

@@ -30,9 +30,12 @@ export default function CodeReadyLanding() {
       <header className="space-y-3 pt-4">
         <h1 className="text-3xl font-semibold">Code Ready</h1>
         {inviter.data ? <p className="rounded-md border bg-muted p-3 text-sm" role="status">{inviter.data.firstName} invited you to join {inviter.data.firstName}'s team.{inviter.data.teamSize > 1 ? ` ${inviter.data.teamSize - 1} ${inviter.data.teamSize - 1 === 1 ? "colleague is" : "colleagues are"} already in it.` : ""}</p> : null}
-        <p className="text-lg">BLS and ACLS training with your ward team.</p>
-        <p className="text-sm text-muted-foreground">The AHA videos and self-assessment are free, and your first step is KES 1,000.</p>
-        <Button asChild size="lg"><a href={ref && inviter.data ? `${START}?ref=${encodeURIComponent(ref)}` : START}>Start with KES 1,000</a></Button>
+        <p className="text-lg">Build the readiness to respond when your ward calls a code.</p>
+        <p className="text-sm text-muted-foreground">Code Ready is the recommended BLS + ACLS journey. Start with KES 1,000 and pay as you progress.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button asChild size="lg"><a href={ref && inviter.data ? `${START}?ref=${encodeURIComponent(ref)}` : START}>Start Code Ready</a></Button>
+          <Button asChild size="lg" variant="outline"><a href={START}>BLS only — KES 7,500</a></Button>
+        </div>
       </header>
 
       <section aria-labelledby="how-heading" className="space-y-2">
@@ -40,7 +43,7 @@ export default function CodeReadyLanding() {
         <CodeReadyHowItWorks />
       </section>
 
-      <p className="text-sm">You finish with a ResusPass: your record of the Paeds Resus courses you completed, valid 2 years, that anyone can check by QR code. The hands-on day is booked once 4 of your team have paid in full.</p>
+      <p className="text-sm">You finish with a ResusPass: your record of the Paeds Resus courses you completed, valid 2 years, that anyone can check by QR code. BLS-only learners follow three KES 2,500 stages and can upgrade to Code Ready without losing progress.</p>
 
       <details className="text-sm">
         <summary className="cursor-pointer font-medium">Want an AHA eCard too? (optional)</summary>

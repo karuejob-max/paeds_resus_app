@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   CODE_READY_LADDER,
+  BLS_ONLY_INSTALLMENT_KES,
+  BLS_ONLY_LADDER,
+  BLS_ONLY_TOTAL_KES,
+  blsOnlyStage,
+  blsOnlyUnlockedFeatures,
+  nextBlsOnlyStep,
   CODE_READY_LEGACY_TOTAL_WITH_CARD_KES,
   CODE_READY_PUBLIC_WORDING,
   canBookHandsOn,
@@ -50,6 +56,7 @@ describe("price list", () => {
   it("matches the approved list", () => {
     expect(list.bls_alone).toBe(3_000);
     expect(list.bls_with_card).toBe(6_510);
+    expect(list.bls_only).toBe(7_500);
     expect(list.code_ready).toBe(7_000);
     expect(list.add_on_bls).toBe(3_510);
     expect(list.add_on_acls).toBe(8_060);
@@ -76,6 +83,20 @@ describe("price list", () => {
 });
 
 describe("payment ladder", () => {
+  it("defines BLS-only as three KES 2,500 payments capped at KES 7,500", () => {
+    expect(BLS_ONLY_INSTALLMENT_KES).toBe(2_500);
+    expect(BLS_ONLY_TOTAL_KES).toBe(7_500);
+    expect(BLS_ONLY_LADDER.map((step) => step.cumulativeKes)).toEqual([2_500, 5_000, 7_500]);
+    expect(nextBlsOnlyStep(0)?.amountKes).toBe(2_500);
+    expect(nextBlsOnlyStep(2_500)?.amountKes).toBe(2_500);
+    expect(nextBlsOnlyStep(7_500)).toBeNull();
+    expect(blsOnlyStage(7_499)).toBe(2);
+    expect(blsOnlyStage(7_500)).toBe(3);
+    expect(blsOnlyUnlockedFeatures(2_500)).toEqual(["bls_coursework"]);
+    expect(blsOnlyUnlockedFeatures(5_000)).toEqual(["bls_coursework", "bls_simulations"]);
+    expect(blsOnlyUnlockedFeatures(7_500)).toContain("hands_on_booking");
+  });
+
   it("adds up to 7,000 in four steps of 1,000, 2,000, 2,000 and 2,000", () => {
     expect(CODE_READY_LADDER.map((step) => step.paymentKes)).toEqual([1_000, 2_000, 2_000, 2_000]);
     expect(CODE_READY_LADDER.map((step) => step.cumulativeKes)).toEqual([1_000, 3_000, 5_000, 7_000]);

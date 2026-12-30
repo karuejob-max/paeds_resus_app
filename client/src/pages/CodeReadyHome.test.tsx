@@ -20,12 +20,13 @@ vi.mock("@/lib/trpc", () => ({
       me: { useQuery: vi.fn() },
       mySteps: { useQuery: vi.fn(() => ({ data: [], isLoading: false })) },
       switchOffer: { useQuery: vi.fn() },
+      choosePathway: { useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null })) },
     },
   },
 }));
 
 const set = (fn: unknown, data: unknown) => vi.mocked(fn as () => unknown).mockReturnValue({ data, isLoading: false } as never);
-const me = { paidKes: 0, features: [], nextStep: "KES 1,000 starts your BLS.", team: null, teamLine: null, legacy: null };
+const me = { enrolled: true, pathway: "code_ready", totalKes: 7000, paidKes: 0, features: [], nextStep: "KES 1,000 starts your BLS.", team: null, teamLine: null, legacy: null };
 
 describe("Code Ready pages", () => {
   beforeEach(() => {
@@ -48,7 +49,7 @@ describe("Code Ready pages", () => {
   });
 
   it("keeps a standalone free community entry visible for an account without paid Code Ready", () => {
-    set(trpc.codeReady.me.useQuery, undefined);
+    set(trpc.codeReady.me.useQuery, { enrolled: false });
     render(<CodeReadyHome />);
     expect(screen.getByText(/free public simulations/i)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open Code Ready Community" }).getAttribute("href")).toBe("/code-ready-community");
@@ -64,6 +65,6 @@ describe("Code Ready pages", () => {
   it("lists the four steps on the public page", () => {
     render(<CodeReadyLanding />);
     expect(screen.getByText(/Join your team and start BLS/)).toBeTruthy();
-    expect(screen.getAllByText("Start with KES 1,000").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Start with KES 1,000/).length).toBeGreaterThan(0);
   });
 });
