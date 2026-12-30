@@ -1472,7 +1472,12 @@ export const coursesRouter = router({
           const blsEnrollment = await database
             .select({ id: enrollments.id, cognitiveComplete: enrollments.cognitiveModulesComplete })
             .from(enrollments)
-            .where(and(eq(enrollments.userId, ctx.user.id), eq(enrollments.programType, 'bls')))
+            .where(and(
+              eq(enrollments.userId, ctx.user.id),
+              eq(enrollments.programType, 'bls'),
+              eq(enrollments.cognitiveModulesComplete, true),
+              ne(enrollments.enrollmentStatus, 'cancelled'),
+            ))
             .limit(1);
           if (blsEnrollment.length === 0 || !blsEnrollment[0].cognitiveComplete) {
             return {

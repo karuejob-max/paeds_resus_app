@@ -318,10 +318,14 @@ async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number): Promis
   const rows = await db
     .select({ cognitiveModulesComplete: enrollments.cognitiveModulesComplete })
     .from(enrollments)
-    .where(and(eq(enrollments.userId, userId), eq(enrollments.programType, "bls"), ne(enrollments.enrollmentStatus, "cancelled")))
-    .orderBy(desc(enrollments.createdAt))
+    .where(and(
+      eq(enrollments.userId, userId),
+      eq(enrollments.programType, "bls"),
+      ne(enrollments.enrollmentStatus, "cancelled"),
+      eq(enrollments.cognitiveModulesComplete, true),
+    ))
     .limit(1);
-  return !!rows[0]?.cognitiveModulesComplete;
+  return rows.length > 0;
 }
 
 /** Existing cognitive completion is a review entitlement, even if the original
