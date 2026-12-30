@@ -11268,6 +11268,8 @@ export const codeReadyEnrollments = mysqlTable(
     userId: int("userId").notNull(),
     paidKes: int("paidKes").default(0).notNull(),
     source: mysqlEnum("source", ["direct", "nerp", "ierp", "admin"]).default("direct").notNull(),
+    /** The learner's commercial journey. Existing learners remain on the full Code Ready pathway. */
+    pathway: mysqlEnum("pathway", ["code_ready", "bls_only"]).default("code_ready").notNull(),
     pendingTeamId: int("pendingTeamId"),
     /** Stage 3 (migration 0227): the furthest ladder stage a NERP or IERP learner already had open. Never goes down. */
     openedStage: int("openedStage").default(0).notNull(),

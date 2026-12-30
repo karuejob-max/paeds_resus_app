@@ -51,7 +51,7 @@ import {
 } from "../lib/code-ready-handson";
 import { publicTeamReadiness, teamReadinessFor } from "../lib/code-ready-readiness";
 import { canChooseCard, CARD_CHOICE_MESSAGES, movedPayment } from "@shared/code-ready-move";
-import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
+import { BLS_ONLY_TOTAL_KES, CODE_READY_TOTAL_KES, paidStage, unlockedFeatures, blsOnlyStage, blsOnlyUnlockedFeatures, nextBlsOnlyStep, nextStep, moveLegacyLearner } from "@shared/code-ready-pricing";
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
 import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_ROLES, teamRoomScenarios } from "@shared/acls-team-room";
 import type { AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
@@ -126,7 +126,8 @@ export const codeReadyRouter = router({
     if (enrolment?.movedAt && (await carryNewMoney(db, ctx.user.id))) enrolment = await read();
     const paidKes = enrolment?.paidKes ?? 0;
     const openedStage = enrolment?.openedStage ?? 0;
-    const bridgeEligible = !!enrolment && (paidKes >= 1000 || openedStage >= 1);
+    const pathway = enrolment?.pathway ?? "code_ready";
+    const bridgeEligible = pathway === "code_ready" && !!enrolment && (paidKes >= 1000 || openedStage >= 1);
     const [bridge] = bridgeEligible
       ? await db.select().from(codeReadyAclsBridges).where(eq(codeReadyAclsBridges.userId, ctx.user.id)).limit(1)
       : [];
@@ -138,14 +139,19 @@ export const codeReadyRouter = router({
       ? { from: enrolment.movedFrom, keepsAclsCard: enrolment.keepsAclsCard ?? true, cardBought: !!enrolment.aclsCardBoughtAt, pay: movedPayment({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, openedStage }), ...moveLegacyLearner({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, alreadyOpenedStage: openedStage }) }
       : null;
     const team = await myTeamView(db, ctx.user.id);
-    const features = unlockedFeatures(paidKes, { alreadyOpenedStage: openedStage, cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
+    const features = pathway === "bls_only"
+      ? blsOnlyUnlockedFeatures(paidKes)
+      : unlockedFeatures(paidKes, { alreadyOpenedStage: openedStage, cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
     return {
+      enrolled: !!enrolment,
       paidKes,
+      pathway,
+      totalKes: pathway === "bls_only" ? BLS_ONLY_TOTAL_KES : CODE_READY_TOTAL_KES,
       sponsoredBy,
-      stage: Math.max(paidStage(paidKes), openedStage),
+      stage: pathway === "bls_only" ? blsOnlyStage(paidKes) : Math.max(paidStage(paidKes), openedStage),
       legacy,
       features,
-      nextStep: nextStep(paidKes)?.wording ?? null,
+      nextStep: pathway === "bls_only" ? nextBlsOnlyStep(paidKes)?.wording ?? null : nextStep(paidKes)?.wording ?? null,
       aclsBridge: bridgeEligible ? {
         passMark: ACLS_BRIDGE_PASS_MARK,
         unlimitedAttempts: true,
@@ -290,6 +296,28 @@ export const codeReadyRouter = router({
 
   /** The public page and the signed-in home. CODE_READY_PAGES_OPEN=false hides them again. */
   pagesOpen: publicProcedure.query(({ ctx }) => ({ open: process.env.CODE_READY_PAGES_OPEN !== "false" || ctx.user?.role === "admin" })),
+
+  /** Selects the learner's journey once; both journeys keep the same account, ledger and dashboard. */
+  choosePathway: learnerProcedure
+    .input(z.object({ pathway: z.enum(["code_ready", "bls_only"]) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const [existing] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1);
+      if (existing?.pathway === "bls_only" && input.pathway === "code_ready") {
+        await db.update(codeReadyEnrollments).set({ pathway: "code_ready" }).where(eq(codeReadyEnrollments.id, existing.id));
+        return { pathway: "code_ready" as const, upgraded: true as const };
+      }
+      if (existing?.paidKes || existing?.openedStage) {
+        if (existing.pathway !== input.pathway) throw new TRPCError({ code: "CONFLICT", message: "Your pathway cannot be changed after payment or access has opened. BLS-only can only be upgraded to Code Ready." });
+        return { pathway: existing.pathway };
+      }
+      if (!existing) {
+        await db.insert(codeReadyEnrollments).values({ userId: ctx.user.id, source: "direct", pathway: input.pathway });
+      } else {
+        await db.update(codeReadyEnrollments).set({ pathway: input.pathway }).where(eq(codeReadyEnrollments.id, existing.id));
+      }
+      return { pathway: input.pathway };
+    }),
 
   /** Which closed programmes this visitor is already in, so their old pages keep working for them. */
   oldProgrammes: publicProcedure.query(async ({ ctx }) => {

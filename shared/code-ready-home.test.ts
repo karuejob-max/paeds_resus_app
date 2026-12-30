@@ -8,6 +8,17 @@ const at = (paidKes: number, hasTeam: boolean, doneCount: number) =>
   homeAction({ paidKes, features: unlockedFeatures(paidKes), hasTeam, steps: steps(doneCount) });
 
 describe("Code Ready home", () => {
+  it("lets BLS-only learners progress without a team", () => {
+    const blsSteps = [
+      { key: "bls-course", label: "BLS coursework", done: true, href: "/bls" },
+      { key: "bls-sims", label: "BLS simulations", done: false, href: "/sims" },
+      { key: "hands-on", label: "BLS hands-on day", done: false, href: "/hands-on" },
+      { key: "bls-exam", label: "BLS final exam", done: false, href: "/exam" },
+    ];
+    expect(homeAction({ pathway: "bls_only", paidKes: 5000, features: ["bls_coursework", "bls_simulations"], hasTeam: false, steps: blsSteps })).toMatchObject({ kind: "step", step: { key: "bls-sims" } });
+    expect(homeProgress({ pathway: "bls_only", hasTeam: false, steps: blsSteps }).map((s) => s.label)).toEqual(["BLS coursework", "BLS simulations", "Hands-on and AHA BLS eCard"]);
+  });
+
   it("asks for the first payment before anything else", () => {
     expect(at(0, false, 0)).toEqual({ kind: "pay" });
   });

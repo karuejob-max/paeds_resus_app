@@ -332,7 +332,7 @@ export async function adminHandsOnOverview(db: Db) {
 
 /** Numbers a learner needs for "what next": payments and the team's day. */
 export async function learnerSteps(db: Db, userId: number) {
-  const [enrol] = await db.select({ paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
+  const [enrol] = await db.select({ paidKes: codeReadyEnrollments.paidKes, pathway: codeReadyEnrollments.pathway }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   if (!enrol) return [];
   const rows = await db.execute(sql`SELECT programType, cognitiveModulesComplete AS cognitive, practicalSkillsSignedOff AS signed, elearningProofVerifiedAt AS proof, elearningProofSubmittedAt AS proofSent
     FROM enrollments WHERE userId = ${userId} AND programType IN ('bls','acls') ORDER BY id`);
@@ -340,7 +340,8 @@ export async function learnerSteps(db: Db, userId: number) {
   const course = (p: string) => ((rows as any)[0] as any[]).filter((r) => r.programType === p).pop();
   const passed = new Set(((exams as any)[0] as any[]).map((r) => r.programType));
   const out: { key: string; label: string; done: boolean; href: string }[] = [];
-  for (const p of ["bls", "acls"] as const) {
+  const courses: Array<"bls" | "acls"> = enrol.pathway === "bls_only" ? ["bls"] : ["bls", "acls"];
+  for (const p of courses) {
     const c = course(p);
     const P = p.toUpperCase();
     out.push({ key: `${p}-course`, label: `${P} coursework`, done: !!c?.cognitive, href: `/micro-course/${p}?programType=${p}` });
@@ -348,7 +349,7 @@ export async function learnerSteps(db: Db, userId: number) {
     if (p === "acls") out.push({ key: "prework", label: c?.proofSent && !c?.proof ? "AHA prework: sent, waiting for review" : "AHA prework: videos, self-assessment, then upload your score", done: !!c?.proof, href: "/code-ready/aha-proof" });
     out.push({ key: `${p}-sims`, label: `${P} online simulations`, done: await simulationsDone(db, userId, p, null), href: `/simulation-hub?pathway=${p}&view=missions` });
   }
-  out.push({ key: "hands-on", label: "Hands-on day", done: !!course("bls")?.signed && !!course("acls")?.signed, href: "/code-ready/team" });
-  for (const p of ["bls", "acls"] as const) out.push({ key: `${p}-exam`, label: `${p.toUpperCase()} final exam`, done: passed.has(p), href: `/life-support-exam/${p}` });
+  out.push({ key: "hands-on", label: enrol.pathway === "bls_only" ? "BLS hands-on day" : "Hands-on day", done: enrol.pathway === "bls_only" ? !!course("bls")?.signed : !!course("bls")?.signed && !!course("acls")?.signed, href: "/code-ready/team" });
+  for (const p of courses) out.push({ key: `${p}-exam`, label: `${p.toUpperCase()} final exam`, done: passed.has(p), href: `/life-support-exam/${p}` });
   return out;
 }

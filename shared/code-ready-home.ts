@@ -11,6 +11,7 @@ export type HomeInput = {
   features: readonly CodeReadyFeature[];
   hasTeam: boolean;
   steps: readonly HomeStep[];
+  pathway?: "code_ready" | "bls_only";
 };
 
 export type HomeAction =
@@ -20,7 +21,7 @@ export type HomeAction =
   | { kind: "done" };
 
 /** The order a learner works in. Each step waits for the feature its payment opens. */
-const STEP_ORDER: readonly [string, CodeReadyFeature][] = [
+const CODE_READY_STEP_ORDER: readonly [string, CodeReadyFeature][] = [
   ["bls-course", "bls_coursework"],
   ["bls-sims", "bls_simulations"],
   ["acls-course", "acls_coursework"],
@@ -32,11 +33,18 @@ const STEP_ORDER: readonly [string, CodeReadyFeature][] = [
   ["acls-exam", "final_exam"],
 ];
 
-export function homeAction({ paidKes, features, hasTeam, steps }: HomeInput): HomeAction {
+const BLS_ONLY_STEP_ORDER: readonly [string, CodeReadyFeature][] = [
+  ["bls-course", "bls_coursework"],
+  ["bls-sims", "bls_simulations"],
+  ["hands-on", "hands_on_booking"],
+  ["bls-exam", "final_exam"],
+];
+
+export function homeAction({ paidKes, features, hasTeam, steps, pathway = "code_ready" }: HomeInput): HomeAction {
   const open = new Set(features);
-  if (!open.has("join_cohort") && paidKes < 1_000) return { kind: "pay" };
-  if (!hasTeam) return { kind: "team" };
-  for (const [key, feature] of STEP_ORDER) {
+  if (pathway === "code_ready" && !open.has("join_cohort") && paidKes < 1_000) return { kind: "pay" };
+  if (pathway === "code_ready" && !hasTeam) return { kind: "team" };
+  for (const [key, feature] of pathway === "bls_only" ? BLS_ONLY_STEP_ORDER : CODE_READY_STEP_ORDER) {
     const step = steps.find((s) => s.key === key);
     if (!step || step.done) continue;
     return open.has(feature) ? { kind: "step", step } : { kind: "pay" };
@@ -55,8 +63,17 @@ const STAGES: readonly [string, readonly string[]][] = [
   ["ResusPass", ["bls-exam", "acls-exam"]],
 ];
 
-export function homeProgress({ hasTeam, steps }: Pick<HomeInput, "hasTeam" | "steps">): HomeStage[] {
+export function homeProgress({ hasTeam, steps, pathway = "code_ready" }: Pick<HomeInput, "hasTeam" | "steps" | "pathway">): HomeStage[] {
   const done = new Map(steps.map((s) => [s.key, s.done]));
+  if (pathway === "bls_only") {
+    const stages = [
+      { label: "BLS coursework", done: done.get("bls-course") === true },
+      { label: "BLS simulations", done: done.get("bls-sims") === true },
+      { label: "Hands-on and AHA BLS eCard", done: done.get("hands-on") === true && done.get("bls-exam") === true },
+    ];
+    const current = stages.findIndex((s) => !s.done);
+    return stages.map((s, i) => ({ ...s, current: i === current }));
+  }
   const stages = [{ label: "Team", done: hasTeam }, ...STAGES.map(([label, keys]) => ({ label, done: keys.every((k) => done.get(k) === true) }))];
   const current = stages.findIndex((s) => !s.done);
   return stages.map((s, i) => ({ ...s, current: i === current }));

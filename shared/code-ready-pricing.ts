@@ -29,6 +29,9 @@ export const CODE_READY_AHA_ACTUAL_COST_KES_AT_REFERENCE: Record<CodeReadyCard, 
 
 export const CODE_READY_BLS_ALONE_KES = 3_000;
 export const CODE_READY_TOTAL_KES = 7_000;
+/** BLS-only is a standalone professional pathway and includes the AHA BLS eCard. */
+export const BLS_ONLY_TOTAL_KES = 7_500;
+export const BLS_ONLY_INSTALLMENT_KES = 2_500;
 /** Paid to the instructor who runs the hands-on day, from the 7,000. */
 export const CODE_READY_INSTRUCTOR_PAY_KES = 1_500;
 
@@ -68,6 +71,7 @@ export function codeReadyPriceList(
   const lines: CodeReadyPriceLine[] = [
     { key: "bls_alone", label: "Paeds Resus BLS alone", priceKes: CODE_READY_BLS_ALONE_KES },
     { key: "bls_with_card", label: "Paeds Resus BLS with the AHA BLS card", priceKes: CODE_READY_BLS_ALONE_KES + bls },
+    { key: "bls_only", label: "BLS-only pathway with AHA BLS eCard processing", priceKes: BLS_ONLY_TOTAL_KES },
     { key: "code_ready", label: "Code Ready (BLS and ACLS)", priceKes: CODE_READY_TOTAL_KES },
     { key: "add_on_bls", label: "AHA BLS card add-on", priceKes: bls },
     { key: "add_on_acls", label: "AHA ACLS card add-on", priceKes: acls },
@@ -142,6 +146,32 @@ export const CODE_READY_LADDER: readonly CodeReadyStage[] = [
     nextStepWording: "Next: KES 2,000 opens your hands-on day, the final exam and your ResusPass.",
   },
 ];
+
+export const BLS_ONLY_LADDER = [
+  { stage: 1, paymentKes: BLS_ONLY_INSTALLMENT_KES, cumulativeKes: 2_500, title: "BLS coursework", opens: ["bls_coursework"] as const, nextStepWording: "KES 2,500 starts your BLS coursework." },
+  { stage: 2, paymentKes: BLS_ONLY_INSTALLMENT_KES, cumulativeKes: 5_000, title: "BLS simulation practice", opens: ["bls_simulations"] as const, nextStepWording: "Next: KES 2,500 opens BLS simulation practice." },
+  { stage: 3, paymentKes: BLS_ONLY_INSTALLMENT_KES, cumulativeKes: 7_500, title: "BLS hands-on training and AHA eCard", opens: ["hands_on_booking", "final_exam", "resuspass"] as const, nextStepWording: "Next: KES 2,500 confirms hands-on training and AHA BLS eCard processing." },
+] as const;
+
+export function blsOnlyStage(totalPaidKes: number): 0 | 1 | 2 | 3 {
+  const paid = Math.max(0, Number(totalPaidKes) || 0);
+  let reached: 0 | 1 | 2 | 3 = 0;
+  for (const step of BLS_ONLY_LADDER) if (paid + 0.005 >= step.cumulativeKes) reached = step.stage as 1 | 2 | 3;
+  return reached;
+}
+
+export function nextBlsOnlyStep(totalPaidKes: number) {
+  const paid = Math.max(0, Number(totalPaidKes) || 0);
+  const step = BLS_ONLY_LADDER.find(candidate => candidate.cumulativeKes > paid + 0.005);
+  if (!step) return null;
+  const amountKes = Math.round(step.cumulativeKes - paid);
+  return { stage: step.stage, amountKes, title: step.title, wording: amountKes === step.paymentKes ? step.nextStepWording : step.nextStepWording.replace(`KES ${step.paymentKes.toLocaleString("en-US")}`, `KES ${amountKes.toLocaleString("en-US")}`) };
+}
+
+export function blsOnlyUnlockedFeatures(totalPaidKes: number): CodeReadyFeature[] {
+  const paid = Math.max(0, Number(totalPaidKes) || 0);
+  return BLS_ONLY_LADDER.filter(step => paid + 0.005 >= step.cumulativeKes).flatMap(step => [...step.opens]);
+}
 
 export const CODE_READY_PUBLIC_WORDING = "Get your team Code Ready, starting with KES 1,000. KES 7,000 in total, paid as you go.";
 export const CODE_READY_SHARE_PROMPT = "Bring a colleague into your team";
