@@ -328,7 +328,7 @@ function Sessions({ isOrganiser }: { isOrganiser: boolean }) {
   });
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Team simulations</CardTitle><CardDescription>Your team's room is private to your team.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-base">Team sessions</CardTitle><CardDescription>Optional collaborative sessions for your team. Your team's room is private to your team.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {isOrganiser ? (
           <div className="flex flex-wrap items-end gap-2">

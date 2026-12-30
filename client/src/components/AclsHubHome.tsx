@@ -45,7 +45,7 @@ export function AclsHubHome({ phase2Status, onPlay: playScenario, onMegacode: st
   return <div className="space-y-4" data-testid="acls-hub-home">
     {lock && <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 p-4 text-amber-50" role="status" data-testid="acls-sim-locked">
       <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">ACLS simulations</p>
-      <p className="mt-1 text-lg font-semibold text-white">Your team simulations are one step away</p>
+      <p className="mt-1 text-lg font-semibold text-white">Your ACLS simulation practice is one step away</p>
       <p className="text-sm">{lock.message} Everything you have done so far is kept.</p>
       <a href="/code-ready/home" className="mt-3 inline-flex min-h-11 items-center rounded-md bg-amber-300 px-4 text-sm font-semibold text-slate-950 hover:bg-amber-200">Go to my Code Ready steps</a>
     </div>}

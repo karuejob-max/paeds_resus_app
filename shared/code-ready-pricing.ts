@@ -132,9 +132,9 @@ export const CODE_READY_LADDER: readonly CodeReadyStage[] = [
     nextStepWording: "Next: KES 2,000 opens ACLS with your team.",
   },
   {
-    stage: 3, paymentKes: 2_000, cumulativeKes: 5_000, title: "ACLS team simulations",
+    stage: 3, paymentKes: 2_000, cumulativeKes: 5_000, title: "ACLS simulation practice",
     opens: ["acls_team_simulations"],
-    nextStepWording: "Next: KES 2,000 opens the ACLS team simulations.",
+    nextStepWording: "Next: KES 2,000 opens ACLS simulation practice, including self-paced scenarios and team sessions.",
   },
   {
     stage: 4, paymentKes: 2_000, cumulativeKes: 7_000, title: "Hands-on day, final exam and ResusPass",
