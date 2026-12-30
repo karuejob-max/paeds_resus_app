@@ -67,12 +67,9 @@ export default function CodeReadyHome() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Code Ready</h1>
       {data.reconciliation?.financiallyAmbiguous ? <ReconciliationReviewCard /> : data.legacy ? <LegacyAgreementSummary /> : null}
-      {data.pathway === "bls_only" ? <Card className="border-amber-300 bg-amber-50/50"><CardHeader><CardTitle className="text-base">BLS-only pathway</CardTitle><CardDescription>Three KES 2,500 payments cover BLS training and AHA BLS eCard processing. You can upgrade this same account to the recommended Code Ready BLS + ACLS pathway at any time.</CardDescription></CardHeader><CardContent><Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Upgrade to Code Ready</Button></CardContent></Card> : null}
-      {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
-      <TeamBenefitBanner rewards={data.rewards} />
       {paymentBeforeAction ? <section aria-label="Your next required payment">{paymentBeforeAction}</section> : null}
 
-      <section aria-label="Your next step" className="space-y-4">
+      <section aria-label="Your next step" data-testid="next-step-section" className="space-y-4">
         {switching ? <CodeReadySwitchCard /> : action.kind === "pay" ? payCard : action.kind === "team" ? (
           <Next title="Share your link" detail="Everyone who joins through your link is in your team. Send it to your colleagues." href="/code-ready/team" cta="Open your team" />
         ) : action.kind === "step" ? (
@@ -81,8 +78,6 @@ export default function CodeReadyHome() {
           <Next title="Your steps are done" detail="Your ResusPass shows what you hold and when it expires." href="/resuspass" cta="Open my ResusPass" />
         )}
       </section>
-
-      {data.aclsBridge ? <AclsBridgeCard bridge={data.aclsBridge} onSaved={() => { void utils.codeReady.me.invalidate(); }} /> : null}
 
       <ol aria-label="Your progress" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
         {homeProgress(input).map((s) => (
@@ -93,8 +88,22 @@ export default function CodeReadyHome() {
         ))}
       </ol>
 
+      {data.pathway === "bls_only" ? <details className="rounded-lg border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-medium">BLS-only pathway details</summary>
+        <div className="mt-3 space-y-3 text-sm">
+          <p>Three KES 2,500 payments cover BLS training and AHA BLS eCard processing. You can upgrade this same account to the recommended Code Ready BLS + ACLS pathway at any time.</p>
+          <Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Upgrade to Code Ready</Button>
+        </div>
+      </details> : null}
+      {data.sponsoredBy ? <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p> : null}
+      <details className="rounded-lg border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-medium">Team support and rewards</summary>
+        <div className="mt-3"><TeamBenefitBanner rewards={data.rewards} /></div>
+      </details>
       {data.team ? (
-        <Card>
+        <details className="rounded-lg border bg-card p-3">
+          <summary className="cursor-pointer text-sm font-medium">Team and sessions</summary>
+          <Card className="mt-3">
           <CardHeader>
             <CardTitle className="text-base">{data.team.team.name}</CardTitle>
             <CardDescription>{data.teamLine}</CardDescription>
@@ -102,15 +111,17 @@ export default function CodeReadyHome() {
           <CardContent>
             <div className="flex flex-wrap gap-2"><Button asChild variant="outline"><a href="/code-ready/team">Team, sessions and invite link</a></Button><Button asChild variant="outline"><a href="/code-ready/board">Ward board</a></Button></div>
           </CardContent>
-        </Card>
+          </Card>
+        </details>
       ) : null}
       <details className="rounded-lg border bg-card p-3">
         <summary className="cursor-pointer text-sm font-medium">How Code Ready works</summary>
         <div className="mt-3"><CodeReadyHowItWorks showTotal={false} /></div>
       </details>
       <details className="rounded-lg border bg-card p-3">
-        <summary className="cursor-pointer text-sm font-medium">All my steps, ResusPass and AHA eCards</summary>
+        <summary className="cursor-pointer text-sm font-medium">All steps, evidence, ResusPass and AHA eCards</summary>
         <div className="mt-3 space-y-4">
+          {data.aclsBridge ? <AclsBridgeCard bridge={data.aclsBridge} onSaved={() => { void utils.codeReady.me.invalidate(); }} /> : null}
           <CodeReadyStepsCard />
           {data.team && !(action.kind === "step" && action.step.key === "hands-on") ? <CodeReadyHandsOnCard /> : null}
           <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
