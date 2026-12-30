@@ -62,7 +62,7 @@ export function CodeReadySwitchCard() {
         <CardDescription>You have paid {kes(data.paidKes)}. All of it counts, and nothing you have open closes.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p>Code Ready adds your ward team, team simulations, the hands-on day and your ResusPass.</p>
+        <p>Code Ready adds your ward team, self-paced simulation practice, optional team sessions, the hands-on day and your ResusPass.</p>
         <fieldset className="space-y-2">
           <legend className="sr-only">AHA ACLS eCard</legend>
           {option(true, "Keep the AHA ACLS eCard", data.keep.owedKes)}

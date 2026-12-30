@@ -28,7 +28,7 @@ const INDIVIDUAL_PRODUCTS = [
   },
   {
     title: "Code Ready",
-    body: "BLS and ACLS for ward teams, with team simulations, a hands-on day and the ResusPass.",
+    body: "BLS and ACLS for ward teams, with self-paced simulation practice, optional team sessions, a hands-on day and the ResusPass.",
     href: "/code-ready",
   },
   {

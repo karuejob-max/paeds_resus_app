@@ -47,10 +47,10 @@ describe("AclsHubHome", () => {
     expect(await screen.findByTestId("team-room")).toBeTruthy();
   });
   it("shows the Code Ready lock and starts nothing until the third step is paid", () => {
-    data.access = { locked: true, message: "Next: KES 2,000 opens the ACLS team simulations.", paidKes: 3000 };
+    data.access = { locked: true, message: "Next: KES 2,000 opens ACLS simulation practice, including self-paced scenarios and team sessions.", paidKes: 3000 };
     const onPlay = vi.fn(); const onMegacode = vi.fn();
     render(<AclsHubHome phase2Status={undefined as never} onPlay={onPlay} onMegacode={onMegacode} />);
-    expect(screen.getByTestId("acls-sim-locked").textContent).toContain("KES 2,000 opens the ACLS team simulations");
+    expect(screen.getByTestId("acls-sim-locked").textContent).toContain("KES 2,000 opens ACLS simulation practice");
     expect(screen.getByRole("link", { name: "Go to my Code Ready steps" }).getAttribute("href")).toBe("/code-ready/home");
     fireEvent.click(screen.getByRole("button", { name: /Start now/ }));
     expect(onPlay).not.toHaveBeenCalled();

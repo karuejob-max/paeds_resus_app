@@ -93,7 +93,7 @@ export const PUBLIC_RESOURCES: PublicResource[] = [
     publishedAt: "2026-12-05",
     body: [
       "Nurses are the backbone of health care in Kenya, and in many emergencies a nurse is the first responder. A good emergency-readiness pathway for nurses should combine structured learning, practice with a team, practical assessment and clear evidence of progress, not a single online quiz.",
-      "Code Ready is designed this way. You start with KES 1,000 and pay as you go, KES 7,000 in total. Your team works through BLS and ACLS coursework and team simulations, then one hands-on day where you work.",
+      "Code Ready is designed this way. You start with KES 1,000 and pay as you go, KES 7,000 in total. You work through BLS and ACLS coursework and self-paced simulation practice, with optional team sessions, then one hands-on day where you work.",
       "To begin, create your account, pay the first step and start or join a team. An AHA eCard is an optional extra.",
       "Check your employer and licensing body requirements before you enrol. Certificates support your readiness and record; they do not replace local clinical governance or supervision.",
     ],
@@ -108,7 +108,7 @@ export const PUBLIC_RESOURCES: PublicResource[] = [
     publishedAt: "2026-12-05",
     body: [
       "Internship is often when a doctor first carries real responsibility in an emergency. Preparing early, with named roles and repeated team practice, makes that first code less frightening and care more reliable.",
-      "Code Ready builds a practical pathway: online coursework, role-based team simulations and one hands-on day. You start with KES 1,000 and pay as you go, KES 7,000 in total.",
+      "Code Ready builds a practical pathway: online coursework, self-paced simulation practice, optional role-based team sessions and one hands-on day. You start with KES 1,000 and pay as you go, KES 7,000 in total.",
       "Create your account, start or join a team with colleagues and work through the coursework, because practising your role beside others is where confidence grows.",
       "Always follow your hospital protocols and supervision. Readiness training supports you; it does not replace senior judgement.",
     ],

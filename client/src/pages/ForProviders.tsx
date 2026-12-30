@@ -65,7 +65,7 @@ const INDIVIDUAL_PRODUCTS = [
   {
     title: "Code Ready",
     eyebrow: "For your ward team",
-    body: "BLS and ACLS with the colleagues you work with: coursework, team simulations, one hands-on day and your ResusPass.",
+    body: "BLS and ACLS with the colleagues you work with: coursework, self-paced simulation practice, optional team sessions, one hands-on day and your ResusPass.",
     tagline: "Don't just shout for help. Be the help.",
     supporting: "Paid as you go by M-Pesa. An AHA eCard is an optional extra.",
     price: "Start with KES 1,000. KES 7,000 in total.",

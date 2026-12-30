@@ -97,7 +97,7 @@ describe("payment ladder", () => {
     expect(unlockedFeatures(0)).toEqual([]);
   });
 
-  it("keeps ACLS closed after stage 1 and the team simulations closed after stage 2", () => {
+  it("keeps ACLS closed after stage 1 and simulation practice closed after stage 2", () => {
     expect(unlockedFeatures(1_000)).toEqual(["join_cohort", "bls_coursework", "bls_simulations"]);
     expect(unlockedFeatures(3_000)).toContain("acls_prework");
     expect(unlockedFeatures(3_000)).not.toContain("acls_team_simulations");
@@ -129,7 +129,7 @@ describe("wording of the next step", () => {
   it("says only the next step and its price, never the total first", () => {
     expect(nextStep(0)?.wording).toBe("KES 1,000 starts your BLS and puts you in your team.");
     expect(nextStep(1_000)?.wording).toBe("Next: KES 2,000 opens ACLS with your team.");
-    expect(nextStep(3_000)?.wording).toBe("Next: KES 2,000 opens the ACLS team simulations.");
+    expect(nextStep(3_000)?.wording).toBe("Next: KES 2,000 opens ACLS simulation practice, including self-paced scenarios and team sessions.");
     expect(nextStep(5_000)?.wording).toBe("Next: KES 2,000 opens your hands-on day, the final exam and your ResusPass.");
     for (let paid = 0; paid < 7_000; paid += 500) expect(nextStep(paid)?.wording).not.toContain("7,000");
   });

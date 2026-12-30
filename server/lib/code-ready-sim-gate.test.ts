@@ -25,7 +25,7 @@ describe("Code Ready holds the solo ACLS simulations until the third step is pai
     paid(3_000);
     const access = await aclsSimulationAccess({}, learner);
     expect(access).toMatchObject({ locked: true, paidKes: 3_000 });
-    expect((access as { message: string }).message).toContain("KES 2,000 opens the ACLS team simulations");
+    expect((access as { message: string }).message).toContain("KES 2,000 opens ACLS simulation practice");
     await expect(assertAclsSimulationsOpen({}, learner)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 

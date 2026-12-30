@@ -10,7 +10,7 @@ export const PRODUCT_GLOSSARY: ProductGlossaryEntry[] = [
     acronym: "Code Ready",
     name: "Code Ready",
     forWhom: "Nurses, interns, clinical officers and doctors in ward teams",
-    job: "Takes a team through BLS and ACLS, team simulations, a hands-on day and the ResusPass.",
+    job: "Takes learners and their teams through BLS and ACLS, self-paced simulation practice, optional team sessions, a hands-on day and the ResusPass.",
   },
   {
     acronym: "ILSP",
