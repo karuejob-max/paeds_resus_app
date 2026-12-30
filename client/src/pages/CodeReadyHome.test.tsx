@@ -48,6 +48,13 @@ describe("Code Ready pages", () => {
     expect(document.body.textContent).not.toContain("7,000");
   });
 
+  it("keeps the next required payment visible after the first payment", () => {
+    set(trpc.codeReady.me.useQuery, { ...me, paidKes: 1_000, nextStep: "Next: KES 2,000 opens ACLS with your team." });
+    render(<CodeReadyHome />);
+    expect(screen.getByText("Next: KES 2,000 opens ACLS with your team.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Your next required payment" })).toBeTruthy();
+  });
+
   it("keeps a standalone free community entry visible for an account without paid Code Ready", () => {
     set(trpc.codeReady.me.useQuery, { enrolled: false });
     render(<CodeReadyHome />);

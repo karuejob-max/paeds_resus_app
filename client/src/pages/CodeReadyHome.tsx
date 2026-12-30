@@ -61,6 +61,7 @@ export default function CodeReadyHome() {
       teamRewards={data.rewards}
       onPaid={() => { utils.codeReady.me.invalidate(); utils.codeReady.mySteps.invalidate(); }} />
   ) : null;
+  const paymentBeforeAction = !switching && action.kind !== "pay" ? payCard : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
@@ -69,6 +70,7 @@ export default function CodeReadyHome() {
       {data.pathway === "bls_only" ? <Card className="border-amber-300 bg-amber-50/50"><CardHeader><CardTitle className="text-base">BLS-only pathway</CardTitle><CardDescription>Three KES 2,500 payments cover BLS training and AHA BLS eCard processing. You can upgrade this same account to the recommended Code Ready BLS + ACLS pathway at any time.</CardDescription></CardHeader><CardContent><Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Upgrade to Code Ready</Button></CardContent></Card> : null}
       {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
       <TeamBenefitBanner rewards={data.rewards} />
+      {paymentBeforeAction ? <section aria-label="Your next required payment">{paymentBeforeAction}</section> : null}
 
       <section aria-label="Your next step" className="space-y-4">
         {switching ? <CodeReadySwitchCard /> : action.kind === "pay" ? payCard : action.kind === "team" ? (
@@ -90,9 +92,6 @@ export default function CodeReadyHome() {
           </li>
         ))}
       </ol>
-
-      {/* A switched learner can still owe money after everything they need is open. */}
-      {!switching && action.kind !== "pay" && legacyPay ? payCard : null}
 
       {data.team ? (
         <Card>
