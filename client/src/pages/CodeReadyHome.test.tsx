@@ -55,6 +55,14 @@ describe("Code Ready pages", () => {
     expect(screen.getByRole("region", { name: "Your next required payment" })).toBeTruthy();
   });
 
+  it("puts the next action before the secondary dashboard sections", () => {
+    render(<CodeReadyHome />);
+    const next = screen.getByTestId("next-step-section");
+    const allSteps = screen.getByText("All steps, evidence, ResusPass and AHA eCards");
+    expect(next.compareDocumentPosition(allSteps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(allSteps.closest("details")?.hasAttribute("open")).toBe(false);
+  });
+
   it("keeps a standalone free community entry visible for an account without paid Code Ready", () => {
     set(trpc.codeReady.me.useQuery, { enrolled: false });
     render(<CodeReadyHome />);
