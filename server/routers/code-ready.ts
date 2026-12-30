@@ -38,6 +38,7 @@ import { applyGrandfather, previewGrandfather } from "../lib/code-ready-grandfat
 import { pendingGrandfatherNotes, sendGrandfatherNotes } from "../lib/code-ready-grandfather-note";
 import { backfillColleagueCredits, firstNameOf, rewardSummary } from "../lib/code-ready-reward";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
+import { readCodeReadyReconciliation } from "../lib/code-ready-reconciliation";
 import { updateParticipantProfile } from "../lib/code-ready-participant-profile";
 import { createPaidEnrolmentSnapshot } from "../lib/code-ready-enrolment-snapshots";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
@@ -138,6 +139,7 @@ export const codeReadyRouter = router({
     const legacy = enrolment?.movedAt
       ? { from: enrolment.movedFrom, keepsAclsCard: enrolment.keepsAclsCard ?? true, cardBought: !!enrolment.aclsCardBoughtAt, pay: movedPayment({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, openedStage }), ...moveLegacyLearner({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, alreadyOpenedStage: openedStage }) }
       : null;
+    const reconciliation = await readCodeReadyReconciliation(db, ctx.user.id);
     const team = await myTeamView(db, ctx.user.id);
     const features = pathway === "bls_only"
       ? blsOnlyUnlockedFeatures(paidKes)
@@ -150,6 +152,7 @@ export const codeReadyRouter = router({
       sponsoredBy,
       stage: pathway === "bls_only" ? blsOnlyStage(paidKes) : Math.max(paidStage(paidKes), openedStage),
       legacy,
+      reconciliation,
       features,
       nextStep: pathway === "bls_only" ? nextBlsOnlyStep(paidKes)?.wording ?? null : nextStep(paidKes)?.wording ?? null,
       aclsBridge: bridgeEligible ? {

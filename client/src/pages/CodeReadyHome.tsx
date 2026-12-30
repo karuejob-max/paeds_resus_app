@@ -53,7 +53,7 @@ export default function CodeReadyHome() {
   const payText = data.legacy ? legacyPay?.wording : data.nextStep;
   const nextAmount = data.pathway === "bls_only" ? (data.paidKes < 7500 ? Math.min(2500, 7500 - data.paidKes) : 0) : undefined;
   const payRange = legacyPay ?? (nextAmount ? { minKes: nextAmount, suggestedKes: nextAmount, balanceKes: data.totalKes - data.paidKes } : undefined);
-  const payCard = payText ? (
+  const payCard = payText && !data.reconciliation?.financiallyAmbiguous ? (
     <CodeReadyPayCard key={data.paidKes} nextStepText={payText} paidKes={data.paidKes} range={payRange}
       onPaid={() => { utils.codeReady.me.invalidate(); utils.codeReady.mySteps.invalidate(); }} />
   ) : null;
@@ -61,6 +61,7 @@ export default function CodeReadyHome() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Code Ready</h1>
+      {data.reconciliation?.financiallyAmbiguous ? <ReconciliationReviewCard /> : data.legacy ? <LegacyAgreementSummary /> : null}
       {data.pathway === "bls_only" ? <Card className="border-amber-300 bg-amber-50/50"><CardHeader><CardTitle className="text-base">BLS-only pathway</CardTitle><CardDescription>Three KES 2,500 payments cover BLS training and AHA BLS eCard processing. You can upgrade this same account to the recommended Code Ready BLS + ACLS pathway at any time.</CardDescription></CardHeader><CardContent><Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Upgrade to Code Ready</Button></CardContent></Card> : null}
       {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
 
@@ -114,6 +115,20 @@ export default function CodeReadyHome() {
       </details>
     </div>
   );
+}
+
+function ReconciliationReviewCard() {
+  return <Card className="border-amber-400 bg-amber-50/60" role="status">
+    <CardHeader><CardTitle className="text-base">Account review required — payment paused</CardTitle><CardDescription>We found older programme or payment records that affect your balance. Your learning evidence has not been removed.</CardDescription></CardHeader>
+    <CardContent className="space-y-2 text-sm"><p>Please do not make another payment until our team confirms your pathway and balance.</p><p>Contact support and mention: <strong>Code Ready account review</strong>.</p></CardContent>
+  </Card>;
+}
+
+function LegacyAgreementSummary() {
+  return <Card className="border-indigo-200 bg-indigo-50/40">
+    <CardHeader><CardTitle className="text-base">Your previous programme agreement is being carried forward</CardTitle><CardDescription>This is a transferred IERP/NERP agreement, not a new Code Ready price.</CardDescription></CardHeader>
+    <CardContent className="text-sm"><p>Your balance and AHA ACLS-card choice are shown below. We keep your previous records and do not ask you to repeat completed work.</p></CardContent>
+  </Card>;
 }
 
 function Next({ title, detail, href, cta }: { title: string; detail: string; href: string; cta: string }) {
