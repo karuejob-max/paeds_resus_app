@@ -67,6 +67,18 @@ export default function CodeReadyHome() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Code Ready</h1>
       {data.reconciliation?.financiallyAmbiguous ? <ReconciliationReviewCard /> : data.legacy ? <LegacyAgreementSummary /> : null}
+      {data.pathway === "bls_only" ? <details className="rounded-lg border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-medium">BLS-only pathway details</summary>
+        <div className="mt-3 space-y-3 text-sm">
+          <p>Three KES 2,500 payments cover BLS training and AHA BLS eCard processing. You can upgrade this same account to the recommended Code Ready BLS + ACLS pathway at any time.</p>
+          <Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Upgrade to Code Ready</Button>
+        </div>
+      </details> : null}
+      {data.sponsoredBy ? <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p> : null}
+      <details className="rounded-lg border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-medium">Team support and rewards</summary>
+        <div className="mt-3"><TeamBenefitBanner rewards={data.rewards} /></div>
+      </details>
       {paymentBeforeAction ? <section aria-label="Your next required payment">{paymentBeforeAction}</section> : null}
 
       <section aria-label="Your next step" data-testid="next-step-section" className="space-y-4">
