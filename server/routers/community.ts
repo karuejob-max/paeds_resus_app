@@ -926,7 +926,7 @@ export const communityRouter = router({
         if (!rowWithSession) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found or no longer open." });
         const session = rowWithSession.codeReadyCommunitySessions;
         const [existing] = await tx.select({ id: registrations.id, status: registrations.status, calendarDeliveryGeneration: registrations.calendarDeliveryGeneration, programmeEnrollmentId: registrations.programmeEnrollmentId }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), eq(registrations.userId, ctx.user.id))).limit(1);
-        if (existing?.status === "registered") return { registrationId: existing.id, duplicate: true, joinUrl: session.meetUrl ?? null };
+        if (existing?.status === "registered") return { registrationId: existing.id, duplicate: true, joinUrl: session.meetUrl ?? null, sessionTitle: session.topic ?? "Code Ready Community readiness session", startsAt: session.startsAt };
         const identityConditions = [eq(registrations.normalizedEmail, accountEmail)];
         if (normalizedPhone) identityConditions.push(eq(registrations.normalizedPhone, normalizedPhone));
         const [identityDuplicate] = await tx.select({ id: registrations.id, userId: registrations.userId, status: registrations.status }).from(registrations).where(and(eq(registrations.sessionId, input.sessionId), or(...identityConditions))).limit(1);
@@ -977,10 +977,23 @@ export const communityRouter = router({
           county: input.county ?? null, affiliationStatus: profileStatus, affiliationLabel: input.institution ?? null,
         });
         await tx.update(users).set({ name: input.fullName, phone: input.phone ?? ctx.user.phone ?? null, cadre: input.professionalCategory, cadreOther: input.cadreOther ?? null }).where(eq(users.id, ctx.user.id));
-        return { registrationId, duplicate: false, reactivated: !!existing, joinUrl: session.meetUrl ?? null, calendarInvitationStatus: mapping ? "pending" : "pending_configuration", series };
+        return { registrationId, duplicate: false, reactivated: !!existing, joinUrl: session.meetUrl ?? null, sessionTitle: session.topic ?? "Code Ready Community readiness session", startsAt: session.startsAt, calendarInvitationStatus: mapping ? "pending" : "pending_configuration", series };
         });
-      await trackEvent({ eventType: "community", eventName: "code_ready_community_signed_in_registration", eventData: { sessionId: input.sessionId }, sessionId: `community:${result.registrationId}` }).catch(() => {});
-      return result;
+      const { sessionTitle, startsAt, ...publicResult } = result;
+      let joinEmailSent = false;
+      if (result.joinUrl) {
+        const joinEmail = await sendEmail(accountEmail, "code-ready-community-session-link", {
+          fullName: input.fullName,
+          sessionTitle,
+          startsAt: new Intl.DateTimeFormat("en-KE", { dateStyle: "full", timeStyle: "short", timeZone: "Africa/Nairobi" }).format(new Date(startsAt)),
+          meetUrl: result.joinUrl,
+          confirmationId: String(result.registrationId),
+        });
+        joinEmailSent = joinEmail.success;
+        if (!joinEmail.success) console.warn("[Community] Signed-in session-link email failed", joinEmail.error ?? "unknown email delivery error");
+      }
+      await trackEvent({ eventType: "community", eventName: "code_ready_community_signed_in_registration", eventData: { sessionId: input.sessionId, joinEmailSent }, sessionId: `community:${result.registrationId}` }).catch(() => {});
+      return { ...publicResult, joinEmailSent };
       } catch (error: any) {
         if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) throw new TRPCError({ code: "CONFLICT", message: "This account is already registered for this session. Refresh the page to see your registration." });
         throw error;
