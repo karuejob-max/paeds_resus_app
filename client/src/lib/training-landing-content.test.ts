@@ -7,7 +7,7 @@ import {
 
 describe("ahaCertificationFaqAnswer", () => {
   it("starts with Yes and names AHA certificate issuance", () => {
-    const answer = ahaCertificationFaqAnswer("PALS");
+    const answer = ahaCertificationFaqAnswer("PALS", new Date("2026-12-29T10:00:00+03:00"));
     expect(answer.startsWith("Yes.")).toBe(true);
     expect(answer).toContain("American Heart Association");
     expect(answer).toContain("TS70875");
