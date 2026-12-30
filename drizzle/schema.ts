@@ -11395,6 +11395,61 @@ export const codeReadyPaymentEntries = mysqlTable(
   })
 );
 
+/**
+ * Free preparation bridge between Code Ready Stage 1/BLS and the paid Stage 2/ACLS coursework.
+ * This is preparation evidence only; it never grants a paid feature or proves clinical competence.
+ */
+export const codeReadyAclsBridges = mysqlTable(
+  "codeReadyAclsBridges",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    codeReadyEnrollmentId: int("codeReadyEnrollmentId").notNull(),
+    externalEmail: varchar("externalEmail", { length: 320 }),
+    videoPreworkCompletedAt: timestamp("videoPreworkCompletedAt"),
+    selfAssessmentStartedAt: timestamp("selfAssessmentStartedAt"),
+    status: mysqlEnum("status", ["not_started", "in_progress", "submitted", "needs_review", "accepted", "revision_requested"]).default("not_started").notNull(),
+    lastSubmittedAt: timestamp("lastSubmittedAt"),
+    reviewedAt: timestamp("reviewedAt"),
+    reviewedByUserId: int("reviewedByUserId"),
+    reviewerNote: text("reviewerNote"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    userUnique: uniqueIndex("code_ready_acls_bridge_user_uq").on(table.userId),
+    enrollmentUnique: uniqueIndex("code_ready_acls_bridge_enrollment_uq").on(table.codeReadyEnrollmentId),
+  })
+);
+export type CodeReadyAclsBridge = typeof codeReadyAclsBridges.$inferSelect;
+
+/** Append-only external AHA self-assessment attempts and private evidence files. */
+export const codeReadyAclsBridgeAttempts = mysqlTable(
+  "codeReadyAclsBridgeAttempts",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    bridgeId: int("bridgeId").notNull(),
+    userId: int("userId").notNull(),
+    attemptNumber: int("attemptNumber").notNull(),
+    score: int("score").notNull(),
+    passThreshold: int("passThreshold").default(70).notNull(),
+    weakAreas: text("weakAreas"),
+    scoreEvidenceKey: varchar("scoreEvidenceKey", { length: 512 }),
+    scoreEvidenceFileName: varchar("scoreEvidenceFileName", { length: 255 }),
+    completionEvidenceKey: varchar("completionEvidenceKey", { length: 512 }),
+    completionEvidenceFileName: varchar("completionEvidenceFileName", { length: 255 }),
+    status: mysqlEnum("status", ["submitted", "needs_review", "accepted", "revision_requested"]).default("submitted").notNull(),
+    idempotencyKey: varchar("idempotencyKey", { length: 128 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    attemptUnique: uniqueIndex("code_ready_acls_bridge_attempt_uq").on(table.bridgeId, table.attemptNumber),
+    idempotencyUnique: uniqueIndex("code_ready_acls_bridge_attempt_idem_uq").on(table.idempotencyKey),
+    bridgeIdx: index("code_ready_acls_bridge_attempt_bridge_idx").on(table.bridgeId, table.createdAt),
+  })
+);
+export type CodeReadyAclsBridgeAttempt = typeof codeReadyAclsBridgeAttempts.$inferSelect;
+
 /** A Code Ready team: a ward's group of 6 to 8 (or an open team for learners without colleagues). */
 export const codeReadyTeams = mysqlTable(
   "codeReadyTeams",

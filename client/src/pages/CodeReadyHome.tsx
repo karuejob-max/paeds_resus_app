@@ -1,4 +1,5 @@
-import { Loader2, CheckCircle2, Circle, CircleDot } from "lucide-react";
+import { Loader2, CheckCircle2, Circle, CircleDot, ExternalLink, Upload } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
@@ -63,6 +64,8 @@ export default function CodeReadyHome() {
         )}
       </section>
 
+      {data.aclsBridge ? <AclsBridgeCard bridge={data.aclsBridge} onSaved={() => { void utils.codeReady.me.invalidate(); }} /> : null}
+
       <ol aria-label="Your progress" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
         {homeProgress(input).map((s) => (
           <li key={s.label} className={`flex items-center gap-1 ${s.current ? "font-semibold" : s.done ? "" : "text-muted-foreground"}`} aria-current={s.current ? "step" : undefined}>
@@ -119,4 +122,41 @@ function Next({ title, detail, href, cta }: { title: string; detail: string; hre
 
 function Spinner() {
   return <div className="flex min-h-[40vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" aria-label="Loading" /></div>;
+}
+
+type BridgeAttempt = { id: number; attemptNumber: number; score: number; passMark: number; passed: boolean; weakAreas: string[]; status: string; hasScoreEvidence: boolean; hasCompletionEvidence: boolean; createdAt: Date };
+type BridgeData = { passMark: number; unlimitedAttempts: boolean; externalCourseUrl: string; nextPaymentKes: number | null; status: string; externalEmail: string | null; videoPreworkCompleted: boolean; selfAssessmentStarted: boolean; attempts: BridgeAttempt[] } | null;
+
+function AclsBridgeCard({ bridge, onSaved }: { bridge: NonNullable<BridgeData>; onSaved: () => void }) {
+  const [email, setEmail] = useState(bridge.externalEmail ?? "");
+  const [score, setScore] = useState("");
+  const [weakAreas, setWeakAreas] = useState<string[]>([]);
+  const [scoreFile, setScoreFile] = useState<File | null>(null);
+  const [completionFile, setCompletionFile] = useState<File | null>(null);
+  const start = trpc.codeReady.startAclsBridge.useMutation({ onSuccess: onSaved });
+  const submit = trpc.codeReady.submitAclsBridgeAttempt.useMutation({ onSuccess: () => { onSaved(); setScore(""); setScoreFile(null); setCompletionFile(null); } });
+  const toggle = (area: string) => setWeakAreas((current) => current.includes(area) ? current.filter((x) => x !== area) : [...current, area]);
+  const saveStart = () => start.mutate({ externalEmail: email || undefined, selfAssessmentStarted: true });
+  const readFile = async (file: File) => new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
+  const submitAttempt = async () => {
+    const documents = [] as Array<{ documentType: "score" | "completion"; fileName: string; contentType: "application/pdf" | "image/jpeg" | "image/png"; dataBase64: string }>;
+    for (const [documentType, file] of [["score", scoreFile], ["completion", completionFile]] as const) {
+      if (!file) continue;
+      if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 10 * 1024 * 1024) return;
+      documents.push({ documentType, fileName: file.name, contentType: file.type as "application/pdf" | "image/jpeg" | "image/png", dataBase64: await readFile(file) });
+    }
+    submit.mutate({ externalEmail: email || undefined, score: Number(score), weakAreas: weakAreas as ("rhythm_recognition" | "pharmacology" | "general_concepts" | "other")[], idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}`, videoPreworkCompleted: true, selfAssessmentStarted: true, documents });
+  };
+  return <Card className="border-indigo-200 bg-indigo-50/40" data-testid="acls-bridge-card">
+    <CardHeader><CardTitle className="text-lg">Prepare for ACLS while you save</CardTitle><CardDescription>This free AHA preparation is complementary evidence, not paid Paeds Resus ACLS completion or an AHA card.</CardDescription></CardHeader>
+    <CardContent className="space-y-4 text-sm">
+      <div className="rounded-lg border border-indigo-200 bg-white p-3"><p className="font-semibold">What your next KES 2,000 payment unlocks</p><p className="mt-1">The structured Paeds Resus ACLS pathway: localised guidance, progress tracking, formative checks, preparation support, evidence record and access to the next Code Ready stage.</p><p className="mt-2 font-medium">The payment remains required before Paeds Resus ACLS coursework and simulations open.</p></div>
+      <ol className="list-decimal space-y-2 pl-5"><li><a className="font-semibold underline" href="https://elearning.heart.org/" target="_blank" rel="noreferrer" onClick={saveStart}>Open official AHA eLearning video pre-work <ExternalLink className="inline h-3 w-3" /></a></li><li>After the videos, complete the pre-course self-assessment. The usual reference pass mark is <strong>70%</strong>; attempts are unlimited.</li><li>Return here to record each score, weak areas and evidence.</li></ol>
+      <div><label className="font-medium" htmlFor="acls-external-email">Email used on AHA eLearning</label><input id="acls-external-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={saveStart} placeholder="May differ from your Paeds Resus email" className="mt-1 h-10 w-full rounded-md border bg-white px-3" /></div>
+      <div className="grid gap-3 sm:grid-cols-2"><div><label className="font-medium" htmlFor="acls-score">Latest score (%)</label><input id="acls-score" type="number" min="0" max="100" value={score} onChange={(e) => setScore(e.target.value)} className="mt-1 h-10 w-full rounded-md border bg-white px-3" /></div><div><span className="font-medium">Weak areas</span><div className="mt-2 flex flex-wrap gap-2">{[["rhythm_recognition", "Rhythm recognition"], ["pharmacology", "Pharmacology"], ["general_concepts", "General concepts"], ["other", "Other"]].map(([value, label]) => <label key={value} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={weakAreas.includes(value)} onChange={() => toggle(value)} />{label}</label>)}</div></div></div>
+      <div className="grid gap-3 sm:grid-cols-2"><label className="rounded-md border border-dashed bg-white p-3 text-xs"><Upload className="mr-1 inline h-3 w-3" />Score screenshot/PDF<input type="file" accept="application/pdf,image/jpeg,image/png" className="mt-2 block w-full text-xs" onChange={(e) => setScoreFile(e.target.files?.[0] ?? null)} /></label><label className="rounded-md border border-dashed bg-white p-3 text-xs"><Upload className="mr-1 inline h-3 w-3" />Completion certificate/evidence<input type="file" accept="application/pdf,image/jpeg,image/png" className="mt-2 block w-full text-xs" onChange={(e) => setCompletionFile(e.target.files?.[0] ?? null)} /></label></div>
+      <Button type="button" disabled={submit.isPending || !score || Number(score) < 0 || Number(score) > 100} onClick={() => void submitAttempt()}>{submit.isPending ? "Saving…" : "Save this attempt"}</Button>
+      <p className="text-xs text-muted-foreground">{bridge.attempts.length ? `${bridge.attempts.length} attempt${bridge.attempts.length === 1 ? "" : "s"} recorded. Your best score is ${Math.max(...bridge.attempts.map((a: BridgeAttempt) => a.score), 0)}%.` : "No attempts recorded yet. You may retry as many times as needed."} Evidence is reviewable and does not by itself certify clinical competence.</p>
+    </CardContent>
+  </Card>;
 }

@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { and, asc, desc, eq, gte, like, sql } from "drizzle-orm";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
-import { codeReadyEnrollments, codeReadyPaymentEntries, codeReadyEnrolmentSnapshots, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, institutionalAccounts, users } from "../../drizzle/schema";
+import { codeReadyEnrollments, codeReadyPaymentEntries, codeReadyEnrolmentSnapshots, codeReadyTeamSessions, codeReadyTeams, codeReadyEvents, codeReadyAclsBridges, codeReadyAclsBridgeAttempts, institutionalAccounts, users } from "../../drizzle/schema";
 import { SPONSOR_REFERENCE_PREFIX, sponsorInstitutionId, sponsoredByLabel } from "@shared/code-ready-sponsor";
 import {
   CodeReadyError,
@@ -55,6 +55,7 @@ import { paidStage, unlockedFeatures, nextStep, moveLegacyLearner } from "@share
 import { TEAM_MIN_FOR_ROOM, handsOnBookable, isTeamCode, normaliseTeamCode, pickOpenTeam, teamFillLine, type TeamMode } from "@shared/code-ready-teams";
 import { TEAM_ROOM_CODE_ALPHABET, TEAM_ROOM_ROLES, teamRoomScenarios } from "@shared/acls-team-room";
 import type { AdultAclsScenarioId } from "@shared/adult-acls-simulation-world";
+import { storageGet, storagePut } from "../storage";
 
 const code = z.string().transform(normaliseTeamCode).refine(isTeamCode, "That is not a team code");
 const mode = z.enum(["ward", "open_local", "open_online"]);
@@ -86,6 +87,30 @@ const learnerProcedure = protectedProcedure.use(async ({ ctx, next }) => {
 
 const newRoomCode = () => Array.from({ length: 6 }, () => TEAM_ROOM_CODE_ALPHABET[randomInt(TEAM_ROOM_CODE_ALPHABET.length)]).join("");
 
+const ACLS_BRIDGE_PASS_MARK = 70;
+const MAX_ACLS_BRIDGE_FILE_BYTES = 10 * 1024 * 1024;
+const ACLS_BRIDGE_EXTERNAL_COURSE_URL = process.env.CODE_READY_ACLS_BRIDGE_URL || "https://elearning.heart.org/";
+const bridgeWeakArea = z.enum(["rhythm_recognition", "pharmacology", "general_concepts", "other"]);
+
+async function requireAclsBridgeLearner(db: any, userId: number) {
+  const [enrolment] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
+  if (!enrolment || (enrolment.paidKes < 1000 && (enrolment.openedStage ?? 0) < 1)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Complete Stage 1/BLS first. The ACLS preparation bridge opens while you save for the KES 2,000 Stage 2 payment." });
+  }
+  return enrolment;
+}
+
+function decodeBridgeFile(file: { fileName: string; contentType: "application/pdf" | "image/jpeg" | "image/png"; dataBase64: string }) {
+  const bytes = Buffer.from(file.dataBase64.replace(/^data:[^;]+;base64,/, ""), "base64");
+  if (!bytes.length || bytes.length > MAX_ACLS_BRIDGE_FILE_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "Each evidence file must be between 1 byte and 10 MB." });
+  return { bytes, safeName: file.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 180) };
+}
+
+function parseWeakAreas(value: string | null): string[] {
+  if (!value) return [];
+  try { return z.array(bridgeWeakArea).parse(JSON.parse(value)); } catch { return []; }
+}
+
 export const codeReadyRouter = router({
   /** Where the learner stands: what they have paid, which step is next, and their team. */
   me: learnerProcedure.query(async ({ ctx }) => {
@@ -101,6 +126,13 @@ export const codeReadyRouter = router({
     if (enrolment?.movedAt && (await carryNewMoney(db, ctx.user.id))) enrolment = await read();
     const paidKes = enrolment?.paidKes ?? 0;
     const openedStage = enrolment?.openedStage ?? 0;
+    const bridgeEligible = !!enrolment && (paidKes >= 1000 || openedStage >= 1);
+    const [bridge] = bridgeEligible
+      ? await db.select().from(codeReadyAclsBridges).where(eq(codeReadyAclsBridges.userId, ctx.user.id)).limit(1)
+      : [];
+    const bridgeAttempts = bridge
+      ? await db.select().from(codeReadyAclsBridgeAttempts).where(eq(codeReadyAclsBridgeAttempts.bridgeId, bridge.id)).orderBy(desc(codeReadyAclsBridgeAttempts.attemptNumber))
+      : [];
     // Their old deal is intact, so it is priced at the reference rate, never a later dollar rate.
     const legacy = enrolment?.movedAt
       ? { from: enrolment.movedFrom, keepsAclsCard: enrolment.keepsAclsCard ?? true, cardBought: !!enrolment.aclsCardBoughtAt, pay: movedPayment({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, openedStage }), ...moveLegacyLearner({ paidKes, keepsAclsCard: enrolment.keepsAclsCard ?? true, alreadyOpenedStage: openedStage }) }
@@ -114,6 +146,17 @@ export const codeReadyRouter = router({
       legacy,
       features,
       nextStep: nextStep(paidKes)?.wording ?? null,
+      aclsBridge: bridgeEligible ? {
+        passMark: ACLS_BRIDGE_PASS_MARK,
+        unlimitedAttempts: true,
+        externalCourseUrl: ACLS_BRIDGE_EXTERNAL_COURSE_URL,
+        nextPaymentKes: paidKes < 3000 ? 2000 : null,
+        status: bridge?.status ?? "not_started",
+        externalEmail: bridge?.externalEmail ?? null,
+        videoPreworkCompleted: !!bridge?.videoPreworkCompletedAt,
+        selfAssessmentStarted: !!bridge?.selfAssessmentStartedAt,
+        attempts: bridgeAttempts.map(a => ({ id: a.id, attemptNumber: a.attemptNumber, score: a.score, passMark: a.passThreshold, passed: a.score >= a.passThreshold, weakAreas: parseWeakAreas(a.weakAreas), status: a.status, hasScoreEvidence: !!a.scoreEvidenceKey, hasCompletionEvidence: !!a.completionEvidenceKey, createdAt: a.createdAt })),
+      } : null,
       team,
       colleagues: await colleagueView(db, ctx.user.id, !!team, team?.team.id),
       refCode: referralCodeForUser(ctx.user.id),
@@ -123,6 +166,107 @@ export const codeReadyRouter = router({
       handsOn: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)) : null,
     };
   }),
+
+  /** Start or update free ACLS preparation while the learner saves for Stage 2. */
+  startAclsBridge: learnerProcedure
+    .input(z.object({
+      externalEmail: z.string().trim().email().max(320).optional(),
+      videoPreworkCompleted: z.boolean().optional(),
+      selfAssessmentStarted: z.boolean().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const enrolment = await requireAclsBridgeLearner(db, ctx.user.id);
+      const [existing] = await db.select().from(codeReadyAclsBridges).where(eq(codeReadyAclsBridges.userId, ctx.user.id)).limit(1);
+      const values = {
+        externalEmail: input.externalEmail ?? existing?.externalEmail ?? null,
+        videoPreworkCompletedAt: input.videoPreworkCompleted ? new Date() : existing?.videoPreworkCompletedAt ?? null,
+        selfAssessmentStartedAt: input.selfAssessmentStarted ? new Date() : existing?.selfAssessmentStartedAt ?? null,
+        status: existing?.status === "accepted" ? "accepted" as const : "in_progress" as const,
+      };
+      if (existing) await db.update(codeReadyAclsBridges).set(values).where(eq(codeReadyAclsBridges.id, existing.id));
+      else await db.insert(codeReadyAclsBridges).values({ userId: ctx.user.id, codeReadyEnrollmentId: enrolment.id, ...values });
+      return { ok: true, message: "Your free ACLS preparation bridge is saved. It does not replace the KES 2,000 Stage 2 payment." };
+    }),
+
+  /** Record every external self-assessment attempt; attempts are intentionally unlimited. */
+  submitAclsBridgeAttempt: learnerProcedure
+    .input(z.object({
+      externalEmail: z.string().trim().email().max(320).optional(),
+      score: z.number().int().min(0).max(100),
+      weakAreas: z.array(bridgeWeakArea).max(4).default([]),
+      idempotencyKey: z.string().trim().min(8).max(128),
+      videoPreworkCompleted: z.boolean().default(false),
+      selfAssessmentStarted: z.boolean().default(true),
+      documents: z.array(z.object({
+        documentType: z.enum(["score", "completion"]),
+        fileName: z.string().trim().min(1).max(255),
+        contentType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
+        dataBase64: z.string().min(1).max(20_000_000),
+      })).max(2).default([]),
+    }).superRefine((value, ctx) => {
+      const types = value.documents.map(d => d.documentType);
+      if (new Set(types).size !== types.length) ctx.addIssue({ code: "custom", message: "Upload each evidence type at most once." });
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const enrolment = await requireAclsBridgeLearner(db, ctx.user.id);
+      let [bridge] = await db.select().from(codeReadyAclsBridges).where(eq(codeReadyAclsBridges.userId, ctx.user.id)).limit(1);
+      if (!bridge) {
+        await db.insert(codeReadyAclsBridges).values({ userId: ctx.user.id, codeReadyEnrollmentId: enrolment.id, externalEmail: input.externalEmail ?? null, status: "in_progress" });
+        [bridge] = await db.select().from(codeReadyAclsBridges).where(eq(codeReadyAclsBridges.userId, ctx.user.id)).limit(1);
+      }
+      if (!bridge) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not create ACLS Bridge record." });
+      const [duplicate] = await db.select().from(codeReadyAclsBridgeAttempts).where(eq(codeReadyAclsBridgeAttempts.idempotencyKey, input.idempotencyKey)).limit(1);
+      if (duplicate) return { attemptId: duplicate.id, attemptNumber: duplicate.attemptNumber, passed: duplicate.score >= duplicate.passThreshold, duplicate: true };
+
+      const files: { scoreEvidenceKey?: string; scoreEvidenceFileName?: string; completionEvidenceKey?: string; completionEvidenceFileName?: string } = {};
+      for (const document of input.documents) {
+        const decoded = decodeBridgeFile(document);
+        const key = `code-ready/acls-bridge/${ctx.user.id}/${bridge.id}/${document.documentType}/${randomUUID()}-${decoded.safeName}`;
+        const stored = await storagePut(key, decoded.bytes, document.contentType);
+        if (document.documentType === "score") { files.scoreEvidenceKey = stored.key; files.scoreEvidenceFileName = document.fileName; }
+        else { files.completionEvidenceKey = stored.key; files.completionEvidenceFileName = document.fileName; }
+      }
+      const [latest] = await db.select({ attemptNumber: codeReadyAclsBridgeAttempts.attemptNumber }).from(codeReadyAclsBridgeAttempts).where(eq(codeReadyAclsBridgeAttempts.bridgeId, bridge.id)).orderBy(desc(codeReadyAclsBridgeAttempts.attemptNumber)).limit(1);
+      const attemptNumber = (latest?.attemptNumber ?? 0) + 1;
+      await db.insert(codeReadyAclsBridgeAttempts).values({ bridgeId: bridge.id, userId: ctx.user.id, attemptNumber, score: input.score, passThreshold: ACLS_BRIDGE_PASS_MARK, weakAreas: JSON.stringify(input.weakAreas), idempotencyKey: input.idempotencyKey, ...files });
+      await db.update(codeReadyAclsBridges).set({ externalEmail: input.externalEmail ?? bridge.externalEmail, videoPreworkCompletedAt: input.videoPreworkCompleted ? new Date() : bridge.videoPreworkCompletedAt, selfAssessmentStartedAt: input.selfAssessmentStarted ? new Date() : bridge.selfAssessmentStartedAt, status: "submitted", lastSubmittedAt: new Date() }).where(eq(codeReadyAclsBridges.id, bridge.id));
+      const [saved] = await db.select({ id: codeReadyAclsBridgeAttempts.id }).from(codeReadyAclsBridgeAttempts).where(eq(codeReadyAclsBridgeAttempts.idempotencyKey, input.idempotencyKey)).limit(1);
+      return { attemptId: saved?.id ?? null, attemptNumber, passed: input.score >= ACLS_BRIDGE_PASS_MARK, passMark: ACLS_BRIDGE_PASS_MARK, unlimitedAttempts: true, duplicate: false };
+    }),
+
+  /** Admin-only review queue; external evidence remains separate from paid ACLS competence. */
+  aclsBridgeReviewQueue: adminProcedure.query(async () => {
+    const db = await requireDb();
+    return db.select().from(codeReadyAclsBridgeAttempts).where(eq(codeReadyAclsBridgeAttempts.status, "submitted")).orderBy(asc(codeReadyAclsBridgeAttempts.createdAt));
+  }),
+
+  aclsBridgeEvidence: adminProcedure
+    .input(z.object({ attemptId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const [attempt] = await db.select().from(codeReadyAclsBridgeAttempts).where(eq(codeReadyAclsBridgeAttempts.id, input.attemptId)).limit(1);
+      if (!attempt) throw new TRPCError({ code: "NOT_FOUND", message: "ACLS Bridge attempt not found." });
+      return {
+        attemptId: attempt.id,
+        score: attempt.score,
+        passMark: attempt.passThreshold,
+        scoreEvidence: attempt.scoreEvidenceKey ? { fileName: attempt.scoreEvidenceFileName, ...(await storageGet(attempt.scoreEvidenceKey)) } : null,
+        completionEvidence: attempt.completionEvidenceKey ? { fileName: attempt.completionEvidenceFileName, ...(await storageGet(attempt.completionEvidenceKey)) } : null,
+      };
+    }),
+
+  reviewAclsBridgeAttempt: adminProcedure
+    .input(z.object({ attemptId: z.number().int().positive(), decision: z.enum(["accepted", "revision_requested"]), note: z.string().trim().max(1000).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const [attempt] = await db.select().from(codeReadyAclsBridgeAttempts).where(eq(codeReadyAclsBridgeAttempts.id, input.attemptId)).limit(1);
+      if (!attempt) throw new TRPCError({ code: "NOT_FOUND", message: "ACLS Bridge attempt not found." });
+      await db.update(codeReadyAclsBridgeAttempts).set({ status: input.decision }).where(eq(codeReadyAclsBridgeAttempts.id, input.attemptId));
+      await db.update(codeReadyAclsBridges).set({ status: input.decision, reviewedAt: new Date(), reviewedByUserId: ctx.user.id, reviewerNote: input.note ?? null }).where(eq(codeReadyAclsBridges.id, attempt.bridgeId));
+      return { ok: true, decision: input.decision };
+    }),
 
   /** Whether the learner's team is Code Ready, and which of the four checks are still open. */
   readiness: learnerProcedure.query(async ({ ctx }) => teamReadinessFor(await requireDb(), ctx.user.id)),
