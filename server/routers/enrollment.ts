@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, ne } from "drizzle-orm";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { assertTrainingWorkspaceOrAdmin } from "../lib/training-workspace-guard";
 import {
@@ -430,10 +430,14 @@ export const enrollmentRouter = router({
       if (input.programType === "acls" || input.programType === "pals") {
         const [bls] = await db.select({ cognitiveModulesComplete: enrollments.cognitiveModulesComplete })
           .from(enrollments)
-          .where(and(eq(enrollments.userId, ctx.user.id), eq(enrollments.programType, "bls")))
-          .orderBy(desc(enrollments.updatedAt))
+          .where(and(
+            eq(enrollments.userId, ctx.user.id),
+            eq(enrollments.programType, "bls"),
+            eq(enrollments.cognitiveModulesComplete, true),
+            ne(enrollments.enrollmentStatus, "cancelled"),
+          ))
           .limit(1);
-        if (!bls?.cognitiveModulesComplete) {
+        if (!bls) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Complete the BLS cognitive course before accessing this AHA course." });
         }
       }
