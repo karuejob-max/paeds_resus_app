@@ -11,6 +11,8 @@ import { CodeReadyHowItWorks } from "@/components/CodeReadyHowItWorks";
 import NotFound from "@/pages/NotFound";
 import { homeAction, homeProgress } from "@shared/code-ready-home";
 
+const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
+
 /**
  * The signed-in Code Ready home: the next action first, then the progress line. Payment sits with the step
  * it opens. CODE_READY_PAGES_OPEN=false on the server hides it from everyone but admins.
@@ -34,6 +36,7 @@ export default function CodeReadyHome() {
       <div className="mx-auto max-w-2xl space-y-4 p-4">
         <h1 className="text-2xl font-semibold">Code Ready</h1>
         <p className="text-sm text-muted-foreground">Choose one starting point. You keep one Paeds Resus account and one dashboard, and BLS-only can be upgraded to Code Ready later.</p>
+        <TeamBenefitBanner />
         <div className="grid gap-3 sm:grid-cols-2">
           <Card className="border-primary"><CardHeader><CardTitle className="text-base">Code Ready — recommended</CardTitle><CardDescription>BLS + ACLS training for KES 7,000, paid as you progress. Optional AHA BLS and ACLS eCards are selected later.</CardDescription></CardHeader><CardContent><Button disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Start Code Ready</Button></CardContent></Card>
           <Card><CardHeader><CardTitle className="text-base">BLS only</CardTitle><CardDescription>BLS training plus AHA BLS eCard processing for KES 7,500 in three KES 2,500 payments.</CardDescription></CardHeader><CardContent><Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "bls_only" })}>Start BLS only</Button></CardContent></Card>
@@ -55,6 +58,7 @@ export default function CodeReadyHome() {
   const payRange = legacyPay ?? (nextAmount ? { minKes: nextAmount, suggestedKes: nextAmount, balanceKes: data.totalKes - data.paidKes } : undefined);
   const payCard = payText && !data.reconciliation?.financiallyAmbiguous ? (
     <CodeReadyPayCard key={data.paidKes} nextStepText={payText} paidKes={data.paidKes} range={payRange}
+      teamRewards={data.rewards}
       onPaid={() => { utils.codeReady.me.invalidate(); utils.codeReady.mySteps.invalidate(); }} />
   ) : null;
 
@@ -64,6 +68,7 @@ export default function CodeReadyHome() {
       {data.reconciliation?.financiallyAmbiguous ? <ReconciliationReviewCard /> : data.legacy ? <LegacyAgreementSummary /> : null}
       {data.pathway === "bls_only" ? <Card className="border-amber-300 bg-amber-50/50"><CardHeader><CardTitle className="text-base">BLS-only pathway</CardTitle><CardDescription>Three KES 2,500 payments cover BLS training and AHA BLS eCard processing. You can upgrade this same account to the recommended Code Ready BLS + ACLS pathway at any time.</CardDescription></CardHeader><CardContent><Button variant="outline" disabled={choose.isPending} onClick={() => choose.mutate({ pathway: "code_ready" })}>Upgrade to Code Ready</Button></CardContent></Card> : null}
       {data.sponsoredBy && <p className="text-sm text-muted-foreground" data-testid="sponsored-by">{data.sponsoredBy}</p>}
+      <TeamBenefitBanner rewards={data.rewards} />
 
       <section aria-label="Your next step" className="space-y-4">
         {switching ? <CodeReadySwitchCard /> : action.kind === "pay" ? payCard : action.kind === "team" ? (
@@ -114,6 +119,23 @@ export default function CodeReadyHome() {
         </div>
       </details>
     </div>
+  );
+}
+
+function TeamBenefitBanner({ rewards }: { rewards?: { perColleagueKes: number; capKes: number; qualifyingKes: number; colleaguesCredited: number; earnedKes: number } }) {
+  const progress = rewards && rewards.colleaguesCredited > 0
+    ? ` You have ${rewards.colleaguesCredited} qualifying colleague${rewards.colleaguesCredited === 1 ? "" : "s"} and ${rewards.earnedKes > 0 ? `earned ${kes(rewards.earnedKes)} credit` : "started your progress"}.`
+    : "";
+  return (
+    <Card className="border-primary/30 bg-primary/5">
+      <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="text-sm">
+          <p className="font-semibold">Train with your team and unlock more.</p>
+          <p className="mt-1 text-muted-foreground">Each colleague who pays {kes(rewards?.qualifyingKes ?? 3000)} can reduce your balance by {kes(rewards?.perColleagueKes ?? 500)}, up to {kes(rewards?.capKes ?? 3500)}. Two colleagues unlock free PALS; five add NRP.{progress}</p>
+        </div>
+        <Button asChild size="sm" variant="outline"><a href="/code-ready/team">Invite your team</a></Button>
+      </CardContent>
+    </Card>
   );
 }
 
