@@ -42,6 +42,7 @@ export default function CodeReadyTeam() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Your Code Ready team</h1>
+      {data.reconciliation?.financiallyAmbiguous ? <ReconciliationReviewCard /> : null}
       {data.paidKes > 0 ? <ParticipantProfileCard /> : null}
       {!data.team && !linkCode ? <ColleaguesCard colleagues={data.colleagues} /> : null}
       {data.team ? <ReadinessCard code={data.team.team.code} /> : null}
@@ -59,7 +60,7 @@ export default function CodeReadyTeam() {
       {data.team ? <CodeReadyHandsOnCard /> : null}
       <p className="text-sm"><a className="underline" href="/resuspass">My ResusPass and gate passes</a></p>
       {data.legacy ? (
-        data.legacy.pay ? <CodeReadyPayCard key={`${data.paidKes}-${data.legacy.keepsAclsCard}`} nextStepText={data.legacy.pay.wording} paidKes={data.paidKes} range={data.legacy.pay} onPaid={refresh} /> : null
+        data.legacy.pay && !data.reconciliation?.financiallyAmbiguous ? <CodeReadyPayCard key={`${data.paidKes}-${data.legacy.keepsAclsCard}`} nextStepText={data.legacy.pay.wording} paidKes={data.paidKes} range={data.legacy.pay} onPaid={refresh} /> : null
       ) : data.nextStep && !offer.data ? <CodeReadyPayCard key={data.paidKes} nextStepText={data.nextStep} paidKes={data.paidKes} onPaid={refresh} /> : null}
       {data.team ? <TeamCard data={data} onChange={refresh} /> : !linkCode ? <NoTeam data={data} onDone={refresh} /> : null}
       <CodeReadyAddOns canBuy={data.paidKes > 0} />
@@ -104,7 +105,7 @@ function LegacyCard({ legacy, onChange }: { legacy: NonNullable<CodeReadyMe["leg
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Welcome to Code Ready</CardTitle>
-        <CardDescription>What you paid counts, and nothing you had open has closed.</CardDescription>
+        <CardDescription>This is your transferred IERP/NERP agreement, not a new Code Ready price. What you paid counts, and nothing you had open has closed.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <p>You have paid {kes(legacy.paidKes)}. {legacy.balanceKes > 0 ? `${kes(legacy.balanceKes)} to go.` : "Nothing more to pay."}</p>
@@ -121,6 +122,13 @@ function LegacyCard({ legacy, onChange }: { legacy: NonNullable<CodeReadyMe["leg
       </CardContent>
     </Card>
   );
+}
+
+function ReconciliationReviewCard() {
+  return <Card className="border-amber-400 bg-amber-50/60" role="status">
+    <CardHeader><CardTitle className="text-base">Account review required — payment paused</CardTitle><CardDescription>Older programme or payment records affect this account.</CardDescription></CardHeader>
+    <CardContent className="text-sm"><p>Please do not make another payment until the pathway and balance are confirmed. Your learning evidence remains preserved.</p></CardContent>
+  </Card>;
 }
 
 /** Whoever shared a link and whoever followed it train in one team. Tells each side what is happening. */

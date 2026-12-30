@@ -11,6 +11,7 @@ import { movedPayment } from "@shared/code-ready-move";
 import { initiateStkPush, queryStk, validatePhoneNumber } from "../mpesa";
 import { reconcileCardOrder } from "./code-ready-cards";
 import { CodeReadyError, creditPayment } from "./code-ready-teams";
+import { paymentBlockedMessage, readCodeReadyReconciliation } from "./code-ready-reconciliation";
 
 /**
  * Paying a Code Ready step by M-Pesa. The next step by default, or any larger amount the learner chooses,
@@ -55,6 +56,8 @@ export async function startCodeReadyPayment(db: Db, userId: number, input: { pho
   if (!validatePhoneNumber(input.phoneNumber)) throw new CodeReadyError("bad_request", "Enter a Safaricom number, for example 0712 345 678.");
   const [e] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   if (!e?.movedAt && (await isUnswitchedLearner(db, userId))) throw new CodeReadyError("bad_request", LEGACY_MESSAGE);
+  const reconciliation = await readCodeReadyReconciliation(db, userId);
+  if (!reconciliation.paymentAllowed) throw new CodeReadyError("bad_request", paymentBlockedMessage(reconciliation));
   const range = paymentRange(e);
   if (!range) throw new CodeReadyError("bad_request", "You have paid in full.");
   const amountKes = input.amountKes ?? range.suggestedKes;
