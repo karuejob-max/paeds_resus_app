@@ -35,6 +35,7 @@ import { runScheduledInstitutionalPerformanceReports } from "./lib/institution-p
 import { runCommunityCalendarInvitationWorker } from "./community-calendar-invitation-runner";
 import { runCommunityEmailVerificationOutboxWorker } from "./community-email-outbox";
 import { runCommunityReminderWorker } from "./community-reminder-worker";
+import { runCodeReadyContinuationReminders } from "./lib/code-ready-continuation-reminders";
 
 function useMpesaMock(): boolean {
   const v = process.env.MPESA_USE_MOCK?.trim().toLowerCase();
@@ -150,6 +151,7 @@ export function initializeScheduler() {
   scheduleIerpFirstInstalmentReminders();
   schedulePaymentThanks();
   scheduleInstalmentReminders();
+  scheduleCodeReadyContinuationReminders();
   scheduleReferralEngine();
   scheduleRoleAppointmentEmails();
   scheduleNextStepNudges();
@@ -467,6 +469,22 @@ function scheduleInstalmentReminders() {
         if (r.kind) console.log(`[Scheduler] Instalment reminders (${r.kind}): sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
       } catch (error) {
         console.error("[Scheduler] Instalment reminders failed:", error);
+      }
+    },
+    { timezone: "Africa/Nairobi" }
+  );
+}
+
+/** Daily Code Ready continuation nudge: 24th heads-up, 1st missed-payment check-in, 8th final gentle follow-up. */
+function scheduleCodeReadyContinuationReminders() {
+  cron.schedule(
+    "50 9 * * *",
+    async () => {
+      try {
+        const r = await runCodeReadyContinuationReminders();
+        if (r.kind) console.log(`[Scheduler] Code Ready continuation reminders (${r.kind}): eligible=${r.eligible} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+      } catch (error) {
+        console.error("[Scheduler] Code Ready continuation reminders failed:", error);
       }
     },
     { timezone: "Africa/Nairobi" }
