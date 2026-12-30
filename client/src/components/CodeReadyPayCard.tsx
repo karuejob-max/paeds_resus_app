@@ -9,9 +9,10 @@ import { CODE_READY_TOTAL_KES, nextStep } from "@shared/code-ready-pricing";
 const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
 
 type PayRange = { minKes: number; suggestedKes: number; balanceKes: number };
+type TeamRewards = { perColleagueKes: number; capKes: number; qualifyingKes: number };
 
 /** `range` is for a learner who switched from NERP or IERP: any amount towards their own total. */
-export function CodeReadyPayCard({ nextStepText, paidKes, range, onPaid }: { nextStepText: string; paidKes: number; range?: PayRange; onPaid: () => void }) {
+export function CodeReadyPayCard({ nextStepText, paidKes, range, teamRewards, onPaid }: { nextStepText: string; paidKes: number; range?: PayRange; teamRewards?: TeamRewards; onPaid: () => void }) {
   const [phone, setPhone] = useState("");
   const [paymentId, setPaymentId] = useState<number | null>(null);
   const pay = trpc.codeReady.pay.useMutation({ onSuccess: (r) => setPaymentId(r.paymentId) });
@@ -46,6 +47,11 @@ export function CodeReadyPayCard({ nextStepText, paidKes, range, onPaid }: { nex
         <div className="flex flex-wrap gap-2">
           <Button onClick={send} disabled={phone.trim().length < 9 || !amountOk || busy}>{amountKes === stepKes ? "Pay this step" : amountOk ? `Pay ${kes(amountKes)}` : "Pay"}</Button>
           {stepKes < balance && amountKes !== balance ? <Button variant="ghost" onClick={() => setAmount(String(balance))}>Pay everything{paidKes > 0 ? ` (${kes(balance)})` : ""}</Button> : null}
+        </div>
+        <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-xs">
+          <p className="font-medium">Have colleagues joining?</p>
+          <p className="mt-1 text-muted-foreground">Each qualifying colleague who pays {kes(teamRewards?.qualifyingKes ?? 3000)} can reduce your balance by {kes(teamRewards?.perColleagueKes ?? 500)}, up to {kes(teamRewards?.capKes ?? 3500)}.</p>
+          <a className="mt-1 inline-block font-medium underline" href="/code-ready/team">See team rewards and invite colleagues</a>
         </div>
         {state === "pending" ? <p className="text-sm">Check your phone and enter your M-Pesa PIN.</p> : null}
         {state === "completed" ? <p className="text-sm">Payment received.</p> : null}

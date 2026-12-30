@@ -616,6 +616,51 @@ export const codeReadyRouter = router({
     return out;
   }),
 
+  /** Admin read-only reconciliation queue. It never changes enrolments, payments, or evidence. */
+  adminReconciliation: adminProcedure
+    .input(z.object({
+      status: z.enum(["all", "clear", "completion_access_overlap", "legacy_review", "payment_mismatch", "manual_reconciliation_required"]).default("all"),
+      limit: z.number().int().min(1).max(500).default(200),
+    }).optional())
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const requestedStatus = input?.status ?? "all";
+      const enrolments = await db.select({
+        userId: codeReadyEnrollments.userId,
+        pathway: codeReadyEnrollments.pathway,
+        paidKes: codeReadyEnrollments.paidKes,
+        source: codeReadyEnrollments.source,
+        movedFrom: codeReadyEnrollments.movedFrom,
+        movedAt: codeReadyEnrollments.movedAt,
+        keepsAclsCard: codeReadyEnrollments.keepsAclsCard,
+        updatedAt: codeReadyEnrollments.updatedAt,
+        name: users.name,
+        email: users.email,
+      }).from(codeReadyEnrollments)
+        .leftJoin(users, eq(users.id, codeReadyEnrollments.userId))
+        .orderBy(desc(codeReadyEnrollments.updatedAt))
+        .limit(input?.limit ?? 200);
+      const rows = [];
+      for (const enrolment of enrolments) {
+        const reconciliation = await readCodeReadyReconciliation(db, enrolment.userId);
+        if (requestedStatus !== "all" && reconciliation.status !== requestedStatus) continue;
+        rows.push({
+          userId: enrolment.userId,
+          name: enrolment.name ?? "Unnamed learner",
+          email: enrolment.email ?? null,
+          pathway: enrolment.pathway,
+          source: enrolment.source,
+          paidKes: enrolment.paidKes,
+          movedFrom: enrolment.movedFrom,
+          movedAt: enrolment.movedAt,
+          keepsAclsCard: enrolment.keepsAclsCard,
+          updatedAt: enrolment.updatedAt,
+          reconciliation,
+        });
+      }
+      return { rows, scanned: enrolments.length, requestedStatus };
+    }),
+
   // ── Hands-on day (stage 5) ───────────────────────────────────────────────
 
   /** What the learner has finished and what comes next, with links. */
