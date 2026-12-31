@@ -5,10 +5,12 @@ import {
   ahaAccessGrants,
   globalEntitlementRedemptions,
   enrollments,
+  modules,
   ilsCredentialRequests,
   nerpOfferEnrollments,
   payments,
   professionalCredentials,
+  userProgress,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
 import {
@@ -314,7 +316,7 @@ async function hasIlspPathway(
   return rows.length > 0;
 }
 
-async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number): Promise<boolean> {
+export async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number): Promise<boolean> {
   const rows = await db
     .select({ cognitiveModulesComplete: enrollments.cognitiveModulesComplete })
     .from(enrollments)
@@ -325,7 +327,40 @@ async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number): Promis
       eq(enrollments.cognitiveModulesComplete, true),
     ))
     .limit(1);
-  return rows.length > 0;
+  if (rows.length > 0) return true;
+
+  // Some older Code Ready learners have every BLS module marked complete in
+  // userProgress, but their enrollment completion flag was never backfilled.
+  // Verify the evidence rather than treating payment or a dashboard label as
+  // a prerequisite bypass.
+  const learnerEnrollments = await db
+    .select({ id: enrollments.id, courseId: enrollments.courseId })
+    .from(enrollments)
+    .where(and(
+      eq(enrollments.userId, userId),
+      eq(enrollments.programType, "bls"),
+      ne(enrollments.enrollmentStatus, "cancelled"),
+    ));
+
+  for (const enrollment of learnerEnrollments) {
+    if (!enrollment.courseId) continue;
+    const moduleRows = await db
+      .select({ id: modules.id })
+      .from(modules)
+      .where(eq(modules.courseId, enrollment.courseId));
+    if (moduleRows.length === 0) continue;
+    const completedRows = await db
+      .select({ moduleId: userProgress.moduleId })
+      .from(userProgress)
+      .where(and(
+        eq(userProgress.enrollmentId, enrollment.id),
+        eq(userProgress.status, "completed"),
+      ));
+    const completed = new Set(completedRows.map((row) => row.moduleId));
+    if (moduleRows.every((module) => completed.has(module.id))) return true;
+  }
+
+  return false;
 }
 
 /** Existing cognitive completion is a review entitlement, even if the original
