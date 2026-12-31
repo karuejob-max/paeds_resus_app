@@ -323,7 +323,9 @@ export async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number):
     .where(and(
       eq(enrollments.userId, userId),
       eq(enrollments.programType, "bls"),
-      ne(enrollments.enrollmentStatus, "cancelled"),
+      // Legacy enrollments may predate the lifecycle column and therefore have
+      // NULL status. Treat those as active unless they are explicitly cancelled.
+      or(isNull(enrollments.enrollmentStatus), ne(enrollments.enrollmentStatus, "cancelled")),
       eq(enrollments.cognitiveModulesComplete, true),
     ))
     .limit(1);
@@ -339,7 +341,8 @@ export async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number):
     .where(and(
       eq(enrollments.userId, userId),
       eq(enrollments.programType, "bls"),
-      ne(enrollments.enrollmentStatus, "cancelled"),
+      // Preserve the same legacy-row rule for the progress-evidence fallback.
+      or(isNull(enrollments.enrollmentStatus), ne(enrollments.enrollmentStatus, "cancelled")),
     ));
 
   for (const enrollment of learnerEnrollments) {
