@@ -318,10 +318,7 @@ async function hasIlspPathway(
 
 export async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number): Promise<boolean> {
   const rows = await db
-    .select({
-      cognitiveModulesComplete: enrollments.cognitiveModulesComplete,
-      enrollmentStatus: enrollments.enrollmentStatus,
-    })
+    .select({ cognitiveModulesComplete: enrollments.cognitiveModulesComplete })
     .from(enrollments)
     .where(and(
       eq(enrollments.userId, userId),
@@ -329,9 +326,11 @@ export async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number):
       eq(enrollments.cognitiveModulesComplete, true),
     ))
     .limit(1);
-  // Legacy rows may have NULL (or another pre-enum) lifecycle values. Only an
-  // explicit cancellation may invalidate an otherwise verified BLS completion.
-  if (rows.some((row) => row.enrollmentStatus !== "cancelled")) return true;
+  // This flag is durable clinical evidence that the cognitive refresh was
+  // completed. Enrollment cancellation controls entitlement/lifecycle; it does
+  // not erase verified completion evidence. ACLS payment and access are still
+  // checked separately below by the caller.
+  if (rows.some((row) => row.cognitiveModulesComplete === true)) return true;
 
   // Some older Code Ready learners have every BLS module marked complete in
   // userProgress, but their enrollment completion flag was never backfilled.
