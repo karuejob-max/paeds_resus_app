@@ -44,7 +44,7 @@ import {
   IERP_TOTAL_FEE_KES,
   refreshIerpPhase2Status,
 } from "../lib/ierp-program-state";
-import { getAhaAccessDecision } from "../lib/aha-access";
+import { getAhaAccessDecision, hasCompletedBlsCognitive } from "../lib/aha-access";
 import { codeReadyLockedMessage, codeReadyOpened } from "../lib/code-ready-access";
 import { ensurePhase2CompletionCertificateForUser } from "../lib/paeds-resus-certificate-issuance";
 import { getCanonicalAhaEnrollment } from "../lib/aha-learning-records";
@@ -101,11 +101,8 @@ async function hasCurrentAutomatedPhase2Mastery(db: any, userId: number, program
 }
 
 async function getAclsElearningProof(db: any, userId: number, programType: "acls" | "pals" | "nrp" = "acls") {
-  const [row, bls] = await Promise.all([
-    getCanonicalAhaEnrollment(db, userId, programType),
-    getCanonicalAhaEnrollment(db, userId, "bls"),
-  ]);
-  const blsCognitiveComplete = !!bls?.cognitiveModulesComplete;
+  const row = await getCanonicalAhaEnrollment(db, userId, programType);
+  const blsCognitiveComplete = await hasCompletedBlsCognitive(db, userId);
   const courseCognitiveComplete = !!row?.cognitiveModulesComplete;
   const proofSubmitted = !!row?.elearningProofSubmittedAt;
   const proofComplete = !!row?.videoPreworkCertificateUrl && !!row?.precourseAssessmentCertificateUrl && !!row?.precourseAssessmentScreenshotUrl && row?.precourseAssessmentScore != null && row?.precourseAssessmentPassed === true && !!row?.elearningProofVerifiedAt;
