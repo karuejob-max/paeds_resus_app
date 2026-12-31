@@ -318,34 +318,35 @@ async function hasIlspPathway(
 
 export async function hasCompletedBlsCognitive(db: AhaAccessDb, userId: number): Promise<boolean> {
   const rows = await db
-    .select({ cognitiveModulesComplete: enrollments.cognitiveModulesComplete })
+    .select({
+      cognitiveModulesComplete: enrollments.cognitiveModulesComplete,
+      enrollmentStatus: enrollments.enrollmentStatus,
+    })
     .from(enrollments)
     .where(and(
       eq(enrollments.userId, userId),
       eq(enrollments.programType, "bls"),
-      // Legacy enrollments may predate the lifecycle column and therefore have
-      // NULL status. Treat those as active unless they are explicitly cancelled.
-      or(isNull(enrollments.enrollmentStatus), ne(enrollments.enrollmentStatus, "cancelled")),
       eq(enrollments.cognitiveModulesComplete, true),
     ))
     .limit(1);
-  if (rows.length > 0) return true;
+  // Legacy rows may have NULL (or another pre-enum) lifecycle values. Only an
+  // explicit cancellation may invalidate an otherwise verified BLS completion.
+  if (rows.some((row) => row.enrollmentStatus !== "cancelled")) return true;
 
   // Some older Code Ready learners have every BLS module marked complete in
   // userProgress, but their enrollment completion flag was never backfilled.
   // Verify the evidence rather than treating payment or a dashboard label as
   // a prerequisite bypass.
   const learnerEnrollments = await db
-    .select({ id: enrollments.id, courseId: enrollments.courseId })
+    .select({ id: enrollments.id, courseId: enrollments.courseId, enrollmentStatus: enrollments.enrollmentStatus })
     .from(enrollments)
     .where(and(
       eq(enrollments.userId, userId),
       eq(enrollments.programType, "bls"),
-      // Preserve the same legacy-row rule for the progress-evidence fallback.
-      or(isNull(enrollments.enrollmentStatus), ne(enrollments.enrollmentStatus, "cancelled")),
     ));
 
   for (const enrollment of learnerEnrollments) {
+    if (enrollment.enrollmentStatus === "cancelled") continue;
     if (!enrollment.courseId) continue;
     const moduleRows = await db
       .select({ id: modules.id })
