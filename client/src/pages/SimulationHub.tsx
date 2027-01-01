@@ -248,7 +248,9 @@ export default function SimulationHub() {
   }, [activeAttempts]);
 
   useEffect(() => {
-    if (enrollments.length && !enrollments.some((enrollment) => enrollment.programType === selectedProgram)) {
+    const requestedPathway = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("pathway") : null;
+    const hasExplicitPathway = PATHWAY_OPTIONS.some((option) => option.programType === requestedPathway);
+    if (!hasExplicitPathway && enrollments.length && !enrollments.some((enrollment) => enrollment.programType === selectedProgram)) {
       setSelectedProgram(enrollments[0].programType as PracticeLabProgramType);
       return;
     }
