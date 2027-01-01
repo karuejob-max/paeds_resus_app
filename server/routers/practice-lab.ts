@@ -26,6 +26,7 @@ import {
 import { advanceSimulationWorld, createSimulationWorld, isSimulationWorldCommandAllowed, isSimulationWorldScenarioCompatible, reduceSimulationWorld, replaySimulationWorldAttempt, SIMULATION_WORLD_ROLES, SIMULATION_WORLD_SCENARIOS, type SimulationWorldEvent, type SimulationWorldRole, type SimulationWorldScenarioId, type SimulationWorldState, type SimulationWorldCommand } from "../../shared/simulation-world";
 import { challengePath } from "../lib/challenge-token";
 import { aclsSimulationAccess, assertAclsSimulationsOpen } from "../lib/code-ready-sim-gate";
+import { codeReadyOpened } from "../lib/code-ready-access";
 import { ADULT_ACLS_FREE_THINKING_SECONDS, ADULT_ACLS_MAX_IDLE_ADVANCE_SECONDS, ADULT_ACLS_SCENARIOS, ADULT_ACLS_SCENARIO_VERSION, ADULT_ACLS_WORLD_VERSION, advanceAdultAclsSimulation, createAdultAclsSimulation, getAdultAclsScoreBreakdown, reduceAdultAclsSimulation, type AdultAclsCommand, type AdultAclsMode, type AdultAclsScenarioId, type AdultAclsState } from "../../shared/adult-acls-simulation-world";
 import { NRP_MAX_ACTION_ADVANCE_SECONDS, NRP_SCENARIOS, NRP_SCENARIO_VERSION, NRP_WORLD_VERSION, advanceNrpSimulation, calculateNrpTrainingEvidence, createNrpSimulation, reduceNrpSimulation, type NrpCommand, type NrpScenarioId, type NrpState } from "../../shared/nrp-simulation-world";
 import { reconcilePhase2Completion } from "../lib/phase2-completion";
@@ -62,7 +63,13 @@ async function assertPhase1Complete(db: any, user: { id: number; role?: string |
   const [row] = await db.select({ programType: enrollments.programType, cognitive: enrollments.cognitiveModulesComplete, proofVerifiedAt: enrollments.elearningProofVerifiedAt })
     .from(enrollments).where(and(eq(enrollments.id, enrollmentId), eq(enrollments.userId, user.id))).limit(1);
   if (!row || !["acls", "pals", "nrp"].includes(row.programType)) return;
-  if (!row.cognitive || !row.proofVerifiedAt) {
+  // Code Ready's paid ACLS simulation stage is the authoritative Phase 2 gate for
+  // that pathway. AHA eLearning evidence remains required for the other ACLS
+  // pathways, but must not silently block a Code Ready learner who has completed
+  // the platform coursework and paid the simulation stage.
+  const codeReady = row.programType === "acls" ? await codeReadyOpened(db, user.id) : { features: [] as string[] };
+  const codeReadySimulationOpen = codeReady.features.includes("acls_team_simulations");
+  if (!row.cognitive || (!row.proofVerifiedAt && !codeReadySimulationOpen)) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Phase 2 simulations open when Phase 1 is complete: finish the coursework and have your AHA eLearning certificates verified." });
   }
 }
@@ -70,6 +77,8 @@ async function assertPhase1Complete(db: any, user: { id: number; role?: string |
 async function fetchEligibleEnrollments(userId: number) {
   const db = await getDb();
   if (!db) return [];
+  const codeReady = await codeReadyOpened(db, userId);
+  const codeReadySimulationOpen = codeReady.features.includes("acls_team_simulations");
   const rows = await db
     .select({
       id: enrollments.id,
@@ -93,7 +102,9 @@ async function fetchEligibleEnrollments(userId: number) {
         r.paymentStatus === "partial" ||
         r.cognitiveModulesComplete) &&
       // Phase 2 opens only when Phase 1 is complete: for ACLS/PALS/NRP that includes verified AHA eLearning evidence.
-      (isAdmin || !["acls", "pals", "nrp"].includes(r.programType) || Boolean(r.cognitiveModulesComplete && r.proofVerifiedAt))
+      (isAdmin || !["acls", "pals", "nrp"].includes(r.programType) || Boolean(
+        r.cognitiveModulesComplete && (r.proofVerifiedAt || (r.programType === "acls" && codeReadySimulationOpen)),
+      ))
   );
 }
 
