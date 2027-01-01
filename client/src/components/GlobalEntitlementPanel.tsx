@@ -31,6 +31,7 @@ const programmeOptions = [
     label: "ILSP — Institutional Life Support Program",
   },
   { value: "self_pay", label: "Self-pay fellowship microcourse" },
+  { value: "code_ready", label: "Code Ready — BLS and ACLS pathway" },
   { value: "bls", label: "Self-pay BLS" },
   { value: "acls", label: "Self-pay ACLS" },
   { value: "pals", label: "Self-pay PALS" },
@@ -84,6 +85,7 @@ export default function GlobalEntitlementPanel() {
   const [issuedCourseName, setIssuedCourseName] = useState("");
 
   const isInstitutionTarget = programType === "paeds_resus_ils";
+  const isCodeReady = programType === "code_ready";
   const isCourseScopedProgramme = ["self_pay", "bls", "acls", "pals", "heartsaver", "nrp", "instructor"].includes(programType);
   const usersQuery = trpc.adminEntitlements.searchUsers.useQuery(
     { query: targetQuery.trim() },
@@ -140,7 +142,8 @@ export default function GlobalEntitlementPanel() {
     /^\d{4}-\d{2}-\d{2}$/.test(expiresAt) &&
     Number(maxRedemptions) >= 1 &&
     (!["self_pay", "bls", "acls", "pals", "heartsaver", "nrp", "instructor"].includes(programType) || selfPayCourseId.trim().length > 0) &&
-    (!shareable || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim()));
+    (!shareable || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())) &&
+    (!isCodeReady || !shareable);
   const courseOptions = programType === "self_pay"
     ? (selfPayCoursesQuery.data ?? []).map(course => ({
         courseId: course.courseId,
@@ -202,7 +205,7 @@ export default function GlobalEntitlementPanel() {
       reason: reason.trim(),
       expiresAt,
       maxRedemptions: Number(maxRedemptions),
-      shareable,
+      shareable: isCodeReady ? false : shareable,
       recipientEmail: shareable ? recipientEmail.trim().toLowerCase() : null,
     });
   };
@@ -223,6 +226,12 @@ export default function GlobalEntitlementPanel() {
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-3 md:grid-cols-2">
+          {isCodeReady ? (
+            <div className="rounded-md border border-primary/30 bg-primary/5 px-3 py-3 text-sm">
+              <p className="font-medium">Code Ready concession</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">The grant creates a named Code Ready sponsorship record. It changes access and the learner's balance, but never creates a fake payment or increases paidKes. Clinical prerequisites and AHA evidence gates remain active.</p>
+            </div>
+          ) : null}
           <div className="space-y-2">
             <label
               className="text-sm font-medium"

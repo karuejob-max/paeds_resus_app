@@ -364,7 +364,9 @@
     "db:apply-0241": "node scripts/apply-0241-code-ready-acls-bridge.mjs",
     "db:verify-0241": "node scripts/verify-0241-code-ready-acls-bridge.mjs",
     "db:apply-0242": "node scripts/apply-0242-code-ready-pathways.mjs",
-    "db:verify-0242": "node scripts/verify-0242-code-ready-pathways.mjs"
+    "db:verify-0242": "node scripts/verify-0242-code-ready-pathways.mjs",
+    "db:apply-0243": "node scripts/apply-0243-code-ready-sponsorship-entitlements.mjs",
+    "db:verify-0243": "node scripts/verify-0243-code-ready-sponsorship-entitlements.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",

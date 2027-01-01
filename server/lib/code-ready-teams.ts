@@ -26,6 +26,7 @@ import {
   type TeamSnapshot,
   type TeamVisibility,
 } from "@shared/code-ready-teams";
+import { readCodeReadySponsorships } from "./code-ready-sponsorship";
 
 /**
  * Code Ready teams: the database side. Everything that changes seats runs in one transaction with the team row
@@ -55,6 +56,12 @@ async function logEvent(db: Db, e: { teamId?: number | null; userId?: number | n
 export async function getPaidKes(db: Db, userId: number): Promise<number> {
   const [row] = await db.select({ paidKes: codeReadyEnrollments.paidKes }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
   return row?.paidKes ?? 0;
+}
+
+async function getEffectivePaidKes(db: Db, userId: number): Promise<number> {
+  const paidKes = await getPaidKes(db, userId);
+  const sponsorship = await readCodeReadySponsorships(db, userId);
+  return Math.min(7000, paidKes + sponsorship.sponsoredKes);
 }
 
 export async function getActiveMembership(db: Db, userId: number) {
@@ -135,7 +142,7 @@ async function createTeamRow(
   input: { name: string; facilityName?: string | null; facilityId?: number | null; wardName?: string | null; county?: string | null; mode: TeamMode },
 ): Promise<{ teamId: number; code: string }> {
   return db.transaction(async (tx: Db) => {
-    const paidKes = await getPaidKes(tx, userId);
+    const paidKes = await getEffectivePaidKes(tx, userId);
     const membership = await getActiveMembership(tx, userId);
     const can = canStartTeam({ paidKes, inActiveTeam: !!membership });
     if (!can.ok) throw blocked(can.block);
@@ -170,7 +177,7 @@ async function createTeamRow(
 export async function takeSeat(db: Db, userId: number, code: string, moving: boolean) {
   return db.transaction(async (tx: Db) => {
     const team = await lockTeamByCode(tx, code);
-    const paidKes = await getPaidKes(tx, userId);
+    const paidKes = await getEffectivePaidKes(tx, userId);
     const current = await getActiveMembership(tx, userId);
     const count = await activeCount(tx, team.id);
     const can = canTakeSeat({ paidKes, currentTeamId: current?.teamId ?? null, targetTeamId: team.id, target: snapshot(team, count), moving });
@@ -206,7 +213,7 @@ export async function leaveTeam(db: Db, userId: number) {
  * Returns whether they joined straight away.
  */
 export async function joinOrRemember(db: Db, userId: number, code: string): Promise<{ joined: true; teamId: number } | { joined: false; needsPayment: true; teamName: string }> {
-  const paidKes = await getPaidKes(db, userId);
+  const paidKes = await getEffectivePaidKes(db, userId);
   if (paidKes >= CODE_READY_FIRST_PAYMENT_KES) {
     const r = await takeSeat(db, userId, code, !!(await getActiveMembership(db, userId)));
     return { joined: true, teamId: r.teamId };
@@ -251,7 +258,10 @@ export async function creditPayment(
     await logEvent(tx, { userId: input.userId, kind: "payment_credited", detail: `${input.kind} ${input.amountKes}` });
     const [enrol] = await tx.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, input.userId)).limit(1);
     let pendingTeamCode: string | null = null;
-    if (enrol?.pendingTeamId && enrol.paidKes >= CODE_READY_FIRST_PAYMENT_KES) {
+    const effectivePaidKes = enrol
+      ? Math.min(7000, Number(enrol.paidKes ?? 0) + (await readCodeReadySponsorships(tx, input.userId)).sponsoredKes)
+      : 0;
+    if (enrol?.pendingTeamId && effectivePaidKes >= CODE_READY_FIRST_PAYMENT_KES) {
       const [t] = await tx.select({ code: codeReadyTeams.code }).from(codeReadyTeams).where(eq(codeReadyTeams.id, enrol.pendingTeamId)).limit(1);
       pendingTeamCode = t?.code ?? null;
     }
@@ -269,7 +279,7 @@ export async function creditPayment(
     }
   }
   // A colleague who came through someone's link and has no team yet takes a seat in that person's team.
-  if (result.credited && !joinedTeamId && result.paidKes >= CODE_READY_FIRST_PAYMENT_KES) {
+  if (result.credited && !joinedTeamId && (await getEffectivePaidKes(db, input.userId)) >= CODE_READY_FIRST_PAYMENT_KES) {
     const placed = await placeWithReferrer(db, input.userId);
     if (placed.teamId) joinedTeamId = placed.teamId;
   }

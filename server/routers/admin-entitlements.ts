@@ -19,12 +19,14 @@ import {
   newEntitlementReference,
 } from "../lib/global-entitlements";
 import { applyIerpEntitlementToPendingEnrollmentInTransaction } from "../lib/ierp-sponsored-access";
+import { applyCodeReadyEntitlementInTransaction } from "../lib/code-ready-sponsorship";
 
 const programmeLabels = {
   ierp: "IERP — Intern Emergency Readiness Program",
   nerp: "NERP — Nurses Emergency Readiness Program",
   paeds_resus_ils: "ILSP — Institutional Life Support Program",
   self_pay: "Self-pay fellowship microcourse",
+  code_ready: "Code Ready — BLS and ACLS pathway",
   bls: "Self-pay BLS",
   acls: "Self-pay ACLS",
   pals: "Self-pay PALS",
@@ -70,7 +72,11 @@ export const createEntitlementInput = z
         message: "Recipient email is only used for shareable access codes.",
       });
     }
-    if (input.programType === "paeds_resus_ils") {
+    if (input.programType === "code_ready") {
+      if (!targetUser || targetInstitution || input.selfPayCourseId || shareable) {
+        ctx.addIssue({ code: "custom", path: ["targetUserId"], message: "Code Ready grants must target one named learner account and cannot be shareable or course-scoped." });
+      }
+    } else if (input.programType === "paeds_resus_ils") {
       if (!targetInstitution || targetUser) {
         ctx.addIssue({
           code: "custom",
@@ -397,6 +403,17 @@ export const adminEntitlementsRouter = router({
         // A named free IERP grant is a sponsorship, not a cash payment. The
         // helper locks the unique learner enrollment before consuming the
         // entitlement, so concurrent grants cannot both be applied.
+        if (input.programType === "code_ready" && input.targetUserId != null) {
+          const entitlementId = Number(inserted[0]?.id ?? 0);
+          if (entitlementId) {
+            await applyCodeReadyEntitlementInTransaction(tx, {
+              entitlementId,
+              userId: input.targetUserId,
+              redeemedByUserId: ctx.user.id,
+            });
+          }
+        }
+
         if (
           input.programType === "ierp" &&
           input.benefitType === "free" &&
@@ -448,7 +465,7 @@ export const adminEntitlementsRouter = router({
         .where(
           and(
             eq(globalEntitlements.id, input.entitlementId),
-            eq(globalEntitlements.status, "active")
+            inArray(globalEntitlements.status, ["active", "exhausted"])
           )
         );
       const affectedRows = Number(

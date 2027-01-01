@@ -39,6 +39,7 @@ import { pendingGrandfatherNotes, sendGrandfatherNotes } from "../lib/code-ready
 import { backfillColleagueCredits, firstNameOf, rewardSummary } from "../lib/code-ready-reward";
 import { codeReadyPaymentStatus, startCodeReadyPayment } from "../lib/code-ready-checkout";
 import { readCodeReadyReconciliation } from "../lib/code-ready-reconciliation";
+import { readCodeReadySponsorships } from "../lib/code-ready-sponsorship";
 import { updateParticipantProfile } from "../lib/code-ready-participant-profile";
 import { createPaidEnrolmentSnapshot } from "../lib/code-ready-enrolment-snapshots";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
@@ -95,7 +96,9 @@ const bridgeWeakArea = z.enum(["rhythm_recognition", "pharmacology", "general_co
 
 async function requireAclsBridgeLearner(db: any, userId: number) {
   const [enrolment] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, userId)).limit(1);
-  if (!enrolment || (enrolment.paidKes < 1000 && (enrolment.openedStage ?? 0) < 1)) {
+  const sponsorship = await readCodeReadySponsorships(db, userId);
+  const effectivePaidKes = Math.min(CODE_READY_TOTAL_KES, Number(enrolment?.paidKes ?? 0) + sponsorship.sponsoredKes);
+  if (!enrolment || (effectivePaidKes < 1000 && (enrolment.openedStage ?? 0) < 1)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Complete Stage 1/BLS first. The ACLS preparation bridge opens while you save for the KES 2,000 Stage 2 payment." });
   }
   return enrolment;
@@ -126,9 +129,12 @@ export const codeReadyRouter = router({
     // A payment still in flight on the old page when they switched is picked up here.
     if (enrolment?.movedAt && (await carryNewMoney(db, ctx.user.id))) enrolment = await read();
     const paidKes = enrolment?.paidKes ?? 0;
+    const sponsorship = await readCodeReadySponsorships(db, ctx.user.id);
+    const sponsoredKes = sponsorship.sponsoredKes;
+    const effectivePaidKes = Math.min(CODE_READY_TOTAL_KES, paidKes + sponsoredKes);
     const openedStage = enrolment?.openedStage ?? 0;
     const pathway = enrolment?.pathway ?? "code_ready";
-    const bridgeEligible = pathway === "code_ready" && !!enrolment && (paidKes >= 1000 || openedStage >= 1);
+    const bridgeEligible = pathway === "code_ready" && !!enrolment && (effectivePaidKes >= 1000 || openedStage >= 1);
     const [bridge] = bridgeEligible
       ? await db.select().from(codeReadyAclsBridges).where(eq(codeReadyAclsBridges.userId, ctx.user.id)).limit(1)
       : [];
@@ -142,24 +148,27 @@ export const codeReadyRouter = router({
     const reconciliation = await readCodeReadyReconciliation(db, ctx.user.id);
     const team = await myTeamView(db, ctx.user.id);
     const features = pathway === "bls_only"
-      ? blsOnlyUnlockedFeatures(paidKes)
-      : unlockedFeatures(paidKes, { alreadyOpenedStage: openedStage, cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
+      ? blsOnlyUnlockedFeatures(effectivePaidKes)
+      : unlockedFeatures(effectivePaidKes, { alreadyOpenedStage: openedStage, cohortHandsOnReady: team ? handsOnBookable(team.members.map((m: { paidKes: number }) => m.paidKes)).ready : false });
     return {
       enrolled: !!enrolment,
       paidKes,
+      sponsoredKes,
+      effectivePaidKes,
+      sponsorships: sponsorship.sponsorships,
       pathway,
       totalKes: pathway === "bls_only" ? BLS_ONLY_TOTAL_KES : CODE_READY_TOTAL_KES,
       sponsoredBy,
-      stage: pathway === "bls_only" ? blsOnlyStage(paidKes) : Math.max(paidStage(paidKes), openedStage),
+      stage: pathway === "bls_only" ? blsOnlyStage(effectivePaidKes) : Math.max(paidStage(effectivePaidKes), openedStage),
       legacy,
       reconciliation,
       features,
-      nextStep: pathway === "bls_only" ? nextBlsOnlyStep(paidKes)?.wording ?? null : nextStep(paidKes)?.wording ?? null,
+      nextStep: pathway === "bls_only" ? nextBlsOnlyStep(effectivePaidKes)?.wording ?? null : nextStep(effectivePaidKes)?.wording ?? null,
       aclsBridge: bridgeEligible ? {
         passMark: ACLS_BRIDGE_PASS_MARK,
         unlimitedAttempts: true,
         externalCourseUrl: ACLS_BRIDGE_EXTERNAL_COURSE_URL,
-        nextPaymentKes: paidKes < 3000 ? 2000 : null,
+        nextPaymentKes: effectivePaidKes < 3000 ? Math.max(0, 3000 - effectivePaidKes) : null,
         status: bridge?.status ?? "not_started",
         externalEmail: bridge?.externalEmail ?? null,
         videoPreworkCompleted: !!bridge?.videoPreworkCompletedAt,
@@ -375,7 +384,9 @@ export const codeReadyRouter = router({
     .mutation(async ({ ctx, input }) => guard(async () => {
       const db = await requireDb();
       const [enrolment] = await db.select().from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1);
-      if (!enrolment || enrolment.paidKes <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Make your first Code Ready payment before confirming your paid participant profile." });
+      const sponsorship = await readCodeReadySponsorships(db, ctx.user.id);
+      const effectivePaidKes = Math.min(CODE_READY_TOTAL_KES, Number(enrolment?.paidKes ?? 0) + sponsorship.sponsoredKes);
+      if (!enrolment || effectivePaidKes <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Receive your first Code Ready payment or sponsorship before confirming your participant profile." });
       const profile = await updateParticipantProfile({
         userId: ctx.user.id,
         actorUserId: ctx.user.id,
@@ -644,6 +655,7 @@ export const codeReadyRouter = router({
       for (const enrolment of enrolments) {
         const reconciliation = await readCodeReadyReconciliation(db, enrolment.userId);
         if (requestedStatus !== "all" && reconciliation.status !== requestedStatus) continue;
+        const sponsorship = await readCodeReadySponsorships(db, enrolment.userId);
         rows.push({
           userId: enrolment.userId,
           name: enrolment.name ?? "Unnamed learner",
@@ -651,6 +663,8 @@ export const codeReadyRouter = router({
           pathway: enrolment.pathway,
           source: enrolment.source,
           paidKes: enrolment.paidKes,
+          sponsoredKes: sponsorship.sponsoredKes,
+          effectivePaidKes: Math.min(CODE_READY_TOTAL_KES, enrolment.paidKes + sponsorship.sponsoredKes),
           movedFrom: enrolment.movedFrom,
           movedAt: enrolment.movedAt,
           keepsAclsCard: enrolment.keepsAclsCard,
