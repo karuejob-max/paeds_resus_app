@@ -4,6 +4,7 @@
  */
 
 import { notifyOwner } from "../_core/notification";
+import { sendEmail } from "../email";
 import { router, publicProcedure, protectedProcedure } from '../_core/trpc';
 import { z } from 'zod';
 import { TRPCError } from "@trpc/server";
@@ -1689,7 +1690,7 @@ export const coursesRouter = router({
       } else if (rejected) {
         guidance = `Rejected. ${courseRow?.elearningProofRejectionReason || "Review the certificates and submit corrected documents."}`;
       } else if (alreadySubmitted) {
-        guidance = "Submitted and waiting for review. Phase 2 opens after a reviewer verifies your score and certificate.";
+        guidance = "Submitted and waiting for review. Your ACLS simulations are open while the review is pending. We will contact you if anything needs correction.";
       } else if (!blsCognitiveComplete) {
         guidance = "Finish the BLS cognitive modules on this platform first — that's a prerequisite before elearning.heart.org proof can be uploaded for any other course.";
       } else if (!courseCognitiveComplete) {
@@ -1705,6 +1706,9 @@ export const coursesRouter = router({
         alreadySubmitted,
         verified,
         rejected,
+        submittedAt: courseRow?.elearningProofSubmittedAt ?? null,
+        verifiedAt: courseRow?.elearningProofVerifiedAt ?? null,
+        rejectedAt: courseRow?.elearningProofRejectedAt ?? null,
         rejectionReason: courseRow?.elearningProofRejectionReason ?? null,
         videoPreworkCertificateUrl: courseRow?.videoPreworkCertificateUrl ?? null,
         precourseAssessmentCertificateUrl: courseRow?.precourseAssessmentCertificateUrl ?? null,
@@ -1826,8 +1830,19 @@ export const coursesRouter = router({
         if (document.documentType === "video_prework" && !input.documents.some(d => d.documentType === "precourse_assessment")) updates.precourseAssessmentCertificateUrl = stored.key;
       }
       await db.update(enrollments).set(updates).where(eq(enrollments.id, proof.row.id));
-      void notifyOwner({ title: "AHA prework submitted: review required", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Review it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
-      return { success: true as const, message: `Submitted. Your ${input.programType.toUpperCase()} evidence is awaiting review.` };
+      const submittedAt = updates.elearningProofSubmittedAt as Date;
+      const learnerName = ctx.user.name?.trim() || "there";
+      const learnerEmail = ctx.user.email?.trim();
+      const adminRecipients = (process.env.ADMIN_ALERT_EMAIL?.trim() || process.env.OWNER_EMAIL?.trim() || "paedsresus254@gmail.com")
+        .split(/[,;]/).map((email) => email.trim()).filter(Boolean);
+      const reviewUrl = `${process.env.APP_BASE_URL?.replace(/\/$/, "") || "https://www.paedsresus.com"}/admin`;
+      const learnerText = `Hello ${learnerName},\n\nYour ${input.programType.toUpperCase()} AHA pre-work evidence was submitted successfully on ${submittedAt.toISOString()}.\n\nYour score: ${input.precourseAssessmentScore}%. Your ACLS simulations are now open while the evidence is pending review. Keep your original files. We will contact you if anything needs correction.\n\nOpen your Code Ready steps: ${process.env.APP_BASE_URL?.replace(/\/$/, "") || "https://www.paedsresus.com"}/code-ready/home\n\nPaeds Resus`;
+      const learnerHtml = `<p>Hello ${learnerName},</p><p>Your <strong>${input.programType.toUpperCase()} AHA pre-work evidence was submitted successfully</strong> on ${submittedAt.toISOString()}.</p><p>Your score: <strong>${input.precourseAssessmentScore}%</strong>. Your ACLS simulations are now open while the evidence is pending review. Keep your original files. We will contact you if anything needs correction.</p><p><a href="${process.env.APP_BASE_URL?.replace(/\/$/, "") || "https://www.paedsresus.com"}/code-ready/home">Open your Code Ready steps</a></p><p>Paeds Resus</p>`;
+      if (learnerEmail) void sendEmail({ to: learnerEmail, subject: `AHA ${input.programType.toUpperCase()} evidence received`, htmlBody: learnerHtml, textBody: learnerText }).catch((error) => console.warn("[AHA proof] learner receipt failed", error));
+      const adminText = `${learnerName} (${learnerEmail || "no email"}) submitted ${input.programType.toUpperCase()} AHA pre-work evidence at ${submittedAt.toISOString()} with score ${input.precourseAssessmentScore}%. Review: ${reviewUrl}`;
+      for (const recipient of adminRecipients) void sendEmail({ to: recipient, subject: `AHA ${input.programType.toUpperCase()} evidence submitted — review required`, htmlBody: `<p>${adminText}</p><p><a href="${reviewUrl}">Open the admin review area</a></p>`, textBody: adminText }).catch((error) => console.warn("[AHA proof] admin alert failed", error));
+      void notifyOwner({ title: "AHA prework submitted: review required", content: `${learnerName} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Review it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
+      return { success: true as const, submittedAt, message: `Submitted successfully. Your ${input.programType.toUpperCase()} evidence is awaiting review. Your ACLS simulations are open now.` };
     }),
 
   // ─────────────────────────────────────────────────────────────────────────

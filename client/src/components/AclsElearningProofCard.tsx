@@ -81,7 +81,7 @@ export function AclsElearningProofCard({ compact = false, programType = "acls" }
           <Button size="sm" disabled={!scoreOk || !files.video_prework || !files.precourse_assessment_screenshot || submit.isPending} onClick={() => { const documents = (Object.entries(files) as [DocumentType, Draft | null][]).map(([documentType, file]) => file ? { documentType, ...file } : null).filter((file): file is { documentType: DocumentType } & Draft => Boolean(file)); if (documents.length === 2) submit.mutate({ programType, precourseAssessmentScore: scoreNumber, documents }); }}>{submit.isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Submitting privately…</> : "Submit score and certificate"}</Button>
         </>
       ) : null}
-      {complete ? <p className="font-medium text-emerald-700">Your score and certificate are on file. Phase 2 (online simulations) opens once a reviewer verifies them.</p> : null}
+      {complete ? <div className="space-y-1 rounded border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"><p className="font-semibold">Submitted successfully. Your score and certificate are on file.</p><p>Your ACLS simulations are open while review is pending. Keep your original files; we will contact you if anything needs correction.</p>{data.submittedAt ? <p>Submitted: {new Date(data.submittedAt).toLocaleString()}</p> : null}</div> : null}
     </CardContent>
   </Card>;
 }
