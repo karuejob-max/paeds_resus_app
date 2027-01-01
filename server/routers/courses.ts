@@ -1657,7 +1657,7 @@ export const coursesRouter = router({
       const [blsRow] = await db
         .select({ cognitiveModulesComplete: enrollments.cognitiveModulesComplete })
         .from(enrollments)
-        .where(and(eq(enrollments.userId, ctx.user.id), eq(enrollments.programType, 'bls')))
+        .where(and(eq(enrollments.userId, ctx.user.id), eq(enrollments.programType, 'bls'), eq(enrollments.cognitiveModulesComplete, true)))
         .limit(1);
       const [courseRow] = await db
         .select({
@@ -1683,18 +1683,34 @@ export const coursesRouter = router({
       const alreadySubmitted = !!courseRow?.elearningProofSubmittedAt;
       const verified = !!courseRow?.elearningProofVerifiedAt;
       const rejected = !!courseRow?.elearningProofRejectedAt;
+      const evidenceSaved = Boolean(courseRow?.precourseAssessmentScore != null || courseRow?.precourseAssessmentScreenshotUrl || courseRow?.videoPreworkCertificateUrl || courseRow?.precourseAssessmentCertificateUrl);
+      const evidenceState = !blsCognitiveComplete
+        ? "blocked_bls_prerequisite"
+        : verified
+          ? "verified"
+          : rejected
+            ? "rejected"
+            : alreadySubmitted
+              ? "submitted_pending_review"
+              : evidenceSaved
+                ? "saved_not_submitted"
+                : "not_submitted";
 
       let guidance: string;
-      if (verified) {
+      if (!blsCognitiveComplete) {
+        guidance = evidenceSaved
+          ? "Blocked by the BLS cognitive prerequisite. Your AHA evidence is saved, but the upload/resubmission controls stay closed until BLS cognitive completion is recorded. BLS simulations are separate from this prerequisite."
+          : "Blocked by the BLS cognitive prerequisite. Complete the BLS cognitive modules on this platform first. BLS simulations are separate from this prerequisite; once cognitive completion is recorded, the AHA evidence upload controls will appear.";
+      } else if (verified) {
         guidance = "Verified. You're clear to move on to Phase 2 booking once it's available for this course.";
       } else if (rejected) {
         guidance = `Rejected. ${courseRow?.elearningProofRejectionReason || "Review the certificates and submit corrected documents."}`;
       } else if (alreadySubmitted) {
         guidance = "Submitted and waiting for review. Your ACLS simulations are open while the review is pending. We will contact you if anything needs correction.";
-      } else if (!blsCognitiveComplete) {
-        guidance = "Finish the BLS cognitive modules on this platform first — that's a prerequisite before elearning.heart.org proof can be uploaded for any other course.";
       } else if (!courseCognitiveComplete) {
         guidance = `Finish the ${input.programType.toUpperCase()} cognitive modules on this platform first, then come back here to upload your elearning.heart.org proof.`;
+      } else if (evidenceSaved) {
+        guidance = "Evidence saved but not submitted. Check the score and both files, then submit them for review.";
       } else {
         guidance = `You're ready. Follow the steps below, then upload your score and completion certificate.`;
       }
@@ -1706,6 +1722,8 @@ export const coursesRouter = router({
         alreadySubmitted,
         verified,
         rejected,
+        evidenceSaved,
+        evidenceState,
         submittedAt: courseRow?.elearningProofSubmittedAt ?? null,
         verifiedAt: courseRow?.elearningProofVerifiedAt ?? null,
         rejectedAt: courseRow?.elearningProofRejectedAt ?? null,

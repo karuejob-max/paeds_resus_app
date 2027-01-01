@@ -47,7 +47,7 @@ export function AclsElearningProofCard({ compact = false, programType = "acls" }
     if (data && typeof window !== "undefined" && window.location.hash === `#aha-prework-${programType}`) document.getElementById(`aha-prework-${programType}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [data, programType]);
   if (isLoading || !data) return null;
-  const readyToUpload = data.eligibleToUpload && !data.alreadySubmitted || data.rejected;
+  const readyToUpload = data.eligibleToUpload && (!data.alreadySubmitted || data.rejected);
   const handleFile = (documentType: DocumentType, file: File | undefined) => {
     if (!file) return;
     if (file.size === 0 || file.size > 10 * 1024 * 1024) return toast.error("Each file must be between 1 byte and 10 MB.");
@@ -65,10 +65,20 @@ export function AclsElearningProofCard({ compact = false, programType = "acls" }
   const scoreNumber = Number(score);
   const scoreOk = score !== "" && Number.isFinite(scoreNumber) && scoreNumber >= 0 && scoreNumber <= 100 && preworkScorePasses(programType, scoreNumber);
   const complete = data.alreadySubmitted && !data.rejected;
+  const statusLabel: Record<string, string> = {
+    not_submitted: "Not submitted",
+    saved_not_submitted: "Evidence saved, not submitted",
+    submitted_pending_review: "Submitted — pending review",
+    verified: "Verified",
+    rejected: "Rejected — correction required",
+    blocked_bls_prerequisite: "Blocked — BLS cognitive prerequisite",
+  };
+  const statusTone = data.evidenceState === "verified" || data.evidenceState === "submitted_pending_review" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : data.evidenceState === "rejected" || data.evidenceState === "blocked_bls_prerequisite" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-slate-200 bg-slate-50 text-slate-800";
   return <Card id={`aha-prework-${programType}`} className={`scroll-mt-24 ${compact ? "border-blue-200 bg-blue-50/40" : "border-indigo-200 bg-indigo-50/30"}`}>
     <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base">{complete ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : <Upload className="h-5 w-5 text-indigo-700" />}{programType.toUpperCase()} Phase 1: AHA prework</CardTitle></CardHeader>
     <CardContent className="space-y-3 text-sm">
       {!complete ? <AhaPreworkSteps programType={programType} /> : null}
+      <p className={`rounded border p-2 text-xs font-semibold ${statusTone}`}>Status: {statusLabel[data.evidenceState] ?? "Evidence status unavailable"}</p>
       <p className="text-xs text-slate-600">{data.guidance}</p>
       {data.precourseAssessmentScore != null ? <p className="rounded border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-800">Recorded score: <strong>{data.precourseAssessmentScore}%</strong>{data.hasPrecourseAssessmentScreenshot ? " · evidence on file" : ""}</p> : null}
       {readyToUpload ? (
