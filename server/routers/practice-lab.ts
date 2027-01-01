@@ -57,19 +57,18 @@ async function requireAdultAclsReviewer(ctx: { user: { id: number } }) {
   return db;
 }
 
-/** Phase 2 simulations open only when Phase 1 is complete: coursework done and, for ACLS/PALS/NRP, AHA eLearning evidence verified. */
+/** Phase 2 simulations open only when coursework, pathway payment, and required AHA evidence are complete. */
 async function assertPhase1Complete(db: any, user: { id: number; role?: string | null }, enrollmentId: number) {
   if (user.role === "admin") return;
-  const [row] = await db.select({ programType: enrollments.programType, cognitive: enrollments.cognitiveModulesComplete, proofVerifiedAt: enrollments.elearningProofVerifiedAt })
+  const [row] = await db.select({ programType: enrollments.programType, cognitive: enrollments.cognitiveModulesComplete, proofSubmittedAt: enrollments.elearningProofSubmittedAt, proofVerifiedAt: enrollments.elearningProofVerifiedAt, proofRejectedAt: enrollments.elearningProofRejectedAt })
     .from(enrollments).where(and(eq(enrollments.id, enrollmentId), eq(enrollments.userId, user.id))).limit(1);
   if (!row || !["acls", "pals", "nrp"].includes(row.programType)) return;
-  // Code Ready's paid ACLS simulation stage is the authoritative Phase 2 gate for
-  // that pathway. AHA eLearning evidence remains required for the other ACLS
-  // pathways, but must not silently block a Code Ready learner who has completed
-  // the platform coursework and paid the simulation stage.
+  // Code Ready opens simulations after evidence is submitted; verification can
+  // happen asynchronously, but a rejection closes access until resubmission.
   const codeReady = row.programType === "acls" ? await codeReadyOpened(db, user.id) : { features: [] as string[] };
   const codeReadySimulationOpen = codeReady.features.includes("acls_team_simulations");
-  if (!row.cognitive || (!row.proofVerifiedAt && !codeReadySimulationOpen)) {
+  const submittedAndNotRejected = Boolean(row.proofSubmittedAt) && !row.proofRejectedAt;
+  if (!row.cognitive || (codeReadySimulationOpen ? !submittedAndNotRejected : !row.proofVerifiedAt)) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Phase 2 simulations open when Phase 1 is complete: finish the coursework and have your AHA eLearning certificates verified." });
   }
 }
@@ -85,7 +84,9 @@ async function fetchEligibleEnrollments(userId: number) {
       programType: enrollments.programType,
       cognitiveModulesComplete: enrollments.cognitiveModulesComplete,
       paymentStatus: enrollments.paymentStatus,
+      proofSubmittedAt: enrollments.elearningProofSubmittedAt,
       proofVerifiedAt: enrollments.elearningProofVerifiedAt,
+      proofRejectedAt: enrollments.elearningProofRejectedAt,
     })
     .from(enrollments)
     .where(
@@ -101,9 +102,13 @@ async function fetchEligibleEnrollments(userId: number) {
       (r.paymentStatus === "completed" ||
         r.paymentStatus === "partial" ||
         r.cognitiveModulesComplete) &&
-      // Phase 2 opens only when Phase 1 is complete: for ACLS/PALS/NRP that includes verified AHA eLearning evidence.
+      // Code Ready ACLS is shown once paid coursework is complete so the learner
+      // sees the evidence lock and can submit; other pathways still require review.
       (isAdmin || !["acls", "pals", "nrp"].includes(r.programType) || Boolean(
-        r.cognitiveModulesComplete && (r.proofVerifiedAt || (r.programType === "acls" && codeReadySimulationOpen)),
+        r.cognitiveModulesComplete && (
+          r.proofVerifiedAt ||
+          (r.programType === "acls" && codeReadySimulationOpen)
+        ),
       ))
   );
 }
