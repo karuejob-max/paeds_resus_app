@@ -63,6 +63,15 @@ describe("Code Ready pages", () => {
     expect(allSteps.closest("details")?.hasAttribute("open")).toBe(false);
   });
 
+  it("does not render the duplicate dashboard AHA attempt form", () => {
+    set(trpc.codeReady.me.useQuery, {
+      ...me,
+      aclsBridge: { externalEmail: "learner@example.com", attempts: [{ score: 78 }] },
+    });
+    render(<CodeReadyHome />);
+    expect(screen.queryByRole("button", { name: "Save this attempt" })).toBeNull();
+  });
+
   it("keeps a standalone free community entry visible for an account without paid Code Ready", () => {
     set(trpc.codeReady.me.useQuery, { enrolled: false });
     render(<CodeReadyHome />);
