@@ -24,9 +24,14 @@ export async function aclsSimulationAccess(db: any, user: { id: number; role?: s
   if (user.role === "admin") return { locked: false };
   try {
     const { features, paidKes } = await codeReadyOpened(db, user.id);
-    if (!features.length) return { locked: false };
     const decision = await getAhaAccessDecision(db, user.id, "acls", new Date(), "read");
-    if (features.includes("acls_team_simulations") && typeof db?.select === "function") {
+    // Do not fail open for a Code Ready learner merely because the payment
+    // feature lookup is incomplete or the learner is between payment stages.
+    const isCodeReadyLearner = decision.pathway === "code_ready" || features.length > 0;
+    if (isCodeReadyLearner && !features.includes("acls_team_simulations")) {
+      return { locked: true, message: codeReadyLockedMessage(paidKes), paidKes };
+    }
+    if (isCodeReadyLearner && typeof db?.select === "function") {
       const [enrollment] = await db.select({
         elearningProofSubmittedAt: enrollments.elearningProofSubmittedAt,
         elearningProofRejectedAt: enrollments.elearningProofRejectedAt,
@@ -44,6 +49,7 @@ export async function aclsSimulationAccess(db: any, user: { id: number; role?: s
         };
       }
     }
+    if (!isCodeReadyLearner) return { locked: false };
     if (!isAclsSimulationLocked({ pathway: decision.pathway, features })) return { locked: false };
     return { locked: true, message: codeReadyLockedMessage(paidKes), paidKes };
   } catch (error) {

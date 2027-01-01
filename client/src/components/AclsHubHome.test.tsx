@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 
 const data = vi.hoisted(() => ({ runs: [] as any[], access: { locked: false } as any }));
 vi.mock("@/lib/trpc", () => ({
@@ -52,9 +52,10 @@ describe("AclsHubHome", () => {
     render(<AclsHubHome phase2Status={undefined as never} onPlay={onPlay} onMegacode={onMegacode} />);
     expect(screen.getByTestId("acls-sim-locked").textContent).toContain("KES 2,000 opens ACLS simulation practice");
     expect(screen.getByRole("link", { name: "Go to my Code Ready steps" }).getAttribute("href")).toBe("/code-ready/home");
-    fireEvent.click(screen.getByRole("button", { name: /Start now/ }));
-    expect(onPlay).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Start now/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Play today.s code/ })).toBeNull();
     expect(screen.queryByTestId("megacode-card")).toBeNull();
+    expect(screen.queryByRole("tab", { name: /All cases/ })).toBeNull();
     data.access = { locked: false };
   });
 });
