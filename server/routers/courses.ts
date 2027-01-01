@@ -1825,15 +1825,9 @@ export const coursesRouter = router({
         // The AHA course gives one combined certificate; it stands as both the prework and the self-assessment certificate.
         if (document.documentType === "video_prework" && !input.documents.some(d => d.documentType === "precourse_assessment")) updates.precourseAssessmentCertificateUrl = stored.key;
       }
-      // Owner decisions 16 and 19 Dec 2026: the prework is free, so a passing proof with both files is accepted at once for
-      // every learner and spot checked afterwards. The old coordinator Phase 1 review is retired (owner, 19 Dec 2026).
-      updates.elearningProofVerifiedAt = new Date();
-      // Anyone with an old cohort record still waiting at Phase 1 is moved on, as a manual review used to do.
-      await db.update(institutionalStaffMembers).set({ phase1ProofApprovedAt: new Date(), phaseStatus: "phase_2", updatedAt: new Date() })
-        .where(and(eq(institutionalStaffMembers.userId, ctx.user.id), eq(institutionalStaffMembers.phaseStatus, "phase_1"), isNull(institutionalStaffMembers.phase1ProofApprovedAt)));
       await db.update(enrollments).set(updates).where(eq(enrollments.id, proof.row.id));
-      void notifyOwner({ title: "AHA prework accepted: spot check", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Accepted automatically; spot check it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
-      return { success: true as const, message: `Accepted. Your ${input.programType.toUpperCase()} simulations are open.` };
+      void notifyOwner({ title: "AHA prework submitted: review required", content: `${ctx.user.name ?? "A learner"} submitted ${input.programType.toUpperCase()} prework evidence (score ${input.precourseAssessmentScore}%). Review it under Admin > Revenue & communications > AHA proof review.` }).catch(() => undefined);
+      return { success: true as const, message: `Submitted. Your ${input.programType.toUpperCase()} evidence is awaiting review.` };
     }),
 
   // ─────────────────────────────────────────────────────────────────────────

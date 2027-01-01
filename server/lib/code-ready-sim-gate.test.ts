@@ -6,7 +6,7 @@ const decision = vi.hoisted(() => ({ value: { allowed: true, pathway: "code_read
 vi.mock("./code-ready-access", async (orig) => ({ ...(await orig<typeof import("./code-ready-access")>()), codeReadyOpened: async () => opened.value }));
 vi.mock("./aha-access", () => ({ getAhaAccessDecision: async () => decision.value }));
 
-import { aclsSimulationAccess, assertAclsSimulationsOpen, isAclsSimulationLocked } from "./code-ready-sim-gate";
+import { aclsSimulationAccess, assertAclsSimulationsOpen, isAclsEvidenceSubmitted, isAclsSimulationLocked } from "./code-ready-sim-gate";
 
 const paid = (kes: number) => { opened.value = { features: unlockedFeatures(kes, { cohortHandsOnReady: true }), paidKes: kes }; };
 const learner = { id: 5, role: "user" };
@@ -44,5 +44,12 @@ describe("Code Ready holds the solo ACLS simulations until the third step is pai
     decision.value = { allowed: true, pathway: "code_ready" };
     opened.value = { features: [], paidKes: 0 };
     expect(await aclsSimulationAccess({}, learner)).toEqual({ locked: false });
+  });
+
+  it("opens the evidence gate for submitted or verified proof, but not missing or rejected proof", () => {
+    expect(isAclsEvidenceSubmitted({})).toBe(false);
+    expect(isAclsEvidenceSubmitted({ submittedAt: new Date() })).toBe(true);
+    expect(isAclsEvidenceSubmitted({ submittedAt: new Date(), rejectedAt: new Date() })).toBe(false);
+    expect(isAclsEvidenceSubmitted({ submittedAt: new Date(), rejectedAt: null })).toBe(true);
   });
 });

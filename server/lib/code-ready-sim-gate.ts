@@ -1,4 +1,6 @@
 import { TRPCError } from "@trpc/server";
+import { and, eq } from "drizzle-orm";
+import { enrollments } from "../../drizzle/schema";
 import { getAhaAccessDecision } from "./aha-access";
 import { codeReadyLockedMessage, codeReadyOpened } from "./code-ready-access";
 import type { CodeReadyFeature } from "@shared/code-ready-pricing";
@@ -14,12 +16,34 @@ export function isAclsSimulationLocked(input: { pathway: string | null | undefin
 
 export type AclsSimAccess = { locked: false } | { locked: true; message: string; paidKes: number };
 
+export function isAclsEvidenceSubmitted(input: { submittedAt?: unknown; rejectedAt?: unknown }): boolean {
+  return Boolean(input.submittedAt) && !input.rejectedAt;
+}
+
 export async function aclsSimulationAccess(db: any, user: { id: number; role?: string | null }): Promise<AclsSimAccess> {
   if (user.role === "admin") return { locked: false };
   try {
     const { features, paidKes } = await codeReadyOpened(db, user.id);
     if (!features.length) return { locked: false };
     const decision = await getAhaAccessDecision(db, user.id, "acls", new Date(), "read");
+    if (features.includes("acls_team_simulations") && typeof db?.select === "function") {
+      const [enrollment] = await db.select({
+        elearningProofSubmittedAt: enrollments.elearningProofSubmittedAt,
+        elearningProofRejectedAt: enrollments.elearningProofRejectedAt,
+      }).from(enrollments).where(and(
+        eq(enrollments.userId, user.id),
+        eq(enrollments.programType, "acls"),
+      )).limit(1);
+      if (!isAclsEvidenceSubmitted({ submittedAt: enrollment?.elearningProofSubmittedAt, rejectedAt: enrollment?.elearningProofRejectedAt })) {
+        return {
+          locked: true,
+          message: enrollment?.elearningProofRejectedAt
+            ? "Your AHA ACLS pre-work evidence was rejected. Correct and resubmit the score screenshot/PDF and completion certificate before starting ACLS simulations."
+            : "Submit your AHA ACLS pre-work evidence (passing score, score screenshot/PDF, and completion certificate) before starting ACLS simulations.",
+          paidKes,
+        };
+      }
+    }
     if (!isAclsSimulationLocked({ pathway: decision.pathway, features })) return { locked: false };
     return { locked: true, message: codeReadyLockedMessage(paidKes), paidKes };
   } catch (error) {
