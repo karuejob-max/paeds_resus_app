@@ -36,14 +36,23 @@ describe("Code Ready holds the solo ACLS simulations until the third step is pai
     await expect(assertAclsSimulationsOpen({}, learner)).resolves.toBeUndefined();
   });
 
-  it("never holds an admin, a non-Code-Ready learner, or someone with no Code Ready payments", async () => {
+  it("never holds an admin or a non-Code-Ready learner, but holds a Code Ready learner before payment", async () => {
     paid(3_000);
     expect(await aclsSimulationAccess({}, { id: 1, role: "admin" })).toEqual({ locked: false });
     decision.value = { allowed: true, pathway: "independent" };
+    opened.value = { features: [], paidKes: 0 };
     expect(await aclsSimulationAccess({}, learner)).toEqual({ locked: false });
     decision.value = { allowed: true, pathway: "code_ready" };
     opened.value = { features: [], paidKes: 0 };
-    expect(await aclsSimulationAccess({}, learner)).toEqual({ locked: false });
+    expect(await aclsSimulationAccess({}, learner)).toMatchObject({ locked: true, paidKes: 0 });
+  });
+
+  it("requires AHA evidence for a Code Ready learner at the actual access query", async () => {
+    paid(5_000);
+    const select = vi.fn().mockReturnValue({
+      from: () => ({ where: () => ({ limit: async () => [{ elearningProofSubmittedAt: null, elearningProofRejectedAt: null }] }) }),
+    });
+    expect(await aclsSimulationAccess({ select }, learner)).toMatchObject({ locked: true, paidKes: 5_000 });
   });
 
   it("opens the evidence gate for submitted or verified proof, but not missing or rejected proof", () => {

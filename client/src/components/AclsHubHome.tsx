@@ -19,7 +19,8 @@ function Stars({ n }: { n: number }) {
 
 /** The front door of the ACLS Hub: where you are, what is next, one tap to play. */
 export function AclsHubHome({ phase2Status, onPlay: playScenario, onMegacode: startMegacode, megacodeError, megacodeStarting }: Props) {
-  // Code Ready opens the ACLS simulations with its third step. Until then the cases stay visible but cannot be started.
+  // Code Ready opens ACLS simulations with its third step. Until then, or while
+  // AHA evidence is rejected/missing, the simulation room is closed.
   const simAccess = trpc.practiceLab.aclsSimulationAccess.useQuery(undefined, { staleTime: 30_000, retry: false });
   const lock = simAccess.data && simAccess.data.locked ? simAccess.data : null;
   const onPlay = (id: AdultAclsScenarioId) => { if (!lock) playScenario(id); };
@@ -49,6 +50,7 @@ export function AclsHubHome({ phase2Status, onPlay: playScenario, onMegacode: st
       <p className="text-sm">{lock.message} Everything you have done so far is kept.</p>
       <a href="/code-ready/home" className="mt-3 inline-flex min-h-11 items-center rounded-md bg-amber-300 px-4 text-sm font-semibold text-slate-950 hover:bg-amber-200">Go to my Code Ready steps</a>
     </div>}
+    {lock ? null : <>
     <div role="tablist" aria-label="ACLS Hub sections" className="flex gap-1 overflow-x-auto rounded-xl border border-slate-700 bg-slate-900 p-1">
       {([["today", "Today"], ["cases", `All cases (${stats.size})`], ["team", "Team"], ["progress", "My progress"]] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition ${tab === id ? "bg-cyan-500 text-slate-950" : "text-slate-300 hover:bg-slate-800"}`}>{label}</button>)}
     </div>
@@ -137,5 +139,6 @@ export function AclsHubHome({ phase2Status, onPlay: playScenario, onMegacode: st
       <div className="mt-2"><AclsFlagButton itemId="standard:guideline-basis" label="Flag an error in this guideline summary" /></div>
     </details>
     </div>}
+    </>}
   </div>;
 }
