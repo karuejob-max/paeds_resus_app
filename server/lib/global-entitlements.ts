@@ -10,6 +10,7 @@ export const GLOBAL_ENTITLEMENT_PROGRAM_TYPES = [
   "nerp",
   "paeds_resus_ils",
   "self_pay",
+  "code_ready",
   "bls",
   "acls",
   "pals",

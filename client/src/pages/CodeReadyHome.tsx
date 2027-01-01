@@ -53,10 +53,10 @@ export default function CodeReadyHome() {
   const action = homeAction(input);
   const legacyPay = data.legacy?.pay ?? null;
   const payText = data.legacy ? legacyPay?.wording : data.nextStep;
-  const nextAmount = data.pathway === "bls_only" ? (data.paidKes < 7500 ? Math.min(2500, 7500 - data.paidKes) : 0) : undefined;
-  const payRange = legacyPay ?? (nextAmount ? { minKes: nextAmount, suggestedKes: nextAmount, balanceKes: data.totalKes - data.paidKes } : undefined);
+  const nextAmount = data.pathway === "bls_only" ? (data.effectivePaidKes < 7500 ? Math.min(2500, 7500 - data.effectivePaidKes) : 0) : undefined;
+  const payRange = legacyPay ?? (nextAmount ? { minKes: nextAmount, suggestedKes: nextAmount, balanceKes: Math.max(0, data.totalKes - data.effectivePaidKes) } : undefined);
   const payCard = payText && !data.reconciliation?.financiallyAmbiguous ? (
-    <CodeReadyPayCard key={data.paidKes} nextStepText={payText} paidKes={data.paidKes} range={payRange}
+    <CodeReadyPayCard key={`${data.paidKes}-${data.sponsoredKes}`} nextStepText={payText} paidKes={data.paidKes} sponsoredKes={data.sponsoredKes} range={payRange}
       teamRewards={data.rewards}
       onPaid={() => { utils.codeReady.me.invalidate(); utils.codeReady.mySteps.invalidate(); }} />
   ) : null;
@@ -65,6 +65,7 @@ export default function CodeReadyHome() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">Code Ready</h1>
+      {data.sponsoredKes > 0 ? <Card className="border-emerald-300 bg-emerald-50/60" data-testid="code-ready-sponsorship-summary"><CardHeader><CardTitle className="text-base">Sponsored Code Ready access</CardTitle><CardDescription>Your sponsorship is separate from your cash payments.</CardDescription></CardHeader><CardContent className="space-y-1 text-sm"><p><strong>Covered by sponsorship:</strong> {kes(data.sponsoredKes)}</p><p><strong>Paid by you:</strong> {kes(data.paidKes)}</p><p><strong>Remaining learner balance:</strong> {kes(Math.max(0, data.totalKes - data.effectivePaidKes))}</p><p className="text-xs text-muted-foreground">Coursework, assessments, AHA evidence, simulation, and certificate safeguards still apply.</p></CardContent></Card> : null}
       {data.reconciliation?.financiallyAmbiguous ? <ReconciliationReviewCard /> : data.legacy ? <LegacyAgreementSummary /> : null}
       {data.pathway === "bls_only" ? <details className="rounded-lg border bg-card p-3">
         <summary className="cursor-pointer text-sm font-medium">BLS-only pathway details</summary>

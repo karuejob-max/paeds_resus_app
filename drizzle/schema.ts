@@ -398,7 +398,7 @@ export const globalEntitlements = mysqlTable(
     targetInstitutionalAccountId: int("targetInstitutionalAccountId"),
     /** Optional department boundary for institution-issued ILSP/AHA access codes. */
     targetDepartmentId: int("targetDepartmentId"),
-    programType: mysqlEnum("programType", ["ierp", "nerp", "paeds_resus_ils", "self_pay", "bls", "acls", "pals", "heartsaver", "nrp", "instructor"]).notNull(),
+    programType: mysqlEnum("programType", ["ierp", "nerp", "paeds_resus_ils", "self_pay", "code_ready", "bls", "acls", "pals", "heartsaver", "nrp", "instructor"]).notNull(),
     selfPayCourseId: varchar("selfPayCourseId", { length: 128 }),
     benefitType: mysqlEnum("benefitType", ["free", "percentage_discount"]).notNull(),
     discountPercent: int("discountPercent"),
@@ -430,7 +430,7 @@ export const globalEntitlementRedemptions = mysqlTable(
     entitlementId: int("entitlementId").notNull(),
     targetUserId: int("targetUserId"),
     targetInstitutionalAccountId: int("targetInstitutionalAccountId"),
-    programType: mysqlEnum("programType", ["ierp", "nerp", "paeds_resus_ils", "self_pay", "bls", "acls", "pals", "heartsaver", "nrp", "instructor"]).notNull(),
+    programType: mysqlEnum("programType", ["ierp", "nerp", "paeds_resus_ils", "self_pay", "code_ready", "bls", "acls", "pals", "heartsaver", "nrp", "instructor"]).notNull(),
     resourceReference: varchar("resourceReference", { length: 128 }).notNull(),
     originalAmountKes: int("originalAmountKes").notNull(),
     discountAmountKes: int("discountAmountKes").notNull(),
@@ -11286,6 +11286,25 @@ export const codeReadyEnrollments = mysqlTable(
   })
 );
 export type CodeReadyEnrollment = typeof codeReadyEnrollments.$inferSelect;
+
+/** Fulfilled Code Ready grants. This is access value, never learner cash and never part of paidKes. */
+export const codeReadySponsorships = mysqlTable(
+  "codeReadySponsorships",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    entitlementId: int("entitlementId").notNull().unique(),
+    enrollmentId: int("enrollmentId").notNull(),
+    userId: int("userId").notNull(),
+    originalAmountKes: int("originalAmountKes").notNull(),
+    sponsoredKes: int("sponsoredKes").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    userIdx: index("code_ready_sponsorships_user_idx").on(table.userId, table.createdAt),
+    enrollmentIdx: index("code_ready_sponsorships_enrollment_idx").on(table.enrollmentId, table.createdAt),
+  })
+);
+export type CodeReadySponsorship = typeof codeReadySponsorships.$inferSelect;
 
 /** Current authenticated and participant-confirmed Code Ready profile; never used as historical attribution. */
 export const codeReadyParticipantProfiles = mysqlTable(

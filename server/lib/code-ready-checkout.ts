@@ -12,6 +12,7 @@ import { initiateStkPush, queryStk, validatePhoneNumber } from "../mpesa";
 import { reconcileCardOrder } from "./code-ready-cards";
 import { CodeReadyError, creditPayment } from "./code-ready-teams";
 import { paymentBlockedMessage, readCodeReadyReconciliation } from "./code-ready-reconciliation";
+import { readCodeReadySponsorships } from "./code-ready-sponsorship";
 
 /**
  * Paying a Code Ready step by M-Pesa. The next step by default, or any larger amount the learner chooses,
@@ -44,8 +45,8 @@ async function ensureIncludedBlsCardProcessing(db: Db, userId: number) {
   await db.insert(codeReadyCardOrders).values({ userId, card: "bls", usd: CODE_READY_CARD_USD.bls, amountKes: 0, status: "completed" });
 }
 
-function paymentRange(e: any) {
-  const paidKes = e?.paidKes ?? 0;
+function paymentRange(e: any, sponsoredKes = 0) {
+  const paidKes = Math.min(CODE_READY_TOTAL_KES, (e?.paidKes ?? 0) + sponsoredKes);
   if (e?.movedAt) return movedPayment({ paidKes, keepsAclsCard: e.keepsAclsCard ?? true, openedStage: e.openedStage ?? 0 });
   const step = e?.pathway === "bls_only" ? nextBlsOnlyStep(paidKes) : nextStep(paidKes);
   const total = e?.pathway === "bls_only" ? BLS_ONLY_TOTAL_KES : CODE_READY_TOTAL_KES;
@@ -58,7 +59,8 @@ export async function startCodeReadyPayment(db: Db, userId: number, input: { pho
   if (!e?.movedAt && (await isUnswitchedLearner(db, userId))) throw new CodeReadyError("bad_request", LEGACY_MESSAGE);
   const reconciliation = await readCodeReadyReconciliation(db, userId);
   if (!reconciliation.paymentAllowed) throw new CodeReadyError("bad_request", paymentBlockedMessage(reconciliation));
-  const range = paymentRange(e);
+  const sponsorship = await readCodeReadySponsorships(db, userId);
+  const range = paymentRange(e, sponsorship.sponsoredKes);
   if (!range) throw new CodeReadyError("bad_request", "You have paid in full.");
   const amountKes = input.amountKes ?? range.suggestedKes;
   if (amountKes < range.minKes || amountKes > range.balanceKes) {

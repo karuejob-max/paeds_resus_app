@@ -12,7 +12,7 @@ type PayRange = { minKes: number; suggestedKes: number; balanceKes: number };
 type TeamRewards = { perColleagueKes: number; capKes: number; qualifyingKes: number };
 
 /** `range` is for a learner who switched from NERP or IERP: any amount towards their own total. */
-export function CodeReadyPayCard({ nextStepText, paidKes, range, teamRewards, onPaid }: { nextStepText: string; paidKes: number; range?: PayRange; teamRewards?: TeamRewards; onPaid: () => void }) {
+export function CodeReadyPayCard({ nextStepText, paidKes, sponsoredKes = 0, range, teamRewards, onPaid }: { nextStepText: string; paidKes: number; sponsoredKes?: number; range?: PayRange; teamRewards?: TeamRewards; onPaid: () => void }) {
   const [phone, setPhone] = useState("");
   const [paymentId, setPaymentId] = useState<number | null>(null);
   const pay = trpc.codeReady.pay.useMutation({ onSuccess: (r) => setPaymentId(r.paymentId) });
@@ -36,7 +36,7 @@ export function CodeReadyPayCard({ nextStepText, paidKes, range, teamRewards, on
     <Card>
       <CardHeader>
         <CardTitle className="text-base">{nextStepText}</CardTitle>
-        <CardDescription>{paidKes > 0 ? `You have paid ${kes(paidKes)}.` : "Pay by M-Pesa."}</CardDescription>
+        <CardDescription>{paidKes > 0 ? `You have paid ${kes(paidKes)}.` : "Pay by M-Pesa."}{sponsoredKes > 0 ? ` Sponsorship covers ${kes(sponsoredKes)} separately from your payments.` : ""}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         <Label htmlFor="mpesa-phone">M-Pesa number</Label>
