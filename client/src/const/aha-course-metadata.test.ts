@@ -20,7 +20,7 @@ describe("AHA course metadata (CEO durations)", () => {
   it("uses CEO-standard AHA recommended total contact hours", () => {
     expect(AHA_RECOMMENDED_TOTAL_HOURS).toEqual({
       bls: 1,
-      acls: 4,
+      acls: 16,
       pals: 16,
       heartsaver: 2,
       nrp: 6,
@@ -51,7 +51,8 @@ describe("AHA course metadata (CEO durations)", () => {
     expect(formatAhaRecommendedDurationLabel("nrp")).toBe(
       "Total time (AHA recommendation): 6 hours"
     );
-    expect(ahaDurationIsoHours("acls")).toBe("PT4H");
+    expect(formatAhaRecommendedDurationLabel("acls")).toBe("AHA full course: 15.5–16.5 hours with breaks (format-dependent)");
+    expect(ahaDurationIsoHours("acls")).toBe("PT16H");
   });
 
   it("formats cognitive coursework duration strings consistently", () => {
@@ -76,9 +77,8 @@ describe("AHA course metadata (CEO durations)", () => {
 
   it("uses dual duration label prefixes for every hub program", () => {
     for (const programType of AHA_COURSE_ORDER) {
-      expect(formatAhaRecommendedDurationLabel(programType)).toMatch(
-        /^Total time \(AHA recommendation\): \d/
-      );
+      const label = formatAhaRecommendedDurationLabel(programType);
+      expect(label).toMatch(programType === "acls" ? /^AHA full course: 15\.5–16\.5 hours/ : /^Total time \(AHA recommendation\): \d/);
       expect(formatCognitiveCourseworkDurationLabel(programType)).toMatch(
         /^Cognitive coursework: \d+ modules • ~/
       );

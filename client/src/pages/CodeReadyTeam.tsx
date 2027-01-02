@@ -300,7 +300,7 @@ function RewardsCard({ rewards }: { rewards?: CodeReadyMe["rewards"] }) {
       <CardHeader>
         <CardTitle className="text-base">Your team rewards</CardTitle>
         <CardDescription>
-          {perColleagueKes > 0 ? `Each colleague who pays ${kes(qualifyingKes)} takes ${kes(perColleagueKes)} off your balance, up to ${kes(capKes)}. ` : ""}2 colleagues give you free access to Paeds Resus PALS coursework and simulations; 5 add NRP.
+          {perColleagueKes > 0 ? `Each qualifying colleague who pays ${kes(qualifyingKes)} takes ${kes(perColleagueKes)} off your Code Ready balance, up to ${kes(capKes)}. ` : ""}2 qualifying colleagues give you free access to Paeds Resus PALS learning and simulations; 5 add Paeds Resus NRP learning and simulations. These are Paeds Resus certificates, not AHA provider courses or AHA eCards.
         </CardDescription>
       </CardHeader>
       <CardContent className="text-sm">

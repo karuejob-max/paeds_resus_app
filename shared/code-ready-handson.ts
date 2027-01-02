@@ -22,6 +22,7 @@ export function reviewSample(dayIds: readonly number[], month: string): number[]
 }
 
 export type SignOffFacts = {
+  pathway?: "code_ready" | "bls_only";
   paidInFull: boolean;
   blsCourseDone: boolean;
   aclsCourseDone: boolean;
@@ -34,14 +35,15 @@ export type SignOffFacts = {
 
 /** Everything still missing before this learner can be signed off, in plain words. Empty means ready. */
 export function signOffBlocks(f: SignOffFacts): string[] {
+  const blsOnly = f.pathway === "bls_only";
   return [
-    !f.paidInFull && "Has not paid KES 7,000 in full",
+    !f.paidInFull && `Has not paid ${blsOnly ? "KES 7,500" : "KES 7,000"} in full`,
     !f.blsCourseDone && "BLS coursework not finished",
     !f.blsSimulationsDone && "BLS online simulations not finished",
-    !f.aclsCourseDone && "ACLS coursework not finished",
-    !f.aclsSimulationsDone && "ACLS online simulations not finished",
+    !blsOnly && !f.aclsCourseDone && "ACLS coursework not finished",
+    !blsOnly && !f.aclsSimulationsDone && "ACLS online simulations not finished",
     !f.blsChecklistPassed && "BLS skills checklist not complete",
-    !f.aclsChecklistPassed && "ACLS skills checklist not complete",
+    !blsOnly && !f.aclsChecklistPassed && "ACLS skills checklist not complete",
     !f.videoUploaded && "No video uploaded",
   ].filter(Boolean) as string[];
 }

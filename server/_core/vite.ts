@@ -91,6 +91,11 @@ const ANONYMOUS_SPA_ROUTES = new Set([
   "/fellowship",
   "/iers/orientation",
   "/contact",
+  "/care-signal/appeal",
+  "/resus",
+  "/resusgps",
+  "/institution",
+  "/institutional-onboarding",
 ]);
 
 function requestPath(req: express.Request) {

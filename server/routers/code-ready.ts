@@ -44,7 +44,8 @@ import { updateParticipantProfile } from "../lib/code-ready-participant-profile"
 import { createPaidEnrolmentSnapshot } from "../lib/code-ready-enrolment-snapshots";
 import { cardPrices, setCardRate } from "../lib/code-ready-rate";
 import { adminCardOrders, cardOrderStatus, markCardIssued, myCardOrders, startCardOrder } from "../lib/code-ready-cards";
-import { referralCodeForUser, userIdFromReferralCode } from "../lib/complete-four-referrals";
+import { countQualifiedReferrals, referralCodeForUser, userIdFromReferralCode, REFERRALS_FOR_NRP, REFERRALS_FOR_PALS } from "../lib/complete-four-referrals";
+import { getCompleteFourSteps } from "../lib/complete-four";
 import { readFunnel, readReferrals } from "../lib/code-ready-funnel";
 import { hasIerp, hasNerp, oldSignUpsClosed } from "../lib/code-ready-launch";
 import {
@@ -116,6 +117,18 @@ function parseWeakAreas(value: string | null): string[] {
 }
 
 export const codeReadyRouter = router({
+  /** Bonus progress for current Code Ready learners; qualifying referrals require the existing paid threshold. */
+  bonusStatus: learnerProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    const [enrolment] = await db.select({ id: codeReadyEnrollments.id }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, ctx.user.id)).limit(1);
+    if (!enrolment) return { referrals: 0, forPals: REFERRALS_FOR_PALS, forNrp: REFERRALS_FOR_NRP, steps: [] };
+    const [{ steps }, referrals] = await Promise.all([
+      getCompleteFourSteps(db, ctx.user.id),
+      countQualifiedReferrals(db, ctx.user.id),
+    ]);
+    return { referrals, forPals: REFERRALS_FOR_PALS, forNrp: REFERRALS_FOR_NRP, steps };
+  }),
+
   /** Where the learner stands: what they have paid, which step is next, and their team. */
   me: learnerProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
