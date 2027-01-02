@@ -14,7 +14,7 @@ import {
 import { ACLS_SKILLS_CHECKLIST_VERSION, evaluateAclsSkills } from "@shared/acls-skills-checklist";
 import { BLS_SKILLS_CHECKLIST_VERSION, evaluateBlsSkills } from "@shared/bls-skills-checklist";
 import { handsOnBookable } from "@shared/code-ready-teams";
-import { CODE_READY_TOTAL_KES } from "@shared/code-ready-pricing";
+import { BLS_ONLY_TOTAL_KES, CODE_READY_TOTAL_KES } from "@shared/code-ready-pricing";
 import {
   HANDS_ON_VIDEO_TYPES,
   INSTRUCTOR_PAY_PER_LEARNER_KES,
@@ -168,21 +168,24 @@ const parseMarks = (raw: string | null | undefined): Record<string, boolean> => 
 
 async function learnerState(db: Db, dayId: number, learner: { userId: number; paidKes: number }) {
   const [result] = await db.select().from(codeReadyHandsOnResults).where(and(eq(codeReadyHandsOnResults.dayId, dayId), eq(codeReadyHandsOnResults.userId, learner.userId))).limit(1);
+  const [enrolment] = await db.select({ pathway: codeReadyEnrollments.pathway }).from(codeReadyEnrollments).where(eq(codeReadyEnrollments.userId, learner.userId)).limit(1);
+  const blsOnly = enrolment?.pathway === "bls_only";
   const bls = await courseRow(db, learner.userId, "bls");
-  const acls = await courseRow(db, learner.userId, "acls");
+  const acls = blsOnly ? null : await courseRow(db, learner.userId, "acls");
   const blsMarks = parseMarks(result?.blsMarks);
   const aclsMarks = parseMarks(result?.aclsMarks);
   const blocks = signOffBlocks({
-    paidInFull: learner.paidKes >= CODE_READY_TOTAL_KES,
+    pathway: blsOnly ? "bls_only" : "code_ready",
+    paidInFull: learner.paidKes >= (blsOnly ? BLS_ONLY_TOTAL_KES : CODE_READY_TOTAL_KES),
     blsCourseDone: !!bls?.cognitive,
-    aclsCourseDone: !!acls?.cognitive,
+    aclsCourseDone: blsOnly || !!acls?.cognitive,
     blsSimulationsDone: await simulationsDone(db, learner.userId, "bls", bls?.id ?? null),
-    aclsSimulationsDone: await simulationsDone(db, learner.userId, "acls", acls?.id ?? null),
+    aclsSimulationsDone: blsOnly || await simulationsDone(db, learner.userId, "acls", acls?.id ?? null),
     blsChecklistPassed: evaluateBlsSkills(blsMarks).passed,
-    aclsChecklistPassed: evaluateAclsSkills(aclsMarks).passed,
+    aclsChecklistPassed: blsOnly || evaluateAclsSkills(aclsMarks).passed,
     videoUploaded: !!result?.videoKey,
   });
-  return { result, bls, acls, blsMarks, aclsMarks, blocks };
+  return { result, bls, acls, blsMarks, aclsMarks, blocks, blsOnly };
 }
 
 export async function handsOnDayDetail(db: Db, dayId: number, user: { id: number; role?: string | null }) {
@@ -241,11 +244,14 @@ export async function signOffLearner(db: Db, user: { id: number; role?: string |
   const s = await learnerState(db, input.dayId, member);
   if (s.result?.signedOffAt) return { ok: true as const, already: true };
   if (s.blocks.length) throw bad(s.blocks.join(". ") + ".");
+  if (!s.bls) throw bad("BLS coursework record is missing.");
 
   // The BLS sign-off needs a passing checklist on file, the same record the instructor portal writes.
   await db.execute(sql`INSERT INTO bls_skills_assessments (enrollment_id, assessor_id, checklist_version, marks, passed, notes)
-    VALUES (${s.bls!.id}, ${user.id}, ${BLS_SKILLS_CHECKLIST_VERSION}, ${JSON.stringify(s.blsMarks)}, 1, ${`Code Ready hands-on day ${input.dayId}`})`);
-  for (const course of [s.bls!, s.acls!]) {
+    VALUES (${s.bls.id}, ${user.id}, ${BLS_SKILLS_CHECKLIST_VERSION}, ${JSON.stringify(s.blsMarks)}, 1, ${`Code Ready hands-on day ${input.dayId}`})`);
+  const courses = s.blsOnly ? [s.bls] : [s.bls, s.acls];
+  for (const course of courses) {
+    if (!course) throw bad("BLS coursework record is missing.");
     if (course.signed) continue;
     const r = await signOffPracticalSkills(course.id, user.id, user.name ?? "Instructor");
     if (!r.success) throw bad(r.error ?? "Sign-off failed.");

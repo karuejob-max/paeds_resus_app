@@ -175,7 +175,7 @@ function TeamBenefitBanner({ rewards }: { rewards?: { perColleagueKes: number; c
       <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="text-sm">
           <p className="font-semibold">Train with your team and unlock more.</p>
-          <p className="mt-1 text-muted-foreground">Each colleague who pays {kes(rewards?.qualifyingKes ?? 3000)} can reduce your balance by {kes(rewards?.perColleagueKes ?? 500)}, up to {kes(rewards?.capKes ?? 3500)}. Two colleagues unlock free PALS; five add NRP.{progress}</p>
+          <p className="mt-1 text-muted-foreground">Each qualifying colleague who pays {kes(rewards?.qualifyingKes ?? 3000)} can reduce your Code Ready balance by {kes(rewards?.perColleagueKes ?? 500)}, up to {kes(rewards?.capKes ?? 3500)}. Two qualifying colleagues can unlock free Paeds Resus PALS learning and simulations; five can add Paeds Resus NRP learning and simulations. These are Paeds Resus certificates, not AHA provider courses or AHA eCards.{progress}</p>
         </div>
         <Button asChild size="sm" variant="outline"><a href="/code-ready/team">Invite your team</a></Button>
       </CardContent>

@@ -11,14 +11,13 @@ export const AHA_COURSE_ORDER: readonly AhaProgramType[] = [
 ] as const;
 
 /**
- * CEO-standard total contact hours for AHA offerings (single source of truth for UI).
- * PSOT / legacy catalog rows may differ (e.g. BLS listed as 6 hours in training copy).
- * Always use these values for "Total time (AHA recommendation)" lines on hub cards,
- * enroll, and marketing duration copy.
+ * Approximate total contact hours used by the catalogue when a course has a stable
+ * catalogue estimate. ACLS is the midpoint of the AHA full-course range (15.50–16.50
+ * hours with breaks), not the online cognitive portion. Delivery format still matters.
  */
 export const AHA_RECOMMENDED_TOTAL_HOURS: Record<AhaProgramType, number> = {
   bls: 1,
-  acls: 4,
+  acls: 16,
   pals: 16,
   heartsaver: 2,
   nrp: 6,
@@ -118,7 +117,7 @@ function formatHourCount(hours: number): string {
   return hours === 1 ? "1 hour" : `${hours} hours`;
 }
 
-/** e.g. "1 hour" or "16 hours" — AHA recommended total */
+/** e.g. "1 hour" or "16 hours" — catalogue estimate, not an online-only duration */
 export function formatAhaRecommendedDuration(programType: AhaProgramType): string {
   return formatHourCount(AHA_RECOMMENDED_TOTAL_HOURS[programType]);
 }
@@ -129,8 +128,9 @@ export function formatCognitiveCourseworkDuration(programType: AhaProgramType): 
   return `~${formatHourCount(hours)} online`;
 }
 
-/** e.g. "Total time (AHA recommendation): 16 hours" */
+/** Public duration label. ACLS includes the authoritative AHA full-course range. */
 export function formatAhaRecommendedDurationLabel(programType: AhaProgramType): string {
+  if (programType === "acls") return "AHA full course: 15.5–16.5 hours with breaks (format-dependent)";
   return `Total time (AHA recommendation): ${formatAhaRecommendedDuration(programType)}`;
 }
 
