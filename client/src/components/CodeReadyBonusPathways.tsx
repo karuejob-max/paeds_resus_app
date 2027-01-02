@@ -21,8 +21,8 @@ export default function CodeReadyBonusPathways() {
 
   const { referrals, forPals, forNrp, steps } = status.data;
   const cards: Array<{ course: Course; title: string; description: string; threshold: number }> = [
-    { course: "pals", title: "Free PALS coursework + simulations", description: "Build paediatric advanced life support readiness after your Code Ready BLS and ACLS progression.", threshold: forPals },
-    { course: "nrp", title: "Free NRP coursework + simulations", description: "Continue to neonatal resuscitation readiness after PALS. This is online coursework and simulation practice, not an AHA eCard.", threshold: forNrp },
+    { course: "pals", title: "Free Paeds Resus PALS learning + simulations", description: "Build paediatric advanced life support readiness after your Code Ready BLS and ACLS progression. This is not an AHA PALS provider course or AHA eCard.", threshold: forPals },
+    { course: "nrp", title: "Free Paeds Resus NRP learning + simulations", description: "Continue neonatal resuscitation readiness after PALS. This is not an AHA NRP provider course or AHA eCard.", threshold: forNrp },
   ];
 
   return (
@@ -30,7 +30,7 @@ export default function CodeReadyBonusPathways() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-primary">Next opportunities</p>
         <h2 className="text-lg font-semibold">Unlock more practice with your team</h2>
-        <p className="text-sm text-muted-foreground">Your referral count is based on colleagues who join Code Ready and pay the required amount. These bonus pathways never block your hands-on training.</p>
+        <p className="text-sm text-muted-foreground">Your referral count is based on colleagues who join Code Ready and pay the required amount. PALS and NRP are optional bonus pathways: they do not add a referral gate to your hands-on journey, which has its own team-readiness requirements.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {cards.map(card => {

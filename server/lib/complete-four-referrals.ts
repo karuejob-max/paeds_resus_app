@@ -1,6 +1,7 @@
 import { and, eq, gt, gte, inArray } from "drizzle-orm";
 import { CODE_READY_COLLEAGUE_MIN_PAID_KES } from "@shared/code-ready-pricing";
 import { codeReadyEnrollments, completeFourReferrals, ierpProgramEnrollments, nerpOfferEnrollments } from "../../drizzle/schema";
+import { hasConfirmedNerpPayment } from "./nerp-offer";
 
 /** Referrals needed: 2 unlock PALS, 5 unlock PALS and NRP. */
 export const REFERRALS_FOR_PALS = 2;
@@ -35,8 +36,8 @@ export function referralsNeeded(programType: "pals" | "nrp") {
 export async function paidColleagues(db: any, ids: number[], codeReadyMinKes: number = CODE_READY_COLLEAGUE_MIN_PAID_KES): Promise<Set<number>> {
   if (!ids.length) return new Set();
   const [nerp, ierp] = await Promise.all([
-    db.select({ userId: nerpOfferEnrollments.userId }).from(nerpOfferEnrollments).where(and(inArray(nerpOfferEnrollments.userId, ids), gt(nerpOfferEnrollments.amountPaidKes, "0"))),
-    db.select({ userId: ierpProgramEnrollments.userId }).from(ierpProgramEnrollments).where(and(inArray(ierpProgramEnrollments.userId, ids), gt(ierpProgramEnrollments.totalPaidAmount, "0"))),
+    db.select({ userId: nerpOfferEnrollments.userId, status: nerpOfferEnrollments.status, amountPaidKes: nerpOfferEnrollments.amountPaidKes, entitlementId: nerpOfferEnrollments.entitlementId }).from(nerpOfferEnrollments).where(and(inArray(nerpOfferEnrollments.userId, ids), gt(nerpOfferEnrollments.amountPaidKes, "0"))),
+    db.select({ userId: ierpProgramEnrollments.userId, lifecycleStatus: ierpProgramEnrollments.lifecycleStatus, paymentStatus: ierpProgramEnrollments.paymentStatus, totalPaidAmount: ierpProgramEnrollments.totalPaidAmount }).from(ierpProgramEnrollments).where(and(inArray(ierpProgramEnrollments.userId, ids), gt(ierpProgramEnrollments.totalPaidAmount, "0"))),
   ]);
   let codeReady: any[] = [];
   try {
@@ -44,7 +45,15 @@ export async function paidColleagues(db: any, ids: number[], codeReadyMinKes: nu
   } catch (error) {
     console.warn("[Referrals] Code Ready lookup skipped:", error instanceof Error ? error.message : error);
   }
-  return new Set([...nerp, ...ierp, ...codeReady].map((r: any) => Number(r.userId)));
+  const confirmedNerp = nerp.filter((row: any) =>
+    (row.status === "active" || row.status === "completed") && hasConfirmedNerpPayment(row)
+  );
+  const confirmedIerp = ierp.filter((row: any) =>
+    (row.lifecycleStatus === "active" || row.lifecycleStatus === "completed") &&
+    (row.paymentStatus === "partial" || row.paymentStatus === "paid_in_full") &&
+    Number(row.totalPaidAmount ?? 0) > 0
+  );
+  return new Set([...confirmedNerp, ...confirmedIerp, ...codeReady].map((r: any) => Number(r.userId)));
 }
 
 /** True once the learner has paid anything, so a colleague's link can no longer claim them. */
@@ -68,9 +77,18 @@ export async function claimReferral(db: any, referredUserId: number, code: strin
   const referrerUserId = userIdFromReferralCode(code);
   if (!referrerUserId) return "invalid";
   if (referrerUserId === referredUserId) return "self";
-  const existing = await db.select({ id: completeFourReferrals.id }).from(completeFourReferrals).where(eq(completeFourReferrals.referredUserId, referredUserId)).limit(1);
-  if (existing.length) return "already_referred";
-  if (!opts.allowAlreadyPaid && (await hasPaidFirstInstalment(db, referredUserId))) return "already_paid";
-  await db.insert(completeFourReferrals).values({ referrerUserId, referredUserId });
-  return "claimed";
+  try {
+    return await db.transaction(async (tx: any) => {
+      const existing = await tx.select({ id: completeFourReferrals.id }).from(completeFourReferrals).where(eq(completeFourReferrals.referredUserId, referredUserId)).limit(1);
+      if (existing.length) return "already_referred" as const;
+      if (!opts.allowAlreadyPaid && (await hasPaidFirstInstalment(tx, referredUserId))) return "already_paid" as const;
+      await tx.insert(completeFourReferrals).values({ referrerUserId, referredUserId });
+      return "claimed" as const;
+    });
+  } catch (error: any) {
+    // The unique referredUserId index is the final concurrency guard. A second
+    // simultaneous claim is a normal business outcome, not a 500 error.
+    if (error?.code === "ER_DUP_ENTRY" || error?.cause?.code === "ER_DUP_ENTRY") return "already_referred";
+    throw error;
+  }
 }
