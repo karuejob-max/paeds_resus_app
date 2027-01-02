@@ -190,6 +190,16 @@ export default function GlobalEntitlementPanel() {
     setTargetInstitutionalAccountId(null);
   };
 
+  const handleProgramChange = (value: string) => {
+    setProgramType(value as Programme);
+    resetTarget();
+    setSelfPayCourseId("");
+    setSelfPayCourseQuery("");
+    setIssuedCode(null);
+    setIssuedRecipientName("");
+    setIssuedCourseName("");
+  };
+
   const submit = () => {
     if (!canSubmit) return;
     setIssuedCode(null);
@@ -242,15 +252,8 @@ export default function GlobalEntitlementPanel() {
             <select
               id="global-entitlement-program"
               value={programType}
-              onChange={event => {
-                setProgramType(event.target.value as Programme);
-                resetTarget();
-                setSelfPayCourseId("");
-                setSelfPayCourseQuery("");
-                setIssuedCode(null);
-                setIssuedRecipientName("");
-                setIssuedCourseName("");
-              }}
+              onChange={event => handleProgramChange(event.target.value)}
+              onInput={event => handleProgramChange(event.currentTarget.value)}
               className="h-10 w-full rounded-md border bg-background px-3 text-sm"
             >
               {programmeOptions.map(option => (
