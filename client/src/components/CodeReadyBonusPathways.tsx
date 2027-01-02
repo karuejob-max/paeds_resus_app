@@ -14,7 +14,9 @@ function remaining(count: number, threshold: number) {
 }
 
 export default function CodeReadyBonusPathways() {
-  const status = trpc.completeFour.myStatus.useQuery(undefined, { retry: false });
+  const completeFour = (trpc as typeof trpc & { completeFour?: { myStatus?: { useQuery?: typeof trpc.completeFour.myStatus.useQuery } } }).completeFour;
+  const status = completeFour?.myStatus?.useQuery?.(undefined, { retry: false });
+  if (!status) return null;
   if (status.isLoading || !status.data) return null;
 
   const { referrals, forPals, forNrp, steps } = status.data;
