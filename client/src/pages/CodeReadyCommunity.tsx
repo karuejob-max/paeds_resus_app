@@ -16,6 +16,7 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
+import ShareCommunityButton from "@/components/ShareCommunityButton";
 import { COMMON_FACILITY_COUNTRIES, KENYA_COUNTIES } from "@shared/kenya-counties";
 
 type CommunityLocationType = "kenya" | "international";
@@ -177,6 +178,11 @@ export default function CodeReadyCommunity() {
             <span className="font-medium text-foreground"> Join the session</span>;
             registered participants also receive the joining instructions and reminders.
           </p>
+          <div className="mx-auto mt-6 max-w-xl rounded-xl border border-teal-200 bg-teal-50/70 p-4 text-left dark:border-teal-900 dark:bg-teal-950/20" data-testid="community-share-hero">
+            <p className="font-semibold text-teal-950 dark:text-teal-100">Bring a colleague into the practice</p>
+            <p className="mt-1 text-sm text-teal-900/80 dark:text-teal-100/80">Share this free community simulations page with your ward or hospital team. Registration is separate from paid Code Ready enrolment.</p>
+            <div className="mt-3"><ShareCommunityButton compact /></div>
+          </div>
         </header>
         <Card className="mx-auto mt-8 max-w-3xl">
           <CardHeader>

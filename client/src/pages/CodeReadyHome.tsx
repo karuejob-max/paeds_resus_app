@@ -7,6 +7,8 @@ import { CodeReadyPayCard } from "@/components/CodeReadyPayCard";
 import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
 import { CodeReadyAddOns } from "@/components/CodeReadyAddOns";
 import { CodeReadyHowItWorks } from "@/components/CodeReadyHowItWorks";
+import CodeReadyBonusPathways from "@/components/CodeReadyBonusPathways";
+import ShareCommunityButton from "@/components/ShareCommunityButton";
 import NotFound from "@/pages/NotFound";
 import { homeAction, homeProgress } from "@shared/code-ready-home";
 
@@ -99,6 +101,19 @@ export default function CodeReadyHome() {
           </li>
         ))}
       </ol>
+
+      <Card className="border-teal-200 bg-teal-50/60 dark:border-teal-900 dark:bg-teal-950/20" data-testid="code-ready-community-share">
+        <CardHeader>
+          <CardTitle className="text-base">Practise with your community</CardTitle>
+          <CardDescription>Invite colleagues to the free Community Simulations. It is an easy starting point for a team before or alongside Code Ready.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <ShareCommunityButton compact />
+          <p className="text-xs text-muted-foreground">Community registration is separate from your paid Code Ready account and does not replace any course or clinical gate.</p>
+        </CardContent>
+      </Card>
+
+      <CodeReadyBonusPathways />
 
       {data.pathway === "bls_only" ? <details className="rounded-lg border bg-card p-3">
         <summary className="cursor-pointer text-sm font-medium">BLS-only pathway details</summary>
