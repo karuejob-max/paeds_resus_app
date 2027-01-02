@@ -14,8 +14,10 @@ import { CodeReadySwitchCard } from "@/components/CodeReadySwitchCard";
 import { CodeReadyPayCard } from "@/components/CodeReadyPayCard";
 import { CodeReadyHandsOnCard, CodeReadyStepsCard } from "@/components/CodeReadyHandsOn";
 import CadreProgressiveSelector from "@/components/CadreProgressiveSelector";
+import { FacilityPicker, type FacilitySelection } from "@/components/FacilityPicker";
 import { KENYA_COUNTIES } from "@shared/kenya-counties";
 import { founderLink, founderShareMessage, whatsappShareUrl } from "@shared/code-ready-teams";
+import { teamNameOptions as validatedTeamNameOptions } from "@shared/code-ready-team-form";
 import { TEAM_ROOM_ROLES } from "@shared/acls-team-room";
 
 type CodeReadyMe = inferRouterOutputs<AppRouter>["codeReady"]["me"];
@@ -195,6 +197,7 @@ function NoTeam({ data, onDone }: { data: CodeReadyMe; onDone: () => void }) {
   const link = founderLink(origin, data.refCode);
   const message = founderShareMessage({ firstName: data.firstName, link });
   const start = trpc.codeReady.startMyTeam.useMutation({ onSuccess: onDone });
+  const create = trpc.codeReady.createTeam.useMutation({ onSuccess: onDone });
   const findOpen = trpc.codeReady.joinOpenTeam.useMutation({ onSuccess: onDone });
   return (
     <Card>
@@ -209,13 +212,56 @@ function NoTeam({ data, onDone }: { data: CodeReadyMe; onDone: () => void }) {
             <Button asChild variant="outline"><a href={whatsappShareUrl(message)} target="_blank" rel="noreferrer"><MessageCircle className="mr-1 h-4 w-4" aria-hidden />WhatsApp</a></Button></div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => start.mutate()} disabled={start.isPending}>Start my team now</Button>
+          <TeamSetupForm onCreate={(input) => create.mutate(input)} isPending={create.isPending} />
+          <Button variant="outline" onClick={() => start.mutate()} disabled={start.isPending}>Start without adding a place</Button>
           <Button variant="outline" onClick={() => findOpen.mutate({})} disabled={findOpen.isPending}>I have no colleagues. Find me a team</Button>
         </div>
-        {[start.error, findOpen.error].filter(Boolean).map((e, i) => <p key={i} className="text-sm text-destructive" role="alert">{e!.message}</p>)}
+        {[start.error, create.error, findOpen.error].filter(Boolean).map((e, i) => <p key={i} className="text-sm text-destructive" role="alert">{e!.message}</p>)}
         {findOpen.data && !findOpen.data.joined ? <p className="text-sm">An open team is waiting for you. Pay KES 1,000 and you join it straight away.</p> : null}
       </CardContent>
     </Card>
+  );
+}
+
+function TeamSetupForm({ onCreate, isPending }: { onCreate: (input: { name: string; facilityId?: number; wardName?: string; county?: string; mode: "ward" | "open_local" | "open_online" }) => void; isPending: boolean }) {
+  const [mode, setMode] = useState<"ward" | "open_local" | "open_online">("ward");
+  const [facility, setFacility] = useState<FacilitySelection | null>(null);
+  const [county, setCounty] = useState("");
+  const [ward, setWard] = useState("");
+  const [name, setName] = useState("");
+  const wards = trpc.codeReady.wards.useQuery({ facilityId: facility?.facilityId }, { enabled: mode !== "open_online", retry: false });
+  const availableWards = wards.data ?? [];
+  const availableNames = validatedTeamNameOptions(ward);
+  const needsPlace = mode !== "open_online";
+  const selectedCounty = facility?.county ?? county;
+  const valid = name.length > 0 && (!needsPlace || (Boolean(facility) && Boolean(ward))) && Boolean(selectedCounty || mode === "open_online");
+
+  return (
+    <div className="w-full space-y-3 rounded-md border bg-background p-3 text-left">
+      <p className="text-sm font-medium">Set up your team</p>
+      <p className="text-xs text-muted-foreground">Use the official facility list where possible. This makes your team easier to match to the right hospital later.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="team-mode">Team type</Label>
+          <select id="team-mode" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={mode} onChange={(event) => { setMode(event.target.value as typeof mode); setName(""); }}>
+            <option value="ward">My ward or unit</option>
+            <option value="open_local">Open team near my facility</option>
+            <option value="open_online">Online team</option>
+          </select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="team-county">County</Label>
+          <select id="team-county" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={selectedCounty} onChange={(event) => setCounty(event.target.value)} disabled={Boolean(facility)}>
+            <option value="">Select county</option>
+            {KENYA_COUNTIES.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </div>
+      </div>
+      {needsPlace ? <FacilityPicker value={facility} onChange={(next) => { setFacility(next); if (next?.county) setCounty(next.county); setWard(""); setName(""); }} required showProfileHint={false} /> : null}
+      {needsPlace ? <div className="space-y-1.5"><Label htmlFor="team-ward">Ward or unit</Label><select id="team-ward" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={ward} onChange={(event) => { setWard(event.target.value); setName(""); }} disabled={!facility || wards.isLoading}><option value="">{wards.isLoading ? "Loading wards…" : "Select ward or unit"}</option>{availableWards.map((item) => <option key={item} value={item}>{item}</option>)}</select></div> : null}
+      <div className="space-y-1.5"><Label htmlFor="team-name">Team name</Label><select id="team-name" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={name} onChange={(event) => setName(event.target.value)} disabled={needsPlace && !ward}><option value="">Select a team name</option>{availableNames.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+      <Button onClick={() => onCreate({ name, facilityId: facility?.facilityId, wardName: ward || undefined, county: selectedCounty || undefined, mode })} disabled={!valid || isPending}>{isPending ? "Creating…" : "Create this team"}</Button>
+    </div>
   );
 }
 

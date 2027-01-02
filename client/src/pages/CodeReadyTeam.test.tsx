@@ -15,7 +15,8 @@ vi.mock("@/lib/trpc", () => {
   return {
     trpc: {
       useUtils: () => ({ codeReady: { me: { invalidate: vi.fn() }, mySessions: { invalidate: vi.fn() } } }),
-      facilities: { search: { useQuery: vi.fn(() => ({ data: undefined })) } },
+      provider: { getProfile: { useQuery: vi.fn(() => ({ data: null })) } },
+      facilities: { search: { useQuery: vi.fn(() => ({ data: undefined })) }, setMyFacility: mutation(), createCommunityFacility: mutation() },
       codeReady: {
         me: { useQuery: vi.fn() },
         preview: { useQuery: vi.fn() },
@@ -39,6 +40,9 @@ describe("CodeReadyTeam", () => {
     render(<CodeReadyTeam />);
     expect(screen.getByText(/Next: KES 1,000/)).toBeTruthy();
     expect(screen.getByText("Pay this step")).toBeTruthy();
+    expect(screen.getByText("Set up your team")).toBeTruthy();
+    expect(screen.getByLabelText("County")).toBeTruthy();
+    expect(screen.getByLabelText("Team name")).toBeTruthy();
     expect(document.body.textContent).not.toContain("7,000");
   });
 
