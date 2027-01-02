@@ -21,7 +21,9 @@ describe("owner alerts", () => {
     ];
     const d = renderDigest({
       programs: [{ label: "IERP", enrolled: 10, paidInFull: 1, collectedKes: 15000, outstandingKes: 135000 }], newEnrolments: ["A enrolled"], newPayments: ["B paid"], credentialsWaiting: 2, profilesWaiting: 1,
-      lifeSupport: { counts, proofsWaiting: 3, examResultsWaiting: 0, ierpEvidenceWaiting: 0, requestedDays: [{ date: "2026-12-15", learners: 4 }], requestLearners: 5 },
+      lifeSupport: { counts, readyLearners: [{ course: "bls", userId: 7, name: "Amina Nurse" }], proofsWaiting: 3, examResultsWaiting: 0, ierpEvidenceWaiting: 0, requestedDays: [{ date: "2026-12-15", learners: 4 }], requestLearners: 5 },
+      codeReady: [{ userId: 8, name: "Atonas Ojiambo", paidKes: 6000, pathway: "code_ready", lastPaymentAt: "2026-12-12T08:00:00.000Z" }],
+      community: [{ sessionId: 9, topic: "Paediatric shock", startsAt: "2026-12-14T15:00:00.000Z", capacity: 30, registrations: 12, attended: 0, noShows: 0, unverified: 2 }],
     }, { date: "2026-12-13", generatedAt: new Date("2026-12-13T04:30:00Z") });
     expect(d.subject).toBe("Paeds Resus | Daily operations brief — Sunday, 13 December 2026 | 4 actions");
     expect(d.text).toContain("IERP: 10 enrolled");
@@ -30,10 +32,16 @@ describe("owner alerts", () => {
     expect(d.text).toContain("8 learners are ready for Phase 3 but do not have a session booked.");
     expect(d.text).toContain("BLS: 104 enrolled · Phase 1 67 · Phase 2 30 · Phase 3 22 · Ready/no session 6");
     expect(d.text).toContain("ACLS: 41 enrolled · Phase 1 20 · Phase 2 8 · Phase 3 7 · Ready/no session 2");
+    expect(d.text).toContain("Amina Nurse · BLS · ready for Phase 3");
+    expect(d.text).toContain("Atonas Ojiambo · paid KES 6,000");
+    expect(d.text).toContain("Paediatric shock");
     expect(d.text).not.toContain("NRP:");
     expect(d.html).toContain("Daily operations brief");
     expect(d.html).toContain("Review certificates");
     expect(d.html).toContain("/admin/aha-proof-review");
+    expect(d.html).toContain("Phase 3 queue — who is ready");
+    expect(d.html).toContain("Code Ready payment position");
+    expect(d.html).toContain("Community Simulations — next 14 days");
     expect(d.html).not.toContain("<pre");
   });
   it("returns structured actions with stable links and urgency", () => {

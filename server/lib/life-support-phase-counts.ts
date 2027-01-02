@@ -20,6 +20,12 @@ export type PhaseCounts = {
   readyNoSession: number;
 };
 
+export type ReadyForPhase3Learner = {
+  course: "bls" | "acls" | "pals" | "nrp";
+  userId: number;
+  name: string;
+};
+
 /**
  * How many learners have completed each phase of each life support course. Counts people, not enrolments, and
  * leaves out cancelled enrolments and staff (admin) accounts. Phase 2 counts the automated completion, an
@@ -66,4 +72,37 @@ export async function loadPhaseCounts(db: Db): Promise<PhaseCounts[]> {
     }
   }
   return Array.from(out.values());
+}
+
+/** Named operational queue for the daily brief. Uses the same phase rules as loadPhaseCounts. */
+export async function loadReadyForPhase3Learners(db: Db, limit = 25): Promise<ReadyForPhase3Learner[]> {
+  const rows = rowsOf(await db.execute(sql`
+    SELECT e.programType AS course, e.userId AS userId, COALESCE(u.name, u.email, CONCAT('User ', e.userId)) AS name,
+      MAX(e.cognitiveModulesComplete = 1) AS cog,
+      MAX(e.elearningProofVerifiedAt IS NOT NULL) AS proof,
+      MAX(e.practicalSkillsSignedOff = 1) AS signed
+    FROM enrollments e JOIN users u ON u.id = e.userId
+    WHERE e.programType IN ('bls','acls','pals','nrp') AND e.enrollmentStatus <> 'cancelled' AND u.role = 'user'
+    GROUP BY e.programType, e.userId, u.name, u.email
+  `));
+  const mastery = new Set(rowsOf(await db.execute(sql`SELECT DISTINCT programType AS c, userId AS u FROM phase2MasteryCompletions WHERE revokedAt IS NULL`)).map(r => `${r.c}:${r.u}`));
+  const ext = rowsOf(await db.execute(sql`SELECT courseProgramType AS c, userId AS u, MAX(phase2Completed) AS p2, MAX(phase3Completed) AS p3 FROM externalTrainingCompletions WHERE revokedAt IS NULL GROUP BY courseProgramType, userId`));
+  const ext2 = new Set(ext.filter(r => Number(r.p2)).map(r => `${r.c}:${r.u}`));
+  const ext3 = new Set(ext.filter(r => Number(r.p3)).map(r => `${r.c}:${r.u}`));
+  const booked = new Set(rowsOf(await db.execute(sql`
+    SELECT DISTINCT c.programType AS c, a.staffMemberId AS u FROM trainingAttendance a
+    JOIN trainingSchedules s ON s.id = a.trainingScheduleId JOIN courses c ON c.id = s.courseId
+    WHERE a.attendanceStatus <> 'cancelled' AND s.status IN ('scheduled','in_progress') AND s.scheduledDate >= DATE_SUB(NOW(), INTERVAL 1 DAY)
+      AND s.trainingType IN ('hands_on','hybrid')`)).map(r => `${r.c}:${r.u}`));
+  return rows
+    .filter(r => {
+      const c = String(r.course) as ReadyForPhase3Learner["course"];
+      const k = `${c}:${r.userId}`;
+      const p1 = Boolean(Number(r.cog)) && (c === "bls" || Boolean(Number(r.proof)));
+      const p2 = mastery.has(k) || ext2.has(k) || (c !== "acls" && (Boolean(Number(r.signed)) || ext3.has(k)));
+      const p3 = Boolean(Number(r.signed)) || ext3.has(k);
+      return p1 && p2 && !p3 && !booked.has(k);
+    })
+    .slice(0, limit)
+    .map(r => ({ course: String(r.course) as ReadyForPhase3Learner["course"], userId: Number(r.userId), name: String(r.name) }));
 }
