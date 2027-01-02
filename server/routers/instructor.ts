@@ -125,9 +125,14 @@ export const instructorRouter = router({
     // Merge manual and auto-calculated group counts to determine progression
     const effectiveGroupsCompleted = Math.max(taughtStats.cohortsCompleted, confirmedGroupCount);
 
-    const completeFour = await getCompleteFourSteps(db, ctx.user.id);
-    const completedPalsAndNrp = completeFour.steps.find(step => step.programType === "pals")?.state === "done"
-      && completeFour.steps.find(step => step.programType === "nrp")?.state === "done";
+    // Complete Four is an Instructor prerequisite, not a prerequisite for every provider
+    // navigation request. Avoid running its reconciliation/referral queries for ordinary
+    // providers. There are currently no approved instructors, so no grandfather migration
+    // is needed; future approved instructors must complete both PALS and NRP before access.
+    const baseInstructorApproval = Boolean(row?.instructorNumber && row?.instructorCertifiedAt && row?.instructorApprovedAt);
+    const completeFour = baseInstructorApproval ? await getCompleteFourSteps(db, ctx.user.id) : null;
+    const completedPalsAndNrp = completeFour?.steps.find(step => step.programType === "pals")?.state === "done"
+      && completeFour?.steps.find(step => step.programType === "nrp")?.state === "done";
 
     let currentTier = row?.instructorTier ?? null;
 
@@ -147,9 +152,7 @@ export const instructorRouter = router({
       instructorCertifiedAt: row?.instructorCertifiedAt ?? null,
       approved: Boolean(row?.instructorApprovedAt),
       instructorApprovedAt: row?.instructorApprovedAt ?? null,
-      portalUnlocked: Boolean(
-        row?.instructorNumber && row?.instructorCertifiedAt && row?.instructorApprovedAt && completedPalsAndNrp
-      ),
+      portalUnlocked: Boolean(baseInstructorApproval && completedPalsAndNrp),
       instructorTier: currentTier,
       qualifiedCourses: qualifications.map((q: { programType: string }) => q.programType),
       mentorUserId: mentorship?.mentorUserId ?? null,

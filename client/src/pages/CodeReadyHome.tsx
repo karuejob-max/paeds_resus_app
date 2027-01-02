@@ -113,6 +113,14 @@ export default function CodeReadyHome() {
         </CardContent>
       </Card>
 
+      <Card className="border-primary/30 bg-primary/5" data-testid="code-ready-referral-share">
+        <CardHeader>
+          <CardTitle className="text-base">Invite colleagues to Code Ready</CardTitle>
+          <CardDescription>This is the link that can count toward your team rewards and PALS/NRP referral progress. Credit applies only when the colleague joins Code Ready and makes the qualifying payment.</CardDescription>
+        </CardHeader>
+        <CardContent><ShareCommunityButton compact mode="code_ready_referral" referralCode={data.refCode} /></CardContent>
+      </Card>
+
       <CodeReadyBonusPathways />
 
       {data.pathway === "bls_only" ? <details className="rounded-lg border bg-card p-3">
