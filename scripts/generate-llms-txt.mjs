@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const root = resolve(new URL("..", import.meta.url).pathname);
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const source = readFileSync(
   resolve(root, "client/src/const/marketingCopy.ts"),
   "utf8"
