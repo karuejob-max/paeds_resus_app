@@ -18,6 +18,7 @@ import {
 import { signOffPracticalSkills } from "../certificates";
 import { BLS_SKILLS_CHECKLIST_VERSION, evaluateBlsSkills } from "@shared/bls-skills-checklist";
 import { notifyMentorshipTierPromoted } from "../lib/cohort-program-notifications";
+import { getCompleteFourSteps } from "../lib/complete-four";
 
 /** Helper to compute how many unique learner milestones this instructor has facilitated/assessed. */
 export async function getInstructorTaughtCounts(db: any, userId: number) {
@@ -124,6 +125,10 @@ export const instructorRouter = router({
     // Merge manual and auto-calculated group counts to determine progression
     const effectiveGroupsCompleted = Math.max(taughtStats.cohortsCompleted, confirmedGroupCount);
 
+    const completeFour = await getCompleteFourSteps(db, ctx.user.id);
+    const completedPalsAndNrp = completeFour.steps.find(step => step.programType === "pals")?.state === "done"
+      && completeFour.steps.find(step => step.programType === "nrp")?.state === "done";
+
     let currentTier = row?.instructorTier ?? null;
 
     // Auto-promote from provisional to qualified if they hit 3 cohorts
@@ -143,7 +148,7 @@ export const instructorRouter = router({
       approved: Boolean(row?.instructorApprovedAt),
       instructorApprovedAt: row?.instructorApprovedAt ?? null,
       portalUnlocked: Boolean(
-        row?.instructorNumber && row?.instructorCertifiedAt && row?.instructorApprovedAt
+        row?.instructorNumber && row?.instructorCertifiedAt && row?.instructorApprovedAt && completedPalsAndNrp
       ),
       instructorTier: currentTier,
       qualifiedCourses: qualifications.map((q: { programType: string }) => q.programType),

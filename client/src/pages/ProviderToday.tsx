@@ -17,6 +17,7 @@ import { ProgramJourneyCard } from "@/components/ProgramJourneyCard";
 import { LeaveProgramLink } from "@/components/LeaveProgramLink";
 import { MyRolesStrip } from "@/components/MyRolesStrip";
 import ProviderInstitutionRoleAssignmentsCard from "@/components/ProviderInstitutionRoleAssignmentsCard";
+import ShareCommunityButton from "@/components/ShareCommunityButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -472,18 +473,22 @@ export default function ProviderToday() {
         {/* A role the institution has offered must never be hidden: answer it from the top of Today. */}
         <ProviderInstitutionRoleAssignmentsCard pendingOnly />
 
-        <div className="grid gap-3 sm:grid-cols-2" data-testid="today-front-door">
+        <div className="space-y-3" data-testid="today-front-door">
           <div className="rounded-xl border-2 border-teal-300 bg-white p-4 text-left shadow-sm">
             <button type="button" onClick={() => setLocation("/code-ready/home")} className="block w-full text-left transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
-              <p className="text-sm font-semibold text-slate-900">Code Ready</p>
-              <p className="mt-1 text-xs text-slate-500">BLS and ACLS with your team. See your next step.</p>
+              <p className="text-base font-semibold text-slate-900">Code Ready — your main readiness pathway</p>
+              <p className="mt-1 text-sm text-slate-500">Build BLS and ACLS readiness, practise with your team, and see the next action from one dashboard.</p>
             </button>
-            <a href="/code-ready-community" className="mt-3 inline-flex min-h-10 items-center rounded-md border border-teal-300 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">Free community simulations</a>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <a href="/code-ready-community" className="inline-flex min-h-10 items-center rounded-md border border-teal-300 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">Free community simulations</a>
+              <ShareCommunityButton compact />
+            </div>
           </div>
-          <button type="button" onClick={() => setLocation("/aha-courses")} className="block w-full rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">
-            <p className="text-sm font-semibold text-slate-900">AHA Direct</p>
-            <p className="mt-1 text-xs text-slate-500">Take an AHA BLS, ACLS, PALS or NRP course directly.</p>
-          </button>
+          <details className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-900">Looking for an AHA course directly?</summary>
+            <p className="mt-2 text-xs text-slate-500">AHA Direct remains available for learners who specifically need a standalone BLS, ACLS, PALS or NRP course. Code Ready is the recommended route for hospital readiness.</p>
+            <button type="button" onClick={() => setLocation("/aha-courses")} className="mt-3 min-h-10 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">Open AHA Direct</button>
+          </details>
         </div>
 
         {!hasInstitutionAccess && !hasActiveMembership ? (
